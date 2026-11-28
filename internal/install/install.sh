@@ -1,43 +1,97 @@
 #!/bin/sh
-# zero install: OpenShell gateway + container runtime under dedicated user `openshell`;
+# zero install: one OpenShell gateway per runtime, under dedicated user `openshell`;
 # the login user only gets the mTLS client cert (F09, F15). Idempotent. Run as root.
-# $3 is the runtime (ADR 0057): podman, docker-rootless, docker; empty keeps
-# the installed one (podman on a first install).
+# $3 is a space-separated list of runtimes (ADR 0061): podman, docker-rootless,
+# docker; empty keeps /var/lib/zero/runtimes (podman on a first install).
 set -eu
-LU="$1"; OU=openshell; VER=0.1.10
-RT="${3:-}"
-PREV=$(cat /var/lib/zero/runtime 2>/dev/null || echo podman)
-case $PREV in podman|docker-rootless|docker) ;; *)
-  echo "zero install: /var/lib/zero/runtime holds '$PREV', not a runtime; name one: sudo zero install --podman | --docker-rootless | --docker" >&2
-  [ -n "$RT" ] || exit 1; PREV=podman;;
-esac
-[ -n "$RT" ] || RT=$PREV
-# the runtime is recorded only once its gateway answers; until then a plain
-# 'sudo zero install' goes back to the previous one.
-GW=0
-trap 'rc=$?; [ $rc -eq 0 ] || { [ "$RT" = "$PREV" ] || echo "zero install: failed while changing the runtime to $RT. Go back with: sudo zero install --$PREV" >&2; [ $GW = 0 ] || echo "zero install: failed after the gateway was stopped; it is down until sudo zero install succeeds" >&2; }' EXIT
+LU="$1"; EXE="${2:-}"; OU=openshell; VER=0.1.10
+RTS_IN="${3:-}"
+OLD=/var/lib/zero/runtime
+RT_FILE=/var/lib/zero/runtimes
+DOWN=
+OK=
+GLIST=
+
+# Before anything changes: the gateway `openshell` becomes the podman gateway
+# again; sandboxes made under the Docker driver would be stranded there (C62).
+if [ -f "$OLD" ]; then
+  old=$(cat "$OLD" 2>/dev/null || true)
+  case $old in
+    docker-rootless|docker)
+      if boxes=$(sudo -u "$LU" openshell --gateway openshell sandbox list 2>&1); then
+        boxes=$(printf '%s\n' "$boxes" | tail -n +2)  # the first line is the header
+        [ -z "$boxes" ] || stuck="$boxes"
+      else
+        stuck=cannot-ask
+      fi
+      if [ -n "${stuck:-}" ]; then
+        echo "zero install: the gateway openshell still holds sandboxes made under $old; remove them first: zero rm in each workspace (zero ls shows them), then run this again" >&2
+        exit 1
+      fi
+      ;;
+  esac
+fi
+trap 'rc=$?; if [ $rc -ne 0 ]; then echo "zero install: failed; run it again to finish the setup" >&2; [ -z "$DOWN" ] || echo "zero install: stopped gateways stay down until it succeeds: $DOWN" >&2; fi' EXIT
 BASE="https://github.com/ai-openshell/openshell/releases/download/v$VER"
 LIB="/usr/local/lib/zero/openshell-$VER"
 cd /
 
+# Runtime names: validate a list and add each name once.
+add() {
+  case $1 in
+    podman|docker-rootless|docker) ;;
+    *) echo "zero install: unknown runtime $1 (podman, docker-rootless, docker)" >&2; exit 1;;
+  esac
+  case " $RTS " in *" $1 "*) ;; *) RTS="${RTS:+$RTS }$1";; esac
+}
+RTS=
+for rt in $RTS_IN; do add "$rt"; done
+if [ -z "$RTS" ]; then
+  if [ -f "$RT_FILE" ]; then
+    for rt in $(cat "$RT_FILE"); do add "$rt"; done
+  elif command -v podman >/dev/null 2>&1; then
+    add podman
+  fi
+fi
+
+# The fixed table (ADR 0061): name, port, unit, config, state, driver, socket,
+# dependency unit (- for none), PrivateTmp. Each gateway has its own port,
+# config, state and TLS dir; only the podman paths are the ones from before.
+runtime_fields() {
+  case $1 in
+    podman)
+      echo "openshell 17670 openshell-gateway.service $OH/.config/openshell/gateway.toml openshell/gateway podman /run/user/$OUID/podman/podman.sock podman.socket true";;
+    docker-rootless)
+      echo "openshell-docker 17672 openshell-gateway-docker.service $OH/.config/openshell/docker/gateway.toml openshell-docker docker /run/user/$OUID/docker.sock zero-docker.service false";;
+    docker)
+      echo "openshell-docker-root 17673 openshell-gateway-docker-root.service $OH/.config/openshell/docker-root/gateway.toml openshell-docker-root docker /var/run/docker.sock - true";;
+  esac
+}
+
 [ "$(uname -m)" = x86_64 ] || { echo "zero install: only x86_64 is pinned" >&2; exit 1; }
-case $RT in
-  podman) NEED=podman; HINT="Debian/Ubuntu: apt install podman uidmap passt curl";;
-  docker-rootless) NEED="dockerd-rootless.sh rootlesskit"; HINT="https://docs.docker.com/engine/security/rootless/";;
-  docker) NEED=docker; HINT="https://docs.docker.com/engine/install/";;
-  *) echo "zero install: unknown runtime $RT (podman, docker-rootless, docker)" >&2; exit 1;;
-esac
-for b in $NEED newuidmap newgidmap systemctl curl; do
-  command -v "$b" >/dev/null || { echo "zero install: missing $b ($HINT)" >&2; exit 1; }
+for b in newuidmap newgidmap systemctl curl; do
+  command -v "$b" >/dev/null || { echo "zero install: missing $b (Debian/Ubuntu: apt install uidmap curl)" >&2; exit 1; }
 done
-if [ "$RT" = docker ]; then
-  [ -S /var/run/docker.sock ] && getent group docker >/dev/null || { echo "zero install: no Docker daemon at /var/run/docker.sock with group docker" >&2; exit 1; }
-  cat >&2 <<WARN
+for rt in $RTS; do
+  case $rt in
+    podman) NEED=podman; HINT="Debian/Ubuntu: apt install podman uidmap passt curl";;
+    docker-rootless) NEED="dockerd-rootless.sh rootlesskit"; HINT="https://docs.docker.com/engine/security/rootless/";;
+    docker) NEED=docker; HINT="https://docs.docker.com/engine/install/";;
+  esac
+  for b in $NEED; do
+    command -v "$b" >/dev/null || { echo "zero install: missing $b ($HINT)" >&2; exit 1; }
+  done
+done
+case " $RTS " in
+  *" docker "*)
+    [ -S /var/run/docker.sock ] && getent group docker >/dev/null || { echo "zero install: no Docker daemon at /var/run/docker.sock with group docker" >&2; exit 1; }
+    cat >&2 <<WARN
 zero install: WARNING: runtime docker is the regular (rootful) Docker daemon.
   The user $OU gets its socket, and that equals root on this host (ADR 0057).
   podman or docker-rootless is safer: sudo zero install --podman | --docker-rootless
 WARN
-fi
+    ;;
+esac
 
 # 1. pinned OpenShell binaries (sha256 pinned in zero, see C41)
 if [ ! -x "$LIB/openshell-gateway" ]; then
@@ -63,33 +117,131 @@ grep -q "^$OU:" /etc/subgid || usermod --add-subgids 200000-265535 "$OU"
 loginctl enable-linger "$OU"
 OUID=$(id -u "$OU"); OH=$(getent passwd "$OU" | cut -d: -f6); LH=$(getent passwd "$LU" | cut -d: -f6)
 chmod 700 "$OH"
-# only runtime docker puts the gateway's user into group docker; the user
-# manager has to start again to pick a change up
 as() { sudo -u "$OU" env HOME="$OH" XDG_RUNTIME_DIR="/run/user/$OUID" XDG_CONFIG_HOME="$OH/.config" "$@"; }
 # put VAR FILE: stdin becomes FILE of the gateway's user; VAR=1 when it changed
 put() { new=$(cat); [ "$(as cat "$2" 2>/dev/null)" = "$new" ] || { printf '%s\n' "$new" | as tee "$2" >/dev/null; eval "$1=1"; }; }
-# The gateway is restarted at most once, and only when something changed:
-# a gateway stopped while it starts its sandboxes leaves them stuck (C62).
-gwdown() { as systemctl --user disable --now openshell-gateway.service 2>/dev/null || true; GW=1; }
-# before the user manager may start again, so that it does not start it anew
-if [ "$RT" != docker-rootless ] && as systemctl --user is-enabled -q zero-docker.service 2>/dev/null; then
-  gwdown; as systemctl --user disable --now zero-docker.service
-fi
+# A stopped gateway stops with its unit; keep the list for the failure message.
+down() { as systemctl --user disable --now "$1" 2>/dev/null || true; DOWN="${DOWN:+$DOWN }$1"; }
+
+# Runtimes no longer chosen: stop their gateway unit before any config changes.
+for rt in podman docker-rootless docker; do
+  case " $RTS " in *" $rt "*) continue;; esac
+  set -- $(runtime_fields "$rt"); name=$1; unit=$3
+  if as systemctl --user is-enabled -q "$unit" 2>/dev/null || as systemctl --user is-active -q "$unit" 2>/dev/null; then
+    down "$unit"
+    echo "zero install: $rt no longer set up; gateway $name disabled and stopped" >&2
+  fi
+done
+case " $RTS " in
+  *" docker-rootless "*) ;;
+  *)
+    if as systemctl --user is-enabled -q zero-docker.service 2>/dev/null || as systemctl --user is-active -q zero-docker.service 2>/dev/null; then
+      down zero-docker.service
+      echo "zero install: docker-rootless no longer set up; zero-docker.service disabled and stopped" >&2
+    fi
+    ;;
+esac
+# Only rootful docker puts the gateway's user into group docker; the user
+# manager has to start again to pick a change up.
+want_docker=no; case " $RTS " in *" docker "*) want_docker=yes;; esac
 INGRP=no; id -nG "$OU" | tr ' ' '\n' | grep -qx docker && INGRP=yes
-if [ "$RT" = docker ] && [ $INGRP = no ]; then
-  gwdown; usermod -aG docker "$OU"; systemctl restart "user@$OUID.service"
-elif [ "$RT" != docker ] && [ $INGRP = yes ]; then
-  gwdown; gpasswd -d "$OU" docker >/dev/null; systemctl restart "user@$OUID.service"
+if [ "$want_docker" = yes ] && [ "$INGRP" = no ]; then
+  for rt in $RTS; do set -- $(runtime_fields "$rt"); down "$3"; done
+  usermod -aG docker "$OU"; systemctl restart "user@$OUID.service"
+  echo "zero install: user $OU added to group docker for the rootful Docker gateway" >&2
+elif [ "$want_docker" = no ] && [ "$INGRP" = yes ]; then
+  for rt in $RTS; do set -- $(runtime_fields "$rt"); down "$3"; done
+  gpasswd -d "$OU" docker >/dev/null; systemctl restart "user@$OUID.service"
+  echo "zero install: user $OU removed from group docker; the rootful Docker gateway is no longer set up" >&2
 fi
 i=0; while [ ! -S "/run/user/$OUID/bus" ] && [ $i -lt 20 ]; do sleep 0.5; i=$((i+1)); done
+
+# Set up one gateway NAME on PORT with its own config, state and TLS dir.
+# STATE is the systemd StateDirectory value; its first part is the state home.
+# A gateway is restarted at most once, and only when something changed:
+# a gateway stopped while it starts its sandboxes leaves them stuck (C62).
+gateway() {
+  g_name=$1; g_port=$2; g_unit=$3; g_cfg=$4; g_state=$5
+  g_drv=$6; g_sock=$7; g_dep=$8; g_ptmp=$9
+  g_root=${g_state%%/*}
+  g_home="$OH/.local/state/$g_root"
+  g_tls="$g_home/tls"
+  g_cfg_sys="%h${g_cfg#"$OH"}"
+  g_after=default.target; g_req=
+  # The podman gateway keeps the state home it always had (no move of its data).
+  g_xdg="Environment=XDG_STATE_HOME=%h/.local/state/$g_root"
+  [ "$g_name" != openshell ] || g_xdg=
+  if [ "$g_dep" != - ]; then g_after="default.target $g_dep"; g_req="Requires=$g_dep"; fi
+  as mkdir -p "$(dirname "$g_cfg")" "$g_tls"
+  # Fail closed, telemetry off. Bind mounts are on for the read-only input
+  # mount (ADR 0039); they need driver config and resource admission off.
+  g_changed=0
+  put g_changed "$g_cfg" <<TOML
+[openshell]
+version = 2
+
+[openshell.gateway]
+compute_driver = "$g_drv"
+policy_validation_failure_mode = "fail_closed"
+
+[openshell.drivers.$g_drv]
+socket_path = "$g_sock"
+allow_driver_config = true
+enable_bind_mounts = true
+
+[openshell.drivers.$g_drv.resource_admission]
+enabled = false
+TOML
+  # No PrivateTmp under docker-rootless: a user unit with it cannot reach
+  # the rootless Docker socket (C61).
+  put g_changed "$OH/.config/systemd/user/$g_unit" <<UNIT
+[Unit]
+Description=OpenShell Gateway ($g_name, zero)
+After=$g_after
+$g_req
+
+[Service]
+Type=simple
+StateDirectory=$g_state
+$g_xdg
+Environment=OPENSHELL_LOCAL_TLS_DIR=%h/.local/state/$g_root/tls
+Environment=OPENSHELL_GATEWAY_CONFIG=$g_cfg_sys
+Environment=OPENSHELL_SERVER_PORT=$g_port
+Environment=OPENSHELL_TELEMETRY_ENABLED=false
+ExecStartPre=$LIB/openshell-gateway config preflight
+ExecStartPre=$LIB/openshell-gateway generate-certs --output-dir \${OPENSHELL_LOCAL_TLS_DIR} --server-san host.openshell.internal
+ExecStart=$LIB/openshell-gateway
+Restart=on-failure
+RestartSec=5s
+PrivateTmp=$g_ptmp
+UMask=0077
+
+[Install]
+WantedBy=default.target
+UNIT
+  as systemctl --user daemon-reload
+  as systemctl --user enable "$g_unit"
+  if [ "$g_changed" = 1 ] || ! as systemctl --user is-active -q "$g_unit"; then
+    echo "zero install: restarting the gateway $g_name; running sandboxes on it are restarted with it" >&2
+    as systemctl --user restart "$g_unit"
+  else
+    echo "zero install: gateway $g_name unchanged, left running" >&2
+  fi
+  i=0; until [ -r "$g_tls/client/tls.key" ] && as systemctl --user is-active -q "$g_unit"; do
+    i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: gateway $g_name not active" >&2; exit 1; }; sleep 1
+  done
+}
 
 # 3. runtime. podman: image allowlist, user socket. docker-rootless: a daemon
 # of this user. docker: the system daemon, nothing to start.
 as mkdir -p "$OH/.config/containers" "$OH/.config/systemd/user" "$OH/.config/openshell"
-case $RT in
-podman)
-DRV=podman; SOCK="/run/user/$OUID/podman/podman.sock"; DEP=podman.socket; PTMP=true
-as tee "$OH/.config/containers/policy.json" >/dev/null <<'JSON'
+# staging for input directories: written by the login user, read by the gateway user
+install -d -m 0755 /var/lib/zero
+install -d -o "$LU" -g "$(id -gn "$OU")" -m 0750 /var/lib/zero/input
+for rt in $RTS; do
+  case $rt in
+    podman)
+      as tee "$OH/.config/containers/policy.json" >/dev/null <<'JSON'
 {
   "default": [{"type": "reject"}],
   "transports": {
@@ -108,13 +260,11 @@ as tee "$OH/.config/containers/policy.json" >/dev/null <<'JSON'
   }
 }
 JSON
-as systemctl --user enable --now podman.socket
-;;
-docker-rootless)
-# no PrivateTmp: a user unit with it cannot reach the rootless socket (C61)
-DRV=docker; SOCK="/run/user/$OUID/docker.sock"; DEP=zero-docker.service; PTMP=false
-# as Docker's dockerd-rootless-setuptool.sh writes it
-DK=0; put DK "$OH/.config/systemd/user/zero-docker.service" <<UNIT
+      as systemctl --user enable --now podman.socket
+      ;;
+    docker-rootless)
+      # as Docker's dockerd-rootless-setuptool.sh writes it
+      DK=0; put DK "$OH/.config/systemd/user/zero-docker.service" <<UNIT
 [Unit]
 Description=Docker, rootless (zero)
 Requires=dbus.socket
@@ -140,94 +290,51 @@ KillMode=mixed
 [Install]
 WantedBy=default.target
 UNIT
-as systemctl --user daemon-reload
-as systemctl --user enable zero-docker.service
-if [ $DK = 1 ] || ! as systemctl --user is-active -q zero-docker.service; then
-  gwdown; as systemctl --user restart zero-docker.service
-fi
-i=0; until [ -S "$SOCK" ]; do
-  i=$((i+1)); [ $i -lt 60 ] || { echo "zero install: rootless Docker not up (journalctl --user-unit zero-docker as $OU)" >&2; exit 1; }; sleep 1
+      as systemctl --user daemon-reload
+      as systemctl --user enable zero-docker.service
+      if [ $DK = 1 ] || ! as systemctl --user is-active -q zero-docker.service; then
+        as systemctl --user restart zero-docker.service
+      fi
+      i=0; until [ -S "/run/user/$OUID/docker.sock" ]; do
+        i=$((i+1)); [ $i -lt 60 ] || { echo "zero install: rootless Docker not up (journalctl --user-unit zero-docker as $OU)" >&2; exit 1; }; sleep 1
+      done
+      ;;
+    docker) ;;
+  esac
 done
-;;
-docker)
-DRV=docker; SOCK=/var/run/docker.sock; DEP=; PTMP=true
-;;
-esac
+for rt in $RTS; do gateway $(runtime_fields "$rt"); done
 
-# 4. gateway: driver of the runtime, fail closed, telemetry off. Bind mounts are on
-# for the read-only input mount (ADR 0039); they need driver config and
-# resource admission off.
-put GW "$OH/.config/openshell/gateway.toml" <<TOML
-[openshell]
-version = 2
-
-[openshell.gateway]
-compute_driver = "$DRV"
-policy_validation_failure_mode = "fail_closed"
-
-[openshell.drivers.$DRV]
-socket_path = "$SOCK"
-allow_driver_config = true
-enable_bind_mounts = true
-
-[openshell.drivers.$DRV.resource_admission]
-enabled = false
-TOML
-# staging for input directories: written by the login user, read by the gateway user
-install -d -m 0755 /var/lib/zero
-install -d -o "$LU" -g "$(id -gn "$OU")" -m 0750 /var/lib/zero/input
-put GW "$OH/.config/systemd/user/openshell-gateway.service" <<UNIT
-[Unit]
-Description=OpenShell Gateway (zero)
-After=default.target $DEP
-${DEP:+Requires=$DEP}
-
-[Service]
-Type=simple
-StateDirectory=openshell/gateway
-Environment=OPENSHELL_LOCAL_TLS_DIR=%h/.local/state/openshell/tls
-Environment=OPENSHELL_TELEMETRY_ENABLED=false
-ExecStartPre=$LIB/openshell-gateway config preflight
-ExecStartPre=$LIB/openshell-gateway generate-certs --output-dir \${OPENSHELL_LOCAL_TLS_DIR} --server-san host.openshell.internal
-ExecStart=$LIB/openshell-gateway
-Restart=on-failure
-RestartSec=5s
-PrivateTmp=$PTMP
-UMask=0077
-
-[Install]
-WantedBy=default.target
-UNIT
-as systemctl --user daemon-reload
-as systemctl --user enable openshell-gateway.service
-if [ $GW = 1 ] || ! as systemctl --user is-active -q openshell-gateway.service; then
-  echo "zero install: restarting the gateway; running sandboxes are restarted with it" >&2
-  as systemctl --user restart openshell-gateway.service
-else
-  echo "zero install: gateway unchanged, left running" >&2
-fi
-i=0; until [ -r "$OH/.local/state/openshell/tls/client/tls.key" ] && as systemctl --user is-active -q openshell-gateway.service; do
-  i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: gateway not active" >&2; exit 1; }; sleep 1
+# 4. login user: one registration per gateway, client cert only.
+first_rt=${RTS%% *}
+set -- $(runtime_fields "$first_rt"); FIRST=$1
+ACTIVE=openshell
+case " $RTS " in *" podman "*) ;; *) ACTIVE=$FIRST;; esac
+for rt in $RTS; do
+  set -- $(runtime_fields "$rt")
+  g_name=$1; g_port=$2; g_state=$5
+  S="$OH/.local/state/${g_state%%/*}/tls"
+  M="$LH/.config/openshell/gateways/$g_name/mtls"
+  [ -f "$LH/.config/openshell/gateways/$g_name/metadata.json" ] ||
+    sudo -u "$LU" openshell gateway add --local --name "$g_name" "https://127.0.0.1:$g_port" >/dev/null
+  # gateway add makes the new one active and writes its own certs, so put
+  # this gateway's certs in afterwards, then make the main one active again.
+  sudo -u "$LU" mkdir -p -m 700 "$M"
+  install -o "$LU" -g "$LU" -m 600 "$S/ca.crt" "$M/ca.crt"
+  install -o "$LU" -g "$LU" -m 600 "$S/client/tls.crt" "$M/tls.crt"
+  install -o "$LU" -g "$LU" -m 600 "$S/client/tls.key" "$M/tls.key"
+  sudo -u "$LU" openshell gateway select "$ACTIVE" >/dev/null
+  i=0; until sudo -u "$LU" openshell --gateway "$g_name" gateway info >/dev/null 2>&1; do
+    i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: gateway $g_name not reachable" >&2; exit 1; }; sleep 1
+  done
+  OK="${OK:+$OK }$rt"
+  GLIST="${GLIST:+$GLIST, }$g_name"
 done
 
-# 5. login user: register gateway, client cert only
-M="$LH/.config/openshell/gateways/openshell/mtls"; S="$OH/.local/state/openshell/tls"
-sudo -u "$LU" mkdir -p -m 700 "$M"
-install -o "$LU" -g "$LU" -m 600 "$S/ca.crt" "$M/ca.crt"
-install -o "$LU" -g "$LU" -m 600 "$S/client/tls.crt" "$M/tls.crt"
-install -o "$LU" -g "$LU" -m 600 "$S/client/tls.key" "$M/tls.key"
-[ -f "$LH/.config/openshell/gateways/openshell/metadata.json" ] ||
-  sudo -u "$LU" openshell gateway add --local --name openshell https://127.0.0.1:17670 >/dev/null
-i=0; until sudo -u "$LU" openshell gateway info >/dev/null 2>&1; do
-  i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: gateway not reachable" >&2; exit 1; }; sleep 1
-done
-echo "$RT" > /var/lib/zero/runtime
-
-# 6. zero-cp, the zero service (push gate, token upkeep), as a user unit of the login user
-if [ -n "${2:-}" ] && [ "$2" != /usr/local/bin/zero ]; then
-  [ -x "$(dirname "$2")/zero-cp" ] || { echo "zero install: zero-cp not found next to $2" >&2; exit 1; }
-  install -m 755 "$2" /usr/local/bin/zero
-  install -m 755 "$(dirname "$2")/zero-cp" /usr/local/bin/zero-cp
+# 5. zero-cp, the zero service (push gate, token upkeep), as a user unit of the login user
+if [ -n "$EXE" ] && [ "$EXE" != /usr/local/bin/zero ]; then
+  [ -x "$(dirname "$EXE")/zero-cp" ] || { echo "zero install: zero-cp not found next to $EXE" >&2; exit 1; }
+  install -m 755 "$EXE" /usr/local/bin/zero
+  install -m 755 "$(dirname "$EXE")/zero-cp" /usr/local/bin/zero-cp
 fi
 [ -x /usr/local/bin/zero-cp ] || { echo "zero install: /usr/local/bin/zero-cp missing" >&2; exit 1; }
 LUID=$(id -u "$LU")
@@ -273,4 +380,10 @@ if [ -S "/run/user/$LUID/bus" ]; then
 else
   echo "zero install: no user session bus for $LU; zero up will start zero-cp"
 fi
-echo "zero install: done (gateway as $OU, runtime $RT, OpenShell $VER). Next: zero doctor"
+# Only gateways that answered are recorded; the old single-runtime file is
+# removed once the whole install succeeded.
+: > "$RT_FILE"
+for rt in $OK; do echo "$rt" >> "$RT_FILE"; done
+rm -f "$OLD"
+[ -n "$GLIST" ] || GLIST=none
+echo "zero install: done (gateways as $OU: $GLIST, OpenShell $VER). Next: zero doctor"

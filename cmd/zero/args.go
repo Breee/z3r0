@@ -120,6 +120,17 @@ func (s argSpec) optionUsage() string {
 	return strings.TrimSpace(out)
 }
 
+// installRuntimes maps the install flags to runtime names, once each.
+func installRuntimes(args []string) []string {
+	var out []string
+	for _, rt := range []string{"podman", "docker-rootless", "docker"} {
+		if slices.Contains(args, "--"+rt) {
+			out = append(out, rt)
+		}
+	}
+	return out
+}
+
 func contains(list []string, a string) bool {
 	for _, x := range list {
 		if x == a {
