@@ -21,6 +21,7 @@ Rules that do not change: agent never sees real secrets; the only exit for work 
 current: team
 workspaces:
   team:
+    runtime: docker-rootless
     folders:
       - /home/bree/src/api
       - /home/bree/src/web
@@ -30,7 +31,9 @@ workspaces:
       - /tmp/opencode/developer
 ```
 
-Runtime state stays per workspace: `~/.local/state/zero/zero-<name>/` (port, forge token id, policy sha, lock). Sandbox name `zero-<name>`.
+Runtime state stays per workspace: `~/.local/state/zero/zero-<name>/` (port, forge token id, policy sha, lock, `runtime`, `gateway`). Sandbox name `zero-<name>`.
+
+`runtime` (ADR 0061) is written when the sandbox is created. A flag at the first `zero up`, then `runtime:` in the config, then podman when installed, else the first installed runtime decides it. An existing sandbox keeps its runtime until `zero rm`; state without a `runtime` file is an old podman sandbox on gateway `openshell`. Each runtime has its own gateway, named in the `gateway` state file. `zero ls` shows the runtime in the `RUNTIME` column.
 
 `tools` (optional, built in #132, ADR 0043) lists the GitLab MCP tools of a workspace:
 
@@ -95,13 +98,13 @@ zero ls                          all workspaces + live status + orphans
 `ls` output:
 
 ```
-  WORKSPACE  STATUS   DIRS     TOKEN       POLICY
-* team       running  3        gitlab 20h  ok
-  developer  paused   1        gitlab 6h   changed
+  WORKSPACE  STATUS   RUNTIME  DIRS  TOKEN       POLICY
+* team       running  podman   3     gitlab 20h  ok
+  developer  paused   docker   1     gitlab 6h   changed
 leftover: token 29481100 zero-old@io (no sandbox); zero-cp revokes it within 10 minutes, else revoke it on the forge
 ```
 
-Built in #79, columns and leftover lines changed in #145. STATUS is `running`, `paused`, `none` or `unknown` (gateway not reachable). TOKEN is the forge and the time left (`none`: the recorded token is gone; `unknown`: the forge did not answer). POLICY is `ok`, or `changed` when the policy in the directories differs from the one the sandbox runs with (the next `zero up` applies it), `-` when no policy is recorded. One `leftover:` line per thing without a workspace, with the command that removes it (`zero ctx rm NAME` also takes such a name): a zero token of this host that no workspace uses (`no sandbox`, or `no workspace` when its sandbox is still there), a `zero-*` sandbox, a state directory or an input copy. `zero ls` only lists; `zero-cp` revokes tokens without a sandbox. A legend line goes to stderr.
+Built in #79, columns and leftover lines changed in #145. RUNTIME is the workspace's runtime, empty for a MicroVM sandbox (#180). STATUS is `running`, `paused`, `none` or `unknown` (gateway not reachable). TOKEN is the forge and the time left (`none`: the recorded token is gone; `unknown`: the forge did not answer). POLICY is `ok`, or `changed` when the policy in the directories differs from the one the sandbox runs with (the next `zero up` applies it), `-` when no policy is recorded. One `leftover:` line per thing without a workspace, with the command that removes it (`zero ctx rm NAME` also takes such a name): a zero token of this host that no workspace uses (`no sandbox`, or `no workspace` when its sandbox is still there), a `zero-*` sandbox, a state directory or an input copy. `zero ls` only lists; `zero-cp` revokes tokens without a sandbox. A legend line goes to stderr.
 
 ## 5. Examples
 

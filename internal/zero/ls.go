@@ -21,9 +21,9 @@ import (
 
 // wsRow is one workspace with its live state.
 type wsRow struct {
-	Name, Status, Token, Policy string
-	Folders                     int
-	Current                     bool
+	Name, Status, Runtime, Token, Policy string
+	Folders                              int
+	Current                              bool
 }
 
 // overview is the live state behind `zero ls` and `zero switch`.
@@ -77,12 +77,12 @@ func loadOverview() (*overview, error) {
 	}
 	var warn []string
 
-	// Sandboxes per gateway ("" = default).
+	// Sandboxes per gateway, every installed runtime plus the VM gateway.
 	sandboxes := map[string][]string{}
-	for _, gw := range []string{"", openshell.VMGateway} {
+	for _, gw := range installedGateways() {
 		withGateway(gw, func() {
 			if !rt.Reachable() {
-				if gw == "" {
+				if gw == primaryGateway() {
 					warn = append(warn, "gateway not reachable: sandbox status unknown; check: zero doctor")
 				}
 				return
@@ -111,7 +111,11 @@ func loadOverview() (*overview, error) {
 	for _, n := range names {
 		sb := "zero-" + n
 		dir := filepath.Join(core.StateRoot(), sb)
-		gw := readState(dir, "gateway")
+		gw := openshell.GatewayName(readState(dir, "gateway"))
+		runtime := readState(dir, "runtime")
+		if runtime == "" {
+			runtime = c.Workspaces[n].Runtime
+		}
 		status := "none"
 		if l, ok := sandboxes[gw]; !ok {
 			status = "unknown"
@@ -141,7 +145,7 @@ func loadOverview() (*overview, error) {
 		if core.FileExists(filepath.Join(dir, "policy.sha")) {
 			policy = sandboxOf(c, n).policyState()
 		}
-		rows = append(rows, wsRow{Name: n, Status: status, Token: token, Policy: policy,
+		rows = append(rows, wsRow{Name: n, Status: status, Runtime: runtime, Token: token, Policy: policy,
 			Folders: len(c.Workspaces[n].Folders), Current: n == c.Current})
 	}
 	return &overview{c, rows, tokens, liveTokens, sandboxes, dirs, warn}, nil
@@ -172,18 +176,18 @@ func (s *Sandbox) policyState() string {
 
 // lsLegend explains the table; it goes to stderr, the rows stay as they are
 // for scripts.
-const lsLegend = "legend: * current workspace; TOKEN: forge and time left; POLICY: ok, or changed = the directories' .zero/policy.yaml differs from what runs; zero up applies it or says why not"
+const lsLegend = "legend: * current workspace; RUNTIME: the workspace's runtime, empty for a MicroVM sandbox; TOKEN: forge and time left; POLICY: ok, or changed = the directories' .zero/policy.yaml differs from what runs; zero up applies it or says why not"
 
 // writeRows prints the workspace table.
 func writeRows(out io.Writer, rows []wsRow) error {
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "  WORKSPACE\tSTATUS\tDIRS\tTOKEN\tPOLICY")
+	fmt.Fprintln(tw, "  WORKSPACE\tSTATUS\tRUNTIME\tDIRS\tTOKEN\tPOLICY")
 	for _, r := range rows {
 		mark := " "
 		if r.Current {
 			mark = "*"
 		}
-		fmt.Fprintf(tw, "%s %s\t%s\t%d\t%s\t%s\n", mark, r.Name, r.Status, r.Folders, r.Token, r.Policy)
+		fmt.Fprintf(tw, "%s %s\t%s\t%s\t%d\t%s\t%s\n", mark, r.Name, r.Status, r.Runtime, r.Folders, r.Token, r.Policy)
 	}
 	return tw.Flush()
 }
@@ -230,7 +234,7 @@ func Ls(out io.Writer) error {
 			orphans = append(orphans, fmt.Sprintf("token %s %s (%s", t.ID, t.Name, why))
 		}
 	}
-	for _, gw := range []string{"", openshell.VMGateway} {
+	for _, gw := range installedGateways() {
 		for _, sb := range sandboxes[gw] {
 			if strings.HasPrefix(sb, "zero-") && !known(sb) {
 				orphans = append(orphans, fmt.Sprintf("sandbox %s (no workspace)%s", sb, adopt(sb)))

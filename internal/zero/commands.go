@@ -40,6 +40,9 @@ func (s *Sandbox) Up(out io.Writer) (int, error) {
 		return 0, err
 	}
 	defer lk.release()
+	if err := s.resolveRuntime(); err != nil {
+		return 0, err
+	}
 	return s.up(out)
 }
 
@@ -244,8 +247,11 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 // create makes the sandbox from the dev image with the embedded filesystem
 // policy (override with Z3R0_POLICY).
 func (s *Sandbox) create() error {
-	if s.gw != "" {
-		if err := s.write("gateway", s.gw, 0o600); err != nil {
+	if err := s.write("gateway", s.gw, 0o600); err != nil {
+		return err
+	}
+	if !isVM(s.gw) {
+		if err := s.write("runtime", s.Runtime, 0o600); err != nil {
 			return err
 		}
 	}
@@ -309,7 +315,7 @@ func (s *Sandbox) create() error {
 	// directories can be added later without a new sandbox. The VM driver has
 	// no input mount (ADR 0039).
 	mount := ""
-	if s.gw == "" && core.FileExists(s.stage()) {
+	if !isVM(s.gw) && core.FileExists(s.stage()) {
 		mount = s.stage()
 	}
 	done := step("creating the sandbox (the first time pulls the image)")
@@ -773,7 +779,7 @@ func (s *Sandbox) Pause(out io.Writer) error {
 	if !s.exists() {
 		return s.errNoSandbox()
 	}
-	if s.gw != "" {
+	if isVM(s.gw) {
 		// The VM driver loses /tmp, and with it the checkout, on stop (C50).
 		return fmt.Errorf("pause is not supported with --vm: the checkout would be lost; zero rm removes the sandbox")
 	}

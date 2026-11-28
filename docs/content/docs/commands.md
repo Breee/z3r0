@@ -34,7 +34,8 @@ workspace: developer (cwd)
 | `zero up` | creates the sandbox or reuses it, clones the repositories the first time, starts opencode inside |
 | `zero up --approve` | accepts a wider `.zero/policy.yaml` without the question |
 | `zero up --max-input MiB` | size limit for input directories, instructions and skills (default 100) |
-| `zero up --vm` | new sandbox as a MicroVM instead of a container |
+| `zero up --vm` | new sandbox as a MicroVM instead of a container; not with a runtime flag |
+| `zero up [--podman \| --docker-rootless \| --docker]` | chooses the runtime of a new sandbox; refused for one that already exists. An existing sandbox keeps its runtime until `zero rm` |
 | `zero status` | state of the sandbox, token, push gate |
 | `zero stop` | ends the port forward; the sandbox keeps running |
 | `zero pause` | stops the sandbox and revokes its token; files stay. Not available for `--vm` sandboxes |
@@ -71,12 +72,12 @@ Other lines you can see there:
 
 | Command | What it does |
 |---|---|
-| `zero opencode` | `up`, then opencode in this terminal; it runs inside the sandbox, in the first repository. Needs a terminal. `--web` opens the browser instead, like `zero web` (`zero attach` still works) |
+| `zero opencode` | `up`, then opencode in this terminal; it runs inside the sandbox, in the first repository. Needs a terminal. `--web` opens the browser instead, like `zero web` (`zero attach` still works). Takes `--podman`, `--docker-rootless` or `--docker` like `zero up` |
 | `zero run <prompt>` | `up`, then one prompt without the UI; opencode runs inside the sandbox and uses its default model |
 | `zero web` | `up`, then the opencode web UI in the browser. Home lists one session of the workspace's first repository under "Recent sessions"; open it to work in that directory. Other repositories: "Add project" with the path `/tmp/zero/<directory>` |
-| `zero vscode` | `up`, then VS Code with Remote-SSH on the sandbox (`zero code` still works) |
-| `zero copilot [ARG...]` | `up`, then the GitHub Copilot CLI inside the sandbox, in the first repository. Everything after `copilot` goes to the tool, so the workspace option comes before it (`zero -c app copilot`), for example `zero copilot -p "fix the test"`; without a terminal it needs arguments. It uses the Copilot login of the host's opencode and may reach `api.githubcopilot.com` only, so its built-in GitHub tools do not connect. A sandbox made before this command existed has no Copilot CLI: `zero rm`, then `zero up`. In a workspace with `models` (model proxy) it talks to the proxy instead, needs no Copilot login in the sandbox and needs a model: `zero copilot --model github_copilot/claude-haiku-4.5 -p "fix the test"`, or `model:` for the workspace in zero's config |
-| `zero claude [ARG...]` | `up`, then Claude Code inside the sandbox, in the first repository. Only in a workspace that uses the [model proxy](../policy/#models-through-the-model-proxy): it talks to the proxy, with no Anthropic login. Name a model: `zero claude --model github_copilot/claude-haiku-4.5 -p "fix the test"`, or `model:` for the workspace in zero's config. Everything after `claude` goes to the tool, so the workspace is `zero -c app claude`. Without a terminal it needs arguments. A sandbox made before needs `zero rm`, then `zero up` |
+| `zero vscode` | `up`, then VS Code with Remote-SSH on the sandbox (`zero code` still works). Takes a runtime flag like `zero up` |
+| `zero copilot [ARG...]` | `up`, then the GitHub Copilot CLI inside the sandbox, in the first repository. Everything after `copilot` goes to the tool, so the workspace option comes before it (`zero -c app copilot`), for example `zero copilot -p "fix the test"`; without a terminal it needs arguments. It uses the Copilot login of the host's opencode and may reach `api.githubcopilot.com` only, so its built-in GitHub tools do not connect. A sandbox made before this command existed has no Copilot CLI: `zero rm`, then `zero up`. In a workspace with `models` (model proxy) it talks to the proxy instead, needs no Copilot login in the sandbox and needs a model: `zero copilot --model github_copilot/claude-haiku-4.5 -p "fix the test"`, or `model:` for the workspace in zero's config. A runtime flag before the tool arguments picks the runtime |
+| `zero claude [ARG...]` | `up`, then Claude Code inside the sandbox, in the first repository. Only in a workspace that uses the [model proxy](../policy/#models-through-the-model-proxy): it talks to the proxy, with no Anthropic login. Name a model: `zero claude --model github_copilot/claude-haiku-4.5 -p "fix the test"`, or `model:` for the workspace in zero's config. Everything after `claude` goes to the tool, so the workspace is `zero -c app claude`. Without a terminal it needs arguments. A runtime flag before the tool arguments picks the runtime. A sandbox made before needs `zero rm`, then `zero up` |
 
 zero sets no model unless the workspace names one (`model:`, with the [model proxy](../policy/#models-through-the-model-proxy)). Without it opencode starts with its own default, a free model with a daily limit; when the limit is reached it says so instead of answering. `/models` in the UI lists the models and switches to the one you pick; or set `model` in an `opencode.json` of the repository (this is also what `zero run` uses). The GitHub Copilot models are in the list when the host's opencode had a Copilot login at the time the sandbox was created.
 
@@ -107,13 +108,13 @@ zero ls
 ```
 
 ```
-  WORKSPACE  STATUS   DIRS     TOKEN       POLICY
-  developer  running  2        gitlab 38h  ok
-* z3r0       none     1        -           -
-legend: * current workspace; TOKEN: forge and time left; POLICY: ok, or changed = the directories' .zero/policy.yaml differs from what runs; zero up applies it or says why not
+  WORKSPACE  STATUS   RUNTIME  DIRS  TOKEN       POLICY
+  developer  running  podman   2     gitlab 38h  ok
+* z3r0       none     docker    1     -           -
+legend: * current workspace; RUNTIME: the workspace's runtime, empty for a MicroVM sandbox; TOKEN: forge and time left; POLICY: ok, or changed = the directories' .zero/policy.yaml differs from what runs; zero up applies it or says why not
 ```
 
-`STATUS` is `running`, `paused`, `none` (no sandbox) or `unknown` (gateway not reachable). `POLICY` is `changed` when the `.zero/policy.yaml` in the directories differs from what the sandbox runs with; the next `zero up` applies it or says why it cannot; `-` when no policy is recorded (no sandbox yet). The legend goes to the error output, so a script reads rows only.
+`STATUS` is `running`, `paused`, `none` (no sandbox) or `unknown` (gateway not reachable). `RUNTIME` is the workspace's runtime from its state or config, empty for a MicroVM sandbox. `POLICY` is `changed` when the `.zero/policy.yaml` in the directories differs from what the sandbox runs with; the next `zero up` applies it or says why it cannot; `-` when no policy is recorded (no sandbox yet). The legend goes to the error output, so a script reads rows only.
 
 What is left over without a workspace gets a line each, with the command that removes it:
 
@@ -129,17 +130,12 @@ A token without a sandbox is revoked by `zero-cp` within 10 minutes.
 
 | Command | What it does |
 |---|---|
-| `sudo zero install [--podman \| --docker-rootless \| --docker]` | sets up the gateway, the container runtime (podman unless a flag says otherwise) and `zero-cp`; see [Getting started](../getting-started) |
-| `zero doctor` | checks the host setup and, inside a repository, the GitLab project settings |
+| `sudo zero install [--podman \| --docker-rootless \| --docker]` | finds the runtimes on the machine and asks which to set up; the flags choose them. Sets up one gateway per runtime and `zero-cp`; see [Getting started](../getting-started) |
+| `zero doctor` | checks every installed runtime and its gateway, the host setup and, inside a repository, the GitLab project settings |
 | `zero completion bash` | prints bash completion: `source <(zero completion bash)` |
 | `zero version` | prints the commit and date this build was made from; `zero --version` does the same |
 
-A command refuses an option or argument it does not know and exits with 2 before it starts anything:
-
-```
-$ zero up --bogus
-zero up: unknown option "--bogus" (options: --approve, --vm, --max-input N)
-```
+A command refuses an option or argument it does not know, and exits with 2 before it starts anything. It names the option and lists what the command accepts (`zero up --bogus`, for example). Two runtime flags, or a runtime flag with `--vm`, are refused the same way.
 
 A directory whose name starts with `-` is written as `./-name`.
 

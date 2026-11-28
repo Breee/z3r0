@@ -7,6 +7,8 @@ requirements: [Z-OS-3]
 
 # 0057 — Docker as a runtime next to podman, chosen by one setting
 
+Decision point 1 (the install-wide switch) is replaced by ADR 0061; the rest of this ADR stands.
+
 ## Context
 
 zero runs sandboxes with OpenShell's podman driver, rootless, under a separate user `openshell` (ADR 05). Many machines have Docker and no podman, and the opt-in parts already run under Docker (ADR 0051). OpenShell 0.1.8 has a Docker driver. PoC 29 showed a sandbox under it against a rootless and against a rootful daemon: sandbox Ready, agent uid 1000, a host outside the policy refused, both containers non-root with every capability dropped and no-new-privileges, the read-only input mount (ADR 0039) works (#167).

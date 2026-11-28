@@ -12,7 +12,10 @@ import (
 func TestCheckArgs(t *testing.T) {
 	ok := [][]string{
 		{"up"}, {"up", "--approve", "--vm", "--max-input", "200"},
-		{"opencode"}, {"opencode", "--tui"}, {"opencode", "--web"}, {"vscode"}, {"web"}, {"status"}, {"stop"}, {"pause"},
+		{"up", "--podman"}, {"up", "--docker-rootless", "--approve"}, {"up", "--docker"},
+		{"opencode"}, {"opencode", "--tui"}, {"opencode", "--web"}, {"opencode", "--podman"},
+		{"vscode"}, {"vscode", "--docker"}, {"web"}, {"status"}, {"stop"}, {"pause"},
+		{"copilot", "--podman", "-p", "fix it"}, {"claude", "--docker-rootless", "--model", "a/b"},
 		{"logs"}, {"logs", "-f"}, {"logs", "--follow"},
 		{"rm"}, {"rm", "-y"}, {"ls"}, {"switch"}, {"switch", "api"},
 		{"completion", "bash"}, {"install"}, {"install", "--podman"}, {"install", "--docker-rootless"}, {"install", "--docker"},
@@ -34,14 +37,18 @@ func TestCheckArgs(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"up", "--bogus"}, `zero up: unknown option "--bogus" (options: --approve, --vm, --max-input N)`},
+		{[]string{"up", "--bogus"}, `zero up: unknown option "--bogus" (options: --approve, --vm, --podman, --docker-rootless, --docker, --max-input N)`},
 		{[]string{"opencode", "--tui", "--web"}, "--tui or --web, not both"},
+		{[]string{"up", "--podman", "--docker"}, "one runtime flag at a time"},
+		{[]string{"opencode", "--podman", "--docker-rootless"}, "one runtime flag at a time"},
+		{[]string{"copilot", "--docker", "--podman"}, "one runtime flag at a time"},
+		{[]string{"up", "--podman", "--vm"}, "--vm and a runtime flag cannot be combined"},
 		{[]string{"up", "--aprove"}, `unknown option "--aprove"`},
 		{[]string{"up", "x"}, `zero up: takes no argument, got "x"`},
 		{[]string{"up", "--max-input"}, "--max-input needs a value"},
 		{[]string{"up", "--max-input", "big"}, "needs a number above 0"},
 		{[]string{"up", "--max-input", "0"}, "needs a number above 0"},
-		{[]string{"opencode", "-x"}, `zero opencode: unknown option "-x" (options: --tui, --web)`},
+		{[]string{"opencode", "-x"}, `zero opencode: unknown option "-x" (options: --tui, --web, --podman, --docker-rootless, --docker)`},
 		{[]string{"vscode", "x"}, "takes no argument"},
 		{[]string{"web", "--x"}, "unknown option"},
 		{[]string{"status", "-v"}, "unknown option"},
@@ -90,6 +97,20 @@ func TestCheckArgs(t *testing.T) {
 		if !strings.Contains(usageText, "\n  "+cmd) {
 			t.Errorf("%s is not in the usage text", cmd)
 		}
+	}
+}
+
+func TestRuntimeFlag(t *testing.T) {
+	rt, args := runtimeFlag([]string{"up", "--approve", "--docker-rootless", "--max-input", "200"})
+	if rt != "docker-rootless" || strings.Join(args, " ") != "up --approve --max-input 200" {
+		t.Errorf("runtimeFlag: %q %v", rt, args)
+	}
+	if rt, args := runtimeFlag([]string{"copilot", "-p", "fix it"}); rt != "" || strings.Join(args, " ") != "copilot -p fix it" {
+		t.Errorf("no flag: %q %v", rt, args)
+	}
+	t.Setenv("Z3R0_DRIVER", "vm")
+	if err := checkArgs("up", []string{"--podman"}); err == nil || !strings.Contains(err.Error(), "cannot be combined") {
+		t.Errorf("vm env with --podman: %v", err)
 	}
 }
 

@@ -135,6 +135,7 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 		Skills:       skills,
 		Models:       c.Workspaces[name].Models,
 		Model:        c.Workspaces[name].Model,
+		Runtime:      c.Workspaces[name].Runtime,
 		Providers:    c.Providers,
 		ProviderKeys: c.ProviderKeys,
 		Repo:         repo,
@@ -143,7 +144,7 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 		State:        filepath.Join(core.StateRoot(), "zero-"+name),
 		Host:         rt.HostAlias("zero-" + name),
 	}
-	s.setGateway(s.read("gateway"))
+	s.setGateway(stateGateway(s.State, s.Runtime))
 	return s
 }
 
@@ -321,7 +322,7 @@ func rmLeftover(out io.Writer, name string, yes bool) error {
 	if !workspace.NameRe.MatchString(name) {
 		return fmt.Errorf("no workspace %q (zero ls lists them)", name)
 	}
-	s.setGateway(s.read("gateway"))
+	s.setGateway(stateGateway(s.State, ""))
 	if !core.FileExists(s.State) && !s.exists() {
 		s.setGateway(openshell.VMGateway)
 	}

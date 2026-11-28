@@ -243,7 +243,7 @@ func (s *Sandbox) syncInputs(out io.Writer) error {
 		return nil
 	}
 	if what != "" {
-		if s.gw != "" {
+		if isVM(s.gw) {
 			return fmt.Errorf("%s are not supported on the %s gateway; use zero up without --vm", what, s.gw)
 		}
 		if s.exists() && s.read("input.mount") == "" {
