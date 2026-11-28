@@ -1,9 +1,9 @@
 #!/bin/sh
 # Add a second OpenShell gateway `openshell-vm` (MicroVM driver) next to the podman one (F16 step 1, D15).
 # Usage: sudo scripts/gateway-vm.sh <login-user>      remove: sudo scripts/gateway-vm.sh <login-user> --remove
-# Prereq: sudo zero install done (pinned OpenShell in $LIB); openshell in group kvm.
+# Prereq: sudo zero install done (pinned OpenShell in $LIB); zero in group kvm.
 set -eu
-LU="$1"; OU=openshell; PORT=17671; cd /
+LU="$1"; OU=zero; PORT=17671; cd /
 VER=0.1.10; LIB=/usr/local/lib/zero/openshell-$VER
 DRV_SHA=0518338eb001ea8592c2700d657a2bdd73b2849e9f1ef63ca211b2e205585e67
 LUID=$(id -u "$LU"); OUID=$(id -u "$OU"); OH=$(getent passwd "$OU" | cut -d: -f6); LH=$(getent passwd "$LU" | cut -d: -f6)
@@ -24,7 +24,7 @@ if [ ! -x "$LIB/openshell-driver-vm" ]; then
   tar -xzf "$T/$F" -C "$T"; install -m 755 "$T/openshell-driver-vm" "$LIB/openshell-driver-vm"; rm -rf "$T"
 fi
 
-# 1. gateway config + user unit for the openshell user (own name, port, state; shared TLS so the login user's client cert works)
+# 1. gateway config + user unit for the zero user (own name, port, state; shared TLS so the login user's client cert works)
 as "$OU" "$OUID" "$OH" tee "$OH/.config/openshell/gateway-vm.toml" >/dev/null <<TOML
 [openshell]
 version = 2

@@ -14,13 +14,11 @@ import (
 var runtimesFile = "/var/lib/zero/runtimes"
 
 // installedRuntimes reads the runtimes set up on this machine, in the order
-// written by install. A missing file is an install from before ADR 0061: only
-// podman was set up, on the gateway openshell. An existing empty file says
-// nothing is set up.
+// written by install. A missing or empty file says nothing is set up.
 func installedRuntimes() []string {
 	b, err := os.ReadFile(runtimesFile)
 	if err != nil {
-		return []string{core.DefaultRuntime}
+		return nil
 	}
 	var out []string
 	for _, line := range strings.Split(string(b), "\n") {
@@ -87,10 +85,6 @@ func stateGateway(dir, configured string) string {
 	}
 	if g, ok := openshell.Gateways[readState(dir, "runtime")]; ok {
 		return g
-	}
-	if core.FileExists(dir) {
-		// An old sandbox has no runtime state: it runs on podman.
-		return openshell.DefaultGateway
 	}
 	if g, ok := openshell.Gateways[configured]; ok {
 		return g

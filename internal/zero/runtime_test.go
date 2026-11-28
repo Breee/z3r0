@@ -15,8 +15,11 @@ func TestInstalledRuntimes(t *testing.T) {
 	old := runtimesFile
 	runtimesFile = filepath.Join(t.TempDir(), "runtimes")
 	t.Cleanup(func() { runtimesFile = old })
-	if got := installedRuntimes(); !slices.Equal(got, []string{"podman"}) {
+	if got := installedRuntimes(); len(got) != 0 {
 		t.Fatalf("missing file: %v", got)
+	}
+	if _, err := chooseRuntime("api", "", "", "", installedRuntimes()); err == nil || !strings.Contains(err.Error(), "no runtime is set up") {
+		t.Errorf("missing file: %v", err)
 	}
 	if err := os.WriteFile(runtimesFile, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -86,9 +89,9 @@ func TestStateGateway(t *testing.T) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// An old sandbox has a state dir but no runtime state.
-	if got := stateGateway(dir, "docker"); got != openshell.DefaultGateway {
-		t.Errorf("old sandbox: %q", got)
+	// A state dir alone names no gateway; the config decides.
+	if got := stateGateway(dir, "docker"); got != openshell.Gateways["docker"] {
+		t.Errorf("state dir, config: %q", got)
 	}
 	os.WriteFile(filepath.Join(dir, "runtime"), []byte("docker-rootless\n"), 0o600)
 	if got := stateGateway(dir, "docker"); got != openshell.Gateways["docker-rootless"] {

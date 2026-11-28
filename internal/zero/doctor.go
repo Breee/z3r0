@@ -60,7 +60,7 @@ func Doctor(out io.Writer) error {
 				}
 				check(name, "")
 				if rt == "docker" && gatewayInDockerGroup() {
-					fmt.Fprintln(out, "warn  runtime docker (rootful): the gateway's user can use the root daemon and is root on this host (ADR 0057); podman or rootless Docker is safer")
+					fmt.Fprintln(out, "warn  runtime docker (rootful): user "+core.SystemUser+" can use the root daemon and is root on this host (ADR 0057); podman or rootless Docker is safer")
 				}
 			})
 		}
@@ -150,7 +150,7 @@ func credentialStore() string {
 			}
 		}
 		if state == "" {
-			u, err := user.LookupId(strconv.Itoa(int(uid)))
+			u, err := user.Lookup(core.SystemUser)
 			if err != nil {
 				return err.Error()
 			}
@@ -188,9 +188,13 @@ func credentialStore() string {
 	return ""
 }
 
-// gatewayUser fails if the gateway runs as the login user: a sandbox breakout
-// would then reach the user's files and keys (F09).
+// gatewayUser fails unless the gateway runs as the dedicated system user: a
+// sandbox breakout must not reach the login user's files and keys (F09).
 func gatewayUser() string {
+	sys, err := user.Lookup(core.SystemUser)
+	if err != nil {
+		return "no user " + core.SystemUser + ": run: sudo zero install"
+	}
 	procs, _ := filepath.Glob("/proc/[0-9]*/comm")
 	found := false
 	for _, c := range procs {
@@ -203,8 +207,9 @@ func gatewayUser() string {
 		if err != nil {
 			continue
 		}
-		if fi.Sys().(*syscall.Stat_t).Uid == uint32(os.Getuid()) {
-			return "gateway runs as the login user; run it as a dedicated user"
+		uid := fi.Sys().(*syscall.Stat_t).Uid
+		if strconv.Itoa(int(uid)) != sys.Uid {
+			return "gateway runs as uid " + strconv.Itoa(int(uid)) + ", not user " + core.SystemUser + "; run: sudo zero install"
 		}
 	}
 	if !found {

@@ -31,7 +31,7 @@ make install   # as your user, not with sudo: builds bin/zero and bin/zero-cp, t
 `zero install` can be run again at any time. On a first install it asks which runtimes to set up, but only on a terminal; flags choose them without the question. Later runs keep the recorded set. With no terminal and no recorded set it takes every safe runtime it finds, never the rootful Docker daemon. It does this:
 
 1. downloads the pinned OpenShell release and checks its checksum
-2. creates the user `openshell`; the gateways and the container runtimes run under it, not under your login
+2. creates the user `zero`; the gateways and the container runtimes run under it, not under your login
 3. sets up each chosen runtime (podman: an image allowlist and its podman socket), one gateway per runtime
 4. starts the gateways and creates `/var/lib/zero/input`, the place input directories are handed over through
 5. gives your login the client certificate for every gateway
@@ -45,15 +45,15 @@ The sandboxes run in containers. On a terminal, the first `sudo zero install` sh
 
 | Command | Runtime | Note |
 |---|---|---|
-| `sudo zero install` | asks on a terminal the first time; keeps the recorded set after that; otherwise sets up podman and rootless Docker where found | podman runs rootless under the user `openshell` |
-| `sudo zero install --podman --docker-rootless` | podman and a rootless Docker daemon of the user `openshell` | rootless Docker needs `dockerd-rootless.sh` and `rootlesskit` |
+| `sudo zero install` | asks on a terminal the first time; keeps the recorded set after that; otherwise sets up podman and rootless Docker where found | podman runs rootless under the user `zero` |
+| `sudo zero install --podman --docker-rootless` | podman and a rootless Docker daemon of the user `zero` | rootless Docker needs `dockerd-rootless.sh` and `rootlesskit` |
 | `sudo zero install --docker` | adds the system's Docker daemon | **dangerous**, see below |
 
 Every installed runtime gets its own gateway (`openshell`, `openshell-docker`, `openshell-docker-root`) on its own port. `zero doctor` shows one line per runtime.
 
 Each workspace picks its runtime at the first `zero up`: a flag (`--podman`, `--docker-rootless` or `--docker`) wins, then `runtime:` in the workspace's config, then podman when it is installed, else the first installed runtime. The workspace keeps that runtime until `zero rm`; a flag or config value that names another one fails while the sandbox exists. To change it, run `zero rm` in that workspace, then `zero up --OTHER`. `zero ls` shows the runtime in its `RUNTIME` column.
 
-**`--docker` is dangerous.** The system's Docker daemon runs as root, and whoever may use its socket is root on this machine. With `--docker` the user `openshell` gets that socket. The sandbox itself is as closed as under the other runtimes, but a flaw in the gateway is then a way to root. Use it only where podman and rootless Docker are no option. `zero install` prints this warning and `zero doctor` repeats it.
+**`--docker` is dangerous.** The system's Docker daemon runs as root, and whoever may use its socket is root on this machine. With `--docker` the user `zero` gets that socket. The sandbox itself is as closed as under the other runtimes, but a flaw in the gateway is then a way to root. Use it only where podman and rootless Docker are no option. `zero install` prints this warning and `zero doctor` repeats it.
 
 Sandboxes of another runtime are not moved. Differences under Docker: there is no image allowlist (podman's `policy.json` has no Docker counterpart). With rootless Docker older than 29.10 an input directory on a `nosuid` filesystem cannot be mounted.
 
