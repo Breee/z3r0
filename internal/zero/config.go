@@ -11,7 +11,6 @@ import (
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/guidance/hostfiles"
-	"github.com/Breee/z3r0/internal/sandbox/openshell"
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
@@ -322,9 +321,13 @@ func rmLeftover(out io.Writer, name string, yes bool) error {
 	if !workspace.NameRe.MatchString(name) {
 		return fmt.Errorf("no workspace %q (zero ls lists them)", name)
 	}
-	s.setGateway(stateGateway(s.State, ""))
-	if !core.FileExists(s.State) && !s.exists() {
-		s.setGateway(openshell.VMGateway)
+	// The sandbox can sit on any installed gateway; the VM gateway is last,
+	// so it is also the fallback when none of them holds it.
+	for _, gw := range installedGateways() {
+		s.setGateway(gw)
+		if s.exists() {
+			break
+		}
 	}
 	if !core.FileExists(s.State) && !core.FileExists(s.stage()) && !s.exists() {
 		return fmt.Errorf("no workspace %q and nothing left of one (zero ls lists them)", name)

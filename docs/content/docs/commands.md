@@ -35,7 +35,7 @@ workspace: developer (cwd)
 | `zero up --approve` | accepts a wider `.zero/policy.yaml` without the question |
 | `zero up --max-input MiB` | size limit for input directories, instructions and skills (default 100) |
 | `zero up --vm` | new sandbox as a MicroVM instead of a container; not with a runtime flag |
-| `zero up [--podman \| --docker-rootless \| --docker]` | chooses the runtime of a new sandbox; refused for one that already exists. An existing sandbox keeps its runtime until `zero rm` |
+| `zero up [--podman \| --docker-rootless \| --docker]` | chooses the runtime of a new sandbox; refused for any one that already exists, including a MicroVM sandbox. An existing sandbox keeps its runtime until `zero rm` |
 | `zero status` | state of the sandbox, token, push gate |
 | `zero stop` | ends the port forward; the sandbox keeps running |
 | `zero pause` | stops the sandbox and revokes its token; files stay. Not available for `--vm` sandboxes |
@@ -130,7 +130,7 @@ A token without a sandbox is revoked by `zero-cp` within 10 minutes.
 
 | Command | What it does |
 |---|---|
-| `sudo zero install [--podman \| --docker-rootless \| --docker]` | finds the runtimes on the machine and asks which to set up; the flags choose them. Sets up one gateway per runtime and `zero-cp`; see [Getting started](../getting-started) |
+| `sudo zero install [--podman \| --docker-rootless \| --docker]` | asks which runtimes to set up on a first install, only on a terminal; the flags choose them, later runs keep the recorded set, and without a terminal or a recorded set every safe runtime found is set up. Sets up one gateway per runtime and `zero-cp`; see [Getting started](../getting-started) |
 | `zero doctor` | checks every installed runtime and its gateway, the host setup and, inside a repository, the GitLab project settings |
 | `zero completion bash` | prints bash completion: `source <(zero completion bash)` |
 | `zero version` | prints the commit and date this build was made from; `zero --version` does the same |
