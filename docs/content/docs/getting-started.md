@@ -41,7 +41,7 @@ make install   # as your user, not with sudo: builds bin/zero and bin/zero-cp, t
 
 ## Runtime
 
-The sandboxes run in containers. `zero install` asks which runtimes to set up on a first install, only on a terminal; flags choose them without the question. Later runs keep the recorded set. Without a terminal or a recorded set it takes podman and rootless Docker where found; the rootful Docker daemon is set up only when asked for explicitly:
+The sandboxes run in containers. On a terminal, the first `sudo zero install` shows a screen with the runtimes found; space ticks, enter sets them up, esc cancels. Flags choose them without the question. Later runs keep the recorded set. Without a terminal or a recorded set it takes podman and rootless Docker where found; the rootful Docker daemon is set up only when asked for explicitly:
 
 | Command | Runtime | Note |
 |---|---|---|

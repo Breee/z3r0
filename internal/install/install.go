@@ -1,16 +1,18 @@
 package install
 
 import (
+	"context"
 	_ "embed"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/Breee/z3r0/internal/core"
-
-	"charm.land/huh/v2"
 )
 
 //go:embed install.sh
@@ -22,20 +24,46 @@ type Runtime struct {
 	Text string
 }
 
+var runtimeText = map[string]string{
+	"podman":          "the user's podman socket and the image allowlist",
+	"docker-rootless": "Docker as the gateway user, without root",
+	"docker":          "DANGER: the gateway's user gets the root daemon's socket: root on this host",
+}
+
+// candidates lists the runtimes in the order zero offers them, with the
+// reason a runtime cannot be used on this host.
+func candidates() []Candidate {
+	podman := Candidate{Name: "podman"}
+	if _, err := exec.LookPath("podman"); err == nil {
+		podman.Found = true
+	} else {
+		podman.Missing = "podman is not in PATH"
+	}
+	rootless := Candidate{Name: "docker-rootless"}
+	if _, err := exec.LookPath("dockerd-rootless.sh"); err != nil {
+		rootless.Missing = "dockerd-rootless.sh is not in PATH"
+	} else if _, err := exec.LookPath("rootlesskit"); err != nil {
+		rootless.Missing = "rootlesskit is not in PATH"
+	} else {
+		rootless.Found = true
+	}
+	docker := Candidate{Name: "docker"}
+	if _, err := exec.LookPath("docker"); err != nil {
+		docker.Missing = "docker is not in PATH"
+	} else if _, err := os.Stat("/var/run/docker.sock"); err != nil {
+		docker.Missing = "no /var/run/docker.sock"
+	} else {
+		docker.Found = true
+	}
+	return []Candidate{podman, rootless, docker}
+}
+
 // Found lists the runtimes this host can run, in the order zero offers them.
 func Found() []Runtime {
 	var out []Runtime
-	if _, err := exec.LookPath("podman"); err == nil {
-		out = append(out, Runtime{"podman", "the user's podman socket and the image allowlist"})
-	}
-	if _, err := exec.LookPath("dockerd-rootless.sh"); err == nil {
-		if _, err := exec.LookPath("rootlesskit"); err == nil {
-			out = append(out, Runtime{"docker-rootless", "Docker as the gateway user, without root"})
-		}
-	}
-	if _, err := exec.LookPath("docker"); err == nil {
-		if _, err := os.Stat("/var/run/docker.sock"); err == nil {
-			out = append(out, Runtime{"docker", "DANGER: the gateway's user gets the root daemon's socket: root on this host"})
+	for _, c := range candidates() {
+		if c.Found {
+			out = append(out, Runtime{c.Name, runtimeText[c.Name]})
 		}
 	}
 	return out
@@ -81,33 +109,42 @@ func Install(runtimes []string) error {
 // ask is the first-install question at a terminal. Podman and rootless Docker
 // are ticked; rootful Docker is left off and labelled with its danger.
 func ask() ([]string, error) {
-	found := Found()
-	if len(found) == 0 {
+	list := candidates()
+	found := false
+	for _, c := range list {
+		found = found || c.Found
+	}
+	if !found {
 		return nil, fmt.Errorf("no runtime found; name one: sudo zero install --podman | --docker-rootless | --docker")
 	}
-	var opts []huh.Option[string]
-	chosen := []string{}
-	for _, r := range found {
-		on := r.Name != "docker"
-		opts = append(opts, huh.NewOption(r.Text, r.Name).Selected(on))
-		if on {
-			chosen = append(chosen, r.Name)
-		}
-	}
-	// Without Height, huh hides options (caveat C63).
-	field := huh.NewMultiSelect[string]().Title("Runtimes to set up").
-		Options(opts...).Height(2*len(opts) + 5).Value(&chosen).
-		Validate(func(v []string) error {
-			if len(v) == 0 {
-				return errors.New("select at least one runtime")
-			}
-			return nil
-		})
-	if err := huh.NewForm(huh.NewGroup(field)).WithOutput(os.Stderr).Run(); err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return nil, errors.New("stopped; nothing changed")
-		}
+	m := newAsk(list, 0, 0)
+	m.version = openShellVersion()
+	res, err := tea.NewProgram(m).Run()
+	if err != nil {
 		return nil, err
 	}
-	return chosen, nil
+	a := res.(askModel)
+	if a.Canceled() {
+		return nil, errors.New("stopped; nothing changed")
+	}
+	return a.Selected(), nil
+}
+
+// openShellVersion is the installed client's version, or empty when it cannot
+// be asked for quickly.
+func openShellVersion() string {
+	if _, err := exec.LookPath("openshell"); err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "openshell", "--version").CombinedOutput()
+	if err != nil {
+		return ""
+	}
+	fields := strings.Fields(strings.SplitN(string(out), "\n", 2)[0])
+	if len(fields) == 0 {
+		return ""
+	}
+	return askClip(fields[len(fields)-1], 16)
 }
