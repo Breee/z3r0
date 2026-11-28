@@ -6,7 +6,10 @@ If you hit a limitation that may be a bug, a design flaw, or something that woul
 
 1. Stop. Do not work around it (no relaxed policy flags, path tricks, disabled checks, retries that hide the error).
 2. Write it down: `ai-docs/caveats.md` entry (C-number) with the exact symptom and versions.
-3. Write a submittable bug report: `ai-docs/upstream/<project>-<slug>.md` (upstream issue template, repro, expected vs actual, versions). Check for an existing upstream issue first and link it.
+3. Look upstream, in this order, and write the result into the caveat:
+   1. Is there a newer version that fixes it? Read its release notes and try it (PoC, no sudo needed for a throwaway gateway).
+   2. Else: is there an open issue or pull request that fixes it? Link it.
+   3. Else: write a submittable bug report: `ai-docs/upstream/<project>-<slug>.md` (upstream issue template, repro, expected vs actual, versions). It gets reported.
 4. Tell the user and let them decide. A documented, intended config option may only be used if the user approves it as a decision (new ADR in `docs/adr/`).
 
 ## HARD RULE: research and PoC before building
