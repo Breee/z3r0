@@ -17,7 +17,7 @@ Rules:
 - The workspace comes from `-c`, else `ZERO_CONTEXT`, else the current directory, else the current context (workspaces spec, section 4).
 - A second run asks nothing.
 
-`up`, `opencode`, `vscode`, `copilot`, `claude` and `run` take one of `--podman`, `--docker-rootless` or `--docker` for the runtime of a new workspace, which is kept until `zero rm` (#180); `web` takes no runtime flag (use `opencode --web`). Two runtime flags, or a runtime flag with `--vm`, are errors with exit 2. `zero install` takes the same flags to choose which runtimes to set up; without them it asks on a first install at a terminal, else keeps the recorded set, else sets up every safe runtime found.
+`up`, `opencode`, `vscode`, `copilot`, `claude` and `run` take one of `--podman`, `--docker-rootless` or `--docker` for the runtime of a new workspace, which is kept until `zero rm` (#180); `web` takes no runtime flag (use `opencode --web`). Two runtime flags, or a runtime flag with `--vm`, are errors with exit 2. `zero install` takes the same flags to choose which runtimes to set up; on a terminal the first `sudo zero install` shows a screen with the runtimes found: space ticks, enter sets them up, esc cancels; without a terminal it keeps the recorded set, else sets up every safe runtime found.
 
 On a terminal the help, `zero ls` and the picker of `zero switch` are coloured: headings and the current workspace bold, command names cyan, the status green (running), yellow (paused) or faint. The web UI colours the status the same way. Piped, with `NO_COLOR` set or with `TERM=dumb` the same text comes without colour; words, columns and exit codes are the same in both forms.
 
