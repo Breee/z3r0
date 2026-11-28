@@ -4,7 +4,7 @@
 # $3 is the runtime (ADR 0057): podman, docker-rootless, docker; empty keeps
 # the installed one (podman on a first install).
 set -eu
-LU="$1"; OU=openshell; VER=0.1.8
+LU="$1"; OU=openshell; VER=0.1.10
 RT="${3:-}"
 PREV=$(cat /var/lib/zero/runtime 2>/dev/null || echo podman)
 case $PREV in podman|docker-rootless|docker) ;; *)
@@ -45,8 +45,8 @@ if [ ! -x "$LIB/openshell-gateway" ]; then
   curl -fsSL -o "$T/cli.tgz" "$BASE/openshell-x86_64-unknown-linux-musl.tar.gz"
   curl -fsSL -o "$T/gw.tgz" "$BASE/openshell-gateway-x86_64-unknown-linux-gnu.tar.gz"
   sha256sum -c - <<SUM
-87f5c41d396dcd36b4c30a7b5e6f41643a656cb31a82b0edbb00319c9a719c2d  $T/cli.tgz
-d2e5e7f80811b7cfbad0d48f0b561ea5e301401d311e4402bbfc419b3d08cbd3  $T/gw.tgz
+2467a09d839bb9af43bf1d649d72e77e596578cbd8e567b6e55a0c504c222f5f  $T/cli.tgz
+2d609a3fa586aacdd29834f66379bb6ec565549a6dc572285115d2c129d078ac  $T/gw.tgz
 SUM
   mkdir -p "$LIB"
   tar -xzf "$T/cli.tgz" -C "$LIB" openshell
@@ -99,6 +99,7 @@ as tee "$OH/.config/containers/policy.json" >/dev/null <<'JSON'
       "ghcr.io/uniget-org": [{"type": "insecureAcceptAnything"}],
       "ghcr.io/breee/z3r0-dev": [{"type": "insecureAcceptAnything"}],
       "nvcr.io": [{"type": "insecureAcceptAnything"}],
+      "quay.io/ai-openshell": [{"type": "insecureAcceptAnything"}],
       "docker.io/library": [{"type": "insecureAcceptAnything"}]
     },
     "containers-storage": {"": [{"type": "insecureAcceptAnything"}]},

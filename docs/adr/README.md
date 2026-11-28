@@ -64,3 +64,4 @@ MADR format. One file per decision: `NNNN-<slug>.md`, front matter `status`, `da
 | [60](0060-provider-interfaces-and-packages-by-component.md) | 2026-11-28 | Provider interfaces by requirement; packages by component | Z-INV-1, Z-INV-2 |
 | [61](0061-a-runtime-per-workspace-one-gateway-per-runtime.md) | 2026-11-28 | Proposed: a runtime per workspace; one gateway per runtime | Z-OS-3 |
 | [62](0062-zeros-control-plane-signs-the-user-in-to-the-parts.md) | 2026-11-28 | Proposed: zero-cp is the OpenID provider that signs the user in to the parts | Z-INV-1 |
+| [63](0063-openshell-0-1-10-images-from-quay-io-ai-openshell.md) | 2026-11-28 | OpenShell 0.1.10; its images from quay.io/ai-openshell allowed under podman | Z-OS-3 |

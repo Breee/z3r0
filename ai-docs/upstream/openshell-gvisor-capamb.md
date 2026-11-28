@@ -1,6 +1,6 @@
 # Sandbox does not start under gVisor: `/proc/self/status is missing CapAmb`
 
-Project: NVIDIA/OpenShell — versions 0.1.8 and 0.1.10 (gateway and Docker driver; gVisor `runsc` release-20251020.0; Docker 29.5.2 rootless; Ubuntu 26.04). Caveat C64. No existing issue found (web search "OpenShell gVisor CapAmb", 2026-11-28). Related: #981 (gVisor isolation with supervisor and agent in separate pods), #1305 (split `openshell-sandbox` into proxy and runtime crates).
+Project: NVIDIA/OpenShell — versions 0.1.8 and 0.1.10 (gateway and Docker driver; gVisor `runsc` release-20251020.0; Docker 29.5.2 rootless; Ubuntu 26.04). Caveat C64. Reported: https://github.com/ai-openshell/openshell/issues/6051 (2026-11-28). Related: #981 (gVisor isolation with supervisor and agent in separate pods), #1305 (split `openshell-sandbox` into proxy and runtime crates).
 
 ## What
 
