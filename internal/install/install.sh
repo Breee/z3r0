@@ -2,7 +2,8 @@
 # zero install: one OpenShell gateway per runtime, under dedicated user `openshell`;
 # the login user only gets the mTLS client cert (F09, F15). Idempotent. Run as root.
 # $3 is a space-separated list of runtimes (ADR 0061): podman, docker-rootless,
-# docker; empty keeps /var/lib/zero/runtimes (podman on a first install).
+# docker; empty keeps /var/lib/zero/runtimes (first installs pass the detected
+# safe runtimes from install.go).
 set -eu
 LU="$1"; EXE="${2:-}"; OU=openshell; VER=0.1.10
 RTS_IN="${3:-}"
@@ -11,30 +12,6 @@ RT_FILE=/var/lib/zero/runtimes
 DOWN=
 OK=
 GLIST=
-
-# Before anything changes: the gateway `openshell` becomes the podman gateway
-# again; sandboxes made under the Docker driver would be stranded there (C62).
-if [ -f "$OLD" ]; then
-  old=$(cat "$OLD" 2>/dev/null || true)
-  case $old in
-    docker-rootless|docker)
-      if boxes=$(sudo -u "$LU" openshell --gateway openshell sandbox list 2>&1); then
-        boxes=$(printf '%s\n' "$boxes" | tail -n +2)  # the first line is the header
-        [ -z "$boxes" ] || stuck="$boxes"
-      else
-        stuck=cannot-ask
-      fi
-      if [ -n "${stuck:-}" ]; then
-        echo "zero install: the gateway openshell still holds sandboxes made under $old; remove them first: zero rm in each workspace (zero ls shows them), then run this again" >&2
-        exit 1
-      fi
-      ;;
-  esac
-fi
-trap 'rc=$?; if [ $rc -ne 0 ]; then echo "zero install: failed; run it again to finish the setup" >&2; [ -z "$DOWN" ] || echo "zero install: stopped gateways stay down until it succeeds: $DOWN" >&2; fi' EXIT
-BASE="https://github.com/ai-openshell/openshell/releases/download/v$VER"
-LIB="/usr/local/lib/zero/openshell-$VER"
-cd /
 
 # Runtime names: validate a list and add each name once.
 add() {
@@ -53,6 +30,37 @@ if [ -z "$RTS" ]; then
     add podman
   fi
 fi
+# Before anything changes: no runtime, no gateway, nothing to stop or start.
+if [ -z "$RTS" ]; then
+  echo "zero install: no runtime chosen and none found; install podman or rootless Docker, or name one: --podman, --docker-rootless, --docker" >&2
+  exit 1
+fi
+
+# Before anything changes: the gateway `openshell` becomes the podman gateway
+# again; sandboxes made under the Docker driver would be stranded there (C62).
+if [ -f "$OLD" ]; then
+  old=$(cat "$OLD" 2>/dev/null || true)
+  case $old in
+    docker-rootless|docker)
+      # Only a list that answers counts: a gateway that is down holds nothing
+      # that could be stranded.
+      if boxes=$(sudo -u "$LU" openshell --gateway openshell sandbox list 2>/dev/null); then
+        boxes=$(printf '%s\n' "$boxes" | tail -n +2)  # the first line is the header
+        [ -z "$boxes" ] || stuck="$boxes"
+      else
+        echo "zero install: could not ask the gateway openshell for its sandboxes; going on" >&2
+      fi
+      if [ -n "${stuck:-}" ]; then
+        echo "zero install: the gateway openshell still holds sandboxes made under $old; remove them first: zero rm in each workspace (zero ls shows them), then run this again" >&2
+        exit 1
+      fi
+      ;;
+  esac
+fi
+trap 'rc=$?; if [ $rc -ne 0 ]; then echo "zero install: failed; run it again to finish the setup" >&2; [ -z "$DOWN" ] || echo "zero install: stopped gateways stay down until it succeeds: $DOWN" >&2; fi' EXIT
+BASE="https://github.com/ai-openshell/openshell/releases/download/v$VER"
+LIB="/usr/local/lib/zero/openshell-$VER"
+cd /
 
 # The fixed table (ADR 0061): name, port, unit, config, state, driver, socket,
 # dependency unit (- for none), PrivateTmp. Each gateway has its own port,
@@ -116,6 +124,22 @@ grep -q "^$OU:" /etc/subuid || usermod --add-subuids 200000-265535 "$OU"
 grep -q "^$OU:" /etc/subgid || usermod --add-subgids 200000-265535 "$OU"
 loginctl enable-linger "$OU"
 OUID=$(id -u "$OU"); OH=$(getent passwd "$OU" | cut -d: -f6); LH=$(getent passwd "$LU" | cut -d: -f6)
+
+# A gateway that is about to be disabled must not hold sandboxes: disabling it
+# strands them (C62). Ask as the login user; a gateway that cannot answer is
+# already down and holds nothing we can strand.
+for rt in podman docker-rootless docker; do
+  case " $RTS " in *" $rt "*) continue;; esac
+  set -- $(runtime_fields "$rt"); name=$1
+  if boxes=$(sudo -u "$LU" openshell --gateway "$name" sandbox list 2>/dev/null); then
+    boxes=$(printf '%s\n' "$boxes" | tail -n +2)  # the first line is the header
+    if [ -n "$boxes" ]; then
+      echo "zero install: the gateway $name still holds sandboxes; remove them first: zero rm in each workspace (zero ls shows them), then run this again" >&2
+      exit 1
+    fi
+  fi
+done
+
 chmod 700 "$OH"
 as() { sudo -u "$OU" env HOME="$OH" XDG_RUNTIME_DIR="/run/user/$OUID" XDG_CONFIG_HOME="$OH/.config" "$@"; }
 # put VAR FILE: stdin becomes FILE of the gateway's user; VAR=1 when it changed

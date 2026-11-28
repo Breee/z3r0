@@ -28,7 +28,7 @@ git clone https://github.com/Breee/z3r0 && cd z3r0
 make install   # as your user, not with sudo: builds bin/zero and bin/zero-cp, then runs sudo bin/zero install
 ```
 
-`zero install` can be run again at any time. It finds the runtimes on the machine and asks which to set up; flags choose them without the question. It does this:
+`zero install` can be run again at any time. On a first install it asks which runtimes to set up, but only on a terminal; flags choose them without the question. Later runs keep the recorded set. With no terminal and no recorded set it takes every safe runtime it finds, never the rootful Docker daemon. It does this:
 
 1. downloads the pinned OpenShell release and checks its checksum
 2. creates the user `openshell`; the gateways and the container runtimes run under it, not under your login
@@ -41,11 +41,11 @@ make install   # as your user, not with sudo: builds bin/zero and bin/zero-cp, t
 
 ## Runtime
 
-The sandboxes run in containers. `zero install` finds the runtimes on the machine and asks which to set up. Flags choose them without the question; the rootful Docker daemon is set up only when asked for explicitly:
+The sandboxes run in containers. `zero install` asks which runtimes to set up on a first install, only on a terminal; flags choose them without the question. Later runs keep the recorded set. Without a terminal or a recorded set it takes podman and rootless Docker where found; the rootful Docker daemon is set up only when asked for explicitly:
 
 | Command | Runtime | Note |
 |---|---|---|
-| `sudo zero install` | asks; sets up what it finds, podman by default | podman runs rootless under the user `openshell` |
+| `sudo zero install` | asks on a terminal the first time; keeps the recorded set after that; otherwise sets up podman and rootless Docker where found | podman runs rootless under the user `openshell` |
 | `sudo zero install --podman --docker-rootless` | podman and a rootless Docker daemon of the user `openshell` | rootless Docker needs `dockerd-rootless.sh` and `rootlesskit` |
 | `sudo zero install --docker` | adds the system's Docker daemon | **dangerous**, see below |
 

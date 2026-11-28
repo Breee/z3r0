@@ -39,17 +39,6 @@ func GatewayName(gw string) string {
 	return gw
 }
 
-// RuntimeName is the runtime a gateway serves; "" for a gateway that serves no
-// container runtime (the VM gateway).
-func RuntimeName(gw string) string {
-	for _, rt := range core.Runtimes {
-		if Gateways[rt] == gw {
-			return rt
-		}
-	}
-	return ""
-}
-
 func (Provider) Name() string { return "openshell" }
 
 func (Provider) Exists(name string) bool {

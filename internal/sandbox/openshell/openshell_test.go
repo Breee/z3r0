@@ -20,15 +20,6 @@ func TestRuntimeGateways(t *testing.T) {
 	if !slices.Equal(core.Runtimes, []string{"podman", "docker-rootless", "docker"}) {
 		t.Errorf("runtimes = %v", core.Runtimes)
 	}
-	for _, rt := range core.Runtimes {
-		gw := Gateways[rt]
-		if gw == "" || RuntimeName(gw) != rt {
-			t.Errorf("gateway of %s = %q, reverse = %q", rt, gw, RuntimeName(gw))
-		}
-	}
-	if RuntimeName(VMGateway) != "" || RuntimeName("other") != "" {
-		t.Error("VM or unknown gateway names a runtime")
-	}
 	if GatewayName("") != DefaultGateway || GatewayName("other") != "other" {
 		t.Error("GatewayName does not pin the default")
 	}

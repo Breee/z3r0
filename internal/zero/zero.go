@@ -86,6 +86,11 @@ func (s *Sandbox) setGateway(gw string) {
 // brought up. The VM gateway is separate and has no container runtime.
 func (s *Sandbox) resolveRuntime() error {
 	if isVM(s.gw) {
+		// A container runtime flag cannot move a sandbox that already runs
+		// as a MicroVM.
+		if s.WantRuntime != "" && s.exists() {
+			return fmt.Errorf("workspace %s runs on the MicroVM gateway; zero rm first to change the runtime", strings.TrimPrefix(s.Name, "zero-"))
+		}
 		return nil
 	}
 	recorded := ""

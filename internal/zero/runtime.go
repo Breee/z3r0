@@ -15,7 +15,8 @@ var runtimesFile = "/var/lib/zero/runtimes"
 
 // installedRuntimes reads the runtimes set up on this machine, in the order
 // written by install. A missing file is an install from before ADR 0061: only
-// podman was set up, on the gateway openshell.
+// podman was set up, on the gateway openshell. An existing empty file says
+// nothing is set up.
 func installedRuntimes() []string {
 	b, err := os.ReadFile(runtimesFile)
 	if err != nil {
@@ -53,6 +54,9 @@ func installedGateways() []string {
 // sandbox takes the flag, else the config, else podman when it is installed,
 // else the first installed runtime.
 func chooseRuntime(name, flag, configured, recorded string, installed []string) (string, error) {
+	if len(installed) == 0 {
+		return "", fmt.Errorf("no runtime is set up; run: sudo zero install")
+	}
 	want := flag
 	if want == "" {
 		want = configured
@@ -65,7 +69,7 @@ func chooseRuntime(name, flag, configured, recorded string, installed []string) 
 	}
 	if want == "" {
 		want = core.DefaultRuntime
-		if !slices.Contains(installed, want) && len(installed) > 0 {
+		if !slices.Contains(installed, want) {
 			want = installed[0]
 		}
 	}

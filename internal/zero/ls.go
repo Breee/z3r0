@@ -116,6 +116,9 @@ func loadOverview() (*overview, error) {
 		if runtime == "" {
 			runtime = c.Workspaces[n].Runtime
 		}
+		if isVM(gw) {
+			runtime = "" // a MicroVM sandbox has no container runtime
+		}
 		status := "none"
 		if l, ok := sandboxes[gw]; !ok {
 			status = "unknown"

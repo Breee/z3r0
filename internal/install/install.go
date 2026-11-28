@@ -43,18 +43,28 @@ func Found() []Runtime {
 
 // Install sets up the host (one OpenShell gateway per runtime) for the user
 // who invoked sudo. It must run as root. Empty runtimes keeps the recorded
-// set, or asks on a first install at a terminal (ADR 0061).
+// set, or asks on a first install at a terminal; without a terminal it takes
+// every safe runtime found (ADR 0061).
 func Install(runtimes []string) error {
 	lu := os.Getenv("SUDO_USER")
 	if os.Geteuid() != 0 || lu == "" || lu == "root" {
 		return fmt.Errorf("run as: sudo zero install")
 	}
-	if len(runtimes) == 0 && core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stderr) {
+	if len(runtimes) == 0 {
 		if _, err := os.Stat("/var/lib/zero/runtimes"); errors.Is(err, os.ErrNotExist) {
-			var err error
-			runtimes, err = ask()
-			if err != nil {
-				return err
+			if core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stderr) {
+				var err error
+				runtimes, err = ask()
+				if err != nil {
+					return err
+				}
+			} else {
+				// Rootful Docker is only ever set up when asked for explicitly.
+				for _, r := range Found() {
+					if r.Name != "docker" {
+						runtimes = append(runtimes, r.Name)
+					}
+				}
 			}
 		}
 	}
