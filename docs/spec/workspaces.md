@@ -33,7 +33,7 @@ workspaces:
 
 Runtime state stays per workspace: `~/.local/state/zero/zero-<name>/` (port, forge token id, policy sha, lock, `runtime`, `gateway`). Sandbox name `zero-<name>`.
 
-`runtime` (ADR 0061) is written when the sandbox is created. A flag at the first `zero up`, then `runtime:` in the config, then podman when installed, else the first installed runtime decides it. An existing sandbox keeps its runtime until `zero rm`; state without a `runtime` file is an old podman sandbox on gateway `openshell`. Each runtime has its own gateway, named in the `gateway` state file. `zero ls` shows the runtime in the `RUNTIME` column.
+`runtime` (ADR 0061) is written when the sandbox is created. A flag at the first `zero up`, then `runtime:` in the config, then podman when installed, else the first installed runtime decides it. An existing sandbox keeps its runtime until `zero rm`. Each runtime has its own gateway, named in the `gateway` state file; state without `runtime` or `gateway` files uses the configured gateway, or `openshell` when none is configured. With no `/var/lib/zero/runtimes` file nothing is set up and `zero up` asks for `sudo zero install`. `zero ls` shows the runtime in the `RUNTIME` column.
 
 `tools` (optional, built in #132, ADR 0043) lists the GitLab MCP tools of a workspace:
 

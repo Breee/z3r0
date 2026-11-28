@@ -1,17 +1,23 @@
 #!/bin/sh
-# zero install: one OpenShell gateway per runtime, under dedicated user `openshell`;
+# zero install: one OpenShell gateway per runtime, under dedicated user `zero`;
 # the login user only gets the mTLS client cert (F09, F15). Idempotent. Run as root.
 # $3 is a space-separated list of runtimes (ADR 0061): podman, docker-rootless,
 # docker; empty keeps /var/lib/zero/runtimes (first installs pass the detected
 # safe runtimes from install.go).
 set -eu
-LU="$1"; EXE="${2:-}"; OU=openshell; VER=0.1.10
+LU="$1"; EXE="${2:-}"; OU=zero; VER=0.1.10
 RTS_IN="${3:-}"
-OLD=/var/lib/zero/runtime
 RT_FILE=/var/lib/zero/runtimes
+UFILE=/var/lib/zero/user
 DOWN=
 OK=
 GLIST=
+
+# A user zero that zero install did not create is not ours to take over.
+if id "$OU" >/dev/null 2>&1 && [ ! -f "$UFILE" ]; then
+  echo "zero install: a user named $OU already exists and was not made by zero install; remove or rename it, then run this again" >&2
+  exit 1
+fi
 
 # Runtime names: validate a list and add each name once.
 add() {
@@ -36,27 +42,6 @@ if [ -z "$RTS" ]; then
   exit 1
 fi
 
-# Before anything changes: the gateway `openshell` becomes the podman gateway
-# again; sandboxes made under the Docker driver would be stranded there (C62).
-if [ -f "$OLD" ]; then
-  old=$(cat "$OLD" 2>/dev/null || true)
-  case $old in
-    docker-rootless|docker)
-      # Only a list that answers counts: a gateway that is down holds nothing
-      # that could be stranded.
-      if boxes=$(sudo -u "$LU" openshell --gateway openshell sandbox list 2>/dev/null); then
-        boxes=$(printf '%s\n' "$boxes" | tail -n +2)  # the first line is the header
-        [ -z "$boxes" ] || stuck="$boxes"
-      else
-        echo "zero install: could not ask the gateway openshell for its sandboxes; going on" >&2
-      fi
-      if [ -n "${stuck:-}" ]; then
-        echo "zero install: the gateway openshell still holds sandboxes made under $old; remove them first: zero rm in each workspace (zero ls shows them), then run this again" >&2
-        exit 1
-      fi
-      ;;
-  esac
-fi
 trap 'rc=$?; if [ $rc -ne 0 ]; then echo "zero install: failed; run it again to finish the setup" >&2; [ -z "$DOWN" ] || echo "zero install: stopped gateways stay down until it succeeds: $DOWN" >&2; fi' EXIT
 BASE="https://github.com/ai-openshell/openshell/releases/download/v$VER"
 LIB="/usr/local/lib/zero/openshell-$VER"
@@ -119,7 +104,11 @@ fi
 ln -sfn "$LIB/openshell" /usr/local/bin/openshell
 
 # 2. dedicated user with subuids, lingering user manager
-id "$OU" >/dev/null 2>&1 || useradd -m -s /usr/sbin/nologin "$OU"
+if ! id "$OU" >/dev/null 2>&1; then
+  useradd -m -s /usr/sbin/nologin "$OU"
+  mkdir -p /var/lib/zero
+  printf '%s\n' "$OU" > "$UFILE"
+fi
 grep -q "^$OU:" /etc/subuid || usermod --add-subuids 200000-265535 "$OU"
 grep -q "^$OU:" /etc/subgid || usermod --add-subgids 200000-265535 "$OU"
 loginctl enable-linger "$OU"
@@ -404,10 +393,11 @@ if [ -S "/run/user/$LUID/bus" ]; then
 else
   echo "zero install: no user session bus for $LU; zero up will start zero-cp"
 fi
-# Only gateways that answered are recorded; the old single-runtime file is
-# removed once the whole install succeeded.
+# Only gateways that answered are recorded.
 : > "$RT_FILE"
 for rt in $OK; do echo "$rt" >> "$RT_FILE"; done
-rm -f "$OLD"
 [ -n "$GLIST" ] || GLIST=none
 echo "zero install: done (gateways as $OU: $GLIST, OpenShell $VER). Next: zero doctor"
+if id openshell >/dev/null 2>&1; then
+  echo "zero install: the old user openshell is no longer used; remove it with: sudo loginctl disable-linger openshell; sudo userdel -r openshell"
+fi

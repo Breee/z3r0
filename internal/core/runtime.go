@@ -7,6 +7,9 @@ var Runtimes = []string{"podman", "docker-rootless", "docker"}
 // DefaultRuntime is the runtime of a workspace that does not choose one.
 const DefaultRuntime = "podman"
 
+// SystemUser is the dedicated Unix user zero install creates for the gateways.
+const SystemUser = "zero"
+
 // Runtime is the sandbox substrate zero runs on. zero owns the workflow,
 // credentials and policy intent; a Runtime only executes them.
 type Runtime interface {
