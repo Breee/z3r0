@@ -4,8 +4,8 @@
 # Prereq: sudo zero install done (pinned OpenShell in $LIB); openshell in group kvm.
 set -eu
 LU="$1"; OU=openshell; PORT=17671; cd /
-VER=0.1.8; LIB=/usr/local/lib/zero/openshell-$VER
-DRV_SHA=6e85ae05b7330520dbdc6589d30fc4825f76be7ff3ca7ed201243fe3eda37418
+VER=0.1.10; LIB=/usr/local/lib/zero/openshell-$VER
+DRV_SHA=0518338eb001ea8592c2700d657a2bdd73b2849e9f1ef63ca211b2e205585e67
 LUID=$(id -u "$LU"); OUID=$(id -u "$OU"); OH=$(getent passwd "$OU" | cut -d: -f6); LH=$(getent passwd "$LU" | cut -d: -f6)
 as() { u=$1; id=$2; h=$3; shift 3; sudo -u "$u" env HOME="$h" XDG_RUNTIME_DIR=/run/user/$id XDG_CONFIG_HOME="$h/.config" "$@"; }
 
@@ -19,7 +19,7 @@ fi
 [ -x "$LIB/openshell-gateway" ] || { echo "run sudo zero install first" >&2; exit 1; }
 if [ ! -x "$LIB/openshell-driver-vm" ]; then
   T=$(mktemp -d); F=openshell-driver-vm-x86_64-unknown-linux-gnu.tar.gz
-  curl -fsSL -o "$T/$F" "https://github.com/NVIDIA/OpenShell/releases/download/v$VER/$F"
+  curl -fsSL -o "$T/$F" "https://github.com/ai-openshell/openshell/releases/download/v$VER/$F"
   echo "$DRV_SHA  $T/$F" | sha256sum -c >/dev/null
   tar -xzf "$T/$F" -C "$T"; install -m 755 "$T/openshell-driver-vm" "$LIB/openshell-driver-vm"; rm -rf "$T"
 fi

@@ -18,7 +18,7 @@ The agent never runs on the host and never sees a real token. Code reaches `main
 
 | Step | Command | Result | Status |
 |---|---|---|---|
-| Install | `sudo zero install` | pinned OpenShell 0.1.4 (sha256 in zero, C41) in `/usr/local/lib/zero/`; user `openshell` with subuids + linger; rootless podman + image allowlist; gateway (podman, fail_closed, no bind mounts, telemetry off) on 127.0.0.1:17670; `dev` gets only the client cert | done |
+| Install | `sudo zero install` | pinned OpenShell 0.1.10 (sha256 in zero, C41) in `/usr/local/lib/zero/openshell-0.1.10/`; user `openshell` with subuids + linger; rootless podman + image allowlist; gateway (podman, fail_closed, no bind mounts, telemetry off) on 127.0.0.1:17670; `dev` gets only the client cert | done |
 | GitLab login | `glab auth login` | host session; zero mints per-sandbox tokens from it | done (developer's job) |
 | Dev image | today: `scripts/build-dev-image.sh` (local, sudo) → `localhost/z3r0-dev:latest` = golang:1.25 + opencode 2.2.6 + glab 1.128.0 + ripgrep (uniget, digest-pinned) | gap: target is CI-built, cosign-signed ghcr.io image pulled by digest (ADR 0021) |
 | Check | `zero doctor` | gateway reachable, gateway not run as `dev`, client key 0600 | done |

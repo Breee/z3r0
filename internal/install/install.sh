@@ -16,7 +16,7 @@ esac
 # 'sudo zero install' goes back to the previous one.
 GW=0
 trap 'rc=$?; [ $rc -eq 0 ] || { [ "$RT" = "$PREV" ] || echo "zero install: failed while changing the runtime to $RT. Go back with: sudo zero install --$PREV" >&2; [ $GW = 0 ] || echo "zero install: failed after the gateway was stopped; it is down until sudo zero install succeeds" >&2; }' EXIT
-BASE="https://github.com/NVIDIA/OpenShell/releases/download/v$VER"
+BASE="https://github.com/ai-openshell/openshell/releases/download/v$VER"
 LIB="/usr/local/lib/zero/openshell-$VER"
 cd /
 
