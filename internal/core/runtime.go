@@ -1,5 +1,12 @@
 package core
 
+// Runtimes are the container runtimes zero can use, in install order (ADR 0061).
+// Parts that only import core (not sandbox/openshell) use this list.
+var Runtimes = []string{"podman", "docker-rootless", "docker"}
+
+// DefaultRuntime is the runtime of a workspace that does not choose one.
+const DefaultRuntime = "podman"
+
 // Runtime is the sandbox substrate zero runs on. zero owns the workflow,
 // credentials and policy intent; a Runtime only executes them.
 type Runtime interface {

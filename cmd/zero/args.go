@@ -2,9 +2,12 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/Breee/z3r0/internal/core"
 )
 
 // argSpec says what a command accepts: options without a value, options
@@ -16,10 +19,13 @@ type argSpec struct {
 	names    string
 }
 
+// createCommands act on a sandbox; they take a runtime flag.
+var createCommands = []string{"up", "opencode", "vscode", "copilot", "claude", "run"}
+
 var argSpecs = map[string]argSpec{
-	"up":         {flags: []string{"--approve", "--vm"}, values: []string{"--max-input"}},
-	"opencode":   {flags: []string{"--tui", "--web"}},
-	"vscode":     {},
+	"up":         {flags: []string{"--approve", "--vm", "--podman", "--docker-rootless", "--docker"}, values: []string{"--max-input"}},
+	"opencode":   {flags: []string{"--tui", "--web", "--podman", "--docker-rootless", "--docker"}},
+	"vscode":     {flags: []string{"--podman", "--docker-rootless", "--docker"}},
 	"web":        {},
 	"status":     {},
 	"stop":       {},
@@ -51,6 +57,11 @@ func (e usageError) Error() string { return string(e) }
 // checkArgs refuses what a command does not know, before anything runs.
 // The prompt of `run` is free text.
 func checkArgs(cmd string, args []string) error {
+	if slices.Contains(createCommands, cmd) {
+		if err := checkRuntimeFlags(cmd, args); err != nil {
+			return err
+		}
+	}
 	if cmd == "copilot" || cmd == "claude" {
 		return nil // arguments go to the tool
 	}
@@ -120,10 +131,41 @@ func (s argSpec) optionUsage() string {
 	return strings.TrimSpace(out)
 }
 
+// checkRuntimeFlags refuses two runtime flags, or a runtime flag with --vm.
+func checkRuntimeFlags(cmd string, args []string) error {
+	n := 0
+	for _, a := range args {
+		if isRuntimeFlag(a) {
+			n++
+		}
+	}
+	if n > 1 {
+		return usageError("zero " + cmd + ": one runtime flag at a time (--podman, --docker-rootless, --docker)")
+	}
+	if n == 1 && (slices.Contains(args, "--vm") || os.Getenv("Z3R0_DRIVER") == "vm") {
+		return usageError("zero " + cmd + ": --vm and a runtime flag cannot be combined")
+	}
+	return nil
+}
+
+func isRuntimeFlag(a string) bool {
+	return strings.HasPrefix(a, "--") && slices.Contains(core.Runtimes, strings.TrimPrefix(a, "--"))
+}
+
+// runtimeFlag takes the runtime flag out of args, if there is one.
+func runtimeFlag(args []string) (string, []string) {
+	for _, rt := range core.Runtimes {
+		if i := slices.Index(args, "--"+rt); i >= 0 {
+			return rt, slices.Delete(slices.Clone(args), i, i+1)
+		}
+	}
+	return "", args
+}
+
 // installRuntimes maps the install flags to runtime names, once each.
 func installRuntimes(args []string) []string {
 	var out []string
-	for _, rt := range []string{"podman", "docker-rootless", "docker"} {
+	for _, rt := range core.Runtimes {
 		if slices.Contains(args, "--"+rt) {
 			out = append(out, rt)
 		}

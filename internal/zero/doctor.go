@@ -49,23 +49,21 @@ func Doctor(out io.Writer) error {
 	if _, err := exec.LookPath("openshell"); err != nil {
 		check("openshell cli", "not on PATH")
 	} else {
-		withGateway("", func() {
-			if _, err := core.Sh("openshell", "gateway", "info"); err != nil {
-				check("openshell gateway", "unreachable: "+err.Error())
-			} else {
-				check("openshell gateway", "")
-				switch drv, err := openshell.ComputeDriver(); {
-				case err != nil:
-					check("runtime", err.Error())
-				case drv == "docker" && gatewayInDockerGroup():
-					fmt.Fprintln(out, "warn  runtime: docker (rootful): the gateway's user can use the root daemon and is root on this host (ADR 0057); podman or rootless Docker is safer")
-				case drv == "docker":
-					fmt.Fprintln(out, "ok    runtime: docker-rootless")
-				default:
-					fmt.Fprintln(out, "ok    runtime: podman")
+		// One block per installed runtime: each gateway is asked by name.
+		for _, rt := range installedRuntimes() {
+			gw := openshell.Gateways[rt]
+			withGateway(gw, func() {
+				name := "runtime " + rt + ": gateway " + gw
+				if _, err := core.Sh("openshell", "gateway", "info"); err != nil {
+					check(name, "unreachable: "+err.Error())
+					return
 				}
-			}
-		})
+				check(name, "")
+				if rt == "docker" && gatewayInDockerGroup() {
+					fmt.Fprintln(out, "warn  runtime docker (rootful): the gateway's user can use the root daemon and is root on this host (ADR 0057); podman or rootless Docker is safer")
+				}
+			})
+		}
 	}
 	check("gateway user", gatewayUser())
 	check("client key", clientKey())

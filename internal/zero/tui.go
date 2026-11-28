@@ -380,6 +380,15 @@ func pad(s string, w int) string {
 	return s
 }
 
+// clipTo shortens s to w cells, so one header value stays on one line.
+func clipTo(s string, w int) string {
+	r := []rune(s)
+	for len(r) > 0 && lipgloss.Width(string(r)) > w {
+		r = r[:len(r)-1]
+	}
+	return string(r)
+}
+
 func (m home) header() []string {
 	current := "-"
 	for _, r := range m.rows {
@@ -391,7 +400,7 @@ func (m home) header() []string {
 	lines := make([]string, 6)
 	for i := range lines {
 		if i < len(info) {
-			lines[i] = cLabel.Render(fmt.Sprintf("%-11s", info[i][0]+":")) + lipgloss.NewStyle().MaxWidth(16).Render(info[i][1])
+			lines[i] = cLabel.Render(fmt.Sprintf("%-11s", info[i][0]+":")) + clipTo(info[i][1], 16)
 		}
 		lines[i] = pad(lines[i], 28)
 	}
@@ -471,7 +480,7 @@ func (m home) table(w, h int) []string {
 }
 
 func (m home) describe(r *wsRow) []string {
-	out := []string{"", " " + cLabel.Render("Status:  ") + r.Status, " " + cLabel.Render("Token:   ") + r.Token, " " + cLabel.Render("Policy:  ") + r.Policy}
+	out := []string{"", " " + cLabel.Render("Status:  ") + r.Status, " " + cLabel.Render("Runtime: ") + r.Runtime, " " + cLabel.Render("Token:   ") + r.Token, " " + cLabel.Render("Policy:  ") + r.Policy}
 	list := func(title string, items []string) {
 		if len(items) == 0 {
 			return
@@ -573,10 +582,7 @@ func Interactive() bool { return core.IsTerminal(os.Stdin) && core.IsTerminal(os
 // Home shows the workspace screen until the person picks something to run
 // outside it; it returns the arguments for zero, nil to leave.
 func Home(exe string) ([]string, error) {
-	m := home{exe: exe, runtime: "-", gateway: "-", loading: true}
-	if b, err := os.ReadFile("/var/lib/zero/runtime"); err == nil && strings.TrimSpace(string(b)) != "" {
-		m.runtime = strings.TrimSpace(string(b))
-	}
+	m := home{exe: exe, runtime: strings.Join(installedRuntimes(), ", "), gateway: "-", loading: true}
 	for {
 		m.cmd, m.mode, m.fr = "", homeList, nil
 		res, err := tea.NewProgram(m).Run()

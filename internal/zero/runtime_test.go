@@ -1,0 +1,95 @@
+package zero
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/sandbox/openshell"
+)
+
+func TestInstalledRuntimes(t *testing.T) {
+	old := runtimesFile
+	runtimesFile = filepath.Join(t.TempDir(), "runtimes")
+	t.Cleanup(func() { runtimesFile = old })
+	if got := installedRuntimes(); !slices.Equal(got, []string{"podman"}) {
+		t.Fatalf("missing file: %v", got)
+	}
+	body := "docker-rootless\n\npodman\nunknown\ndocker-rootless\n"
+	if err := os.WriteFile(runtimesFile, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := installedRuntimes(); !slices.Equal(got, []string{"docker-rootless", "podman"}) {
+		t.Fatalf("file: %v", got)
+	}
+	if got := installedGateways(); !slices.Equal(got, []string{"openshell-docker", "openshell", openshell.VMGateway}) {
+		t.Fatalf("gateways: %v", got)
+	}
+	if got := primaryGateway(); got != "openshell-docker" {
+		t.Fatalf("primary: %q", got)
+	}
+}
+
+func TestChooseRuntime(t *testing.T) {
+	all := []string{"podman", "docker-rootless", "docker"}
+	cases := []struct {
+		name, flag, config, recorded string
+		installed                    []string
+		want, wantErr                string
+	}{
+		{name: "default", installed: all, want: "podman"},
+		{name: "no podman", installed: []string{"docker-rootless", "docker"}, want: "docker-rootless"},
+		{name: "flag wins", flag: "docker", config: "podman", installed: all, want: "docker"},
+		{name: "config", config: "docker-rootless", installed: all, want: "docker-rootless"},
+		{name: "kept", recorded: "docker", installed: all, want: "docker"},
+		{name: "kept with flag", flag: "podman", recorded: "docker", installed: all, wantErr: "workspace api runs on docker; zero rm first to change the runtime"},
+		{name: "kept with config", config: "docker", recorded: "podman", installed: all, wantErr: "workspace api runs on podman; zero rm first to change the runtime"},
+		{name: "flag not installed", flag: "docker", installed: []string{"podman"}, wantErr: "runtime docker is not set up; run: sudo zero install --docker"},
+		{name: "config not installed", config: "docker-rootless", installed: []string{"podman"}, wantErr: "runtime docker-rootless is not set up; run: sudo zero install --docker-rootless"},
+		{name: "nothing installed", installed: nil, wantErr: "runtime podman is not set up; run: sudo zero install --podman"},
+		{name: "recorded not installed", recorded: "docker", installed: []string{"podman"}, wantErr: "runtime docker is not set up; run: sudo zero install --docker"},
+	}
+	for _, c := range cases {
+		got, err := chooseRuntime("api", c.flag, c.config, c.recorded, c.installed)
+		if c.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("%s: err %v, want %q", c.name, err, c.wantErr)
+			}
+			continue
+		}
+		if err != nil || got != c.want {
+			t.Errorf("%s: got %q, %v; want %q", c.name, got, err, c.want)
+		}
+	}
+}
+
+func TestStateGateway(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "zero-api") // a new workspace has no state dir
+	if got := stateGateway(dir, ""); got != openshell.DefaultGateway {
+		t.Errorf("empty state: %q", got)
+	}
+	if got := stateGateway(dir, "docker"); got != openshell.Gateways["docker"] {
+		t.Errorf("config: %q", got)
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// An old sandbox has a state dir but no runtime state.
+	if got := stateGateway(dir, "docker"); got != openshell.DefaultGateway {
+		t.Errorf("old sandbox: %q", got)
+	}
+	os.WriteFile(filepath.Join(dir, "runtime"), []byte("docker-rootless\n"), 0o600)
+	if got := stateGateway(dir, "docker"); got != openshell.Gateways["docker-rootless"] {
+		t.Errorf("runtime state: %q", got)
+	}
+	os.WriteFile(filepath.Join(dir, "gateway"), []byte(openshell.VMGateway+"\n"), 0o600)
+	if got := stateGateway(dir, "docker"); got != openshell.VMGateway || !isVM(got) {
+		t.Errorf("VM state: %q", got)
+	}
+	if core.DefaultRuntime != "podman" || isVM(openshell.Gateways["podman"]) {
+		t.Error("podman is not a container runtime")
+	}
+}

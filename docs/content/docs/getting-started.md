@@ -28,34 +28,34 @@ git clone https://github.com/Breee/z3r0 && cd z3r0
 make install   # as your user, not with sudo: builds bin/zero and bin/zero-cp, then runs sudo bin/zero install
 ```
 
-`zero install` can be run again at any time. It does this:
+`zero install` can be run again at any time. It finds the runtimes on the machine and asks which to set up; flags choose them without the question. It does this:
 
 1. downloads the pinned OpenShell release and checks its checksum
-2. creates the user `openshell`; the gateway and the container runtime run under it, not under your login
-3. sets up the runtime for that user (podman: an image allowlist and its podman socket)
-4. starts the gateway and creates `/var/lib/zero/input`, the place input directories are handed over through
-5. gives your login the client certificate for the gateway
+2. creates the user `openshell`; the gateways and the container runtimes run under it, not under your login
+3. sets up each chosen runtime (podman: an image allowlist and its podman socket), one gateway per runtime
+4. starts the gateways and creates `/var/lib/zero/input`, the place input directories are handed over through
+5. gives your login the client certificate for every gateway
 6. copies `zero` and `zero-cp` to `/usr/local/bin` and starts `zero-cp` as a user service
 
 `zero-cp` is the service that checks every push of the agent and renews its token.
 
 ## Runtime
 
-The sandboxes run in containers. Which program runs them is chosen at install:
+The sandboxes run in containers. `zero install` finds the runtimes on the machine and asks which to set up. Flags choose them without the question; the rootful Docker daemon is set up only when asked for explicitly:
 
 | Command | Runtime | Note |
 |---|---|---|
-| `sudo zero install` | podman, rootless, under the user `openshell` | the default |
-| `sudo zero install --docker-rootless` | a rootless Docker daemon of the user `openshell` | needs Docker's `dockerd-rootless.sh` and `rootlesskit` |
-| `sudo zero install --docker` | the system's Docker daemon | **dangerous**, see below |
+| `sudo zero install` | asks; sets up what it finds, podman by default | podman runs rootless under the user `openshell` |
+| `sudo zero install --podman --docker-rootless` | podman and a rootless Docker daemon of the user `openshell` | rootless Docker needs `dockerd-rootless.sh` and `rootlesskit` |
+| `sudo zero install --docker` | adds the system's Docker daemon | **dangerous**, see below |
 
-Without a flag a later `sudo zero install` keeps the runtime it finds. `zero doctor` shows it.
+Every installed runtime gets its own gateway (`openshell`, `openshell-docker`, `openshell-docker-root`) on its own port. `zero doctor` shows one line per runtime.
+
+Each workspace picks its runtime at the first `zero up`: a flag (`--podman`, `--docker-rootless` or `--docker`) wins, then `runtime:` in the workspace's config, then podman when it is installed, else the first installed runtime. The workspace keeps that runtime until `zero rm`; a flag or config value that names another one fails while the sandbox exists. To change it, run `zero rm` in that workspace, then `zero up --OTHER`. `zero ls` shows the runtime in its `RUNTIME` column.
 
 **`--docker` is dangerous.** The system's Docker daemon runs as root, and whoever may use its socket is root on this machine. With `--docker` the user `openshell` gets that socket. The sandbox itself is as closed as under the other runtimes, but a flaw in the gateway is then a way to root. Use it only where podman and rootless Docker are no option. `zero install` prints this warning and `zero doctor` repeats it.
 
-To change the runtime, remove the sandboxes first (`zero rm` in each workspace), run `sudo zero install` with the new flag, then `zero up`. Sandboxes of the old runtime are not moved.
-
-Differences under Docker: there is no image allowlist (podman's `policy.json` has no Docker counterpart). With rootless Docker older than 29.10 an input directory on a `nosuid` filesystem cannot be mounted.
+Sandboxes of another runtime are not moved. Differences under Docker: there is no image allowlist (podman's `policy.json` has no Docker counterpart). With rootless Docker older than 29.10 an input directory on a `nosuid` filesystem cannot be mounted.
 
 ## Check the setup
 
@@ -64,19 +64,7 @@ zero doctor
 sudo zero doctor   # checks the gateway's credential store only
 ```
 
-```
-zero 0ff5fed54dd0 2026-11-24
-skip  credential store: run `sudo zero doctor`
-ok    openshell gateway
-ok    gateway user
-ok    client key
-ok    zero-cp
-ok    model login
-warn  glab login for gitlab.com is stored in plain text: glab auth login --hostname gitlab.com --use-keyring
-ok    guardrails corewire/technology-and-research/developer
-```
-
-The first line is the version of the build. The `guardrails` line appears inside a repository only: there `zero doctor` also checks the GitLab project. It reports a default branch that allows direct or force push, merging without a green pipeline and CI variables that are not protected. These settings are what keeps a pushed branch from doing damage, so fix them before the agent works on the project.
+`zero doctor` starts with the version of the build. It prints one line per installed runtime with the runtime's name and gateway, then checks the gateway user, the client key, `zero-cp` and the model login. The `guardrails` line appears inside a repository only: there `zero doctor` also checks the GitLab project. It reports a default branch that allows direct or force push, merging without a green pipeline and CI variables that are not protected. These settings are what keeps a pushed branch from doing damage, so fix them before the agent works on the project.
 
 `model login` fails when the host's opencode has no GitHub Copilot login; the line names the command (`opencode auth login`). When every workspace uses the [model proxy](../providers/), the line is `na` instead. In a repository that is not on GitLab the last line is `na    forge: ...` instead: the setup is fine, a sandbox for that repository cannot push. `zero doctor` ends with exit code 1 when a line says `FAIL`.
 

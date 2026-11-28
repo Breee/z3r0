@@ -31,7 +31,11 @@ const servePort = 4096
 // Sandbox is the per-repo zero environment: one OpenShell sandbox plus local
 // state (port, forward pid, ssh config) under the state dir.
 type Sandbox struct {
-	Name         string   // zero-<workspace>
+	Name string // zero-<workspace>
+	// Runtime is the workspace's runtime from its config, updated to the one
+	// chosen for this sandbox at up. WantRuntime is the flag of this command.
+	Runtime      string
+	WantRuntime  string
 	Folders      []string // host directories of the workspace
 	Tools        []string // forge MCP tools of the workspace, "default" expanded
 	Instructions []string // instruction files on the host, absolute
@@ -47,7 +51,7 @@ type Sandbox struct {
 	Dir          string // checkout path of the first directory inside the sandbox
 	State        string // local state dir (0700)
 	Host         string // ssh host alias from `openshell sandbox ssh-config`
-	gw           string // OpenShell gateway; empty = active gateway (podman, E1)
+	gw           string // OpenShell gateway that holds this sandbox, always by name
 
 	Approve bool
 	// shown is the workspace policy the human said yes to at the first run.
@@ -61,22 +65,43 @@ type Sandbox struct {
 // rt is the sandbox system zero runs on.
 var rt core.Runtime = openshell.Provider{}
 
-// New resolves the enclosing git repo into a sandbox description. zero only
-// operates inside a git work tree; the sandbox name derives from the repo name.
-// UseVM selects the MicroVM gateway for a new sandbox. An existing sandbox
-// keeps the gateway it was created on.
+// UseVM selects the MicroVM gateway for a new sandbox. An existing container
+// sandbox keeps the gateway it was created on.
 func (s *Sandbox) UseVM() error {
-	if gw := s.read("gateway"); gw != openshell.VMGateway && rt.Exists(s.Name) {
-		return fmt.Errorf("%s exists on the podman gateway; zero rm first", s.Name)
+	if !isVM(s.read("gateway")) && s.exists() {
+		return fmt.Errorf("%s exists on gateway %s; zero rm first", s.Name, s.gw)
 	}
 	s.setGateway(openshell.VMGateway)
 	return nil
 }
 
-// setGateway routes every openshell call (and ssh ProxyCommand) to gw.
+// setGateway routes every openshell call (and ssh ProxyCommand) to gw. An old
+// empty state value becomes the podman gateway by name.
 func (s *Sandbox) setGateway(gw string) {
-	s.gw = gw
-	os.Setenv("OPENSHELL_GATEWAY", openshell.GatewayName(gw))
+	s.gw = openshell.GatewayName(gw)
+	os.Setenv("OPENSHELL_GATEWAY", s.gw)
+}
+
+// resolveRuntime fixes the runtime and gateway before a sandbox is made or
+// brought up. The VM gateway is separate and has no container runtime.
+func (s *Sandbox) resolveRuntime() error {
+	if isVM(s.gw) {
+		return nil
+	}
+	recorded := ""
+	if s.exists() {
+		recorded = s.read("runtime")
+		if recorded == "" {
+			recorded = core.DefaultRuntime // a sandbox from before ADR 0061
+		}
+	}
+	rtName, err := chooseRuntime(strings.TrimPrefix(s.Name, "zero-"), s.WantRuntime, s.Runtime, recorded, installedRuntimes())
+	if err != nil {
+		return err
+	}
+	s.Runtime = rtName
+	s.setGateway(openshell.Gateways[rtName])
+	return nil
 }
 
 func image() string {

@@ -647,7 +647,7 @@ func TestGatewayPinned(t *testing.T) {
 	t.Setenv("OPENSHELL_GATEWAY", "other")
 	s := &Sandbox{State: t.TempDir()}
 	s.setGateway("")
-	if got := os.Getenv("OPENSHELL_GATEWAY"); got != openshell.DefaultGateway || s.gw != "" {
+	if got := os.Getenv("OPENSHELL_GATEWAY"); got != openshell.DefaultGateway || s.gw != openshell.DefaultGateway {
 		t.Fatalf("setGateway(\"\"): env %q, gw %q", got, s.gw)
 	}
 	os.Setenv("OPENSHELL_GATEWAY", "other")
@@ -2358,6 +2358,29 @@ func TestHomeFirstRun(t *testing.T) {
 	g, quit := press(n, 'v')
 	if g.mode == homeFirst || g.cmd != "vscode" || !quit {
 		t.Errorf("second run: mode %v cmd %q", g.mode, g.cmd)
+	}
+}
+
+func TestLsRuntimeColumn(t *testing.T) {
+	rows := []wsRow{
+		{Name: "api", Status: "running", Runtime: "podman", Token: "-", Policy: "-", Folders: 1},
+		{Name: "web", Status: "none", Runtime: "docker-rootless", Token: "-", Policy: "-", Folders: 1},
+		{Name: "vm", Status: "none", Token: "-", Policy: "-", Folders: 1},
+	}
+	var b bytes.Buffer
+	if err := writeRows(&b, rows); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimRight(b.String(), "\n"), "\n")
+	if got := strings.Fields(lines[0]); !slices.Equal(got, []string{"WORKSPACE", "STATUS", "RUNTIME", "DIRS", "TOKEN", "POLICY"}) {
+		t.Errorf("header: %v", got)
+	}
+	if got := strings.Fields(lines[2]); len(got) < 3 || got[2] != "docker-rootless" {
+		t.Errorf("row: %v", got)
+	}
+	styled := styleRows(b.String(), rows)
+	if got := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(styled, ""); got != b.String() {
+		t.Errorf("styled table differs from the plain one:\n%s\n%s", got, b.String())
 	}
 }
 

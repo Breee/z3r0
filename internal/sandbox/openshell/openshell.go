@@ -19,8 +19,15 @@ type Provider struct{}
 // VMGateway is the second OpenShell gateway with the MicroVM driver (E3, ADR 0015).
 const VMGateway = "openshell-vm"
 
-// DefaultGateway is the gateway `zero install` registers. State records it as "".
+// DefaultGateway is the podman gateway. State from before ADR 0061 records it as "".
 const DefaultGateway = "openshell"
+
+// Gateways maps a runtime to the gateway that holds its sandboxes (ADR 0061).
+var Gateways = map[string]string{
+	"podman":          DefaultGateway,
+	"docker-rootless": "openshell-docker",
+	"docker":          "openshell-docker-root",
+}
 
 // GatewayName is the openshell gateway for a recorded state value. zero always
 // names the gateway, so OPENSHELL_GATEWAY of the caller and `openshell gateway
@@ -30,6 +37,17 @@ func GatewayName(gw string) string {
 		return DefaultGateway
 	}
 	return gw
+}
+
+// RuntimeName is the runtime a gateway serves; "" for a gateway that serves no
+// container runtime (the VM gateway).
+func RuntimeName(gw string) string {
+	for _, rt := range core.Runtimes {
+		if Gateways[rt] == gw {
+			return rt
+		}
+	}
+	return ""
 }
 
 func (Provider) Name() string { return "openshell" }

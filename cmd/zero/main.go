@@ -21,12 +21,12 @@ Usage: zero [-c WORKSPACE] COMMAND [OPTIONS]
        zero                                  the workspace screen
 
 Work in the workspace
-  up          create or continue the sandbox (--approve, --vm, --max-input MiB)
-  opencode    up, then opencode in this terminal; --web for the browser
+  up          create or continue the sandbox (--approve, --vm, --max-input MiB, --podman|--docker-rootless|--docker)
+  opencode    up, then opencode in this terminal; --web; runtime flag as on up
   web         same as opencode --web
-  vscode      up, then VS Code on the sandbox
-  copilot     up, then the Copilot CLI in the sandbox; arguments go to it
-  claude      up, then Claude Code in the sandbox; arguments go to it
+  vscode      up, then VS Code on the sandbox; runtime flag as on up
+  copilot     up, then the Copilot CLI in the sandbox; arguments go to it; runtime flag
+  claude      up, then Claude Code in the sandbox; arguments go to it; runtime flag
   run PROMPT  up, then one prompt
   status      sandbox, token, policy and forward
   logs        opencode log of the sandbox; -f follows it
@@ -41,7 +41,7 @@ Workspaces
   ctx         workspaces with directories; ctx new NAME [PATH...], add, remove, rm, use
 
 This machine
-  install     set up the host (sudo); asks which runtimes, or --podman --docker-rootless --docker
+  install     set up the host (sudo): the runtimes found; asks, or --podman, --docker-rootless, --docker
   doctor      check the host and, inside a repository, its forge
   completion  bash completion: source <(zero completion bash)
   version     version of this build
@@ -60,8 +60,8 @@ const bashCompletion = `_zero() {
   case ${COMP_WORDS[COMP_CWORD-1]} in
     switch|use|-c|--context)
       COMPREPLY=($(compgen -W "$(zero ctx 2>/dev/null | cut -c3- | cut -d' ' -f1)" -- "$cur")) ;;
-    opencode)
-      COMPREPLY=($(compgen -W "--tui --web" -- "$cur")) ;;
+    up|opencode|vscode|copilot|claude)
+      COMPREPLY=($(compgen -W "--podman --docker-rootless --docker --vm --approve --max-input --tui --web" -- "$cur")) ;;
     ctx)
       COMPREPLY=($(compgen -W "use new add remove rm" -- "$cur")) ;;
     install)
@@ -131,6 +131,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+	create := slices.Contains([]string{"up", "opencode", "copilot", "claude", "run", "vscode", "web"}, cmd)
+	var wantRuntime string
+	if create {
+		wantRuntime, args = runtimeFlag(args)
+	}
 	switch cmd {
 	case "help":
 		usage(os.Stdout)
@@ -177,7 +182,6 @@ func main() {
 		return
 	}
 
-	create := slices.Contains([]string{"up", "opencode", "copilot", "claude", "run", "vscode", "web"}, cmd)
 	if cmd == "opencode" && !slices.Contains(args, "--web") {
 		if err := zero.NeedTerminal(); err != nil {
 			fatal(err)
@@ -197,6 +201,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
+	z.WantRuntime = wantRuntime
 
 	switch cmd {
 	case "up":

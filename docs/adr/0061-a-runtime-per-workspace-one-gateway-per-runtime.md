@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-28
 deciders: bree
 requirements: [Z-OS-3]
@@ -27,6 +27,10 @@ What was shown:
   the Docker driver, run side by side. Each holds its own sandboxes, and
   `openshell --gateway NAME` picks one. zero already runs two gateways this
   way (`openshell` and `openshell-vm`).
+
+## Accepted
+
+The user accepted this on 2026-11-28: "build it". Added by the user: "zero install can autodiscover and ask what the user wants if not specified (tui)". Build: #180.
 
 ## Decision
 
