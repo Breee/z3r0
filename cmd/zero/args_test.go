@@ -15,7 +15,9 @@ func TestCheckArgs(t *testing.T) {
 		{"opencode"}, {"opencode", "--tui"}, {"opencode", "--web"}, {"vscode"}, {"web"}, {"status"}, {"stop"}, {"pause"},
 		{"logs"}, {"logs", "-f"}, {"logs", "--follow"},
 		{"rm"}, {"rm", "-y"}, {"ls"}, {"switch"}, {"switch", "api"},
-		{"completion", "bash"}, {"install"}, {"install", "--podman"}, {"install", "--docker-rootless"}, {"install", "--docker"}, {"doctor"}, {"version"}, {"help"},
+		{"completion", "bash"}, {"install"}, {"install", "--podman"}, {"install", "--docker-rootless"}, {"install", "--docker"},
+		{"install", "--podman", "--docker-rootless"}, {"install", "--podman", "--docker"}, {"install", "--docker-rootless", "--docker"},
+		{"install", "--docker", "--podman", "--docker-rootless"}, {"doctor"}, {"version"}, {"help"},
 		{"run", "fix", "--the", "bug"}, {"copilot"}, {"copilot", "-p", "fix it", "--allow-all-tools"},
 		{"claude", "--model", "a/b", "-p", "fix it"},
 		{"ctx"}, {"ctx", "list"}, {"ctx", "--prompt"}, {"ctx", "use", "api"},
@@ -87,6 +89,25 @@ func TestCheckArgs(t *testing.T) {
 		}
 		if !strings.Contains(usageText, "\n  "+cmd) {
 			t.Errorf("%s is not in the usage text", cmd)
+		}
+	}
+}
+
+func TestInstallRuntimes(t *testing.T) {
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{nil, ""},
+		{[]string{"--podman"}, "podman"},
+		{[]string{"--docker"}, "docker"},
+		{[]string{"--docker", "--podman"}, "podman docker"},
+		{[]string{"--docker-rootless", "--podman", "--docker"}, "podman docker-rootless docker"},
+		{[]string{"--podman", "--podman"}, "podman"},
+	}
+	for _, c := range cases {
+		if got := strings.Join(installRuntimes(c.args), " "); got != c.want {
+			t.Errorf("%v: got %q, want %q", c.args, got, c.want)
 		}
 	}
 }

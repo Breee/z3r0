@@ -41,7 +41,7 @@ Workspaces
   ctx         workspaces with directories; ctx new NAME [PATH...], add, remove, rm, use
 
 This machine
-  install     set up the host (sudo); --podman, --docker-rootless or --docker
+  install     set up the host (sudo); asks which runtimes, or --podman --docker-rootless --docker
   doctor      check the host and, inside a repository, its forge
   completion  bash completion: source <(zero completion bash)
   version     version of this build
@@ -64,6 +64,8 @@ const bashCompletion = `_zero() {
       COMPREPLY=($(compgen -W "--tui --web" -- "$cur")) ;;
     ctx)
       COMPREPLY=($(compgen -W "use new add remove rm" -- "$cur")) ;;
+    install)
+      COMPREPLY=($(compgen -W "--podman --docker-rootless --docker" -- "$cur")) ;;
     zero)
       COMPREPLY=($(compgen -W "up opencode vscode copilot claude web run status stop logs pause rm ls ui switch ctx install doctor version completion" -- "$cur")) ;;
   esac
@@ -137,15 +139,7 @@ func main() {
 		fmt.Println("zero", zero.Version())
 		return
 	case "install":
-		runtime := ""
-		for _, a := range args {
-			if runtime != "" {
-				fmt.Fprintln(os.Stderr, "zero install: one runtime, got", strings.Join(args, " "))
-				os.Exit(2)
-			}
-			runtime = strings.TrimPrefix(a, "--")
-		}
-		if err := install.Install(runtime); err != nil {
+		if err := install.Install(installRuntimes(args)); err != nil {
 			fatal(err)
 		}
 		return
