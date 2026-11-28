@@ -1918,8 +1918,8 @@ func TestProviderKeys(t *testing.T) {
 
 func TestParseComputeDriver(t *testing.T) {
 	for in, want := range map[string]string{
-		"Gateway Info\n  Compute drivers:\n    docker\n      Driver version: 0.1.8\n": "docker",
-		"Gateway Info\n  Compute drivers:\n    podman\n":                              "podman",
+		"Gateway Info\n  Compute drivers:\n    docker\n      Driver version: 0.1.10\n": "docker",
+		"Gateway Info\n  Compute drivers:\n    podman\n":                               "podman",
 		"":                                "",
 		"  Extensions:\n    docker (x)\n": "",
 		"  Compute drivers:\n    vm\n":    "",
