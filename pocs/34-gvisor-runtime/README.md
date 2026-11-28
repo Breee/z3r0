@@ -36,6 +36,7 @@ No, to both.
 
 - Not tested: podman with `runsc`; `runsc -platform kvm`; what fails after the capability check (network namespace, seccomp, Landlock).
 - The gateway ran as the login user, not as `openshell`.
+- Rootful Docker: only the cause was checked, not the sandbox. `docker run --rm --runtime runsc alpine grep ^Cap /proc/self/status` on the system daemon prints the same four lines without `CapAmb` (2026-11-28), so rootless is not the reason. A sandbox there needs `runsc` as the daemon's default runtime, which would put every container of the machine under gVisor; not done.
 
 ## Run
 
