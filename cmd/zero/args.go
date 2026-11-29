@@ -36,7 +36,7 @@ var argSpecs = map[string]argSpec{
 	"ui":         {},
 	"switch":     {max: 1, names: "NAME"},
 	"completion": {min: 1, max: 1, names: "bash"},
-	"install":    {flags: []string{"--podman", "--docker-rootless", "--docker", "--plain"}, values: []string{"--user"}},
+	"install":    {flags: []string{"--podman", "--docker-rootless", "--docker", "--plain", "--identity", "--no-identity"}, values: []string{"--user"}},
 	"doctor":     {},
 	"tutorial":   {flags: []string{"--offer", "--plain"}},
 	"version":    {},
@@ -197,6 +197,18 @@ func installRuntimes(args []string) []string {
 func installUser(args []string) string {
 	if i := slices.Index(args, "--user"); i >= 0 && i+1 < len(args) {
 		return args[i+1]
+	}
+	return ""
+}
+
+// installIdentity says whether install switches the identity part on or off;
+// empty keeps what the last install chose.
+func installIdentity(args []string) string {
+	switch {
+	case slices.Contains(args, "--no-identity"):
+		return "off"
+	case slices.Contains(args, "--identity"):
+		return "on"
 	}
 	return ""
 }
