@@ -14,7 +14,7 @@ come from?
 | local CA + agent certificate | openssl; stand-in for what `zero install` would make |
 | SPIRE server 1.12.4 | node attestor `x509pop` (CA bundle), agent SVID lifetime 120 s, JWT-SVID 5 min |
 | SPIRE agent 1.12.4 | `x509pop` with the certificate, disk key manager, server bundle as trust bundle (no insecure bootstrap), docker workload attestor on the podman socket |
-| OpenShell gateway 0.1.8 | throwaway container, `provider_spiffe_workload_api_socket` set |
+| OpenShell gateway 0.1.8 and 0.1.10 | throwaway container, `provider_spiffe_workload_api_socket` set |
 | zero-cp stand-in | `pocs/09-zero-cp/zero-cp`: token endpoint, decision log, `POST /sign` with a per-session SSH key |
 | sandboxes `id-a`, `id-b` | one SPIRE entry each, made and removed by the script (JWT lifetime 60 s) |
 
@@ -63,8 +63,10 @@ supervisor puts the token into the agent's request. The agent holds nothing.
 
 ## Limits
 
-- Gateway and supervisor images 0.1.8 (0.1.10 images come from
-  `quay.io/ai-openshell`, which this user's podman image policy does not allow).
+- Run on 0.1.8 (default) and on 0.1.10 (CLI 0.1.10, gateway and supervisor
+  from `quay.io/ai-openshell` by digest): 27 PASS each, no change to the files.
+  The 0.1.10 images carry no signature (`cosign tree`), so only a digest pin
+  is possible for them.
 - podman only; docker runtime not run.
 - Whoever owns the podman socket can start a container with a sandbox's labels
   and get its identity (PoC 08). The identity is as strong as the socket owner.
@@ -83,4 +85,5 @@ SIGN_PROJECT=<gitlab project path> pocs/40-local-workload-identity/run.sh
 ```
 
 About 6.5 minutes. Without `SIGN_PROJECT` the GitLab checks are skipped.
-Needs podman, openshell 0.1.8 CLI, glab login, go, openssl.
+Needs podman, openshell 0.1.8 CLI, glab login, go, openssl. For 0.1.10 set
+`OPENSHELL`, `GATEWAY_IMAGE`, `SUPERVISOR_IMAGE`.
