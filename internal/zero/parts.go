@@ -1,7 +1,11 @@
 package zero
 
 import (
-	"path/filepath"
+	"context"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/forge/gitlab"
@@ -40,18 +44,29 @@ type partProbes struct {
 // defaultPartProbes is what a bare `zero` uses.
 func defaultPartProbes() partProbes {
 	return partProbes{
-		runtimes: installedRuntimes,
-		reachable: func(gw string) bool {
-			up := false
-			withGateway(gw, func() { up = rt.Reachable() })
-			return up
-		},
+		runtimes:   installedRuntimes,
+		reachable:  gatewayReachable,
 		helper:     gateUp,
 		aiModels:   litellm.Healthy,
 		config:     func() *workspace.Config { c, _ := loadConfig(); return c },
 		gitLab:     partGitLab,
 		modelLogin: modelLogin,
 	}
+}
+
+// gatewayProbeTimeout bounds the sandbox service probe: it runs in the
+// background and must not hold a screen reload (ADR 0065).
+const gatewayProbeTimeout = 3 * time.Second
+
+// gatewayReachable asks the sandbox service of one gateway by name. The name
+// goes into the child's environment only: this check runs in the background,
+// where changing the process environment would race with the rest of zero.
+func gatewayReachable(gw string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), gatewayProbeTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "openshell", "gateway", "info")
+	cmd.Env = append(os.Environ(), "OPENSHELL_GATEWAY="+openshell.GatewayName(gw))
+	return cmd.Run() == nil
 }
 
 // partNames are the words of the spec for the container tools.
@@ -61,33 +76,31 @@ var partNames = map[string]string{
 	"docker":          "System Docker",
 }
 
-// partGitLab checks the sign-in of the GitLab a workspace or this repository
-// uses. An empty host means there is no GitLab sign-in to check.
+// partGitLab checks the sign-in of every GitLab a configured workspace uses,
+// as recorded in its directories' origin remotes. With no GitLab project it
+// asks nothing and reports a neutral value.
 func partGitLab(c *workspace.Config) (bool, string) {
-	host := ""
-	if top := gitTop(); top != "" {
-		remote, _ := core.Sh("git", "-C", top, "remote", "get-url", "origin")
-		if h, _, ok := gitlab.ParseRemote(remote); ok {
-			host = h
-		}
-	}
-	if host == "" {
-		dirs, _ := filepath.Glob(filepath.Join(core.StateRoot(), "zero-*"))
-		for _, d := range dirs {
-			if f := forgeOf(d); f != nil {
-				host = f.Host()
-				break
+	hosts := map[string]bool{}
+	if c != nil {
+		for _, w := range c.Workspaces {
+			if w == nil {
+				continue
+			}
+			for _, dir := range w.Folders {
+				origin, _ := core.Sh("git", "-C", dir, "remote", "get-url", "origin")
+				if host, _, ok := gitlab.ParseRemote(strings.TrimSpace(origin)); ok {
+					hosts[host] = true
+				}
 			}
 		}
 	}
-	if host == "" {
-		return false, ""
+	for host := range hosts {
+		g := gitlab.Forge{HostName: host}
+		if err := g.LoggedIn(); err != nil {
+			return true, err.Error()
+		}
 	}
-	g := gitlab.Forge{HostName: host}
-	if err := g.LoggedIn(); err != nil {
-		return true, err.Error()
-	}
-	return true, ""
+	return len(hosts) > 0, ""
 }
 
 // modelsEnabled reports whether a workspace takes its models through zero's
@@ -163,7 +176,7 @@ func cheapParts(o *overview, p partProbes) []partState {
 // slowParts are the sign-in checks. They run in their own command, away from
 // the five-second reload.
 func slowParts(c *workspace.Config, p partProbes) []partState {
-	gl := partState{Name: "GitLab", State: partOff, Value: "not needed", Note: "no GitLab sign-in in use"}
+	gl := partState{Name: "GitLab", State: partOff, Value: "no GitLab project", Note: "no GitLab project in the workspaces"}
 	if p.gitLab != nil {
 		needed, problem := p.gitLab(c)
 		switch {

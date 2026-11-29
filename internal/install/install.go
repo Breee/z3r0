@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	osuser "os/user"
 	"regexp"
 	"strings"
 	"time"
@@ -86,9 +87,9 @@ func Install(runtimes []string, user string, plain bool) error {
 	// must read plain.
 	screen := useScreen(len(runtimes) > 0, plain,
 		core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stdout) && core.IsTerminal(os.Stderr))
-	lu := os.Getenv("SUDO_USER")
-	if os.Geteuid() != 0 || lu == "" || lu == "root" {
-		return fmt.Errorf("run as: sudo zero install")
+	lu, err := loginUser()
+	if err != nil {
+		return err
 	}
 	if user != "" && !usableUser(user, lu) {
 		return fmt.Errorf("zero install: %s is not a usable user name", user)
@@ -125,6 +126,28 @@ func Install(runtimes []string, user string, plain bool) error {
 
 // userName is what install accepts as a name for the system user.
 var userName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+
+// loginName matches SUDO_USER: a POSIX user name, with an optional trailing $
+// for a machine account. Unlike userName it need not be a name useradd takes.
+var loginName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}\$?$`)
+
+// validLogin is the name part of the check, without a directory lookup.
+func validLogin(name string) bool { return name != "root" && loginName.MatchString(name) }
+
+// loginUser validates SUDO_USER once: install hands over to that user, so it
+// must be a real, non-root account. The login user may be any such account.
+func loginUser() (string, error) {
+	fail := errors.New("run as: sudo zero install")
+	lu := os.Getenv("SUDO_USER")
+	if os.Geteuid() != 0 || !validLogin(lu) {
+		return "", fail
+	}
+	u, err := osuser.Lookup(lu)
+	if err != nil || u.Uid == "0" {
+		return "", fail
+	}
+	return lu, nil
+}
 
 // usableUser reports whether install may create a system user with this name:
 // a name useradd takes, not root, and not the login user itself.

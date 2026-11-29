@@ -34,11 +34,11 @@ func (Proxy) Name() string { return "litellm" }
 
 func (p Proxy) Check() []core.Check {
 	cs := []core.Check{
-		{Name: "model proxy runtime", Problem: ComposeProblem()},
-		{Name: "model proxy login", Problem: Login()},
+		{Name: "AI model service: container tool", Problem: ComposeProblem()},
+		{Name: "AI model service: sign-in", Problem: Login()},
 	}
 	if len(p.KeyCmds) > 0 {
-		cs = append(cs, core.Check{Name: "model provider keys", Problem: ProviderKeysProblem(p.KeyCmds)})
+		cs = append(cs, core.Check{Name: "AI model service: provider keys", Problem: ProviderKeysProblem(p.KeyCmds)})
 	}
 	return cs
 }

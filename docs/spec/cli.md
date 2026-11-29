@@ -104,7 +104,7 @@ A person who has never used zero gets from `sudo zero install` to a running agen
 
 - It asks when setup ends on a terminal, and at the first `zero` without a command of a login that has not answered yet.
 - No is remembered in the login's state (`tutorial` under zero's state directory) and zero never asks again; yes is remembered as `done` (seen once is enough). Not now asks again next time.
-- `zero tutorial` runs the guided start at any time, whatever was answered. It is named in `zero help` and in the screen's help. `zero tutorial --offer` asks first and skips a remembered answer.
+- `zero tutorial` always runs the steps, whatever was answered. It is named in `zero help` and in the screen's help. `zero tutorial --offer` shows the offer first unless the remembered answer is `no`, in which case it does nothing and returns quietly; a remembered `done` still shows the offer.
 - Without a terminal or with `--plain`, zero asks nothing and prints the six steps; runtime flags are refused.
 
 **After setup.** Setup runs as root. When it ends well and the screen was used, enter goes on as the login user (`sudo -u LOGIN -H EXE tutorial --offer`, terminal attached); the screen never runs as root. If that fails, the screen says: Next: type zero.

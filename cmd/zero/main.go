@@ -88,6 +88,7 @@ func usage(out *os.File) {
 
 func main() {
 	if len(os.Args) < 2 && zero.Interactive() {
+		refuseRootScreen()
 		exe, err := os.Executable()
 		if err == nil {
 			var args []string
@@ -161,6 +162,7 @@ func runZero(in []string) {
 			zero.TutorialPlain(os.Stdout)
 			return
 		}
+		refuseRootScreen()
 		offer := slices.Contains(args, "--offer")
 		handover, err := zero.Tutorial(offer)
 		if err != nil {
@@ -324,4 +326,17 @@ func contextFlag(in []string) (ctx string, rest []string, err error) {
 func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "zero:", err)
 	os.Exit(1)
+}
+
+// rootScreenError is printed when a screen is started as administrator.
+const rootScreenError = "zero: this screen does not run as administrator; run it as yourself, without sudo"
+
+// screenAsRoot is the pure decision behind the root refusal (ADR 0065).
+func screenAsRoot(euid int) bool { return euid == 0 }
+
+func refuseRootScreen() {
+	if screenAsRoot(os.Geteuid()) {
+		fmt.Fprintln(os.Stderr, rootScreenError)
+		os.Exit(1)
+	}
 }

@@ -96,10 +96,11 @@ func TestSlowParts(t *testing.T) {
 	cfg := p.config()
 	p.modelLogin = func() string { return "opencode auth login" }
 	parts = slowParts(cfg, p)
-	for _, part := range parts {
-		if part.State != partOff || part.Value != "not needed" {
-			t.Errorf("unneeded part %+v", part)
-		}
+	if parts[0].State != partOff || parts[0].Value != "no GitLab project" {
+		t.Errorf("no GitLab project: %+v", parts[0])
+	}
+	if parts[1].State != partOff || parts[1].Value != "not needed" {
+		t.Errorf("unneeded part %+v", parts[1])
 	}
 	parts = slowParts(nil, p)
 	if parts[1].State != partBad || parts[1].Value != "missing" ||
