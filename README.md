@@ -21,7 +21,7 @@ zero opencode   # the agent pushes to the branch zero/app
 
 | | |
 |---|---|
-| User guide | [getting started](docs/content/docs/getting-started.md), [commands](docs/content/docs/commands.md), [policy](docs/content/docs/policy.md), [security](docs/content/docs/security.md) |
+| User guide | [getting started](docs/content/docs/getting-started.md), [commands](docs/content/docs/commands.md), [policy](docs/content/docs/policy.md), [security](docs/content/docs/security.md), [model providers](docs/content/docs/providers.md) |
 | Architecture | [docs/architecture](docs/architecture) |
 | Decisions | [docs/adr](docs/adr/README.md) |
 | Attack paths | [docs/attack-paths.md](docs/attack-paths.md) |
