@@ -28,7 +28,7 @@ func (s *Sandbox) syncMCP() error {
 		return s.revokeMCP()
 	}
 	want, id := strings.Join(s.Tools, " "), s.read("mcp.id")
-	if id != "" && s.read("mcp.tools") == want && s.read("mcp.token") != "" {
+	if id != "" && s.read("mcp.tools") == want && s.read("mcp.token") != "" && s.read("mcp.url") == f.ToolURL() {
 		toks, err := f.Tokens()
 		if err != nil {
 			return err
@@ -62,7 +62,7 @@ func (s *Sandbox) syncMCP() error {
 	if err == nil {
 		err = os.Rename(tmp, s.path("mcp.token"))
 	}
-	for _, kv := range [][2]string{{"mcp.tools", want}, {"mcp.minted", time.Now().UTC().Format(time.RFC3339)}, {"mcp.id", nid}} {
+	for _, kv := range [][2]string{{"mcp.tools", want}, {"mcp.url", f.ToolURL()}, {"mcp.minted", time.Now().UTC().Format(time.RFC3339)}, {"mcp.id", nid}} {
 		if err == nil {
 			err = s.write(kv[0], kv[1], 0o600)
 		}
@@ -90,7 +90,7 @@ func (s *Sandbox) revokeMCP() error {
 			return err
 		}
 	}
-	for _, n := range []string{"mcp.id", "mcp.token", "mcp.tools", "mcp.minted"} {
+	for _, n := range []string{"mcp.id", "mcp.token", "mcp.tools", "mcp.url", "mcp.minted"} {
 		os.Remove(s.path(n))
 	}
 	return nil

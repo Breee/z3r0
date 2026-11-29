@@ -94,8 +94,8 @@ func TestGitlabHost(t *testing.T) {
 	if !ok || h != "git.example.org" || p != "a/b" {
 		t.Fatalf("parseRemote = %q %q %v", h, p, ok)
 	}
-	if strings.Contains(string(gitlab.Forge{HostName: h}.Profile()), "endpoints") {
-		t.Error("the token profile must not carry an endpoint: profile endpoints add to the sandbox's rules")
+	if len(gitlab.Forge{HostName: h}.CredentialType().Hosts) != 0 {
+		t.Error("the token credential must not carry a host: profile endpoints add to the sandbox's rules")
 	}
 }
 
@@ -1767,7 +1767,7 @@ func TestMCPProxy(t *testing.T) {
 	if got := litellm.MCPEnvName("zero-a-b"); got != "ZERO_MCP_A_B" {
 		t.Errorf("mcpEnvName = %q", got)
 	}
-	e := []litellm.MCPEntry{{Name: "gitlab_a", Host: "gitlab.example", Env: "ZERO_MCP_A", Token: "SECRETTOKEN"}}
+	e := []litellm.MCPEntry{{Name: "gitlab_a", URL: "https://gitlab.example/api/v4/mcp", Env: "ZERO_MCP_A", Token: "SECRETTOKEN"}}
 	c := litellm.MCPConfig(e)
 	for _, want := range []string{"mcp_servers:", "gitlab_a:", `url: "https://gitlab.example/api/v4/mcp"`, "auth_value: os.environ/ZERO_MCP_A"} {
 		if !strings.Contains(c, want) {
@@ -1840,22 +1840,22 @@ func TestMCPProxy(t *testing.T) {
 	d := filepath.Join(core.StateRoot(), "zero-b")
 	os.MkdirAll(d, 0o700)
 	os.WriteFile(filepath.Join(d, "mcp.token"), []byte("T"), 0o600)
-	os.WriteFile(filepath.Join(d, "forge.host"), []byte("gitlab.example"), 0o600)
+	os.WriteFile(filepath.Join(d, "mcp.url"), []byte("https://gitlab.example/api/v4/mcp"), 0o600)
 	os.MkdirAll(filepath.Join(core.StateRoot(), "zero-c"), 0o700)
 	got, err := litellm.MCPEntries()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Name != "gitlab_b" || got[0].Env != "ZERO_MCP_B" || got[0].Token != "T" || got[0].Host != "gitlab.example" {
+	if len(got) != 1 || got[0].Name != "gitlab_b" || got[0].Env != "ZERO_MCP_B" || got[0].Token != "T" || got[0].URL != "https://gitlab.example/api/v4/mcp" {
 		t.Errorf("mcpEntries = %+v", got)
 	}
-	// A host that would break out of its line in the proxy's config is refused.
+	// A URL that would break out of its line in the proxy's config is refused.
 	bad := filepath.Join(core.StateRoot(), "zero-bad")
 	os.MkdirAll(bad, 0o700)
 	os.WriteFile(filepath.Join(bad, "mcp.token"), []byte("tok"), 0o600)
-	os.WriteFile(filepath.Join(bad, "forge.host"), []byte("a\"b"), 0o600)
+	os.WriteFile(filepath.Join(bad, "mcp.url"), []byte("https://a\"b/api/v4/mcp"), 0o600)
 	if _, err := litellm.MCPEntries(); err == nil {
-		t.Error("mcpEntries accepted a host with a quote")
+		t.Error("mcpEntries accepted a URL with a quote")
 	}
 	if (&Sandbox{State: bad}).mcpAged() == false {
 		t.Error("a tool token without a date counts as fresh")

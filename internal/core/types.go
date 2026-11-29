@@ -15,6 +15,17 @@ type Credential struct {
 	Revoke  func() error // nil: nothing to revoke
 }
 
+// CredentialType describes a credential to the sandbox. It holds no
+// sandbox-specific format: the sandbox package renders that itself.
+type CredentialType struct {
+	ID, DisplayName, Description, Category string
+	Name, CredentialDescription            string   // credential name and what it is
+	Env                                    []string // variables holding the placeholder
+	Auth, Header                           string   // Auth: "basic" | "bearer"
+	Hosts                                  []string // hosts the credential may reach
+	Binaries                               []string // programs that may use it
+}
+
 // Egress is one thing the sandbox may reach.
 type Egress struct {
 	Host   string

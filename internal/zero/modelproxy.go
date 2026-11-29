@@ -133,10 +133,11 @@ func (s *Sandbox) bindModelKey(key string) error {
 			return err
 		}
 		rt.DetachCredential(s.Name, id) // not attached on a first run
-		if err := rt.ImportCredentialType("zero-model-key", litellm.KeyProfile); err != nil {
+		kt := litellm.KeyType()
+		if err := rt.ImportCredentialType(kt); err != nil {
 			return err
 		}
-		if err := rt.BindCredential(id, "zero-model-key", litellm.KeyEnv, key); err != nil {
+		if err := rt.BindCredential(id, kt.ID, litellm.KeyEnv, key); err != nil {
 			return err
 		}
 		if err := rt.AttachCredential(s.Name, id); err != nil {

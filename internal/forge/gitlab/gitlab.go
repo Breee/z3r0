@@ -3,7 +3,6 @@ package gitlab
 
 import (
 	"context"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -21,9 +20,6 @@ import (
 
 	"go.yaml.in/yaml/v3"
 )
-
-//go:embed gitlab-profile.yaml
-var profileYAML []byte
 
 // Caps maps policy capabilities to fine-grained token permissions
 // (D20, docs/architecture/07a). git.commit is local only.
@@ -106,10 +102,24 @@ func (g Forge) Host() string   { return g.HostName }
 func (Forge) TokenEnv() string { return "GITLAB_TOKEN" }
 func (Forge) GitUser() string  { return "oauth2" }
 
-// The profile holds the credential only; the endpoints are in the sandbox's
-// policy (forgePolicy), so one profile serves every instance.
-func (Forge) ProfileID() string { return "zero-gitlab-token" }
-func (Forge) Profile() []byte   { return profileYAML }
+// ToolURL is the forge's MCP endpoint.
+func (g Forge) ToolURL() string { return "https://" + g.HostName + "/api/v4/mcp" }
+
+// The credential holds the token only; the endpoints are in the sandbox's
+// policy (forgePolicy), so one type serves every instance.
+func (Forge) CredentialType() core.CredentialType {
+	return core.CredentialType{
+		ID:                    "zero-gitlab-token",
+		DisplayName:           "zero GitLab token",
+		Description:           "Per-sandbox fine-grained GitLab token",
+		Category:              "source_control",
+		Name:                  "token",
+		CredentialDescription: "fine-grained project token minted by zero",
+		Env:                   []string{"GITLAB_TOKEN"},
+		Auth:                  "basic",
+		Header:                "authorization",
+	}
+}
 
 // Egress limits the forge host to the workspace's projects: the REST API by
 // project id and by encoded path, and git fetch. Everything else on the host

@@ -225,7 +225,7 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 		return "", err
 	}
 	prov := s.forgeProvider(f)
-	if err := rt.BindCredential(prov, f.ProfileID(), f.TokenEnv(), tok); err != nil {
+	if err := rt.BindCredential(prov, f.CredentialType().ID, f.TokenEnv(), tok); err != nil {
 		return "", err
 	}
 	return prov, nil
@@ -262,7 +262,7 @@ func (s *Sandbox) syncForgeRule() error {
 }
 
 func importProfile(f core.ForgeHost) error {
-	if err := rt.ImportCredentialType(f.ProfileID(), f.Profile()); err != nil {
+	if err := rt.ImportCredentialType(f.CredentialType()); err != nil {
 		return fmt.Errorf("import %s profile: %w", f.Name(), err)
 	}
 	return nil

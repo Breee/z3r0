@@ -24,11 +24,24 @@ import (
 	"github.com/Breee/z3r0/internal/core"
 )
 
-//go:embed model-key-profile.yaml
-var KeyProfile []byte
-
 //go:embed parts/compose.yaml
 var ComposeYAML []byte
+
+// KeyType describes the sandbox credential that carries a model proxy key
+// (ADR 0049, PoC 20). The sandbox's models rule binds it to the proxy only.
+func KeyType() core.CredentialType {
+	return core.CredentialType{
+		ID:                    "zero-model-key",
+		DisplayName:           "zero model proxy key",
+		Description:           "Key of one sandbox at zero's model proxy",
+		Category:              "inference",
+		Name:                  "key",
+		CredentialDescription: "Model proxy key",
+		Env:                   []string{KeyEnv},
+		Auth:                  "bearer",
+		Header:                "authorization",
+	}
+}
 
 const (
 	Port    = 18096
