@@ -1,0 +1,13 @@
+# Provider profile for the tool key of a sandbox (PoC 37, #178).
+# No endpoint: where the key may go is in the sandbox's policy (rule "tools").
+id: poc37-tool-key
+display_name: PoC 37 tool key
+description: Key that names one sandbox to the tool gateway, held outside the sandbox
+category: inference
+credentials:
+  - name: key
+    description: Random key made for the sandbox
+    env_vars: [POC37_TOOL_KEY]
+    required: true
+    auth_style: bearer
+    header_name: authorization

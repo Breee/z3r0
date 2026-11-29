@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://agentgateway.dev/schema/config
+# One gateway for all workspaces, GitLab's instance MCP endpoint behind it.
+# The gateway checks nothing itself: it hands the caller's Authorization header to zero-cp (extAuthz),
+# which knows the tool key of every sandbox and answers with that workspace's GitLab token and tool list.
+mcp:
+  port: 18091
+  policies:
+    extAuthz:
+      host: 127.0.0.1:18090
+      protocol:
+        http:
+          path: '"/authz/"'
+          metadata:
+            backend_token: 'response.headers["x-zero-backend-token"]'
+            tools: 'response.headers["x-zero-tools"]'
+    mcpAuthorization:
+      rules:
+      - 'mcp.tool.name in extauthz.tools.split(",")'
+  targets:
+  - name: gitlab
+    mcp:
+      host: MCPURL
+    policies:
+      backendAuth:
+        key:
+          expression: extauthz.backend_token
