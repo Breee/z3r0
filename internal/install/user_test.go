@@ -28,3 +28,16 @@ func TestUsableUser(t *testing.T) {
 		}
 	}
 }
+
+func TestUseScreen(t *testing.T) {
+	for _, c := range []struct{ flags, plain, term, want bool }{
+		{false, false, true, true},
+		{true, false, true, false},
+		{false, true, true, false},
+		{false, false, false, false},
+	} {
+		if got := useScreen(c.flags, c.plain, c.term); got != c.want {
+			t.Errorf("useScreen(%v, %v, %v) = %v", c.flags, c.plain, c.term, got)
+		}
+	}
+}
