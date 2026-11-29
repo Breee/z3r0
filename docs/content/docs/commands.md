@@ -111,10 +111,10 @@ zero ls
   WORKSPACE  STATUS   RUNTIME  DIRS  TOKEN       POLICY
   developer  running  podman   2     gitlab 38h  ok
 * z3r0       none     docker    1     -           -
-legend: * current workspace; RUNTIME: the workspace's runtime, empty for a MicroVM sandbox; TOKEN: forge and time left; POLICY: ok, or changed = the directories' .zero/policy.yaml differs from what runs; zero up applies it or says why not
+legend: * current workspace; RUNTIME: the workspace's runtime, empty for a MicroVM sandbox and for a workspace with no sandbox and no runtime: in its config; TOKEN: forge and time left; POLICY: ok, or changed = the directories' .zero/policy.yaml differs from what runs; zero up applies it or says why not
 ```
 
-`STATUS` is `running`, `paused`, `none` (no sandbox) or `unknown` (gateway not reachable). `RUNTIME` is the workspace's runtime from its state or config, empty for a MicroVM sandbox. `POLICY` is `changed` when the `.zero/policy.yaml` in the directories differs from what the sandbox runs with; the next `zero up` applies it or says why it cannot; `-` when no policy is recorded (no sandbox yet). The legend goes to the error output, so a script reads rows only.
+`STATUS` is `running`, `paused`, `none` (no sandbox) or `unknown` (a state dir exists but its gateway cannot list sandboxes). `RUNTIME` is the workspace's runtime from its state or config, empty for a MicroVM sandbox and for a workspace with no sandbox and no `runtime:` in its config. `POLICY` is `changed` when the `.zero/policy.yaml` in the directories differs from what the sandbox runs with; the next `zero up` applies it or says why it cannot; `-` when no policy is recorded (no sandbox yet). The legend goes to the error output, so a script reads rows only.
 
 What is left over without a workspace gets a line each, with the command that removes it:
 
@@ -130,7 +130,7 @@ A token without a sandbox is revoked by `zero-cp` within 10 minutes.
 
 | Command | What it does |
 |---|---|
-| `sudo zero install [--user NAME] [--podman \| --docker-rootless \| --docker] [--plain]` | on a terminal shows a screen: it asks which runtimes to set up on a first install, only on a terminal; the flags choose them, later runs keep the recorded set, and without a terminal or a recorded set every safe runtime found is set up. With a runtime flag or `--plain` there is no screen and no question: plain lines, for scripts. `--user NAME` names the system user instead of `zero`. Sets up one gateway per runtime and `zero-cp`; see [Getting started](../getting-started) |
+| `sudo zero install [--user NAME] [--podman \| --docker-rootless \| --docker] [--plain]` | on a terminal shows a screen: it asks which runtimes to set up on a first install, only on a terminal; the flags replace the set, later runs keep the recorded set, and without a terminal or a recorded set every safe runtime found is set up. With a runtime flag or `--plain` there is no screen and no question: plain lines, for scripts. `--user NAME` names the system user instead of `zero`. Sets up one gateway per runtime and `zero-cp`; see [Getting started](../getting-started) |
 | `zero doctor` | checks every installed runtime and its gateway, the host setup and, inside a repository, the GitLab project settings |
 | `zero completion bash` | prints bash completion: `source <(zero completion bash)` |
 | `zero version` | prints the commit and date this build was made from; `zero --version` does the same |

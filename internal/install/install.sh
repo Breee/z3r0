@@ -33,6 +33,13 @@ rt_name() {
 REC=
 [ -f "$UFILE" ] && REC=$(cat "$UFILE")
 OU=${USER_IN:-${REC:-zero}}
+# The name this script makes a user with: the same rule as install.go, so a
+# name that reaches useradd, a unit or a path is plain.
+case $OU in
+  ''|*[!a-z0-9_-]*)
+    echo "zero install: \"$OU\" is not a usable user name (a-z, 0-9, _ and -): sudo zero install --user NAME" >&2
+    exit 1;;
+esac
 if [ -n "$USER_IN" ] && [ -n "$REC" ] && [ "$USER_IN" != "$REC" ]; then
   echo "zero install: the system user is $REC; to change it remove that user first (sudo loginctl disable-linger $REC; sudo userdel -r $REC; sudo rm $UFILE), then run this again" >&2
   exit 1
@@ -68,6 +75,10 @@ if [ -z "$RTS" ]; then
 fi
 
 trap 'rc=$?; if [ $rc -ne 0 ]; then echo "zero install: failed; run it again to finish the setup" >&2; [ -z "$DOWN" ] || echo "zero install: stopped gateways stay down until it succeeds: $DOWN" >&2; fi' EXIT
+# ctrl+c on zero's screen sends INT and TERM to this group: end through the
+# EXIT trap so the failure message and the stopped gateways are printed.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 BASE="https://github.com/ai-openshell/openshell/releases/download/v$VER"
 LIB="/usr/local/lib/zero/openshell-$VER"
 cd /
@@ -84,6 +95,14 @@ runtime_fields() {
     docker)
       echo "openshell-docker-root 17673 openshell-gateway-docker-root.service $OH/.config/openshell/docker-root/gateway.toml openshell-docker-root docker /var/run/docker.sock - true";;
   esac
+}
+
+# rt_fields RT puts that row in name, port, unit, cfg, state, drv, sock, dep
+# and ptmp. It reads them; `set --` would clobber the script's parameters.
+rt_fields() {
+  read -r name port unit cfg state drv sock dep ptmp <<EOF
+$(runtime_fields "$1")
+EOF
 }
 
 step "Checking this computer"
@@ -147,7 +166,7 @@ OUID=$(id -u "$OU"); OH=$(getent passwd "$OU" | cut -d: -f6); LH=$(getent passwd
 # already down and holds nothing we can strand.
 for rt in podman docker-rootless docker; do
   case " $RTS " in *" $rt "*) continue;; esac
-  set -- $(runtime_fields "$rt"); name=$1
+  rt_fields "$rt"
   if boxes=$(sudo -u "$LU" openshell --gateway "$name" sandbox list 2>/dev/null); then
     boxes=$(printf '%s\n' "$boxes" | tail -n +2)  # the first line is the header
     if [ -n "$boxes" ]; then
@@ -168,7 +187,7 @@ down() { as systemctl --user disable --now "$1" 2>/dev/null || true; DOWN="${DOW
 step "Updating what was set up before"
 for rt in podman docker-rootless docker; do
   case " $RTS " in *" $rt "*) continue;; esac
-  set -- $(runtime_fields "$rt"); name=$1; unit=$3
+  rt_fields "$rt"
   if as systemctl --user is-enabled -q "$unit" 2>/dev/null || as systemctl --user is-active -q "$unit" 2>/dev/null; then
     down "$unit"
     echo "zero install: $rt no longer set up; gateway $name disabled and stopped" >&2
@@ -188,11 +207,11 @@ esac
 want_docker=no; case " $RTS " in *" docker "*) want_docker=yes;; esac
 INGRP=no; id -nG "$OU" | tr ' ' '\n' | grep -qx docker && INGRP=yes
 if [ "$want_docker" = yes ] && [ "$INGRP" = no ]; then
-  for rt in $RTS; do set -- $(runtime_fields "$rt"); down "$3"; done
+  for rt in $RTS; do rt_fields "$rt"; down "$unit"; done
   usermod -aG docker "$OU"; systemctl restart "user@$OUID.service"
   echo "zero install: user $OU added to group docker for the rootful Docker gateway" >&2
 elif [ "$want_docker" = no ] && [ "$INGRP" = yes ]; then
-  for rt in $RTS; do set -- $(runtime_fields "$rt"); down "$3"; done
+  for rt in $RTS; do rt_fields "$rt"; down "$unit"; done
   gpasswd -d "$OU" docker >/dev/null; systemctl restart "user@$OUID.service"
   echo "zero install: user $OU removed from group docker; the rootful Docker gateway is no longer set up" >&2
 fi
@@ -272,6 +291,9 @@ UNIT
   i=0; until [ -r "$g_tls/client/tls.key" ] && as systemctl --user is-active -q "$g_unit"; do
     i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: gateway $g_name not active" >&2; exit 1; }; sleep 1
   done
+  # Back up: drop it from the stopped gateways the failure message lists.
+  g_rest=; for u in $DOWN; do [ "$u" = "$g_unit" ] || g_rest="${g_rest:+$g_rest }$u"; done
+  DOWN=$g_rest
 }
 
 # 3. runtime. podman: image allowlist, user socket. docker-rootless: a daemon
@@ -345,7 +367,10 @@ UNIT
 [engine]
 helper_binaries_dir = ["$(dirname "$(command -v podman)")", "/usr/local/libexec/podman", "/usr/libexec/podman", "/usr/lib/podman"]
 CONF
-      [ "$PC" = 0 ] || as systemctl --user stop podman.service 2>/dev/null || true
+      # The podman gateway is a client of podman.service: take it down first,
+      # so a restart of the runtime does not kill it mid-operation. It is not
+      # active afterwards, so gateway() starts it again.
+      [ "$PC" = 0 ] || { down openshell-gateway.service; as systemctl --user stop podman.service || true; }
       as systemctl --user enable --now podman.socket
       ;;
     docker-rootless)
@@ -393,12 +418,12 @@ for rt in $RTS; do step "Starting the sandbox service for $(rt_name "$rt")"; gat
 # 4. login user: one registration per gateway, client cert only.
 step "Connecting your login to the sandbox services"
 first_rt=${RTS%% *}
-set -- $(runtime_fields "$first_rt"); FIRST=$1
+rt_fields "$first_rt"; FIRST=$name
 ACTIVE=openshell
 case " $RTS " in *" podman "*) ;; *) ACTIVE=$FIRST;; esac
 for rt in $RTS; do
-  set -- $(runtime_fields "$rt")
-  g_name=$1; g_port=$2; g_unit=$3; g_state=$5
+  rt_fields "$rt"
+  g_name=$name; g_port=$port; g_unit=$unit; g_state=$state
   S="$OH/.local/state/${g_state%%/*}/tls"
   M="$LH/.config/openshell/gateways/$g_name/mtls"
   [ -f "$LH/.config/openshell/gateways/$g_name/metadata.json" ] ||

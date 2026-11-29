@@ -47,7 +47,7 @@ The sandboxes run in containers. On a terminal, the first `sudo zero install` sh
 |---|---|---|
 | `sudo zero install` | asks on a terminal the first time; keeps the recorded set after that; otherwise sets up podman and rootless Docker where found | podman runs rootless under the user `zero` |
 | `sudo zero install --podman --docker-rootless` | podman and a rootless Docker daemon of the user `zero` | rootless Docker needs `dockerd-rootless.sh` and `rootlesskit` |
-| `sudo zero install --docker` | adds the system's Docker daemon | **dangerous**, see below |
+| `sudo zero install --docker` | sets up only the system's Docker daemon | **dangerous**, see below; for it next to podman: `sudo zero install --podman --docker` |
 | `sudo zero install --user NAME` | the same, under the system user `NAME` instead of `zero` | for a host where `zero` is already a login user |
 
 Every installed runtime gets its own gateway (`openshell`, `openshell-docker`, `openshell-docker-root`) on its own port. `zero doctor` shows one line per runtime.
@@ -65,7 +65,7 @@ zero doctor
 sudo zero doctor   # checks the gateway's credential store only
 ```
 
-`zero doctor` starts with the version of the build. It prints one line per installed runtime with the runtime's name and gateway, then checks the gateway user, the client key, `zero-cp` and the model login. The `guardrails` line appears inside a repository only: there `zero doctor` also checks the GitLab project. It reports a default branch that allows direct or force push, merging without a green pipeline and CI variables that are not protected. These settings are what keeps a pushed branch from doing damage, so fix them before the agent works on the project.
+`zero doctor` starts with the version of the build. It prints one line per installed runtime with the runtime's name and gateway, and fails there if that gateway does not answer or runs another engine (the podman gateway needs the podman driver, the two Docker gateways the docker driver). Then it checks the gateway user, the client key, `zero-cp` and the model login. The `guardrails` line appears inside a repository only: there `zero doctor` also checks the GitLab project. It reports a default branch that allows direct or force push, merging without a green pipeline and CI variables that are not protected. These settings are what keeps a pushed branch from doing damage, so fix them before the agent works on the project.
 
 `model login` fails when the host's opencode has no GitHub Copilot login; the line names the command (`opencode auth login`). When every workspace uses the [model proxy](../providers/), the line is `na` instead. In a repository that is not on GitLab the last line is `na    forge: ...` instead: the setup is fine, a sandbox for that repository cannot push. `zero doctor` ends with exit code 1 when a line says `FAIL`.
 

@@ -96,9 +96,6 @@ func (s *Sandbox) resolveRuntime() error {
 	recorded := ""
 	if s.exists() {
 		recorded = s.read("runtime")
-		if recorded == "" {
-			recorded = core.DefaultRuntime // a sandbox from before ADR 0061
-		}
 	}
 	rtName, err := chooseRuntime(strings.TrimPrefix(s.Name, "zero-"), s.WantRuntime, s.Runtime, recorded, installedRuntimes())
 	if err != nil {

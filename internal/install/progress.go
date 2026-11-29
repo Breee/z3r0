@@ -227,14 +227,23 @@ func (m progressModel) progressLines(w, h int) []string {
 		if m.failed {
 			out = m.out[max(len(m.out)-10, 0):]
 		}
-		lines = append(lines, "")
+		var wrapped []string
 		for _, l := range out {
-			if m.failed {
-				lines = append(lines, " "+askClip(l, tw-2))
-				continue
+			for _, w := range askWrap(l, tw-2) {
+				if m.failed {
+					wrapped = append(wrapped, " "+w)
+					continue
+				}
+				wrapped = append(wrapped, " "+askFaint.Render(w))
 			}
-			lines = append(lines, " "+askFaint.Render(askClip(l, tw-2)))
 		}
+		// Only the last output lines that fit beside the steps: the tail is
+		// what says why it failed.
+		if n := max(max(h-1, 1)-len(m.steps)-1, 0); len(wrapped) > n {
+			wrapped = wrapped[len(wrapped)-n:]
+		}
+		lines = append(lines, "")
+		lines = append(lines, wrapped...)
 	}
 	if m.ended {
 		at = len(lines)
@@ -306,7 +315,7 @@ func installPlain(cmd *exec.Cmd) error {
 }
 
 // installScreen runs the script behind the install screen. ctrl+c leaves and
-// kills the script, which no longer sees the terminal.
+// stops the script, which no longer sees the terminal.
 func installScreen(cmd *exec.Cmd) error {
 	p := tea.NewProgram(newProgress(0, 0))
 	w := &lineWriter{fn: func(line string) {
@@ -315,7 +324,7 @@ func installScreen(cmd *exec.Cmd) error {
 	}}
 	cmd.Stdout, cmd.Stderr = w, w
 	// The screen takes ctrl+c, so the script never sees it: it gets a process
-	// group of its own and that group is killed instead.
+	// group of its own and that group is signalled instead.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return err
@@ -328,10 +337,20 @@ func installScreen(cmd *exec.Cmd) error {
 		waited <- err
 	}()
 	res, err := p.Run()
-	if err != nil || !res.(progressModel).ended {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	var scriptErr error
+	if err == nil && res.(progressModel).ended {
+		scriptErr = <-waited
+	} else {
+		// TERM first: the script's trap then prints why it stopped and which
+		// gateways stayed down, and exits non-zero.
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		select {
+		case scriptErr = <-waited:
+		case <-time.After(2 * time.Second):
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			scriptErr = <-waited
+		}
 	}
-	scriptErr := <-waited
 	if err != nil {
 		return err
 	}

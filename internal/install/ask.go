@@ -137,7 +137,22 @@ func askWrap(s string, w int) []string {
 		}
 		l += word
 	}
-	return append(out, l)
+	out = append(out, l)
+	// A word wider than w is broken, so no line is wider than the frame.
+	var lines []string
+	for _, l := range out {
+		r := []rune(l)
+		for w > 0 && lipgloss.Width(string(r)) > w {
+			n := len([]rune(askClip(string(r), w)))
+			if n == 0 {
+				n = 1 // one wide character is wider than w on its own
+			}
+			lines = append(lines, string(r[:n]))
+			r = r[n:]
+		}
+		lines = append(lines, string(r))
+	}
+	return lines
 }
 
 // askHeader draws the info block and the logo in six lines of w cells.

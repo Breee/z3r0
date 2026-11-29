@@ -76,6 +76,9 @@ func loadOverview() (*overview, error) {
 		}()
 	}
 	var warn []string
+	if len(installedRuntimes()) == 0 {
+		warn = append(warn, "no runtime is set up; run: sudo zero install")
+	}
 
 	// Sandboxes per gateway, every installed runtime plus the VM gateway.
 	sandboxes := map[string][]string{}
@@ -119,11 +122,8 @@ func loadOverview() (*overview, error) {
 		if isVM(gw) {
 			runtime = "" // a MicroVM sandbox has no container runtime
 		}
-		status := "none"
-		if l, ok := sandboxes[gw]; !ok {
-			status = "unknown"
-		} else if slices.Contains(l, sb) {
-			status = "running"
+		status := sandboxStatus(sb, dir, gw, sandboxes)
+		if status == "running" {
 			withGateway(gw, func() {
 				if rt.Stopped(sb) {
 					status = "paused"
@@ -154,6 +154,23 @@ func loadOverview() (*overview, error) {
 	return &overview{c, rows, tokens, liveTokens, sandboxes, dirs, warn}, nil
 }
 
+// sandboxStatus reads the gateway's sandbox list. A gateway that did not
+// answer is unknown only where state was written: a workspace with no sandbox
+// has none.
+func sandboxStatus(sb, dir, gw string, sandboxes map[string][]string) string {
+	l, ok := sandboxes[gw]
+	if !ok {
+		if core.FileExists(dir) {
+			return "unknown"
+		}
+		return "none"
+	}
+	if slices.Contains(l, sb) {
+		return "running"
+	}
+	return "none"
+}
+
 // policyState compares the policy in the workspace's directories with the one
 // the sandbox runs with: "ok", or "changed" until the next zero up applies it
 // (also when the policy cannot be read; zero up says why).
@@ -179,7 +196,7 @@ func (s *Sandbox) policyState() string {
 
 // lsLegend explains the table; it goes to stderr, the rows stay as they are
 // for scripts.
-const lsLegend = "legend: * current workspace; RUNTIME: the workspace's runtime, empty for a MicroVM sandbox; TOKEN: forge and time left; POLICY: ok, or changed = the directories' .zero/policy.yaml differs from what runs; zero up applies it or says why not"
+const lsLegend = "legend: * current workspace; RUNTIME: the workspace's runtime, empty for a MicroVM sandbox and for a workspace with no sandbox and no runtime: in its config; TOKEN: forge and time left; POLICY: ok, or changed = the directories' .zero/policy.yaml differs from what runs; zero up applies it or says why not"
 
 // writeRows prints the workspace table.
 func writeRows(out io.Writer, rows []wsRow) error {

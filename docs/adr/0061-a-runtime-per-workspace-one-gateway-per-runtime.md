@@ -39,9 +39,9 @@ The user accepted this on 2026-11-28: "build it". Added by the user: "zero insta
    what it needs on the host and its risk note. Adding a runtime adds a
    definition and does not touch the others.
 2. `zero install` sets up one gateway for every runtime whose needs are met
-   on the host. The gateways run side by side under the user `openshell`.
-   Rootful Docker is set up only when asked for, with the warning of
-   ADR 0057.
+   on the host. The gateways run side by side under the dedicated user `zero`
+   (ADR 0064). Rootful Docker is set up only when asked for, with the warning
+   of ADR 0057.
 3. A workspace has a runtime: `runtime:` in its config, or a flag at the
    first `zero up` (`--podman`, `--docker-rootless`, `--docker`). Without
    either it is podman. A sandbox keeps its runtime until `zero rm`.
@@ -53,8 +53,8 @@ The user accepted this on 2026-11-28: "build it". Added by the user: "zero insta
 7. Another sandbox system (nono) is not a runtime. It is a
    `SandboxProvider` (ADR 0060) and gets its own research and PoC.
 8. Once built, this replaces the install-wide switch of ADR 0057. The
-   other points of ADR 0057 stay: the `openshell` user, the danger warning,
-   no `PrivateTmp` under rootless Docker.
+   other points of ADR 0057 stay: a dedicated system user (now `zero`, ADR
+   0064), the danger warning, no `PrivateTmp` under rootless Docker.
 
 ## Consequences
 
@@ -64,6 +64,6 @@ The user accepted this on 2026-11-28: "build it". Added by the user: "zero insta
   gateway: a gateway stopped during a sandbox start can leave that sandbox
   locked.
 - The image allowlist exists only under podman (ADR 0057).
-- Not shown yet: the gateways as installed units under `openshell`, and
+- Not shown yet: the gateways as installed units under `zero`, and
   zero's own flow (`zero up`, push gate, attack suite) on a second gateway.
   Both need `sudo zero install` by the user.

@@ -104,12 +104,22 @@ func TestCheckArgs(t *testing.T) {
 }
 
 func TestRuntimeFlag(t *testing.T) {
-	rt, args := runtimeFlag([]string{"up", "--approve", "--docker-rootless", "--max-input", "200"})
+	rt, args := runtimeFlag("up", []string{"up", "--approve", "--docker-rootless", "--max-input", "200"})
 	if rt != "docker-rootless" || strings.Join(args, " ") != "up --approve --max-input 200" {
 		t.Errorf("runtimeFlag: %q %v", rt, args)
 	}
-	if rt, args := runtimeFlag([]string{"copilot", "-p", "fix it"}); rt != "" || strings.Join(args, " ") != "copilot -p fix it" {
+	if rt, args := runtimeFlag("copilot", []string{"copilot", "-p", "fix it"}); rt != "" || strings.Join(args, " ") != "copilot -p fix it" {
 		t.Errorf("no flag: %q %v", rt, args)
+	}
+	// The prompt of run is free text: a flag after its first word stays.
+	if rt, args := runtimeFlag("run", []string{"--docker", "explain", "this"}); rt != "docker" || strings.Join(args, " ") != "explain this" {
+		t.Errorf("run flag: %q %v", rt, args)
+	}
+	if rt, args := runtimeFlag("run", []string{"explain", "--docker"}); rt != "" || strings.Join(args, " ") != "explain --docker" {
+		t.Errorf("run prompt with a flag: %q %v", rt, args)
+	}
+	if err := checkArgs("run", []string{"explain", "--docker"}); err != nil {
+		t.Errorf("run prompt with a flag: %v", err)
 	}
 	t.Setenv("Z3R0_DRIVER", "vm")
 	if err := checkArgs("up", []string{"--podman"}); err == nil || !strings.Contains(err.Error(), "cannot be combined") {

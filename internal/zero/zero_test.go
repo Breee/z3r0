@@ -1194,6 +1194,23 @@ func b2(t *testing.T, root string) string {
 	return d
 }
 
+func TestDriverProblem(t *testing.T) {
+	for _, c := range []struct {
+		rt, drv, want string
+	}{
+		{"podman", "podman", ""},
+		{"podman", "docker", "compute driver docker, want podman; run: sudo zero install --podman"},
+		{"docker-rootless", "docker", ""},
+		{"docker-rootless", "podman", "compute driver podman, want docker; run: sudo zero install --docker-rootless"},
+		{"docker", "docker", ""},
+		{"docker", "vm", "compute driver vm, want docker; run: sudo zero install --docker"},
+	} {
+		if got := driverProblem(c.rt, c.drv); got != c.want {
+			t.Errorf("driverProblem(%q, %q) = %q, want %q", c.rt, c.drv, got, c.want)
+		}
+	}
+}
+
 func TestDoctorLines(t *testing.T) {
 	for remote, want := range map[string]string{
 		"":                                "has no origin",
@@ -2358,6 +2375,30 @@ func TestHomeFirstRun(t *testing.T) {
 	g, quit := press(n, 'v')
 	if g.mode == homeFirst || g.cmd != "vscode" || !quit {
 		t.Errorf("second run: mode %v cmd %q", g.mode, g.cmd)
+	}
+}
+
+func TestSandboxStatus(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "zero-api")
+	for _, c := range []struct {
+		name      string
+		sandboxes map[string][]string
+		want      string
+	}{
+		{"no gateway", nil, "none"},
+		{"gateway answered", map[string][]string{"openshell": nil}, "none"},
+		{"sandbox listed", map[string][]string{"openshell": {"zero-api"}}, "running"},
+	} {
+		if got := sandboxStatus("zero-api", dir, "openshell", c.sandboxes); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := sandboxStatus("zero-api", dir, "openshell", nil); got != "unknown" {
+		t.Errorf("state dir with no gateway: %q, want unknown", got)
 	}
 }
 

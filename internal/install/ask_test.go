@@ -29,6 +29,28 @@ func askAll() []Candidate {
 	return []Candidate{{"podman", true, ""}, {"docker-rootless", true, ""}, {"docker", true, ""}}
 }
 
+func TestAskWrap(t *testing.T) {
+	for _, c := range []struct {
+		in, want string
+		w        int
+	}{
+		{"a b c", "a b c", 10},
+		{"aa bb cc", "aa bb|cc", 5},
+		{"abcdefgh", "abc|def|gh", 3},
+		{"日本語です", "日本|語で|す", 4},
+	} {
+		lines := askWrap(c.in, c.w)
+		if got := strings.Join(lines, "|"); got != c.want {
+			t.Errorf("askWrap(%q, %d) = %q, want %q", c.in, c.w, got, c.want)
+		}
+		for _, l := range lines {
+			if lipgloss.Width(l) > c.w {
+				t.Errorf("askWrap(%q, %d): line wider than %d: %q", c.in, c.w, c.w, l)
+			}
+		}
+	}
+}
+
 func TestAskDefaults(t *testing.T) {
 	m := newAsk(askAll(), 80, 24)
 	out := askPlain(m)

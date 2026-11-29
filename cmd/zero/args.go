@@ -134,10 +134,24 @@ func (s argSpec) optionUsage() string {
 	return strings.TrimSpace(out)
 }
 
+// flagsBefore is args up to the first word that is not a flag. The prompt of
+// `run` is free text: a runtime flag after it belongs to the prompt.
+func flagsBefore(cmd string, args []string) []string {
+	if cmd != "run" {
+		return args
+	}
+	for i, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			return args[:i]
+		}
+	}
+	return args
+}
+
 // checkRuntimeFlags refuses two runtime flags, or a runtime flag with --vm.
 func checkRuntimeFlags(cmd string, args []string) error {
 	n := 0
-	for _, a := range args {
+	for _, a := range flagsBefore(cmd, args) {
 		if isRuntimeFlag(a) {
 			n++
 		}
@@ -145,7 +159,7 @@ func checkRuntimeFlags(cmd string, args []string) error {
 	if n > 1 {
 		return usageError("zero " + cmd + ": one runtime flag at a time (--podman, --docker-rootless, --docker)")
 	}
-	if n == 1 && (slices.Contains(args, "--vm") || os.Getenv("Z3R0_DRIVER") == "vm") {
+	if n == 1 && (slices.Contains(flagsBefore(cmd, args), "--vm") || os.Getenv("Z3R0_DRIVER") == "vm") {
 		return usageError("zero " + cmd + ": --vm and a runtime flag cannot be combined")
 	}
 	return nil
@@ -155,11 +169,13 @@ func isRuntimeFlag(a string) bool {
 	return strings.HasPrefix(a, "--") && slices.Contains(core.Runtimes, strings.TrimPrefix(a, "--"))
 }
 
-// runtimeFlag takes the runtime flag out of args, if there is one.
-func runtimeFlag(args []string) (string, []string) {
-	for _, rt := range core.Runtimes {
-		if i := slices.Index(args, "--"+rt); i >= 0 {
-			return rt, slices.Delete(slices.Clone(args), i, i+1)
+// runtimeFlag takes the runtime flag out of args, if there is one. For run only
+// a flag before the first word of the prompt counts: `zero run explain --docker`
+// keeps --docker in the prompt.
+func runtimeFlag(cmd string, args []string) (string, []string) {
+	for i, a := range flagsBefore(cmd, args) {
+		if isRuntimeFlag(a) {
+			return strings.TrimPrefix(a, "--"), slices.Delete(slices.Clone(args), i, i+1)
 		}
 	}
 	return "", args
