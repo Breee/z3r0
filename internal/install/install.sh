@@ -285,6 +285,41 @@ for rt in $RTS; do
   }
 }
 JSON
+      # A podman that is not from a distribution package brings no units;
+      # these are the ones podman's packages ship.
+      if ! as systemctl --user cat podman.socket >/dev/null 2>&1; then
+        PU=0
+        put PU "$OH/.config/systemd/user/podman.socket" <<UNIT
+[Unit]
+Description=Podman API Socket
+Documentation=man:podman-system-service(1)
+
+[Socket]
+ListenStream=%t/podman/podman.sock
+SocketMode=0660
+
+[Install]
+WantedBy=sockets.target
+UNIT
+        put PU "$OH/.config/systemd/user/podman.service" <<UNIT
+[Unit]
+Description=Podman API Service
+Requires=podman.socket
+After=podman.socket
+Documentation=man:podman-system-service(1)
+StartLimitIntervalSec=0
+
+[Service]
+Delegate=true
+Type=exec
+KillMode=process
+ExecStart=$(command -v podman) system service
+
+[Install]
+WantedBy=default.target
+UNIT
+        as systemctl --user daemon-reload
+      fi
       as systemctl --user enable --now podman.socket
       ;;
     docker-rootless)
