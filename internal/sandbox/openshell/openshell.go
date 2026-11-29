@@ -179,7 +179,10 @@ func (Provider) SetRule(name, rule string, spec map[string]any) error {
 // resource_version, so an existing profile is kept; after editing one run
 // `openshell profile delete <id>` once.
 func (Provider) ImportCredentialType(t core.CredentialType) error {
-	spec := ProfileYAML(t)
+	spec, err := ProfileYAML(t)
+	if err != nil {
+		return err
+	}
 	tmp, err := os.CreateTemp("", t.ID+"-*.yaml")
 	if err != nil {
 		return err

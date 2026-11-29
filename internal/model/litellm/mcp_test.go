@@ -15,6 +15,7 @@ func TestValidMCPURL(t *testing.T) {
 		"", "http://gitlab.example/api/v4/mcp", "https://user@gitlab.example/mcp",
 		"https://gitlab.example/mcp?x=1", "https://gitlab.example/mcp#x",
 		"https://a\"b/mcp", "https://bad_host/mcp", "https://gitlab.example/mcp?",
+		"https://gitlab.example/mcp\u0085x", "https://gitlab.example/mcp\u2028x", "https://gitlab.example/mcp\tx",
 	} {
 		if validMCPURL(raw) {
 			t.Errorf("validMCPURL(%q) = true", raw)

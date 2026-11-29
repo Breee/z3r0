@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/Breee/z3r0/internal/core"
 )
@@ -30,8 +31,8 @@ func MCPEnvName(sandbox string) string {
 // What goes into the proxy's config and env file is checked first: a URL or
 // token with other characters would break out of its line.
 var (
-	MCPHostRe  = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]+)?$`)
-	MCPTokenRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	mcpHostRe  = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]+)?$`)
+	mcpTokenRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 )
 
 // validMCPURL accepts the plain https URL the proxy config quotes; the host
@@ -40,9 +41,14 @@ func validMCPURL(raw string) bool {
 	if strings.ContainsAny(raw, "\"\\\r\n") {
 		return false
 	}
+	for _, r := range raw {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return false
+		}
+	}
 	u, err := url.Parse(raw)
 	return err == nil && u.Scheme == "https" && u.Opaque == "" && u.User == nil &&
-		u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && MCPHostRe.MatchString(u.Host)
+		u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && mcpHostRe.MatchString(u.Host)
 }
 
 // MCPEntries lists the entries of every sandbox that holds a tool token.
@@ -56,7 +62,7 @@ func MCPEntries() ([]MCPEntry, error) {
 			continue
 		}
 		n := filepath.Base(d)
-		if !validMCPURL(raw) || !MCPTokenRe.MatchString(tok) {
+		if !validMCPURL(raw) || !mcpTokenRe.MatchString(tok) {
 			return nil, fmt.Errorf("%s: tool token or server URL not usable for the model proxy; zero -c %s up makes them anew", n, strings.TrimPrefix(n, "zero-"))
 		}
 		out = append(out, MCPEntry{MCPName(n), raw, MCPEnvName(n), tok})

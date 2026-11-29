@@ -2480,3 +2480,60 @@ func TestStyleRows(t *testing.T) {
 		t.Errorf("example coloured as a command: %q", got)
 	}
 }
+
+func TestToolURLChanged(t *testing.T) {
+	const current = "https://gitlab.example/api/v4/mcp"
+	for _, c := range []struct {
+		recorded string
+		want     bool
+	}{
+		{"", false},
+		{current, false},
+		{"https://gitlab.com/api/v4/mcp", true},
+	} {
+		if got := toolURLChanged(c.recorded, current); got != c.want {
+			t.Errorf("toolURLChanged(%q, %q) = %v, want %v", c.recorded, current, got, c.want)
+		}
+	}
+}
+
+// TestCopilotProfile checks the real copilot type against the profile zero
+// used to embed (ADR 0029).
+func TestCopilotProfile(t *testing.T) {
+	rendered, err := openshell.ProfileYAML(copilotType())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const old = `# Provider profile for GitHub Copilot as model provider (ADR 0029). The sandbox
+# only sees a placeholder in COPILOT_TOKEN; the proxy swaps in the host's
+# Copilot OAuth token on api.githubcopilot.com requests from opencode.
+id: zero-copilot
+display_name: zero Copilot
+description: GitHub Copilot OAuth token for opencode
+category: inference
+credentials:
+  - name: token
+    description: GitHub OAuth token with Copilot access
+    env_vars: [COPILOT_TOKEN]
+    required: true
+    auth_style: bearer
+    header_name: authorization
+endpoints:
+  - host: api.githubcopilot.com
+    port: 443
+    protocol: rest
+    access: read-write
+    enforcement: enforce
+binaries: [/usr/local/libexec/opencode/node_modules/@opencode/cli/bin/opencode.exe]
+`
+	var got, want any
+	if err := yaml.Unmarshal(rendered, &got); err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal([]byte(old), &want); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("rendered copilot profile differs from the old yaml:\n%s\nwant:\n%s", rendered, old)
+	}
+}
