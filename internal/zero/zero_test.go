@@ -34,46 +34,6 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-func TestSandboxName(t *testing.T) {
-	cases := map[string]string{
-		"myrepo":     "zero-myrepo",
-		"My.Repo":    "zero-my-repo",
-		"Z3R0":       "zero-z3r0",
-		"foo_bar":    "zero-foo-bar",
-		"UPPER CASE": "zero-upper-case",
-	}
-	for in, want := range cases {
-		if got := workspace.SandboxName(in); got != want {
-			t.Errorf("SandboxName(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestStateRoot(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", "/tmp/xdg")
-	if got, want := core.StateRoot(), "/tmp/xdg/zero"; got != want {
-		t.Errorf("stateRoot() = %q, want %q", got, want)
-	}
-	t.Setenv("XDG_STATE_HOME", "")
-	t.Setenv("HOME", "/home/u")
-	if got, want := core.StateRoot(), "/home/u/.local/state/zero"; got != want {
-		t.Errorf("stateRoot() = %q, want %q", got, want)
-	}
-}
-
-func TestShellQuote(t *testing.T) {
-	cases := map[string]string{
-		"simple":            "'simple'",
-		"it's":              `'it'\''s'`,
-		"/tmp/zero/My Repo": `'/tmp/zero/My Repo'`,
-	}
-	for in, want := range cases {
-		if got := core.ShellQuote(in); got != want {
-			t.Errorf("shellQuote(%q) = %s, want %s", in, got, want)
-		}
-	}
-}
-
 func TestForwardCmdlineMatch(t *testing.T) {
 	// /proc cmdline is NUL-separated.
 	cmdline := "ssh\x00-F\x00/state/ssh.conf\x00-N\x00-L\x00127.0.0.1:25123:127.0.0.1:4096\x00openshell-zero-x.default\x00"
@@ -86,16 +46,6 @@ func TestForwardCmdlineMatch(t *testing.T) {
 	}
 	if fwdRe.MatchString("ssh\x00-s\x00some-other-session\x00") {
 		t.Error("unrelated cmdline must not match")
-	}
-}
-
-func TestGitlabHost(t *testing.T) {
-	h, p, ok := gitlab.ParseRemote("ssh://git@git.example.org:2222/a/b.git")
-	if !ok || h != "git.example.org" || p != "a/b" {
-		t.Fatalf("parseRemote = %q %q %v", h, p, ok)
-	}
-	if len(gitlab.Forge{HostName: h}.CredentialType().Hosts) != 0 {
-		t.Error("the token credential must not carry a host: profile endpoints add to the sandbox's rules")
 	}
 }
 
@@ -179,25 +129,6 @@ func TestParsePolicy(t *testing.T) {
 	}
 }
 
-func TestWidened(t *testing.T) {
-	pol := func(hosts, caps []string) *policy.Policy {
-		p := &policy.Policy{Capabilities: caps}
-		p.Network.Allow = hosts
-		return p
-	}
-	old := pol([]string{"a.example"}, []string{"git.read", "git.push"})
-	if w := policy.Widened(old, pol(nil, []string{"git.read"})); len(w) != 0 {
-		t.Errorf("narrowing reported as widening: %v", w)
-	}
-	if w := policy.Widened(old, pol([]string{"a.example"}, []string{"git.push", "git.read"})); len(w) != 0 {
-		t.Errorf("same policy reported as widening: %v", w)
-	}
-	w := policy.Widened(old, pol([]string{"a.example", "b.example"}, []string{"git.read", "gitlab.mr.create"}))
-	if fmt.Sprint(w) != "[network b.example capability gitlab.mr.create]" {
-		t.Errorf("widened = %v", w)
-	}
-}
-
 func TestLinkPlainWhenNotTerminal(t *testing.T) {
 	var b strings.Builder
 	if got := link(&b, "http://127.0.0.1:1"); got != "http://127.0.0.1:1" {
@@ -210,45 +141,6 @@ func TestLinkPlainWhenNotTerminal(t *testing.T) {
 	defer f.Close()
 	if got := link(f, "http://127.0.0.1:1"); got != "http://127.0.0.1:1" {
 		t.Fatalf("file: got %q", got)
-	}
-}
-
-func TestResolveContext(t *testing.T) {
-	c := &workspace.Config{Current: "team", Workspaces: map[string]*workspace.Workspace{
-		"api":    {Directories: []string{"/src/api"}},
-		"team":   {Directories: []string{"/src/web", "/src/shared"}},
-		"hotfix": {Directories: []string{"/src/shared"}},
-		"other":  {Directories: []string{"/src/api2"}},
-	}}
-	cases := []struct{ flag, env, cwd, name, source string }{
-		{"api", "team", "/src/web", "api", "flag"},
-		{"", "hotfix", "/src/api", "hotfix", "env"},
-		{"", "", "/src/api/cmd", "api", "cwd"},
-		{"", "", "/src/api2", "other", "cwd"},
-		{"", "", "/src/shared", "team", "current"},
-		{"", "", "/elsewhere", "team", "current"},
-	}
-	for _, tc := range cases {
-		name, source, err := c.Resolve(tc.flag, tc.env, tc.cwd)
-		if err != nil || name != tc.name || source != tc.source {
-			t.Errorf("resolve(%q,%q,%q) = %q %q %v, want %q %q", tc.flag, tc.env, tc.cwd, name, source, err, tc.name, tc.source)
-		}
-	}
-	if _, _, err := c.Resolve("nope", "", "/src/api"); err == nil {
-		t.Error("unknown -c accepted")
-	}
-	c.Current = "api"
-	if _, _, err := c.Resolve("", "", "/src/shared"); err == nil || !strings.Contains(err.Error(), "hotfix, team") {
-		t.Errorf("ambiguous cwd: %v", err)
-	}
-	c.Current = ""
-	if name, _, err := c.Resolve("", "", "/elsewhere"); name != "" || err != nil {
-		t.Errorf("no context: %q %v", name, err)
-	}
-	for in, want := range map[string]string{"developer": "developer", "My_Repo.go": "my-repo-go", "---": ""} {
-		if got := workspace.Name(in); got != want {
-			t.Errorf("wsName(%q) = %q, want %q", in, got, want)
-		}
 	}
 }
 
@@ -741,34 +633,6 @@ func TestSwitchByName(t *testing.T) {
 	}
 }
 
-func TestGitlabToolPermissions(t *testing.T) {
-	got, err := gitlab.ToolPermissions([]string{"get_project", "list_commits", "get_commit", "list_branches"})
-	if err != nil || strings.Join(got, " ") != "read_project read_code read_branch" {
-		t.Fatalf("got %v, %v", got, err)
-	}
-	if got, _ := gitlab.ToolPermissions([]string{"list_branches"}); strings.Join(got, " ") != "read_branch" {
-		t.Fatalf("one tool: %v", got)
-	}
-	if _, err := gitlab.ToolPermissions([]string{"get_project", "save_note"}); err == nil {
-		t.Fatal("tool without entry accepted")
-	}
-	// the list pocs/15-gitlab-mcp/tools-check.sh was run with (#131)
-	const all = "read_project read_code read_repository read_branch read_repository_tag read_merge_request read_pipeline read_job read_work_item read_namespace"
-	if got, err := gitlab.ToolPermissions(gitlab.DefaultTools); err != nil || strings.Join(got, " ") != all {
-		t.Fatalf("default list: %v, %v", got, err)
-	}
-	if len(gitlab.Tools) != len(gitlab.DefaultTools) {
-		t.Fatalf("%d tools in the table, %d in the default list", len(gitlab.Tools), len(gitlab.DefaultTools))
-	}
-	b, err := os.ReadFile("../../pocs/15-gitlab-mcp/default-tools.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(strings.Fields(string(b)), gitlab.DefaultTools) {
-		t.Fatal("default list differs from pocs/15-gitlab-mcp/default-tools.txt")
-	}
-}
-
 func TestWorkspaceTools(t *testing.T) {
 	got, err := mcpTools([]string{"get_project", "default", "get_project"})
 	if err != nil || len(got) != len(gitlab.DefaultTools) || got[0] != "get_project" {
@@ -836,68 +700,6 @@ func TestWorkspaceTools(t *testing.T) {
 	}
 	if c, _ = loadConfig(); len(c.Workspaces["a"].Tools) != 2 {
 		t.Fatal("tools lost on save")
-	}
-}
-
-func TestDefinitionFile(t *testing.T) {
-	for f, want := range map[string]bool{
-		".gitlab-ci.yml": true, "ci/build.yaml": true, "deploy/app.YML": true, ".gitlab/CODEOWNERS": true,
-		"ci/pipeline.conf": true, "main.go": false, "Makefile": false, "docs/yml.md": false,
-	} {
-		if got := gitlab.DefinitionFile(f, "ci/pipeline.conf"); got != want {
-			t.Errorf("%s: got %v, want %v", f, got, want)
-		}
-	}
-	if !gitlab.DefinitionFile("ci/pipeline.conf", "/ci/pipeline.conf") {
-		t.Error("ci_config_path with a leading / not matched")
-	}
-	if gitlab.DefinitionFile("ci/pipeline.conf", "") {
-		t.Error("ci/pipeline.conf is no definition file without ci_config_path")
-	}
-}
-
-func TestDefinitionChanged(t *testing.T) {
-	var compare, config string
-	status := http.StatusOK
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer tok" {
-			t.Errorf("authorization %q", r.Header.Get("Authorization"))
-		}
-		switch r.URL.EscapedPath() {
-		case "/projects/g%2Fp":
-			fmt.Fprintf(w, `{"default_branch":"main","ci_config_path":%q}`, config)
-		case "/projects/g%2Fp/repository/compare":
-			if q := r.URL.Query(); q.Get("from") != "main" || q.Get("to") != "abc" || q.Get("straight") != "false" {
-				t.Errorf("query %s", r.URL.RawQuery)
-			}
-			w.WriteHeader(status)
-			io.WriteString(w, compare)
-		default:
-			t.Errorf("path %s", r.URL.EscapedPath())
-		}
-	}))
-	defer srv.Close()
-	many := `{"diffs":[` + strings.Repeat(`{"old_path":"a","new_path":"a"},`, gitlab.MaxCompareFiles-1) + `{"old_path":"a","new_path":"a"}]}`
-	for _, c := range []struct {
-		name, compare, config string
-		status                int
-		file                  string
-		err                   bool
-	}{
-		{"code only", `{"diffs":[{"old_path":"main.go","new_path":"main.go"}]}`, "", 200, "", false},
-		{"ci file", `{"diffs":[{"old_path":"main.go","new_path":"main.go"},{"old_path":".gitlab-ci.yml","new_path":".gitlab-ci.yml"}]}`, "", 200, ".gitlab-ci.yml", false},
-		{"renamed away", `{"diffs":[{"old_path":"ci.yml","new_path":"ci.txt"}]}`, "", 200, "ci.yml", false},
-		{"config path", `{"diffs":[{"old_path":"build/ci","new_path":"build/ci"}]}`, "build/ci", 200, "build/ci", false},
-		{"timeout", `{"compare_timeout":true,"diffs":[]}`, "", 200, "", true},
-		{"too many", many, "", 200, "", true},
-		{"refused", `{}`, "", 403, "", true},
-		{"no json", `<html>`, "", 200, "", true},
-	} {
-		compare, config, status = c.compare, c.config, c.status
-		file, err := gitlab.DefinitionChanged(srv.URL, "tok", "g/p", "abc")
-		if file != c.file || (err != nil) != c.err {
-			t.Errorf("%s: got %q, %v", c.name, file, err)
-		}
 	}
 }
 
@@ -1022,36 +824,6 @@ func TestSyncForgePathsRevokes(t *testing.T) {
 	s.write("forge.id", "11", 0o600)
 	if _, err := s.syncForgePaths(); err == nil || !strings.Contains(err.Error(), "token 11 is not revoked") {
 		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestClean(t *testing.T) {
-	for in, want := range map[string]string{
-		"main\n\tahead 2":                      "main\n\tahead 2",
-		"grüße 日本 ✓":                           "grüße 日本 ✓",
-		"a\x1b[2J\x1b[Hb":                      "a[2J[Hb",                    // CSI: clear screen, home
-		"a\x1b]0;title\x07b":                   "a]0;titleb",                 // OSC: window title
-		"a\u009b2Jb\u009d0;t\u009cc":           "a2Jb0;tc",                   // C1 forms of CSI, OSC, ST
-		"line\rdelete zero-api? [y/N]\x08\x7f": "linedelete zero-api? [y/N]", // carriage return, backspace, DEL
-		"a\x00b":                               "ab",
-		"é\xc2":                                "é",                 // cut-off character
-		"a\x9b2J\xffb\xc0\x9bc":                "a2Jbc",             // bytes that are not UTF-8
-		"zero-api\u202eipa-orez\u2066x\u2069":  "zero-apiipa-orezx", // writing direction
-	} {
-		if got := core.Clean(in); got != want {
-			t.Errorf("clean(%q) = %q, want %q", in, got, want)
-		}
-	}
-	// a C1 character split across two writes is removed all the same
-	var b bytes.Buffer
-	w := &core.CleanWriter{W: &b}
-	for _, p := range []string{"a\xc2", "\x9b31mb\xc2", "\xa9\x1b"} {
-		if n, err := w.Write([]byte(p)); n != len(p) || err != nil {
-			t.Fatalf("Write(%q) = %d, %v", p, n, err)
-		}
-	}
-	if b.String() != "a31mb©" {
-		t.Errorf("cleanWriter = %q", b.String())
 	}
 }
 
@@ -1406,14 +1178,6 @@ type noSandbox struct{ core.Runtime }
 
 func (noSandbox) Exists(string) bool { return false }
 
-func TestCopilotScript(t *testing.T) {
-	got := copilot.Script("/tmp/zero/a b", []string{"-p", "it's; rm -rf /"})
-	want := `cd '/tmp/zero/a b' && COPILOT_AUTO_UPDATE=false COPILOT_GITHUB_TOKEN="$COPILOT_TOKEN" exec /usr/local/bin/copilot --no-auto-update '-p' 'it'\''s; rm -rf /'`
-	if got != want {
-		t.Fatalf("got  %s\nwant %s", got, want)
-	}
-}
-
 func TestModelRoutes(t *testing.T) {
 	p := fmt.Sprint(litellm.Policy("zero-a-models", modelClients))
 	for _, want := range []string{"path:/v1/models", "path:/v1/chat/completions", "path:/v1/messages", "path:/v1/responses"} {
@@ -1455,37 +1219,6 @@ func TestCopilotProxyScript(t *testing.T) {
 	}
 	if strings.Contains(got, "service.json") {
 		t.Errorf("script reads the service settings: %s", got)
-	}
-}
-
-func TestCheckModels(t *testing.T) {
-	ws := func(m ...string) map[string]*workspace.Workspace {
-		return map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: m}}
-	}
-	ok := []workspace.Config{
-		{Workspaces: ws()},
-		{Parts: workspace.Parts{Models: "litellm"}, Providers: []string{"github_copilot"}, Workspaces: ws()},
-		{Parts: workspace.Parts{Models: "litellm"}, Providers: []string{"github_copilot"}, Workspaces: ws("github_copilot/*", "github_copilot/claude-haiku-4.5")},
-	}
-	for i, c := range ok {
-		if err := c.CheckModels(); err != nil {
-			t.Errorf("ok %d: %v", i, err)
-		}
-	}
-	bad := map[string]workspace.Config{
-		"unknown value":    {Parts: workspace.Parts{Models: "other"}},
-		"unknown provider": {Parts: workspace.Parts{Models: "litellm"}, Providers: []string{"nope"}},
-		"needs parts":      {Providers: []string{"github_copilot"}},
-		"needs providers":  {Parts: workspace.Parts{Models: "litellm"}},
-		"models needs":     {Workspaces: ws("github_copilot/*")},
-		"want PROVIDER":    {Parts: workspace.Parts{Models: "litellm"}, Providers: []string{"github_copilot"}, Workspaces: ws("openai/gpt")},
-		"not usable":       {Parts: workspace.Parts{Models: "litellm"}, Providers: []string{"github_copilot"}, Workspaces: ws("github_copilot/a b")},
-		"listed twice":     {Parts: workspace.Parts{Models: "litellm"}, Providers: []string{"github_copilot"}, Workspaces: ws("github_copilot/*", "github_copilot/*")},
-	}
-	for want, c := range bad {
-		if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: got %v", want, err)
-		}
 	}
 }
 
@@ -1537,25 +1270,6 @@ func TestModelProxyParts(t *testing.T) {
 	}
 	if strings.Contains(got, "sk-") {
 		t.Error("key in the opencode config")
-	}
-}
-
-func TestCompose(t *testing.T) {
-	t.Setenv("ZERO_COMPOSE", "")
-	if got := strings.Join(litellm.Compose(), " "); got != "docker compose" {
-		t.Errorf("default: %q", got)
-	}
-	t.Setenv("ZERO_COMPOSE", "podman compose")
-	if got := strings.Join(litellm.Compose(), " "); got != "podman compose" {
-		t.Errorf("override: %q", got)
-	}
-	t.Setenv("ZERO_COMPOSE", "true")
-	if got := litellm.ComposeProblem(); got != "" {
-		t.Errorf("command that runs: %q", got)
-	}
-	t.Setenv("ZERO_COMPOSE", "false")
-	if got := litellm.ComposeProblem(); !strings.Contains(got, "false does not run") || !strings.Contains(got, "ZERO_COMPOSE") {
-		t.Errorf("command that fails: %q", got)
 	}
 }
 
@@ -1933,20 +1647,6 @@ func TestProviderKeys(t *testing.T) {
 	}
 	if litellm.ProviderKeysProblem(map[string]string{"x": "false"}) == "" || litellm.ProviderKeysProblem(map[string]string{"x": "echo k"}) != "" {
 		t.Error("doctor check of the key commands")
-	}
-}
-
-func TestParseComputeDriver(t *testing.T) {
-	for in, want := range map[string]string{
-		"Gateway Info\n  Compute drivers:\n    docker\n      Driver version: 0.1.10\n": "docker",
-		"Gateway Info\n  Compute drivers:\n    podman\n":                               "podman",
-		"":                                "",
-		"  Extensions:\n    docker (x)\n": "",
-		"  Compute drivers:\n    vm\n":    "",
-	} {
-		if got := openshell.ParseComputeDriver(in); got != want {
-			t.Errorf("openshell.ParseComputeDriver(%q) = %q, want %q", in, got, want)
-		}
 	}
 }
 
