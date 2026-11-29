@@ -73,6 +73,9 @@ func Load() (*Config, error) {
 		dec := yaml.NewDecoder(bytes.NewReader(b))
 		dec.KnownFields(true)
 		if err := dec.Decode(c); err != nil {
+			if strings.Contains(err.Error(), "field folders not found") {
+				return nil, fmt.Errorf("%s: the key folders is now directories; rename it", Path())
+			}
 			return nil, fmt.Errorf("%s: %w", Path(), err)
 		}
 	}
