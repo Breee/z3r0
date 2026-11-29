@@ -642,7 +642,7 @@ func (m home) helpLines(w, h int) []string {
 		}
 	}
 	tail := []string{" :NAME goes there, :all, :new, :q",
-		" " + pad(cKey.Render("<ctrl-r>"), 10) + "reload now", cFaint.Render(" esc back")}
+		" " + pad(cKey.Render("<ctrl-r>"), 10) + "reload now", " zero tutorial: the guided start again", cFaint.Render(" esc back")}
 
 	perRow := min(max(w/23, 1), 6)
 	var hints []string

@@ -101,13 +101,14 @@ type progressTick struct{ now time.Time }
 // progressModel is the install screen: the steps seen so far, the last lines
 // of output and how it ended.
 type progressModel struct {
-	steps  []progressStep
-	out    []string
-	done   string
-	ended  bool
-	failed bool
-	w, h   int
-	now    time.Time
+	steps   []progressStep
+	out     []string
+	done    string
+	ended   bool
+	byEnter bool
+	failed  bool
+	w, h    int
+	now     time.Time
 }
 
 func newProgress(w, h int) progressModel { return progressModel{w: w, h: h} }
@@ -139,6 +140,9 @@ func (m progressModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case "enter", "esc", "q":
 			if m.ended {
+				if msg.String() == "enter" {
+					m.byEnter = true
+				}
 				return m, tea.Quit
 			}
 		}
@@ -260,7 +264,7 @@ func (m progressModel) progressLines(w, h int) []string {
 			for _, l := range askWrap(summary, tw-1) {
 				lines = append(lines, " "+askHead.Render(l))
 			}
-			lines = append(lines, " "+askKey.Render("Press enter")+askFaint.Render(", then run: ")+askTitle.Render("zero doctor"))
+			lines = append(lines, " "+askKey.Render("Press enter")+askFaint.Render(" to go on"))
 		}
 	}
 	bodyH := max(h-1, 1)
@@ -313,9 +317,17 @@ func installPlain(cmd *exec.Cmd) error {
 	return err
 }
 
+// tutorialAs offers the guided start as the login user, with the terminal
+// attached; zero's screens never run as root.
+func tutorialAs(lu, exe string) *exec.Cmd {
+	c := exec.Command("sudo", "-u", lu, "-H", exe, "tutorial", "--offer")
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return c
+}
+
 // installScreen runs the script behind the install screen. ctrl+c leaves and
 // stops the script, which no longer sees the terminal.
-func installScreen(cmd *exec.Cmd) error {
+func installScreen(cmd *exec.Cmd, lu, exe string) error {
 	p := tea.NewProgram(newProgress(0, 0))
 	w := &lineWriter{fn: func(line string) {
 		kind, text := marker(line)
@@ -352,6 +364,11 @@ func installScreen(cmd *exec.Cmd) error {
 	}
 	if err != nil {
 		return err
+	}
+	if scriptErr == nil && res.(progressModel).byEnter {
+		if err := tutorialAs(lu, exe).Run(); err != nil {
+			fmt.Println("Next: type zero")
+		}
 	}
 	return scriptErr
 }

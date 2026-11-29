@@ -44,6 +44,7 @@ Workspaces
 This machine
   install     set up this computer (sudo); choose container tools, or: --podman, --docker-rootless, --docker, --plain, --user NAME
   doctor      check the setup and, inside a repository, its GitLab project settings
+  tutorial    short guided start (also offered at the first zero)
   completion  bash completion: source <(zero completion bash)
   version     version of this build
   help        this text
@@ -67,8 +68,10 @@ const bashCompletion = `_zero() {
       COMPREPLY=($(compgen -W "use new add remove rm" -- "$cur")) ;;
     install)
       COMPREPLY=($(compgen -W "--podman --docker-rootless --docker --plain --user" -- "$cur")) ;;
+    tutorial)
+      COMPREPLY=($(compgen -W "--offer --plain" -- "$cur")) ;;
     zero)
-      COMPREPLY=($(compgen -W "up opencode vscode copilot claude web run status stop logs pause rm ls ui switch ctx install doctor version completion" -- "$cur")) ;;
+      COMPREPLY=($(compgen -W "up opencode vscode copilot claude web run status stop logs pause rm ls ui switch ctx install doctor tutorial version completion" -- "$cur")) ;;
   esac
 }
 complete -F _zero zero
@@ -88,22 +91,31 @@ func main() {
 		exe, err := os.Executable()
 		if err == nil {
 			var args []string
-			args, err = zero.Home(exe)
-			if err == nil && args == nil {
-				return
+			if zero.TutorialOfferable() {
+				args, err = zero.Tutorial(true)
 			}
-			os.Args = append(os.Args[:1], args...)
+			if err == nil && args == nil {
+				args, err = zero.Home(exe)
+			}
+			if err == nil && args != nil {
+				os.Args = append(os.Args[:1], args...)
+			}
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "zero:", err)
 			os.Exit(1)
 		}
 	}
-	if len(os.Args) < 2 {
+	runZero(os.Args[1:])
+}
+
+// runZero is one command; the tutorial may hand over its own arguments.
+func runZero(in []string) {
+	if len(in) == 0 {
 		usage(os.Stderr)
 		os.Exit(2)
 	}
-	ctx, rest, err := contextFlag(os.Args[1:])
+	ctx, rest, err := contextFlag(in)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
@@ -143,6 +155,21 @@ func main() {
 		return
 	case "version":
 		fmt.Println("zero", zero.Version())
+		return
+	case "tutorial":
+		if slices.Contains(args, "--plain") || !zero.Interactive() {
+			zero.TutorialPlain(os.Stdout)
+			return
+		}
+		offer := slices.Contains(args, "--offer")
+		handover, err := zero.Tutorial(offer)
+		if err != nil {
+			fatal(err)
+		}
+		if handover == nil {
+			return
+		}
+		runZero(handover)
 		return
 	case "install":
 		if err := install.Install(installRuntimes(args), installUser(args), slices.Contains(args, "--plain")); err != nil {

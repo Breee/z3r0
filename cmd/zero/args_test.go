@@ -22,6 +22,7 @@ func TestCheckArgs(t *testing.T) {
 		{"install", "--podman", "--docker-rootless"}, {"install", "--podman", "--docker"}, {"install", "--docker-rootless", "--docker"},
 		{"install", "--user", "zero"}, {"install", "--user", "sandbox_user-1", "--podman"},
 		{"install", "--docker", "--podman", "--docker-rootless"}, {"doctor"}, {"version"}, {"help"},
+		{"tutorial"}, {"tutorial", "--offer"}, {"tutorial", "--plain"},
 		{"run", "fix", "--the", "bug"}, {"copilot"}, {"copilot", "-p", "fix it", "--allow-all-tools"},
 		{"claude", "--model", "a/b", "-p", "fix it"},
 		{"ctx"}, {"ctx", "list"}, {"ctx", "--prompt"}, {"ctx", "use", "api"},
@@ -68,6 +69,8 @@ func TestCheckArgs(t *testing.T) {
 		{[]string{"install", "--user"}, "--user needs a value"},
 		{[]string{"install", "--bogus"}, `zero install: unknown option "--bogus" (options: --podman, --docker-rootless, --docker, --plain, --user N)`},
 		{[]string{"doctor", "x"}, "takes no argument"},
+		{[]string{"tutorial", "--podman"}, "unknown option"},
+		{[]string{"tutorial", "x"}, "takes no argument"},
 		{[]string{"version", "-v"}, "unknown option"},
 		{[]string{"help", "--bogus"}, "unknown option"},
 		{[]string{"run"}, "needs a prompt"},
@@ -185,6 +188,12 @@ func TestContextFlag(t *testing.T) {
 		if _, _, err := contextFlag(in); !errors.As(err, &u) {
 			t.Errorf("%v: got %v, want a usage error", in, err)
 		}
+	}
+}
+
+func TestTutorialCompletion(t *testing.T) {
+	if !strings.Contains(bashCompletion, "tutorial") || !strings.Contains(bashCompletion, "--offer --plain") {
+		t.Error("bash completion does not know zero tutorial")
 	}
 }
 

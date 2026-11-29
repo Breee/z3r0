@@ -118,7 +118,7 @@ func Install(runtimes []string, user string, plain bool) error {
 	cmd := exec.Command("sh", "-s", lu, exe, strings.Join(runtimes, " "), user)
 	cmd.Stdin = strings.NewReader(installScript)
 	if screen {
-		return installScreen(cmd)
+		return installScreen(cmd, lu, exe)
 	}
 	return installPlain(cmd)
 }

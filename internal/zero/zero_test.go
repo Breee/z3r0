@@ -2143,8 +2143,8 @@ func TestHomeKeys(t *testing.T) {
 	if c := m.sub("switch dev", "switch", "dev"); c == nil {
 		t.Error("no switch command")
 	}
-	if h, _ := press(m, '?'); !strings.Contains(plain(h), "help") {
-		t.Error("no help")
+	if h, _ := press(m, '?'); !strings.Contains(plain(h), "help") || !strings.Contains(plain(h), "zero tutorial") {
+		t.Error("no help, or the guided start is not named in it")
 	}
 
 	for k, want := range map[rune]string{tea.KeyEnter: "opencode", 'o': "opencode", 'v': "vscode", 'n': "new", 'q': ""} {
