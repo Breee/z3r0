@@ -68,6 +68,31 @@ Rootless Docker, OpenShell 0.1.10 gateway as a host process with `compute_driver
 - Agent attests with its certificate; sandbox without an entry fails closed; sandboxes a and b get a token, zero-cp names each by its SPIFFE ID; the agent sees neither token nor socket; entry removed ends access, the other sandbox is not affected.
 - The Docker driver labels its containers differently from the podman driver. The entry selectors are `docker:label:openshell.ai/managed-by:openshell` and `docker:label:openshell.ai/sandbox-id:<id>` (podman: `openshell.managed:true`). With the podman selector the agent answers `No identity issued ... registered=false`.
 
+## Host processes (`run-host.sh`): 12 PASS, 0 FAIL
+
+The layout zero can install: no SPIRE container. Server and agent are the
+release binaries (SPIRE 1.12.4, `spire-1.12.4-linux-amd64-musl.tar.gz`,
+sha256 `fb1f04c7dd82422e1d8cc55e2dedff65eda3d1f1fb40a787c5b1b6309d46436f`)
+run as host processes of one user; gateway as host process, rootless Docker,
+OpenShell 0.1.10.
+
+- Two local CAs are made before anything runs: the trust root (the server
+  signs under it, `UpstreamAuthority "disk"`) and the CA of the node
+  certificate (`x509pop`). The agent gets the root as `trust_bundle_path`, so
+  it needs nothing from a running server.
+- The agent starts before the server (`retry_bootstrap = true`) and attests
+  once the server is up. After both are stopped and started again, agent
+  first, a sandbox still gets its token.
+- The agent as a plain process of the user who owns the Docker socket attests
+  the supervisor (no `--pid=host` container needed).
+- Same checks as the Docker run: no entry fails closed, grant per sandbox,
+  agent in the sandbox sees neither token nor socket, entry removed ends
+  access.
+
+Not shown: server and agent under two different users (server with the login
+user, agent with the system user); that is only the file ownership of the
+CA files and is proven at the install.
+
 ## Limits
 
 - Run on 0.1.8 (default) and on 0.1.10 (CLI 0.1.10, gateway and supervisor
