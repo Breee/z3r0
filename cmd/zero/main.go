@@ -131,10 +131,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	create := slices.Contains([]string{"up", "opencode", "copilot", "claude", "run", "vscode", "web"}, cmd)
+	create := slices.Contains(createCommands, cmd)
 	var wantRuntime string
 	if create {
-		wantRuntime, args = runtimeFlag(args)
+		wantRuntime, args = runtimeFlag(cmd, args)
 	}
 	switch cmd {
 	case "help":

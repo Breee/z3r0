@@ -54,8 +54,13 @@ func Doctor(out io.Writer) error {
 			gw := openshell.Gateways[rt]
 			withGateway(gw, func() {
 				name := "runtime " + rt + ": gateway " + gw
-				if _, err := core.Sh("openshell", "gateway", "info"); err != nil {
+				drv, err := openshell.ComputeDriver()
+				if err != nil {
 					check(name, "unreachable: "+err.Error())
+					return
+				}
+				if problem := driverProblem(rt, drv); problem != "" {
+					check(name, problem)
 					return
 				}
 				check(name, "")
@@ -106,6 +111,22 @@ func Doctor(out io.Writer) error {
 		return fmt.Errorf("%d check(s) failed", fails)
 	}
 	return nil
+}
+
+// runtimeDriver is the compute driver the gateway of each runtime runs.
+var runtimeDriver = map[string]string{
+	"podman":          "podman",
+	"docker-rootless": "docker",
+	"docker":          "docker",
+}
+
+// driverProblem says what is wrong with the driver a runtime's gateway
+// reports: the gateway of a runtime must run that runtime's engine.
+func driverProblem(rt, drv string) string {
+	if want := runtimeDriver[rt]; drv != want {
+		return "compute driver " + drv + ", want " + want + "; run: sudo zero install --" + rt
+	}
+	return ""
 }
 
 // notGitlab are hosts for which a glab login is no fix.

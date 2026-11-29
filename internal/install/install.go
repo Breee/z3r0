@@ -82,7 +82,10 @@ func useScreen(flags, plain, terminal bool) bool {
 }
 
 func Install(runtimes []string, user string, plain bool) error {
-	screen := useScreen(len(runtimes) > 0, plain, core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stderr))
+	// The screen needs all three: a pipe on stdout (sudo zero install | tee log)
+	// must read plain.
+	screen := useScreen(len(runtimes) > 0, plain,
+		core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stdout) && core.IsTerminal(os.Stderr))
 	lu := os.Getenv("SUDO_USER")
 	if os.Geteuid() != 0 || lu == "" || lu == "root" {
 		return fmt.Errorf("run as: sudo zero install")

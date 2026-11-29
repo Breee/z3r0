@@ -93,6 +93,22 @@ func TestProgressOutput(t *testing.T) {
 	}
 }
 
+func TestProgressOutputWrap(t *testing.T) {
+	m := newProgress(40, 16)
+	m = progressAt(m, 0)
+	m = progressStepMsg(m, "Setting up Podman")
+	m = progressOut(m, "zero install: "+strings.Repeat("x", 40)+" tail")
+	out := progressPlain(m)
+	for _, l := range strings.Split(out, "\n") {
+		if lipgloss.Width(l) > 40 {
+			t.Errorf("line wider than the window: %q", l)
+		}
+	}
+	if !strings.Contains(out, "zero install:") || !strings.Contains(out, "tail") {
+		t.Errorf("wrapped line not shown:\n%s", out)
+	}
+}
+
 func TestProgressFailed(t *testing.T) {
 	m := newProgress(80, 24)
 	m = progressAt(m, 0)
