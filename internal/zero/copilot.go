@@ -1,16 +1,32 @@
 package zero
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os/exec"
 
 	"github.com/Breee/z3r0/internal/agent/copilot"
+	"github.com/Breee/z3r0/internal/agent/opencode"
+	"github.com/Breee/z3r0/internal/core"
 )
 
-//go:embed copilot-profile.yaml
-var copilotProfileYAML []byte
+// copilotType describes the host's Copilot token as a sandbox credential
+// (ADR 0029). The proxy swaps it in for requests to GitHub.
+func copilotType() core.CredentialType {
+	return core.CredentialType{
+		ID:                    "zero-copilot",
+		DisplayName:           "zero Copilot",
+		Description:           "GitHub Copilot OAuth token for opencode",
+		Category:              "inference",
+		Name:                  "token",
+		CredentialDescription: "GitHub OAuth token with Copilot access",
+		Env:                   []string{copilot.Env},
+		Auth:                  "bearer",
+		Header:                "authorization",
+		Hosts:                 []string{"api.githubcopilot.com"},
+		Binaries:              []string{opencode.Bin},
+	}
+}
 
 func (s *Sandbox) copilotProvider() string { return s.Name + "-copilot" }
 
@@ -72,10 +88,11 @@ func (s *Sandbox) setupCopilot() (string, error) {
 	if tok == "" {
 		return "", nil
 	}
-	if err := rt.ImportCredentialType("zero-copilot", copilotProfileYAML); err != nil {
+	ct := copilotType()
+	if err := rt.ImportCredentialType(ct); err != nil {
 		return "", fmt.Errorf("import copilot profile: %w", err)
 	}
-	if err := rt.BindCredential(s.copilotProvider(), "zero-copilot", copilot.Env, tok); err != nil {
+	if err := rt.BindCredential(s.copilotProvider(), ct.ID, copilot.Env, tok); err != nil {
 		return "", err
 	}
 	return s.copilotProvider(), s.write("copilot", "1", 0o600)

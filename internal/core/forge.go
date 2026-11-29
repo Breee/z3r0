@@ -11,9 +11,10 @@ type ForgeHost interface {
 	Name() string
 	// Host is the https host the token is valid for, e.g. gitlab.com.
 	Host() string
-	// ProfileID and Profile are the OpenShell provider profile of the token.
-	ProfileID() string
-	Profile() []byte
+	// ToolURL is the forge's tool server the model proxy reaches.
+	ToolURL() string
+	// CredentialType describes the sandbox credential that carries the token.
+	CredentialType() CredentialType
 	// Egress is what the sandbox may reach on the forge host for the
 	// projects at paths; anything not allowed is refused.
 	Egress(paths []string) (allow, deny []EgressRule, err error)

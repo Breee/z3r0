@@ -56,9 +56,9 @@ type Runtime interface {
 	// SetRule replaces the network rule named rule of a running sandbox
 	// and keeps the other rules.
 	SetRule(name, rule string, spec map[string]any) error
-	// ImportCredentialType registers how a credential is bound (endpoints,
-	// header, binaries). An existing type is kept.
-	ImportCredentialType(id string, spec []byte) error
+	// ImportCredentialType registers how a credential is bound. An existing
+	// type is kept.
+	ImportCredentialType(t CredentialType) error
 	// BindCredential stores secret under id for type, exposed as env in the
 	// sandbox as a placeholder only.
 	BindCredential(id, typ, env, secret string) error

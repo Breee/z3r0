@@ -67,8 +67,9 @@ type Check struct{ Name, Problem string } // Problem empty: ok
 
 ### 2.1 SandboxProvider
 
-Today `Runtime` (22 methods, OpenShell-shaped: `SetRule(spec map[string]any)`,
-`ImportCredentialType(spec []byte)` take OpenShell's own formats).
+Today `Runtime` (22 methods, OpenShell-shaped: `SetRule(spec map[string]any)`
+takes OpenShell's own format; `ImportCredentialType(CredentialType)` takes a
+neutral description that the sandbox renders).
 
 Requirements: make, start, stop, remove a sandbox; run a command in it and
 copy files in; enforce a file policy and a list of `Egress`; hold a
@@ -95,8 +96,8 @@ type Connector interface{ SSHConfig(name string) (alias, config string, err erro
 type Rotator interface{ Rotate(id string, c Credential) error }                      // without restart
 ```
 
-Change against today: zero stops building OpenShell rule maps and profile
-YAML; that moves into the OpenShell package. `Exec` replaces the ssh calls
+Change against today: zero stops building OpenShell rule maps; the OpenShell
+package renders profile YAML from `core.CredentialType`. `Exec` replaces the ssh calls
 spread over the code. Security: a provider that cannot enforce `Egress` per
 path or cannot keep a credential out of the sandbox must fail `Create`, not
 weaken it.
@@ -124,8 +125,8 @@ type Forge interface {
 }
 ```
 
-Change: `ProfileID`/`Profile` (OpenShell formats) go; `Mint` returns a
-`Credential`. Capability names (`gitlab.mr.read`) become forge-neutral names
+Change: `ToolURL` gives the forge's tool server and `CredentialType` replaces
+`ProfileID`/`Profile`; `Mint` returns a `Credential`. Capability names (`gitlab.mr.read`) become forge-neutral names
 with the old ones kept as aliases: decided in #186.
 
 ### 2.3 ModelProvider
@@ -275,6 +276,13 @@ helpers), `gate` (push wire format and rules), `sandbox/openshell`,
 `guidance/hostfiles`, `agent/{opencode,copilot,claude}` (binaries, start
 scripts), `install` (host setup).
 
+Part data no longer crosses in OpenShell's format: `forge/gitlab` gives
+`ToolURL` for the tool server and `CredentialType` for the token;
+`model/litellm` gives `KeyType` and renders the tool server URL it reads from
+state; `sandbox/openshell` renders `core.CredentialType` into profile YAML.
+The three embedded profile yaml files are gone. Tool entries store the URL in
+state `mcp.url` rather than reading `forge.host` and appending GitLab's path.
+
 Still in `internal/zero` (about 8600 lines):
 
 - The workflow on `*Sandbox` (up, stop, rm, forge token, model key, tools,
@@ -290,10 +298,14 @@ Still in `internal/zero` (about 8600 lines):
   workspace and its models are fields of the provider: the key's name, the
   tool entry and tools, whether a new key is wanted, whether one existed.
   `Grant` keeps the key when it can; the secret is then empty.
-- LiteLLM is still named outside its package: the egress rule, credential
-  type and key variable where zero binds the key, the opencode provider id
-  and tool entry, the base URL the agents get, the web UI path and login
-  note, the tool entries (`ToolProvider` not built), `workspace.PartLiteLLM`.
+- LiteLLM is still named outside its package: the egress rule and key
+  variable where zero binds the key, the opencode provider id and tool
+  entry, the base URL the agents get, the web UI path and login note, the
+  tool entries (`ToolProvider` not built), `workspace.PartLiteLLM`. The
+  profile id and yaml are no longer named there: `KeyType` carries them.
+  OpenShell is still named outside its package in the rule maps zero builds
+  for `SetRule` and the `import ... profile` message, but not in a profile
+  format.
 - About 32 tests of moved code are still in `internal/zero/zero_test.go`.
 - `agent/vscode`, `model/copilot`, `tui`, `ui`, `up` do not exist yet.
 

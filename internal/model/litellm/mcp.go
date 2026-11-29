@@ -2,6 +2,7 @@ package litellm
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,7 +13,7 @@ import (
 )
 
 // MCPEntry is one MCP server of the model proxy.
-type MCPEntry struct{ Name, Host, Env, Token string }
+type MCPEntry struct{ Name, URL, Env, Token string }
 
 // MCPName is the workspace's entry among the proxy's MCP servers.
 func MCPName(sandbox string) string {
@@ -26,12 +27,23 @@ func MCPEnvName(sandbox string) string {
 	return "ZERO_MCP_" + strings.ReplaceAll(n, "-", "_")
 }
 
-// What goes into the proxy's config and env file is checked first: a host or
+// What goes into the proxy's config and env file is checked first: a URL or
 // token with other characters would break out of its line.
 var (
 	MCPHostRe  = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]+)?$`)
 	MCPTokenRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 )
+
+// validMCPURL accepts the plain https URL the proxy config quotes; the host
+// is the same one the proxy's egress rules cover.
+func validMCPURL(raw string) bool {
+	if strings.ContainsAny(raw, "\"\\\r\n") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Opaque == "" && u.User == nil &&
+		u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && MCPHostRe.MatchString(u.Host)
+}
 
 // MCPEntries lists the entries of every sandbox that holds a tool token.
 func MCPEntries() ([]MCPEntry, error) {
@@ -39,15 +51,15 @@ func MCPEntries() ([]MCPEntry, error) {
 	sort.Strings(dirs)
 	var out []MCPEntry
 	for _, d := range dirs {
-		tok, host := state(d, "mcp.token"), state(d, "forge.host")
+		tok, raw := state(d, "mcp.token"), state(d, "mcp.url")
 		if tok == "" {
 			continue
 		}
 		n := filepath.Base(d)
-		if !MCPHostRe.MatchString(host) || !MCPTokenRe.MatchString(tok) {
-			return nil, fmt.Errorf("%s: tool token or forge host not usable for the model proxy; zero -c %s up makes them anew", n, strings.TrimPrefix(n, "zero-"))
+		if !validMCPURL(raw) || !MCPTokenRe.MatchString(tok) {
+			return nil, fmt.Errorf("%s: tool token or server URL not usable for the model proxy; zero -c %s up makes them anew", n, strings.TrimPrefix(n, "zero-"))
 		}
-		out = append(out, MCPEntry{MCPName(n), host, MCPEnvName(n), tok})
+		out = append(out, MCPEntry{MCPName(n), raw, MCPEnvName(n), tok})
 	}
 	return out, nil
 }
@@ -60,7 +72,7 @@ func MCPConfig(entries []MCPEntry) string {
 	var b strings.Builder
 	b.WriteString("mcp_servers:\n")
 	for _, e := range entries {
-		fmt.Fprintf(&b, "  %s:\n    url: \"https://%s/api/v4/mcp\"\n    transport: \"http\"\n    auth_type: \"bearer_token\"\n    auth_value: os.environ/%s\n", e.Name, e.Host, e.Env)
+		fmt.Fprintf(&b, "  %s:\n    url: \"%s\"\n    transport: \"http\"\n    auth_type: \"bearer_token\"\n    auth_value: os.environ/%s\n", e.Name, e.URL, e.Env)
 	}
 	return b.String()
 }

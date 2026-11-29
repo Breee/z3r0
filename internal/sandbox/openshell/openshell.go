@@ -178,8 +178,9 @@ func (Provider) SetRule(name, rule string, spec map[string]any) error {
 // ImportCredentialType imports a provider profile. `profile update` needs a
 // resource_version, so an existing profile is kept; after editing one run
 // `openshell profile delete <id>` once.
-func (Provider) ImportCredentialType(id string, spec []byte) error {
-	tmp, err := os.CreateTemp("", id+"-*.yaml")
+func (Provider) ImportCredentialType(t core.CredentialType) error {
+	spec := ProfileYAML(t)
+	tmp, err := os.CreateTemp("", t.ID+"-*.yaml")
 	if err != nil {
 		return err
 	}
