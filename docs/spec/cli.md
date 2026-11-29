@@ -93,3 +93,37 @@ The screen runs the same commands a person would type; it has no logic of its ow
 - No credentials in either file.
 - The policy of a workspace is the union of its repo directories' policies.
 - The repo file is untrusted input: the agent can edit it. A change that widens the policy takes effect only after approval on the host (`zero up` asks; `--approve` for scripts).
+
+## 5. Guided start
+
+Status: accepted 2026-11-29 (#193, ADR 0065).
+
+A person who has never used zero gets from `sudo zero install` to a running agent without leaving zero's screen and without reading the guide.
+
+**Offered, not forced.** zero asks "Do you want a short guided start?" with three answers: yes, no, not now.
+
+- It asks when setup ends on a terminal, and at the first `zero` without a command of a login that has not answered yet.
+- No is remembered in the login's state (`tutorial` under zero's state directory) and zero never asks again. Not now asks again next time.
+- `zero tutorial` runs the guided start at any time, whatever was answered. It is named in `zero help` and in the screen's help.
+- Without a terminal, with runtime flags or with `--plain`, zero asks nothing.
+
+**After setup.** Setup runs as root. When it ends well, zero goes on as the login user (`sudo -u LOGIN zero tutorial`, terminal attached); the screen never runs as root.
+
+**Steps.** Each step is one view in the screen's look. Enter goes on, esc goes back, q leaves; leaving loses nothing.
+
+| Step | What it shows |
+|---|---|
+| 1. What zero is | Two sentences: an agent works in a locked copy of your project; it can push only to its own branch, you review and merge. |
+| 2. Checks | One line each, green or red, with the command that fixes a red one: sandbox service per container tool, zero's helper, GitLab sign-in, model sign-in. `r` checks again. Red does not block going on; the step says what will not work. |
+| 3. First workspace | The current directory if it is a Git repository, else a path to type. Says what happens to a directory without a GitLab origin. |
+| 4. What the agent may do | The first-run view of section 2. |
+| 5. Start | The start steps, each with its time, inside the screen. A failure shows its reason and the next command. |
+| 6. Next | How to open the agent, where its branch appears (`zero/...`), how to stop and remove the sandbox. Enter opens the agent. |
+
+**Top block of the workspace screen.** It shows the state of zero's parts in plain words and colour: sandbox service per container tool, zero's helper, model service, GitLab sign-in, model sign-in. Cheap checks run with every reload; sign-in checks run in the background and are kept for a minute.
+
+**Progress.** A start begun from the screen shows its steps inside the screen. Lines too long for the window wrap.
+
+**Words.** zero's screens, messages and help say: container tool (not runtime), sandbox service (not gateway), GitLab sign-in (not forge login), access (not token), rules (not policy), AI model service (not model proxy). Config keys, flags and file names keep their names.
+
+**Without the screen.** Every step has a command: `zero doctor`, `zero ctx new`, `zero up --approve`, `zero opencode`. Their output is plain lines.
