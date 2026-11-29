@@ -70,3 +70,4 @@ MADR format. One file per decision: `NNNN-<slug>.md`, front matter `status`, `da
 | [66](0066-tool-key-as-sandbox-identity-toward-agentgateway.md) | 2026-11-29 | Without SPIRE, a sandbox proves itself to agentgateway with a key that OpenShell holds (superseded by 68) | Z-INV-1, Z-INV-2, Z-INV-4, Z-INV-6 |
 | [67](0067-the-web-ui-changes-only-settings-that-do-not-widen.md) | 2026-11-29 | Proposed: the web UI changes only settings that do not widen; it never approves a widening | Z-INV-1 |
 | [68](0068-workload-identity-in-the-local-version-as-an-opt-in-part.md) | 2026-11-29 | Workload identity in the local version: SPIRE as an opt-in part, for credentials, requests and commits | Z-INV-1, Z-INV-3, Z-INV-4, Z-INV-6 |
+| [69](0069-image-checking-is-the-hosts-choice-zero-makes-it-one-switch.md) | 2026-11-29 | Image checking is the host owner's choice; zero pins its own images and makes the allowlist one switch (amends 28, 63) | Z-INV-5 |
