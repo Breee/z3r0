@@ -15,7 +15,7 @@ Why identity is wanted: it is what credentials and access are minted from, and i
 
 What stood against SPIRE locally was cost, not design: the upstream demo's agent stops after about two hours (join token, C49, MG11), and on podman nobody registers a sandbox.
 
-PoC 40 (#196, 27 checks pass, SPIRE 1.12.4, OpenShell 0.1.8 images, podman):
+PoC 40 (#196, 27 checks pass, SPIRE 1.12.4, OpenShell 0.1.8 and 0.1.10 images, podman):
 
 - The SPIRE agent attests with a certificate from a local CA (`x509pop`), not a join token. It renews past its lifetime, survives a restart, and attests again after losing its data. A certificate from another CA is refused.
 - The script registers one entry per sandbox and removes it; a sandbox without an entry has no identity, and a removed entry ends access within the token lifetime (60 s). Another sandbox is not affected.
@@ -47,5 +47,5 @@ PoC 40 (#196, 27 checks pass, SPIRE 1.12.4, OpenShell 0.1.8 images, podman):
 - Commits appear under the human's account and email; the key title and zero-cp's record name the sandbox. An own agent account is #91.
 - Revocation takes up to the token lifetime.
 - zero-cp down: no credential, no signature. Fails closed.
-- Not shown yet: OpenShell 0.1.10 images, docker runtime, model key and forge token from the grant inside zero (PoCs 09, 13 to 15 show the grant with test and tool credentials), which fine-grained permission lets a token add a signing key, a push gate rule that refuses unsigned commits, `zero trace`.
+- Not shown yet: docker runtime, model key and forge token from the grant inside zero (PoCs 09, 13 to 15 show the grant with test and tool credentials), which fine-grained permission lets a token add a signing key, a push gate rule that refuses unsigned commits, `zero trace`.
 - Not built. Building follows in #196.
