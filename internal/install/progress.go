@@ -154,7 +154,11 @@ func (m progressModel) closeStep(failed bool) progressModel {
 	}
 	steps := append([]progressStep(nil), m.steps...)
 	s := &steps[n-1]
-	s.took = m.now.Sub(s.start)
+	end := m.now
+	if end.IsZero() {
+		end = time.Now()
+	}
+	s.took = max(end.Sub(s.start), 0)
 	s.state = stepDone
 	if failed {
 		s.state = stepFailed
@@ -197,7 +201,7 @@ func (m progressModel) stepLine(s progressStep, w int) string {
 	took, mark, style := s.took, "✓", askGood
 	switch s.state {
 	case stepRunning:
-		took, mark, style = m.now.Sub(s.start), m.spin(), askFrame
+		took, mark, style = max(m.now.Sub(s.start), 0), m.spin(), askFrame
 	case stepFailed:
 		mark, style = "✗", askDanger
 	}

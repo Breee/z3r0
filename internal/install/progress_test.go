@@ -249,3 +249,15 @@ func TestScriptMarkers(t *testing.T) {
 		}
 	}
 }
+
+func TestStepBeforeFirstTick(t *testing.T) {
+	m := progressModel{w: 80, h: 24}
+	m = m.line(progressLine{kind: "step", text: "one"})
+	m = m.line(progressLine{kind: "step", text: "two"})
+	if d := m.steps[0].took; d < 0 || d > time.Second {
+		t.Fatalf("took %v", d)
+	}
+	if s := m.stepLine(m.steps[1], 60); strings.Contains(s, "-") {
+		t.Fatalf("negative time: %q", s)
+	}
+}
