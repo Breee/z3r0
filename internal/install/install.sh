@@ -1,8 +1,8 @@
 #!/bin/sh
-# zero install: one OpenShell gateway per runtime, under a dedicated user
+# zero install: one sandbox service per container tool, under a service user
 # (`zero` unless --user names another); the login user only gets the mTLS
 # client cert (F09, F15). Idempotent. Run as root.
-# $3 is a space-separated list of runtimes (ADR 0061): podman, docker-rootless,
+# $3 is a space-separated list of container tools (ADR 0061): podman, docker-rootless,
 # docker; empty keeps /var/lib/zero/runtimes (first installs pass the detected
 # safe runtimes from install.go). $4 is the name of the system user, empty for
 # the recorded one or `zero`.
@@ -20,7 +20,7 @@ GLIST=
 # setup with a plain summary. install.go turns them into the screen; without a
 # terminal they read like the other lines.
 step() { printf '::step %s\n' "$*"; }
-# The plain name of a runtime, for the steps and the summary.
+# The plain name of a container tool, for the steps and the summary.
 rt_name() {
   case $1 in
     podman) echo Podman;;
@@ -51,11 +51,11 @@ if id "$OU" >/dev/null 2>&1 && [ "$REC" != "$OU" ]; then
   exit 1
 fi
 
-# Runtime names: validate a list and add each name once.
+# Container tool names: validate a list and add each name once.
 add() {
   case $1 in
     podman|docker-rootless|docker) ;;
-    *) echo "zero install: unknown runtime $1 (podman, docker-rootless, docker)" >&2; exit 1;;
+    *) echo "zero install: unknown container tool $1; choose: sudo zero install --podman, --docker-rootless or --docker" >&2; exit 1;;
   esac
   case " $RTS " in *" $1 "*) ;; *) RTS="${RTS:+$RTS }$1";; esac
 }
@@ -68,13 +68,13 @@ if [ -z "$RTS" ]; then
     add podman
   fi
 fi
-# Before anything changes: no runtime, no gateway, nothing to stop or start.
+# Before anything changes: no tool, no sandbox service, nothing to stop or start.
 if [ -z "$RTS" ]; then
-  echo "zero install: no runtime chosen and none found; install podman or rootless Docker, or name one: --podman, --docker-rootless, --docker" >&2
+  echo "zero install: no container tool found; install podman or rootless Docker, or choose one: sudo zero install --podman, sudo zero install --docker-rootless or sudo zero install --docker" >&2
   exit 1
 fi
 
-trap 'rc=$?; if [ $rc -ne 0 ]; then echo "zero install: failed; run it again to finish the setup" >&2; [ -z "$DOWN" ] || echo "zero install: stopped gateways stay down until it succeeds: $DOWN" >&2; fi' EXIT
+trap 'rc=$?; if [ $rc -ne 0 ]; then echo "zero install: setup did not finish; fix the line above, then run: sudo zero install" >&2; [ -z "$DOWN" ] || echo "zero install: stopped sandbox services stay down until it succeeds: $DOWN" >&2; fi' EXIT
 # ctrl+c on zero's screen sends INT and TERM to this group: end through the
 # EXIT trap so the failure message and the stopped gateways are printed.
 trap 'exit 130' INT
@@ -122,17 +122,16 @@ for rt in $RTS; do
 done
 case " $RTS " in
   *" docker "*)
-    [ -S /var/run/docker.sock ] && getent group docker >/dev/null || { echo "zero install: no Docker daemon at /var/run/docker.sock with group docker" >&2; exit 1; }
+    [ -S /var/run/docker.sock ] && getent group docker >/dev/null || { echo "zero install: no Docker daemon at /var/run/docker.sock with group docker; install Docker or choose another tool: sudo zero install --podman" >&2; exit 1; }
     cat >&2 <<WARN
-zero install: WARNING: runtime docker is the regular (rootful) Docker daemon.
-  The user $OU gets its socket, and that equals root on this host (ADR 0057).
-  podman or docker-rootless is safer: sudo zero install --podman | --docker-rootless
+zero install: WARNING: the system Docker runs as root; the user $OU gets its socket and can control this whole computer.
+  podman or rootless Docker is safer: sudo zero install --podman, or sudo zero install --docker-rootless
 WARN
     ;;
 esac
 
 # 1. pinned OpenShell binaries (sha256 pinned in zero, see C41)
-step "Downloading OpenShell (the sandbox engine)"
+step "Downloading OpenShell (the program that runs the sandboxes)"
 if [ ! -x "$LIB/openshell-gateway" ]; then
   T=$(mktemp -d)
   curl -fsSL -o "$T/cli.tgz" "$BASE/openshell-x86_64-unknown-linux-musl.tar.gz"
@@ -150,7 +149,7 @@ fi
 ln -sfn "$LIB/openshell" /usr/local/bin/openshell
 
 # 2. dedicated user with subuids, lingering user manager
-step "Creating zero's own user"
+step "Creating a service user for zero (keeps sandboxes out of your files)"
 if ! id "$OU" >/dev/null 2>&1; then
   useradd -m -s /usr/sbin/nologin "$OU"
   mkdir -p /var/lib/zero
@@ -170,7 +169,7 @@ for rt in podman docker-rootless docker; do
   if boxes=$(sudo -u "$LU" openshell --gateway "$name" sandbox list 2>/dev/null); then
     boxes=$(printf '%s\n' "$boxes" | tail -n +2)  # the first line is the header
     if [ -n "$boxes" ]; then
-      echo "zero install: the gateway $name still holds sandboxes; remove them first: zero rm in each workspace (zero ls shows them), then run this again" >&2
+      echo "zero install: the sandbox service $name still holds sandboxes; remove them first: zero rm in each workspace (zero ls shows them), then run: sudo zero install" >&2
       exit 1
     fi
   fi
@@ -183,14 +182,14 @@ put() { new=$(cat); [ "$(as cat "$2" 2>/dev/null)" = "$new" ] || { printf '%s\n'
 # A stopped gateway stops with its unit; keep the list for the failure message.
 down() { as systemctl --user disable --now "$1" 2>/dev/null || true; DOWN="${DOWN:+$DOWN }$1"; }
 
-# Runtimes no longer chosen: stop their gateway unit before any config changes.
+# Tools no longer chosen: stop their sandbox service before any config changes.
 step "Updating what was set up before"
 for rt in podman docker-rootless docker; do
   case " $RTS " in *" $rt "*) continue;; esac
   rt_fields "$rt"
   if as systemctl --user is-enabled -q "$unit" 2>/dev/null || as systemctl --user is-active -q "$unit" 2>/dev/null; then
     down "$unit"
-    echo "zero install: $rt no longer set up; gateway $name disabled and stopped" >&2
+    echo "zero install: $rt no longer set up; sandbox service $name disabled and stopped" >&2
   fi
 done
 case " $RTS " in
@@ -198,7 +197,7 @@ case " $RTS " in
   *)
     if as systemctl --user is-enabled -q zero-docker.service 2>/dev/null || as systemctl --user is-active -q zero-docker.service 2>/dev/null; then
       down zero-docker.service
-      echo "zero install: docker-rootless no longer set up; zero-docker.service disabled and stopped" >&2
+      echo "zero install: docker-rootless no longer set up; zero-docker.service stopped; to use it again: sudo zero install --docker-rootless" >&2
     fi
     ;;
 esac
@@ -209,11 +208,11 @@ INGRP=no; id -nG "$OU" | tr ' ' '\n' | grep -qx docker && INGRP=yes
 if [ "$want_docker" = yes ] && [ "$INGRP" = no ]; then
   for rt in $RTS; do rt_fields "$rt"; down "$unit"; done
   usermod -aG docker "$OU"; systemctl restart "user@$OUID.service"
-  echo "zero install: user $OU added to group docker for the rootful Docker gateway" >&2
+  echo "zero install: user $OU added to group docker for the system Docker sandbox service" >&2
 elif [ "$want_docker" = no ] && [ "$INGRP" = yes ]; then
   for rt in $RTS; do rt_fields "$rt"; down "$unit"; done
   gpasswd -d "$OU" docker >/dev/null; systemctl restart "user@$OUID.service"
-  echo "zero install: user $OU removed from group docker; the rootful Docker gateway is no longer set up" >&2
+  echo "zero install: user $OU removed from group docker; the system Docker sandbox service is no longer set up" >&2
 fi
 i=0; while [ ! -S "/run/user/$OUID/bus" ] && [ $i -lt 20 ]; do sleep 0.5; i=$((i+1)); done
 
@@ -257,7 +256,7 @@ TOML
   # the rootless Docker socket (C61).
   put g_changed "$OH/.config/systemd/user/$g_unit" <<UNIT
 [Unit]
-Description=OpenShell Gateway ($g_name, zero)
+Description=Sandbox service ($g_name, zero)
 After=$g_after
 $g_req
 
@@ -283,20 +282,20 @@ UNIT
   as systemctl --user daemon-reload
   as systemctl --user enable "$g_unit"
   if [ "$g_changed" = 1 ] || ! as systemctl --user is-active -q "$g_unit"; then
-    echo "zero install: restarting the gateway $g_name; running sandboxes on it are restarted with it" >&2
+    echo "zero install: restarting the sandbox service $g_name; sandboxes on it restart with it" >&2
     as systemctl --user restart "$g_unit"
   else
-    echo "zero install: gateway $g_name unchanged, left running" >&2
+    echo "zero install: sandbox service $g_name unchanged, still running" >&2
   fi
   i=0; until [ -r "$g_tls/client/tls.key" ] && as systemctl --user is-active -q "$g_unit"; do
-    i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: gateway $g_name not active" >&2; exit 1; }; sleep 1
+    i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: sandbox service $g_name did not start; check: journalctl --user -u $g_unit, then run: sudo zero install" >&2; exit 1; }; sleep 1
   done
   # Back up: drop it from the stopped gateways the failure message lists.
   g_rest=; for u in $DOWN; do [ "$u" = "$g_unit" ] || g_rest="${g_rest:+$g_rest }$u"; done
   DOWN=$g_rest
 }
 
-# 3. runtime. podman: image allowlist, user socket. docker-rootless: a daemon
+# 3. container tool. podman: allowed base systems, user socket. docker-rootless: a daemon
 # of this user. docker: the system daemon, nothing to start.
 as mkdir -p "$OH/.config/containers" "$OH/.config/systemd/user" "$OH/.config/openshell"
 # staging for input directories: written by the login user, read by the gateway user
@@ -407,7 +406,7 @@ UNIT
         as systemctl --user restart zero-docker.service
       fi
       i=0; until [ -S "/run/user/$OUID/docker.sock" ]; do
-        i=$((i+1)); [ $i -lt 60 ] || { echo "zero install: rootless Docker not up (journalctl --user-unit zero-docker as $OU)" >&2; exit 1; }; sleep 1
+        i=$((i+1)); [ $i -lt 60 ] || { echo "zero install: rootless Docker did not start; its log: journalctl --user-unit zero-docker as $OU; then run: sudo zero install" >&2; exit 1; }; sleep 1
       done
       ;;
     docker) ;;
@@ -416,7 +415,7 @@ done
 for rt in $RTS; do step "Starting the sandbox service for $(rt_name "$rt")"; gateway $(runtime_fields "$rt"); done
 
 # 4. login user: one registration per gateway, client cert only.
-step "Connecting your login to the sandbox services"
+step "Giving your login access to the sandbox services"
 first_rt=${RTS%% *}
 rt_fields "$first_rt"; FIRST=$name
 ACTIVE=openshell
@@ -436,25 +435,25 @@ for rt in $RTS; do
   install -o "$LU" -g "$LU" -m 600 "$S/client/tls.key" "$M/tls.key"
   sudo -u "$LU" openshell gateway select "$ACTIVE" >/dev/null
   i=0; until sudo -u "$LU" openshell --gateway "$g_name" gateway info >/dev/null 2>&1; do
-    i=$((i+1)); [ $i -lt 30 ] || { as journalctl --user -u "$g_unit" -n 5 --no-pager -o cat 2>/dev/null | cut -c1-300 >&2 || true; echo "zero install: the sandbox service $g_name does not answer; its last lines are above" >&2; exit 1; }; sleep 1
+    i=$((i+1)); [ $i -lt 30 ] || { as journalctl --user -u "$g_unit" -n 5 --no-pager -o cat 2>/dev/null | cut -c1-300 >&2 || true; echo "zero install: the sandbox service $g_name does not answer; its last lines are above; check: zero doctor, then run: sudo zero install" >&2; exit 1; }; sleep 1
   done
   OK="${OK:+$OK }$rt"
   GLIST="${GLIST:+$GLIST, }$g_name"
 done
 
-# 5. zero-cp, the zero service (push gate, token upkeep), as a user unit of the login user
-step "Starting zero's background helper"
+# 5. zero-cp, the zero service (push gate, access upkeep), as a user unit of the login user
+step "Starting zero's helper that checks pushes and renews access"
 if [ -n "$EXE" ] && [ "$EXE" != /usr/local/bin/zero ]; then
-  [ -x "$(dirname "$EXE")/zero-cp" ] || { echo "zero install: zero-cp not found next to $EXE" >&2; exit 1; }
+  [ -x "$(dirname "$EXE")/zero-cp" ] || { echo "zero install: zero-cp not found next to $EXE; rebuild it: make install" >&2; exit 1; }
   install -m 755 "$EXE" /usr/local/bin/zero
   install -m 755 "$(dirname "$EXE")/zero-cp" /usr/local/bin/zero-cp
 fi
-[ -x /usr/local/bin/zero-cp ] || { echo "zero install: /usr/local/bin/zero-cp missing" >&2; exit 1; }
+[ -x /usr/local/bin/zero-cp ] || { echo "zero install: /usr/local/bin/zero-cp missing; rebuild it: make install" >&2; exit 1; }
 LUID=$(id -u "$LU")
 sudo -u "$LU" mkdir -p "$LH/.config/systemd/user"
 sudo -u "$LU" tee "$LH/.config/systemd/user/zero-cp.service" >/dev/null <<UNIT
 [Unit]
-Description=zero-cp, the zero service (push gate, forge token upkeep)
+Description=zero-cp, the zero service (checks pushes, renews access)
 
 [Service]
 ExecStart=/usr/local/bin/zero-cp
@@ -497,7 +496,7 @@ fi
 : > "$RT_FILE"
 for rt in $OK; do echo "$rt" >> "$RT_FILE"; done
 [ -n "$GLIST" ] || GLIST=none
-echo "zero install: done (gateways as $OU: $GLIST, OpenShell $VER). Next: zero doctor"
+echo "zero install: done (sandbox services for $OU: $GLIST, OpenShell $VER). Next: zero doctor"
 if id openshell >/dev/null 2>&1; then
   echo "zero install: the old user openshell is no longer used; remove it with: sudo loginctl disable-linger openshell; sudo userdel -r openshell"
 fi

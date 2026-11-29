@@ -38,7 +38,7 @@ workspace: developer (cwd)
 | `zero up [--podman \| --docker-rootless \| --docker]` | chooses the runtime of a new sandbox; refused for any one that already exists, including a MicroVM sandbox. An existing sandbox keeps its runtime until `zero rm` |
 | `zero status` | state of the sandbox, token, push gate |
 | `zero stop` | ends the port forward; the sandbox keeps running |
-| `zero pause` | stops the sandbox and revokes its token; files stay. Not available for `--vm` sandboxes |
+| `zero pause` | stops the sandbox and revokes its access; files stay. Not available for `--vm` sandboxes |
 | `zero rm [-y]` | deletes the sandbox; lists work that is not pushed and asks for the workspace name |
 | `zero logs [-f]` | log of opencode inside the sandbox |
 
@@ -50,9 +50,9 @@ zero status
 workspace: developer (cwd)
 sandbox zero-developer: up
 forward: off
-gitlab token: corewire/technology-and-research/developer, corewire/technology-and-research/developer2; capabilities: git.read, git.commit, git.push, gitlab.issue.read, gitlab.mr.read, gitlab.pipeline.read
+gitlab access: corewire/technology-and-research/developer, corewire/technology-and-research/developer2; rules: git.read, git.commit, git.push, gitlab.issue.read, gitlab.mr.read, gitlab.pipeline.read
 push gate: on (zero/developer and below)
-serve: running
+web service: running
 ```
 
 Other lines you can see there:
@@ -61,8 +61,8 @@ Other lines you can see there:
 |---|---|
 | `sandbox zero-developer: none` and `next: zero up` | the workspace has no sandbox yet |
 | `sandbox zero-developer: paused` | stopped by `zero pause`; `zero up` continues |
-| `gitlab token: none; zero up makes a new one` | the token was revoked |
-| `forge: none, the agent cannot push ...` | no repository of the workspace is on GitLab, or the sandbox was created without a `glab` login for a self-hosted GitLab |
+| `gitlab access: none; zero up makes a new one` | the access was revoked |
+| `GitLab sign-in: none, the agent cannot push ...` | no repository of the workspace is on GitLab, or the sandbox was created without a GitLab sign-in for a self-hosted GitLab |
 
 `ZERO_TIMING=1 zero up` prints how long each part of the start took, as `timing:` lines on the error output.
 
@@ -92,7 +92,7 @@ On a terminal the help and the workspace table are coloured; piped or with `NO_C
 | Command | What it does |
 |---|---|
 | `zero ui` | prints a link that works once (5 minutes) and opens a read-only page in the browser: every workspace, what its agent may reach (projects, capabilities, hosts, tools, models, instructions, skills), the push gate's decisions, the parts. Served by zero-cp on `127.0.0.1:18097`; no sandbox can reach it; it changes nothing and shows no token or key. With the model proxy on, the proxy's own page is reached through it below `/litellm/ui/`; that page keeps its own login and is the one place there that can change something |
-| `zero ls` | all workspaces with status, token and policy; leftovers without a workspace |
+| `zero ls` | all workspaces with status, access and rules; leftovers without a workspace |
 | `zero switch NAME` | makes NAME the current workspace |
 | `zero switch` | the same, picked from the list (up/down or j/k, enter, q) |
 | `zero ctx` | lists workspaces with their directories (`*` current, `+` contains the current directory) |
@@ -108,13 +108,18 @@ zero ls
 ```
 
 ```
-  WORKSPACE  STATUS   RUNTIME  DIRS  TOKEN       POLICY
-  developer  running  podman   2     gitlab 38h  ok
-* z3r0       none     docker    1     -           -
-legend: * current workspace; RUNTIME: the workspace's runtime, empty for a MicroVM sandbox and for a workspace with no sandbox and no runtime: in its config; TOKEN: forge and time left; POLICY: ok, or changed = the directories' .zero/policy.yaml differs from what runs; zero up applies it or says why not
+  WORKSPACE  STATUS   TOOL    DIRS  ACCESS      RULES
+  developer  running  podman  2     gitlab 38h  ok
+* z3r0       none     docker  1     -           -
+legend: * marks the current workspace
+  STATUS: running, paused, none (no sandbox), unknown (sandbox service did not answer; check: zero doctor)
+  TOOL: the container tool the sandbox uses; empty for a MicroVM or a new workspace
+  DIRS: how many directories the workspace holds
+  ACCESS: GitLab sign-in and time left; no answer: GitLab did not answer; none: no access
+  RULES: ok, or changed: the .zero/policy.yaml files differ from the sandbox's rules; zero up applies them or says why not
 ```
 
-`STATUS` is `running`, `paused`, `none` (no sandbox) or `unknown` (a state dir exists but its gateway cannot list sandboxes). `RUNTIME` is the workspace's runtime from its state or config, empty for a MicroVM sandbox and for a workspace with no sandbox and no `runtime:` in its config. `POLICY` is `changed` when the `.zero/policy.yaml` in the directories differs from what the sandbox runs with; the next `zero up` applies it or says why it cannot; `-` when no policy is recorded (no sandbox yet). The legend goes to the error output, so a script reads rows only.
+`TOOL` comes from the workspace's state or config, empty for a MicroVM sandbox and for a workspace with no sandbox and no `runtime:` entry in its config. `RULES` is `changed` when the `.zero/policy.yaml` in the directories differs from the sandbox's rules; the next `zero up` applies them or says why it cannot; `-` when no rules are recorded (no sandbox yet). The legend goes to the error output, so a script reads rows only.
 
 What is left over without a workspace gets a line each, with the command that removes it:
 
@@ -122,7 +127,7 @@ What is left over without a workspace gets a line each, with the command that re
 leftover: state /home/bree/.local/state/zero/zero-left145 (no workspace); to remove it: zero ctx rm left145
 ```
 
-A token without a sandbox is revoked by `zero-cp` within 10 minutes.
+GitLab access without a sandbox is revoked by `zero-cp` within 10 minutes.
 
 `zero switch` only changes the current workspace. It never starts or removes a sandbox.
 

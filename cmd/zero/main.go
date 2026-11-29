@@ -15,34 +15,35 @@ import (
 	"github.com/Breee/z3r0/internal/zero"
 )
 
-const usageText = `zero: a coding agent in a sandbox per workspace; it pushes only to its own branch.
+const usageText = `zero: one coding agent per workspace, in a locked sandbox; it pushes only to its own branch.
+First: sudo zero install, then zero up; this text: zero help.
 
 Usage: zero [-c WORKSPACE] COMMAND [OPTIONS]
        zero                                  the workspace screen
 
 Work in the workspace
-  up          create or continue the sandbox (--approve, --vm, --max-input MiB, --podman|--docker-rootless|--docker)
-  opencode    up, then opencode in this terminal; --web; runtime flag as on up
+  up          start or continue the sandbox (--approve, --vm, --max-input MiB, --podman, --docker-rootless, --docker)
+  opencode    up, then the agent here; --web opens the browser; container tool flag as on up
   web         same as opencode --web
-  vscode      up, then VS Code on the sandbox; runtime flag as on up
-  copilot     up, then the Copilot CLI in the sandbox; arguments go to it; runtime flag
-  claude      up, then Claude Code in the sandbox; arguments go to it; runtime flag
+  vscode      up, then VS Code on the sandbox; container tool flag as on up
+  copilot     up, then the Copilot CLI in the sandbox; arguments go to it; tool flag
+  claude      up, then Claude Code in the sandbox; arguments go to it; tool flag
   run PROMPT  up, then one prompt
-  status      sandbox, token, policy and forward
-  logs        opencode log of the sandbox; -f follows it
+  status      sandbox, access, rules and port forward
+  logs        agent log of the sandbox; -f follows it
   stop        end the port forward; the sandbox keeps running
-  pause       stop the sandbox and revoke its token; files stay
+  pause       stop the sandbox and revoke its access; files stay
   rm          delete the sandbox, after listing work not pushed; -y does not ask
 
 Workspaces
-  ls          all workspaces with status, token and policy; leftovers
+  ls          all workspaces with status, access and rules; leftovers
   ui          web page: workspaces, what each agent may reach, decisions
   switch      make a workspace the current one: switch NAME, or pick from the list
-  ctx         workspaces with directories; ctx new NAME [PATH...], add, remove, rm, use
+  ctx         workspaces and their directories; new NAME [PATH...], add, remove, rm, use
 
 This machine
-  install     set up the host (sudo): the runtimes found; asks, or --podman, --docker-rootless, --docker (plain lines, as --plain); --user NAME
-  doctor      check the host and, inside a repository, its forge
+  install     set up this computer (sudo); choose container tools, or: --podman, --docker-rootless, --docker, --plain, --user NAME
+  doctor      check the setup and, inside a repository, its GitLab project settings
   completion  bash completion: source <(zero completion bash)
   version     version of this build
   help        this text
@@ -123,7 +124,7 @@ func main() {
 		cmd = "vscode"
 	}
 	if _, ok := argSpecs[cmd]; !ok && cmd != "run" && cmd != "copilot" && cmd != "claude" {
-		fmt.Fprintf(os.Stderr, "zero: unknown command %q\n\n", cmd)
+		fmt.Fprintf(os.Stderr, "zero: unknown command %q; try: zero help\n\n", cmd)
 		usage(os.Stderr)
 		os.Exit(2)
 	}

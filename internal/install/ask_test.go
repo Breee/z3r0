@@ -54,7 +54,7 @@ func TestAskWrap(t *testing.T) {
 func TestAskDefaults(t *testing.T) {
 	m := newAsk(askAll(), 80, 24)
 	out := askPlain(m)
-	for _, want := range []string{"install", "Where may zero run its sandboxes?", "podman", "docker-rootless", "docker", "[x] podman", "[x] docker-rootless", "[ ] docker", "DANGER", "Step: 1 of 1", "Z3R0", "space toggle · enter set up · esc cancel"} {
+	for _, want := range []string{"install", "Where may zero run its sandboxes?", "podman", "docker-rootless", "docker", "[x] podman", "[x] docker-rootless", "[ ] docker", "DANGER", "esc cancels and changes nothing", "Stage: choose tools", "Z3R0", "space toggle · enter set up · esc cancel"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}

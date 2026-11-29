@@ -19,20 +19,20 @@ import (
 //go:embed install.sh
 var installScript string
 
-// Runtime is a sandbox engine zero can set up a gateway for.
+// Runtime is a container tool zero can set up a sandbox service for.
 type Runtime struct {
 	Name string
 	Text string
 }
 
 var runtimeText = map[string]string{
-	"podman":          "the user's podman socket and the image allowlist",
-	"docker-rootless": "Docker as the gateway user, without root",
-	"docker":          "DANGER: the gateway's user gets the root daemon's socket: root on this host",
+	"podman":          "Podman under a service user, with a list of allowed base systems",
+	"docker-rootless": "Docker as the service user, without administrator rights",
+	"docker":          "DANGER: the service user gets the root daemon's socket and can control this computer",
 }
 
-// candidates lists the runtimes in the order zero offers them, with the
-// reason a runtime cannot be used on this host.
+// candidates lists the container tools in the order zero offers them, with the
+// reason a tool cannot be used on this host.
 func candidates() []Candidate {
 	podman := Candidate{Name: "podman"}
 	if _, err := exec.LookPath("podman"); err == nil {
@@ -59,7 +59,7 @@ func candidates() []Candidate {
 	return []Candidate{podman, rootless, docker}
 }
 
-// Found lists the runtimes this host can run, in the order zero offers them.
+// Found lists the container tools this host can run, in the order zero offers them.
 func Found() []Runtime {
 	var out []Runtime
 	for _, c := range candidates() {
@@ -70,7 +70,7 @@ func Found() []Runtime {
 	return out
 }
 
-// Install sets up the host (one OpenShell gateway per runtime) for the user
+// Install sets up the host (one sandbox service per container tool) for the user
 // who invoked sudo. It must run as root. Empty runtimes keeps the recorded
 // set, or asks on a first install at a terminal; without a terminal it takes
 // every safe runtime found (ADR 0061). Empty user keeps the recorded system
@@ -133,7 +133,7 @@ func usableUser(name, login string) bool {
 }
 
 // ask is the first-install question at a terminal. Podman and rootless Docker
-// are ticked; rootful Docker is left off and labelled with its danger.
+// are ticked; rootful Docker is left off and labelled with its danger and esc.
 func ask() ([]string, error) {
 	list := candidates()
 	found := false
@@ -141,7 +141,7 @@ func ask() ([]string, error) {
 		found = found || c.Found
 	}
 	if !found {
-		return nil, fmt.Errorf("no runtime found; name one: sudo zero install --podman | --docker-rootless | --docker")
+		return nil, fmt.Errorf("no container tool found; install podman or rootless Docker, or choose one: sudo zero install --podman, sudo zero install --docker-rootless or sudo zero install --docker")
 	}
 	m := newAsk(list, 0, 0)
 	m.version = openShellVersion()

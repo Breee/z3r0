@@ -77,7 +77,7 @@ func loadOverview() (*overview, error) {
 	}
 	var warn []string
 	if len(installedRuntimes()) == 0 {
-		warn = append(warn, "no runtime is set up; run: sudo zero install")
+		warn = append(warn, "no container tool is set up; run: sudo zero install")
 	}
 
 	// Sandboxes per gateway, every installed runtime plus the VM gateway.
@@ -86,7 +86,7 @@ func loadOverview() (*overview, error) {
 		withGateway(gw, func() {
 			if !rt.Reachable() {
 				if gw == primaryGateway() {
-					warn = append(warn, "gateway not reachable: sandbox status unknown; check: zero doctor")
+					warn = append(warn, "sandbox service does not answer: sandbox status unknown; check: zero doctor")
 				}
 				return
 			}
@@ -103,7 +103,7 @@ func loadOverview() (*overview, error) {
 	for _, k := range slices.Sorted(mapKeys(asked)) {
 		l := <-asked[k]
 		if l.err != nil {
-			warn = append(warn, fmt.Sprintf("%s tokens not listed: %v", k, l.err))
+			warn = append(warn, fmt.Sprintf("%s sign-in not checked: %v; check: zero doctor", k, l.err))
 			continue
 		}
 		tokens[k] = l.toks
@@ -135,7 +135,7 @@ func loadOverview() (*overview, error) {
 			token = f.Name() + " none"
 			k := f.Name() + "@" + f.Host()
 			if _, ok := tokens[k]; !ok {
-				token = f.Name() + " unknown"
+				token = f.Name() + " no answer"
 			}
 			for _, t := range tokens[k] {
 				if t.ID == readState(dir, "forge.id") {
@@ -195,13 +195,19 @@ func (s *Sandbox) policyState() string {
 }
 
 // lsLegend explains the table; it goes to stderr, the rows stay as they are
-// for scripts.
-const lsLegend = "legend: * current workspace; RUNTIME: the workspace's runtime, empty for a MicroVM sandbox and for a workspace with no sandbox and no runtime: in its config; TOKEN: forge and time left; POLICY: ok, or changed = the directories' .zero/policy.yaml differs from what runs; zero up applies it or says why not"
+// for scripts. One short line per column: a single 350-character line is not
+// readable in a terminal.
+const lsLegend = `legend: * marks the current workspace
+  STATUS: running, paused, none (no sandbox), unknown (sandbox service did not answer; check: zero doctor)
+  TOOL: the container tool the sandbox uses; empty for a MicroVM or a new workspace
+  DIRS: how many directories the workspace holds
+  ACCESS: GitLab sign-in and time left; no answer: GitLab did not answer; none: no access
+  RULES: ok, or changed: the .zero/policy.yaml files differ from the sandbox's rules; zero up applies them or says why not`
 
 // writeRows prints the workspace table.
 func writeRows(out io.Writer, rows []wsRow) error {
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "  WORKSPACE\tSTATUS\tRUNTIME\tDIRS\tTOKEN\tPOLICY")
+	fmt.Fprintln(tw, "  WORKSPACE\tSTATUS\tTOOL\tDIRS\tACCESS\tRULES")
 	for _, r := range rows {
 		mark := " "
 		if r.Current {
@@ -247,11 +253,11 @@ func Ls(out io.Writer) error {
 			if !ok || !strings.HasPrefix(name, "zero-") || liveTokens[k+"/"+t.ID] {
 				continue
 			}
-			why := "no sandbox); zero-cp revokes it within 10 minutes, else revoke it on the forge"
+			why := "no sandbox); zero-cp revokes it within 10 minutes, else revoke it on GitLab"
 			if readState(filepath.Join(core.StateRoot(), name), "forge.id") == t.ID {
 				why = "no workspace)" + adopt(name)
 			}
-			orphans = append(orphans, fmt.Sprintf("token %s %s (%s", t.ID, t.Name, why))
+			orphans = append(orphans, fmt.Sprintf("access %s %s (%s", t.ID, t.Name, why))
 		}
 	}
 	for _, gw := range installedGateways() {

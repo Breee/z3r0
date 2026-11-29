@@ -29,12 +29,12 @@ var (
 )
 
 var askExplain = map[string]string{
-	"podman":          "Recommended. zero runs Podman under its own user, without administrator rights. Not sure? Keep this one.",
-	"docker-rootless": "Docker, in a copy that runs without administrator rights. For people who prefer Docker.",
-	"docker":          "DANGER: the normal system Docker. Whoever controls it controls this whole computer. Tick it only if you know you need it.",
+	"podman":          "Recommended: Podman runs under a service user, without administrator rights. Not sure? Keep this one.",
+	"docker-rootless": "Docker without administrator rights, for people who prefer Docker.",
+	"docker":          "DANGER: the normal system Docker. Whoever controls it controls this whole computer. Tick it only if you need it; esc cancels and changes nothing.",
 }
 
-// Candidate is one runtime zero offers, and why this host cannot run it.
+// Candidate is one container tool zero offers, and why this host cannot run it.
 type Candidate struct {
 	Name    string
 	Found   bool
@@ -51,7 +51,7 @@ type askModel struct {
 	canceled  bool
 }
 
-// newAsk makes the screen from the discovered runtimes; the tick boxes are
+// newAsk makes the screen from the container tools found; the tick boxes are
 // podman and rootless Docker, never rootful Docker.
 func newAsk(list []Candidate, w, h int) askModel {
 	m := askModel{list: list, w: w, h: h, on: make([]bool, len(list))}
@@ -94,7 +94,7 @@ func (m askModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// Selected lists the ticked runtimes in the order zero offers them.
+// Selected lists the ticked container tools in the order zero offers them.
 func (m askModel) Selected() []string {
 	var out []string
 	for i, c := range m.list {
@@ -178,7 +178,7 @@ func askHeader(info [][2]string, w int) []string {
 }
 
 func (m askModel) header() []string {
-	info := [][2]string{{"zero", "setup"}, {"Step", "1 of 1"}}
+	info := [][2]string{{"zero", "setup"}, {"Stage", "choose tools"}}
 	if m.version != "" {
 		info = append(info, [2]string{"OpenShell", m.version})
 	}
@@ -210,7 +210,7 @@ func (m askModel) askLines(w, h int) []string {
 	var lines []string
 	at := 0
 	lines = append(lines, " "+askTitle.Render("Where may zero run its sandboxes?"))
-	for _, l := range askWrap("zero runs each coding agent in a sandbox: a locked box it cannot leave. The box needs a container program on this computer. Tick the ones zero may use. Enter sets them up (about a minute). To change it later, run sudo zero install again.", tw-1) {
+	for _, l := range askWrap("zero runs each agent in a sandbox: a locked box it cannot leave. The box needs a container tool on this computer. Tick the tools zero may use. Enter sets them up (about a minute). To change them later: sudo zero install.", tw-1) {
 		lines = append(lines, " "+askFaint.Render(l))
 	}
 	lines = append(lines, "")

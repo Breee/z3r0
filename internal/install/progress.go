@@ -249,7 +249,7 @@ func (m progressModel) progressLines(w, h int) []string {
 		at = len(lines)
 		lines = append(lines, "")
 		if m.failed {
-			for _, l := range askWrap("Fix that, then run sudo zero install again.", tw-1) {
+			for _, l := range askWrap("Fix the line above, then run: sudo zero install.", tw-1) {
 				lines = append(lines, " "+askDanger.Render(l))
 			}
 		} else {
@@ -260,8 +260,7 @@ func (m progressModel) progressLines(w, h int) []string {
 			for _, l := range askWrap(summary, tw-1) {
 				lines = append(lines, " "+askHead.Render(l))
 			}
-			lines = append(lines, " "+askKey.Render("Press enter")+askFaint.Render(", then type: ")+askTitle.Render("zero"))
-			lines = append(lines, " "+askFaint.Render("zero doctor checks the setup."))
+			lines = append(lines, " "+askKey.Render("Press enter")+askFaint.Render(", then run: ")+askTitle.Render("zero doctor"))
 		}
 	}
 	bodyH := max(h-1, 1)
@@ -289,7 +288,7 @@ func (m progressModel) frame() string {
 	var out []string
 	headH := 0
 	if m.h >= 16 {
-		out = append(out, askHeader([][2]string{{"zero", "setup"}, {"Step", "installing"}}, m.w)...)
+		out = append(out, askHeader([][2]string{{"zero", "setup"}, {"Stage", "installing"}}, m.w)...)
 		headH = 6
 	}
 	bh := m.h - headH - 1

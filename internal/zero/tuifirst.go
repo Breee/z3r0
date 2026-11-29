@@ -206,7 +206,7 @@ func (m home) firstLines(w, h int) []string {
 			code(string(f.files[d]))
 		}
 		if len(f.repos) > 1 {
-			lines = append(lines, " "+cTitle.Render("the workspace policy (every directory together)"))
+			lines = append(lines, " "+cTitle.Render("the rules for all directories together"))
 			code(string(policy.Render(f.shown)))
 		}
 	} else {

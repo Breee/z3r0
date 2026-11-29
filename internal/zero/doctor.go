@@ -20,7 +20,7 @@ import (
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
-// Doctor checks the host setup and, inside a git repo, the forge guardrails.
+// Doctor checks the host setup and, inside a git repo, the GitLab project settings.
 // It only reads; every failed check names the fix.
 func Doctor(out io.Writer) error {
 	fails := 0
@@ -53,10 +53,10 @@ func Doctor(out io.Writer) error {
 		for _, rt := range installedRuntimes() {
 			gw := openshell.Gateways[rt]
 			withGateway(gw, func() {
-				name := "runtime " + rt + ": gateway " + gw
+				name := "container tool " + rt + ": sandbox service " + gw
 				drv, err := openshell.ComputeDriver()
 				if err != nil {
-					check(name, "unreachable: "+err.Error())
+					check(name, "does not answer: "+err.Error()+"; start it again: sudo zero install")
 					return
 				}
 				if problem := driverProblem(rt, drv); problem != "" {
@@ -65,13 +65,13 @@ func Doctor(out io.Writer) error {
 				}
 				check(name, "")
 				if rt == "docker" && gatewayInDockerGroup() {
-					fmt.Fprintln(out, "warn  runtime docker (rootful): user "+core.SystemUser()+" can use the root daemon and is root on this host (ADR 0057); podman or rootless Docker is safer")
+					fmt.Fprintln(out, "warn  container tool docker: user "+core.SystemUser()+" can use the root daemon and control this computer; podman or rootless Docker is safer: sudo zero install --podman")
 				}
 			})
 		}
 	}
-	check("gateway user", gatewayUser())
-	check("client key", clientKey())
+	check("sandbox service user", gatewayUser())
+	check("access key", clientKey())
 	if gateUp() {
 		check("zero-cp", "")
 	} else {
@@ -80,9 +80,9 @@ func Doctor(out io.Writer) error {
 
 	c, _ := loadConfig()
 	if hostLoginNeeded(c) {
-		check("model login", modelLogin())
+		check("model sign-in", modelLogin())
 	} else {
-		fmt.Fprintln(out, "na    model login: every workspace uses the model proxy")
+		fmt.Fprintln(out, "na    model sign-in: every workspace uses the AI model service")
 	}
 	if c != nil && c.Parts.Models != "" {
 		var mp core.ModelProvider = litellm.Proxy{KeyCmds: c.ProviderKeys}
@@ -95,16 +95,16 @@ func Doctor(out io.Writer) error {
 		remote, _ := core.Sh("git", "-C", top, "remote", "get-url", "origin")
 		f, path := forgeFor(remote)
 		if g, ok := f.(gitlab.Forge); ok && g.LoggedIn() == nil && g.PlaintextLogin() {
-			fmt.Fprintf(out, "warn  glab login for %s is stored in plain text: glab auth login --hostname %s --use-keyring\n", g.HostName, g.HostName)
+			fmt.Fprintf(out, "warn  GitLab sign-in for %s is stored in plain text; fix: glab auth login --hostname %s --use-keyring\n", g.HostName, g.HostName)
 		}
 		if f == nil {
-			fmt.Fprintf(out, "na    forge: %s\n", noForgeHere(remote))
+			fmt.Fprintf(out, "na    GitLab: %s\n", noForgeHere(remote))
 		} else if err := f.LoggedIn(); err != nil {
-			check("forge login", err.Error())
+			check("GitLab sign-in", err.Error())
 		} else if missing, err := f.Guardrails(path); err != nil {
-			check("guardrails "+path, err.Error())
+			check("GitLab project settings in "+path, err.Error())
 		} else {
-			check("guardrails "+path, strings.Join(missing, "; "))
+			check("GitLab project settings in "+path, strings.Join(missing, "; "))
 		}
 	}
 	if fails > 0 {
@@ -137,17 +137,17 @@ var notGitlab = []string{"github.com", "bitbucket.org", "codeberg.org", "dev.azu
 func noForgeHere(remote string) string {
 	remote = core.Clean(strings.TrimSpace(remote))
 	if remote == "" {
-		return "this repository has no origin; a sandbox for it cannot push"
+		return "this repository has no origin; the agent cannot push; add one: git remote add origin URL, then: zero rm && zero up"
 	}
 	host, _, ok := gitlab.ParseRemote(remote)
 	if !ok || slices.Contains(notGitlab, host) {
-		return "origin " + remote + " is not on GitLab; a sandbox for it cannot push"
+		return "origin " + remote + " is not on GitLab; the agent cannot push; set a GitLab origin: git remote set-url origin URL, then: zero rm && zero up"
 	}
-	return "origin is on " + host + ", no glab login for it; if it is a GitLab: glab auth login --hostname " + host + " --use-keyring. Without it a sandbox cannot push and the project's guardrails are not checked"
+	return "origin is on " + host + " with no GitLab sign-in; the agent cannot push; if it is a GitLab: glab auth login --hostname " + host + " --use-keyring, then: zero rm && zero up. The project settings are not checked until then"
 }
 
-// credentialStore fails unless every running gateway has an owner-only
-// key-encryption key and no forge or Copilot token in plaintext in its state.
+// credentialStore fails unless every running sandbox service has an owner-only
+// key-encryption key and no plain GitLab or Copilot access in its state.
 func credentialStore() string {
 	procs, _ := filepath.Glob("/proc/[0-9]*/comm")
 	found := false
@@ -184,7 +184,7 @@ func credentialStore() string {
 			return "no key-encryption key: " + err.Error()
 		}
 		if ki.Mode().Perm()&0o077 != 0 || ki.Sys().(*syscall.Stat_t).Uid != uid {
-			return kek + " must be 0600 and owned by the gateway user"
+			return kek + " must be 0600 and owned by the sandbox service user"
 		}
 		plain := ""
 		filepath.WalkDir(gw, func(p string, d os.DirEntry, err error) error {
@@ -194,7 +194,7 @@ func credentialStore() string {
 			data, _ := os.ReadFile(p)
 			for _, pre := range []string{"glpat-", "gho_", "ghu_", "ghp_"} {
 				if bytes.Contains(data, []byte(pre)) {
-					plain = "plaintext token (" + pre + ") in " + p
+					plain = "plaintext access (" + pre + ") in " + p
 				}
 			}
 			return nil
@@ -204,12 +204,12 @@ func credentialStore() string {
 		}
 	}
 	if !found {
-		return "no openshell-gateway process found"
+		return "no sandbox service process found; start it: sudo zero install"
 	}
 	return ""
 }
 
-// gatewayUser fails unless the gateway runs as the dedicated system user: a
+// gatewayUser fails unless the sandbox service runs as the dedicated system user: a
 // sandbox breakout must not reach the login user's files and keys (F09).
 func gatewayUser() string {
 	sys, err := user.Lookup(core.SystemUser())
@@ -230,11 +230,11 @@ func gatewayUser() string {
 		}
 		uid := fi.Sys().(*syscall.Stat_t).Uid
 		if strconv.Itoa(int(uid)) != sys.Uid {
-			return "gateway runs as uid " + strconv.Itoa(int(uid)) + ", not user " + core.SystemUser() + "; run: sudo zero install"
+			return "sandbox service runs as uid " + strconv.Itoa(int(uid)) + ", not user " + core.SystemUser() + "; run: sudo zero install"
 		}
 	}
 	if !found {
-		return "no openshell-gateway process found"
+		return "no sandbox service process found; start it: sudo zero install"
 	}
 	return ""
 }

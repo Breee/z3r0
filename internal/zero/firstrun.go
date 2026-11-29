@@ -50,7 +50,7 @@ func (s *Sandbox) firstRun() error {
 	groups = append(groups, huh.NewGroup(huh.NewMultiSelect[string]().
 		Title(policy.CapsTitle).Description(policy.CapsText).
 		Options(opts...).Height(2*len(opts)+4).Value(&caps).Validate(policy.CheckChosenCaps)))
-	fmt.Fprintf(os.Stderr, "first run: %s has no .zero/policy.yaml yet\n", strings.Join(dirs, ", "))
+	fmt.Fprintf(os.Stderr, "first run: zero asks what the agent may read and do in: %s (the answers are saved in .zero/policy.yaml)\n", strings.Join(dirs, ", "))
 	if err := huh.NewForm(groups...).WithOutput(os.Stderr).Run(); err != nil {
 		return firstRunEnd(err)
 	}
@@ -62,12 +62,12 @@ func (s *Sandbox) firstRun() error {
 		fmt.Fprintf(os.Stderr, "\n%s:\n%s", filepath.Join(top, ".zero", "policy.yaml"), files[top])
 	}
 	if len(s.repos()) > 1 {
-		fmt.Fprintf(os.Stderr, "\nthe workspace policy (every directory together):\n%s", policy.Render(shown))
+		fmt.Fprintf(os.Stderr, "\nthe rules for all directories together:\n%s", policy.Render(shown))
 	}
 	ok := true
 	if err := huh.NewForm(huh.NewGroup(huh.NewConfirm().
-		Title("Write and use this policy?").
-		Description("Enter: yes. No: nothing is written, the default applies.").
+		Title("Write and use these rules?").
+		Description("Enter: yes. No: nothing is written; zero uses the safe default: read, commit and push only to its own branch.").
 		Value(&ok))).WithOutput(os.Stderr).Run(); err != nil {
 		return firstRunEnd(err)
 	}

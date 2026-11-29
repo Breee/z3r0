@@ -56,8 +56,8 @@ The terminal form sets the height of each question itself (caveat C63).
 
 `zero` on a terminal opens a full-screen view in the style of k9s (ADR 0059). Without a terminal it prints the help and exits with 2.
 
-- Top: the current workspace, runtime, gateway state and zero's version; the keys; the zero logo. Narrow windows drop the keys first (below 78 columns), then the logo (below 48), then the whole top (below 16 rows).
-- Middle: a framed table `NAME STATUS DIRS TOKEN POLICY`, titled `workspaces(all)[N]` or `workspaces(/FILTER)[N]`. The current workspace is marked `*` and selected at the start.
+- Top: the current workspace, container tool, sandbox service state and zero's version; the keys; the zero logo. Narrow windows drop the keys first (below 78 columns), then the logo (below 48), then the whole top (below 16 rows).
+- Middle: a framed table `NAME STATUS DIRS ACCESS RULES`, with a short legend as its last line; titled `workspaces(all)[N]` or `workspaces(/FILTER)[N]`. The current workspace is marked `*` and selected at the start. An empty list says how to add the first workspace (`n`).
 - Bottom: one line with the result of the last action, or a warning.
 
 The table loads in the background and reloads every 5 seconds and after each action; the selection stays on the same workspace.
@@ -72,7 +72,7 @@ The table loads in the background and reloads every 5 seconds and after each act
 | `s` | `zero -c NAME stop`, back to the screen |
 | `r` | `zero -c NAME rm` (asks as `zero rm` does), back to the screen |
 | `n` | New workspace: name and directory, then back to the screen |
-| `d` | Describe: status, token, policy, model, directories, permissions, allowed hosts, tools, models |
+| `d` | Describe: status, access, rules, model, directories, permissions, allowed hosts, tools, models |
 | `/` | Filter by name; `esc` clears it |
 | `:` | Command: `q`, `help`, `all`, `new`, or a workspace name to jump to |
 | `?` | Help |

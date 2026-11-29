@@ -50,21 +50,21 @@ func progressKey(m progressModel, k rune) (progressModel, bool) {
 func TestProgressSteps(t *testing.T) {
 	m := newProgress(80, 24)
 	m = progressAt(m, 0)
-	m = progressStepMsg(m, "Downloading OpenShell (the sandbox engine)")
+	m = progressStepMsg(m, "Downloading OpenShell (the program that runs the sandboxes)")
 	m = progressAt(m, 2*time.Second)
-	m = progressStepMsg(m, "Creating zero's own user")
+	m = progressStepMsg(m, "Creating a service user for zero (keeps sandboxes out of your files)")
 	m = progressAt(m, 5*time.Second)
 	out := progressPlain(m)
-	if !strings.Contains(out, "✓ Downloading OpenShell (the sandbox engine) 2s") {
+	if !strings.Contains(out, "✓ Downloading OpenShell (the program that runs the sandboxes) 2s") {
 		t.Errorf("finished step not ticked with its seconds:\n%s", out)
 	}
-	if !strings.Contains(out, "Creating zero's own user 3s") {
+	if !strings.Contains(out, "Creating a service user for zero (keeps sandboxes out of your files) 3s") {
 		t.Errorf("running step without its seconds:\n%s", out)
 	}
-	if strings.Contains(out, "✓ Creating zero's own user") {
+	if strings.Contains(out, "✓ Creating a service user for zero (keeps sandboxes out of your files)") {
 		t.Errorf("running step already ticked:\n%s", out)
 	}
-	if !strings.Contains(out, "Step: installing") || !strings.Contains(out, "Z3R0") || !strings.Contains(out, "ctrl+c stop the setup") {
+	if !strings.Contains(out, "Stage: installing") || !strings.Contains(out, "Z3R0") || !strings.Contains(out, "ctrl+c stop the setup") {
 		t.Errorf("screen lacks the install look:\n%s", out)
 	}
 }
@@ -112,12 +112,12 @@ func TestProgressOutputWrap(t *testing.T) {
 func TestProgressFailed(t *testing.T) {
 	m := newProgress(80, 24)
 	m = progressAt(m, 0)
-	m = progressStepMsg(m, "Creating zero's own user")
+	m = progressStepMsg(m, "Creating a service user for zero (keeps sandboxes out of your files)")
 	m = progressAt(m, 4*time.Second)
 	m = progressOut(m, "zero install: missing podman (Debian/Ubuntu: apt install podman)")
 	m = progressSend(m, progressExit{errors.New("exit 1")})
 	out := progressPlain(m)
-	for _, want := range []string{"✗ Creating zero's own user 4s", "zero install: missing podman", "Fix that, then run sudo zero install again.", "enter close"} {
+	for _, want := range []string{"✗ Creating a service user for zero (keeps sandboxes out of your files) 4s", "zero install: missing podman", "Fix the line above, then run: sudo zero install.", "enter close"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
@@ -154,7 +154,7 @@ func TestProgressSuccess(t *testing.T) {
 	m = progressSend(m, progressLine{"done", "zero is set up. Sandboxes run in Podman."})
 	m = progressSend(m, progressExit{nil})
 	out := progressPlain(m)
-	for _, want := range []string{"✓ Setting up Podman 9s", "zero is set up.", "Sandboxes run in Podman.", "Press enter, then type: zero", "zero doctor checks the setup.", "enter close"} {
+	for _, want := range []string{"✓ Setting up Podman 9s", "zero is set up.", "Sandboxes run in Podman.", "Press enter, then run: zero doctor", "enter close"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
@@ -252,12 +252,12 @@ func TestPlainWriter(t *testing.T) {
 
 func TestScriptMarkers(t *testing.T) {
 	for _, want := range []string{
-		`step "Downloading OpenShell (the sandbox engine)"`,
-		`step "Creating zero's own user"`,
+		`step "Downloading OpenShell (the program that runs the sandboxes)"`,
+		`step "Creating a service user for zero (keeps sandboxes out of your files)"`,
 		`step "Setting up $(rt_name "$rt")"`,
 		`step "Starting the sandbox service for $(rt_name "$rt")"`,
-		`step "Connecting your login to the sandbox services"`,
-		`step "Starting zero's background helper"`,
+		`step "Giving your login access to the sandbox services"`,
+		`step "Starting zero's helper that checks pushes and renews access"`,
 		`::done zero is set up.`,
 	} {
 		if !strings.Contains(installScript, want) {
