@@ -41,7 +41,7 @@ const (
 type keyHint struct{ key, what string }
 
 var homeHints = []keyHint{
-	{"enter", "opencode"}, {"v", "vscode"}, {"u", "up"}, {"s", "stop"}, {"r", "remove"}, {"n", "new"},
+	{"enter", "open agent"}, {"v", "VS Code"}, {"u", "start"}, {"s", "stop"}, {"r", "remove"}, {"n", "new"},
 	{"d", "describe"}, {"/", "filter"}, {":", "command"}, {"?", "help"}, {"w", "switch to"}, {"q", "quit"},
 }
 
@@ -178,8 +178,8 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rows, m.ws, m.warn = msg.o.rows, msg.o.c.Workspaces, msg.o.warn
 		m.gateway = "ok"
 		for _, w := range m.warn {
-			if strings.HasPrefix(w, "gateway not reachable") {
-				m.gateway = "unreachable"
+			if strings.HasPrefix(w, "sandbox service does not answer") {
+				m.gateway = "no answer"
 			}
 		}
 		if !m.ready {
@@ -396,7 +396,7 @@ func (m home) header() []string {
 			current = r.Name
 		}
 	}
-	info := [][2]string{{"Workspace", current}, {"Runtime", m.runtime}, {"Gateway", m.gateway}, {"Zero", strings.Fields(Version() + " -")[0]}}
+	info := [][2]string{{"Workspace", current}, {"Tool", m.runtime}, {"Sandbox", m.gateway}, {"Zero", strings.Fields(Version() + " -")[0]}}
 	lines := make([]string, 6)
 	for i := range lines {
 		if i < len(info) {
@@ -455,11 +455,15 @@ func (m home) table(w, h int) []string {
 	line := func(name, status, dirs, token, policy string) string {
 		return " " + pad(name, nw+1) + fmt.Sprintf("  %-8s  %-4s  %-14s  %s", status, dirs, token, policy)
 	}
-	out := []string{cHead.Render(line("NAME", "STATUS", "DIRS", "TOKEN", "POLICY"))}
+	out := []string{cHead.Render(line("NAME", "STATUS", "DIRS", "ACCESS", "RULES"))}
 	if !m.ready {
 		return append(out, cFaint.Render(" loading..."))
 	}
-	off := max(m.sel-max(h-1, 1)+1, 0)
+	if len(rs) == 0 {
+		out = append(out, " "+cFaint.Render("no workspaces yet; press n to add one"))
+		return append(out, " "+cFaint.Render("or start one in a Git repository: zero up"))
+	}
+	off := max(m.sel-max(h-2, 1)+1, 0)
 	for i, r := range rs {
 		if i < off {
 			continue
@@ -476,11 +480,12 @@ func (m home) table(w, h int) []string {
 		}
 		out = append(out, l)
 	}
-	return out
+	// The legend is always the last line: one short clause per column.
+	return append(out, " "+cFaint.Render("DIRS: directories; ACCESS: GitLab sign-in and time left; RULES: ok or changed (zero up applies the change)"))
 }
 
 func (m home) describe(r *wsRow) []string {
-	out := []string{"", " " + cLabel.Render("Status:  ") + r.Status, " " + cLabel.Render("Runtime: ") + r.Runtime, " " + cLabel.Render("Token:   ") + r.Token, " " + cLabel.Render("Policy:  ") + r.Policy}
+	out := []string{"", " " + cLabel.Render("Status:  ") + r.Status, " " + cLabel.Render("Tool:    ") + r.Runtime, " " + cLabel.Render("Access:  ") + r.Token, " " + cLabel.Render("Rules:   ") + r.Policy}
 	list := func(title string, items []string) {
 		if len(items) == 0 {
 			return
@@ -499,14 +504,14 @@ func (m home) describe(r *wsRow) []string {
 		for _, d := range w.Folders {
 			p, err := policy.LoadDir(d)
 			if err != nil {
-				out = append(out, "", " "+cLabel.Render("Policy file: ")+err.Error())
+				out = append(out, "", " "+cLabel.Render("Rules file: ")+err.Error())
 				continue
 			}
 			ps = append(ps, p)
 		}
 		u := policy.Union(ps...)
 		list("Permissions (.zero/policy.yaml of the directories)", u.Capabilities)
-		list("Hosts allowed besides the forge", u.Network.Allow)
+		list("Other hosts the sandbox may reach besides GitLab", u.Network.Allow)
 		list("Tools", w.Tools)
 		list("Models", w.Models)
 	}
@@ -624,7 +629,9 @@ func newWorkspaceArgs() ([]string, error) {
 			}
 			return nil
 		}),
-		huh.NewInput().Title("Directory").Value(&dir).Validate(func(v string) error {
+		huh.NewInput().Title("Directory (Git repository or input directory)").
+			Description("A Git repository is cloned into the sandbox; other directories are copied in read-only.").
+			Value(&dir).Validate(func(v string) error {
 			if st, err := os.Stat(v); err != nil || !st.IsDir() {
 				return fmt.Errorf("not a directory")
 			}

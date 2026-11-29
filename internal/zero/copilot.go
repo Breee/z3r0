@@ -14,11 +14,11 @@ var copilotProfileYAML []byte
 
 func (s *Sandbox) copilotProvider() string { return s.Name + "-copilot" }
 
-// noModel is the line for a sandbox that was created without a model login.
-const noModel = "model: the host's opencode had no GitHub Copilot login when this sandbox was created; log in (opencode auth login), then zero rm && zero up"
+// noModel is the line for a sandbox created without a model sign-in.
+const noModel = "model: opencode on this computer had no GitHub Copilot sign-in when this sandbox was created; sign in: opencode auth login, then: zero rm && zero up"
 
-// modelLogin is the doctor check: "" when the host's opencode is connected to
-// GitHub Copilot, else the problem with the command that fixes it.
+// modelLogin is the doctor check: "" when opencode on this computer is
+// connected to GitHub Copilot, else the problem with the command that fixes it.
 func modelLogin() string {
 	if _, err := exec.LookPath("opencode"); err != nil {
 		return "opencode is not on PATH; install it, then: opencode auth login"
@@ -29,12 +29,12 @@ func modelLogin() string {
 		return "opencode auth export failed; check: opencode auth list"
 	}
 	if copilotToken(out) == "" {
-		return "the host's opencode has no GitHub Copilot login: opencode auth login"
+		return "opencode on this computer has no GitHub Copilot sign-in: opencode auth login"
 	}
 	return ""
 }
 
-// hostCopilotToken returns the Copilot OAuth token of the host's opencode, or
+// hostCopilotToken returns the Copilot access of opencode on this computer, or
 // "" when opencode is missing or not connected to Copilot.
 func hostCopilotToken() string {
 	out, err := exec.Command("opencode", "auth", "export").Output()

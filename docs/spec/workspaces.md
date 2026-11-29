@@ -33,7 +33,7 @@ workspaces:
 
 Runtime state stays per workspace: `~/.local/state/zero/zero-<name>/` (port, forge token id, policy sha, lock, `runtime`, `gateway`). Sandbox name `zero-<name>`.
 
-`runtime` (ADR 0061) is written when the sandbox is created. A flag at the first `zero up`, then `runtime:` in the config, then podman when installed, else the first installed runtime decides it. An existing sandbox keeps its runtime until `zero rm`. Each runtime has its own gateway, named in the `gateway` state file; state without `runtime` or `gateway` files uses the configured gateway, or `openshell` when none is configured. With no `/var/lib/zero/runtimes` file nothing is set up and `zero up` asks for `sudo zero install`. `zero ls` shows the runtime in the `RUNTIME` column.
+`runtime` (ADR 0061) is written when the sandbox is created. A flag at the first `zero up`, then `runtime:` in the config, then podman when installed, else the first installed runtime decides it. An existing sandbox keeps its runtime until `zero rm`. Each runtime has its own gateway, named in the `gateway` state file; state without `runtime` or `gateway` files uses the configured gateway, or `openshell` when none is configured. With no `/var/lib/zero/runtimes` file nothing is set up and `zero up` asks for `sudo zero install`. `zero ls` shows the tool in the `TOOL` column.
 
 `tools` (optional, built in #132, ADR 0043) lists the GitLab MCP tools of a workspace:
 
@@ -98,13 +98,13 @@ zero ls                          all workspaces + live status + orphans
 `ls` output:
 
 ```
-  WORKSPACE  STATUS   RUNTIME  DIRS  TOKEN       POLICY
-* team       running  podman   3     gitlab 20h  ok
-  developer  paused   docker   1     gitlab 6h   changed
-leftover: token 29481100 zero-old@io (no sandbox); zero-cp revokes it within 10 minutes, else revoke it on the forge
+  WORKSPACE  STATUS   TOOL    DIRS  ACCESS      RULES
+* team       running  podman  3     gitlab 20h  ok
+  developer  paused   docker  1     gitlab 6h   changed
+leftover: access 29481100 zero-old@io (no sandbox); zero-cp revokes it within 10 minutes, else revoke it on GitLab
 ```
 
-Built in #79, columns and leftover lines changed in #145. RUNTIME is the workspace's runtime, empty for a MicroVM sandbox and for a workspace with no sandbox yet and no `runtime:` in its config (#180). STATUS is `running`, `paused`, `none` or `unknown` (a state dir exists but its gateway cannot list sandboxes). TOKEN is the forge and the time left (`none`: the recorded token is gone; `unknown`: the forge did not answer). POLICY is `ok`, or `changed` when the policy in the directories differs from the one the sandbox runs with (the next `zero up` applies it), `-` when no policy is recorded. One `leftover:` line per thing without a workspace, with the command that removes it (`zero ctx rm NAME` also takes such a name): a zero token of this host that no workspace uses (`no sandbox`, or `no workspace` when its sandbox is still there), a `zero-*` sandbox, a state directory or an input copy. `zero ls` only lists; `zero-cp` revokes tokens without a sandbox. A legend line goes to stderr.
+Built in #79, columns and leftover lines changed in #145. TOOL is the container tool the sandbox uses, empty for a MicroVM sandbox and for a workspace with no sandbox yet and no `runtime:` in its config (#180). STATUS is `running`, `paused`, `none` or `unknown` (a state dir exists but its sandbox service cannot list sandboxes). ACCESS is the GitLab sign-in and the time left (`none`: no access; `no answer`: GitLab did not answer). RULES is `ok`, or `changed` when the rules in the directories differ from the ones the sandbox runs with (the next `zero up` applies them), `-` when no rules are recorded. One `leftover:` line per thing without a workspace, with the command that removes it (`zero ctx rm NAME` also takes such a name): an access of this host that no workspace uses (`no sandbox`, or `no workspace` when its sandbox is still there), a `zero-*` sandbox, a state directory or an input copy. `zero ls` only lists; `zero-cp` revokes access without a sandbox. A multi-line legend goes to stderr, one line per column.
 
 ## 5. Examples
 
@@ -128,10 +128,10 @@ workspace: team (current)
 zero-team ready: http://127.0.0.1:31240 dir /tmp/zero/api /tmp/zero/web
 $ zero status
 ...
-gitlab token: group/api, group/web; capabilities: git.read, git.commit, git.push, ...
+gitlab access: group/api, group/web; rules: git.read, git.commit, git.push, ...
 ```
 
-Sandbox layout: `/tmp/zero/api`, `/tmp/zero/web`. One GitLab token with `project_ids: [api, web]`. The policy is the union of the `.zero/policy.yaml` of every repo directory (default where a directory has none); `zero ls` shows its hash.
+Sandbox layout: `/tmp/zero/api`, `/tmp/zero/web`. One GitLab access with `project_ids: [api, web]`. The policy is the union of the `.zero/policy.yaml` of every repo directory (default where a directory has none); `zero ls` shows its hash.
 
 ### 5.3 Add an input directory
 
@@ -156,7 +156,7 @@ policy widens for zero-team:
   + network registry.terraform.io
   + capability gitlab.pipeline.read
 approve? [y/N] y
-gitlab token: rotated (api, web, infra)
+gitlab access: rotated (api, web, infra)
 ```
 
 Live: clone, new token (#70 rotate flow), egress added. The prompt lists new hosts and capabilities of the union policy; the added project itself is not asked for again, `zero ctx add` is the user's decision. Non-interactive (`up` from script) refuses widening unless `--approve`.
@@ -167,8 +167,8 @@ Live: clone, new token (#70 rotate flow), egress added. The prompt lists new hos
 $ zero ctx remove ~/src/infra
 $ zero up
 workspace: team (current)
-gitlab token: rotated (api, web)
-/tmp/zero/infra: unpushed: feat/x (1 commits) -> kept in sandbox, not reachable via token
+gitlab access: rotated (api, web)
+/tmp/zero/infra: unpushed: feat/x (1 commits) -> kept in sandbox, not reachable via access
 ```
 
 Token narrowing is immediate; the push gate refuses the removed repo at once. Egress narrowing is immediate too: `zero up` replaces the forge rule (#52) and the rule for `network.allow` (#141). Built in #76: the checkout of a removed directory stays in the sandbox; the unpushed line is printed if the sandbox is running (#79). All repo directories of a workspace must be on the same forge host.

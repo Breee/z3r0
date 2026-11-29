@@ -2413,7 +2413,7 @@ func TestLsRuntimeColumn(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimRight(b.String(), "\n"), "\n")
-	if got := strings.Fields(lines[0]); !slices.Equal(got, []string{"WORKSPACE", "STATUS", "RUNTIME", "DIRS", "TOKEN", "POLICY"}) {
+	if got := strings.Fields(lines[0]); !slices.Equal(got, []string{"WORKSPACE", "STATUS", "TOOL", "DIRS", "ACCESS", "RULES"}) {
 		t.Errorf("header: %v", got)
 	}
 	if got := strings.Fields(lines[2]); len(got) < 3 || got[2] != "docker-rootless" {

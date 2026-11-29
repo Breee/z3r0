@@ -35,14 +35,14 @@ var CapText = map[string]string{
 	"gitlab.mr.read":       "read merge requests and their comments",
 	"gitlab.pipeline.read": "read pipelines and job logs",
 	core.CapCIRun:          "pipelines run on the agent's pushes (off: skipped, you start them)",
-	core.CapMRCreate:       "open merge requests (needs ci.run: a merge request starts a pipeline)",
+	core.CapMRCreate:       "open merge requests (ci.run must be on: a merge request starts a pipeline)",
 }
 
 const (
 	HostsTitle = "Hosts the sandbox may reach"
-	HostsText  = "Package sources found in this workspace. The forge and the model endpoint are always reachable; every other host is refused."
+	HostsText  = "Package sources found in this workspace. GitLab and the AI model service are always reachable; every other host is refused."
 	CapsTitle  = "What the agent may do"
-	CapsText   = "Ticked is the safe default. Enter keeps it."
+	CapsText   = "Ticked is the safe default: read, commit and push only to its own branch. Enter keeps it."
 )
 
 // OptionalCaps are off by default.
@@ -67,7 +67,7 @@ func CheckChosenCaps(caps []string) error {
 		return errors.New("choose at least one permission")
 	}
 	if slices.Contains(caps, core.CapMRCreate) && !slices.Contains(caps, core.CapCIRun) {
-		return fmt.Errorf("%s needs %s", core.CapMRCreate, core.CapCIRun)
+		return fmt.Errorf("%s needs %s: a merge request starts a pipeline; tick %s above", core.CapMRCreate, core.CapCIRun, core.CapCIRun)
 	}
 	return nil
 }
@@ -164,7 +164,7 @@ func WriteFirstRun(dirs []string, files map[string][]byte) error {
 			if len(written) > 0 {
 				done = "already written: " + strings.Join(written, ", ")
 			}
-			return fmt.Errorf("first run: %w (%s); make the directory writable, or go on without the file: the default applies", err, done)
+			return fmt.Errorf("first run: %w (%s); make the directory writable, or go on without the file: the default rules apply (read, commit and push only to its own branch)", err, done)
 		}
 		written = append(written, f)
 	}

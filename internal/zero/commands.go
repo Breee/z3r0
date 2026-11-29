@@ -131,11 +131,11 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 				if len(s.Tools) > 0 {
 					tools = "; tools: " + strings.Join(s.Tools, ", ")
 				}
-				fmt.Fprintf(out, "%s token: rotated (%s%s)\n", f.Name(), strings.Join(s.forgePaths(), ", "), tools)
+				fmt.Fprintf(out, "%s access: rotated (%s%s)\n", f.Name(), strings.Join(s.forgePaths(), ", "), tools)
 			}
 		}
 		if s.forge() != nil && !core.FileExists(s.path("forge.rule")) {
-			fmt.Fprintln(out, "forge: this sandbox reaches the whole forge host, not only its projects, until `zero rm` + `zero up`")
+			fmt.Fprintln(out, "GitLab: this sandbox can reach the whole GitLab host, not only its projects, until: zero rm && zero up")
 		}
 		if err := s.saveApproved(pol); err != nil {
 			return 0, err
@@ -144,7 +144,7 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 			return 0, err
 		}
 	}
-	lap("policy, forge token")
+	lap("rules, GitLab access")
 	if len(s.Models) > 0 {
 		// Models come through the proxy only: no other model host stays open.
 		if core.FileExists(s.path("zen.done")) || core.FileExists(s.path("copilot.done")) {
@@ -219,7 +219,7 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	lap("serve running?")
+	lap("web service running?")
 	done = step("starting opencode in the sandbox")
 	var startErr error
 	if !running {
@@ -227,7 +227,7 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 	}
 	err = s.waitReady(port, startErr)
 	done(err)
-	lap("serve ready")
+	lap("web service ready")
 	if err != nil {
 		return 0, err
 	}
@@ -265,7 +265,7 @@ func (s *Sandbox) create() error {
 	}
 	policy := s.path("policy.yaml")
 	if err := os.WriteFile(policy, base, 0o600); err != nil {
-		return fmt.Errorf("write policy: %w", err)
+		return fmt.Errorf("write rules file: %w", err)
 	}
 	if err := s.firstRun(); err != nil {
 		return err
@@ -318,11 +318,11 @@ func (s *Sandbox) create() error {
 	if !isVM(s.gw) && core.FileExists(s.stage()) {
 		mount = s.stage()
 	}
-	done := step("creating the sandbox (the first time pulls the image)")
+	done := step("creating the sandbox (the first time downloads its base system)")
 	err = rt.Create(s.Name, image(), policy, creds, env, mount, inputMount)
 	done(err)
 	if err != nil {
-		return fmt.Errorf("create sandbox (image %s): %w; check: zero doctor", image(), err)
+		return fmt.Errorf("create sandbox (base system %s): %w; check: zero doctor", image(), err)
 	}
 	if mount != "" {
 		if err := s.write("input.mount", mount, 0o600); err != nil {
@@ -342,7 +342,7 @@ func (s *Sandbox) create() error {
 // until the zen.done marker exists, so a failed attempt is retried.
 func (s *Sandbox) applyZenPolicy() error {
 	if err := rt.AllowEgress(s.Name, "zen", opencode.Bin, "read-write", []string{"opencode.ai", "models.opencode.ai"}); err != nil {
-		return fmt.Errorf("apply opencode policy: %w", err)
+		return fmt.Errorf("apply opencode rules: %w", err)
 	}
 	return nil
 }
@@ -442,7 +442,7 @@ func (s *Sandbox) noteSessionBranch(out io.Writer, dir, path string) {
 	if err != nil || n == "" || n == "0" {
 		return
 	}
-	fmt.Fprintf(out, "note: %s has branch %s with %s commits that are not in this checkout; in %s: git pull origin %s, or delete the branch on the forge\n",
+	fmt.Fprintf(out, "note: %s has branch %s with %s commits that are not in this checkout; in %s: git pull origin %s, or delete the branch on GitLab\n",
 		path, branch, n, dir, branch)
 }
 
@@ -479,7 +479,7 @@ func (s *Sandbox) waitReady(port int, startErr error) error {
 		last = err.Error()
 		time.Sleep(time.Second)
 	}
-	msg := fmt.Sprintf("serve not reachable at %s (%s)", url, last)
+	msg := fmt.Sprintf("the opencode web service did not answer at %s (%s)", url, last)
 	if startErr != nil {
 		msg += fmt.Sprintf("; start: %v", startErr)
 	}
@@ -595,7 +595,7 @@ func (s *Sandbox) Copilot(out io.Writer, args []string) error {
 		return fmt.Errorf("%s", noModel)
 	}
 	if _, err := s.ssh("test -x " + copilot.Bin); err != nil {
-		return fmt.Errorf("the image of %s has no Copilot CLI; recreate it: zero rm && zero up", s.Name)
+		return fmt.Errorf("the base system of %s has no Copilot CLI; recreate it: zero rm && zero up", s.Name)
 	}
 	if proxy {
 		// The models rule of the sandbox names the binary (PoC 23).
@@ -647,7 +647,7 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 		return err
 	}
 	if len(s.Models) == 0 {
-		return fmt.Errorf("zero claude needs the model proxy: set parts.models, providers and models for this workspace in zero's config")
+		return fmt.Errorf("zero claude needs the AI model service: set parts.models, providers and models for this workspace in zero's config")
 	}
 	args = s.withModel(args)
 	if !core.HasModelArg(args) {
@@ -657,7 +657,7 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 		return err
 	}
 	if _, err := s.ssh("test -x " + claude.Bin); err != nil {
-		return fmt.Errorf("the image of %s has no Claude Code; recreate it: zero rm && zero up", s.Name)
+		return fmt.Errorf("the base system of %s has no Claude Code; recreate it: zero rm && zero up", s.Name)
 	}
 	ssh := []string{"-F", s.path("ssh.conf"), s.Host, claude.Script(s.Dir, fmt.Sprintf("http://%s:%d", gateHost, litellm.Port), litellm.KeyEnv, args)}
 	if core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stdout) {
@@ -678,9 +678,9 @@ func (s *Sandbox) Run(out io.Writer, prompt []string) error {
 	return core.Passthrough("ssh", "-F", s.path("ssh.conf"), s.Host, script)
 }
 
-// noForge is the line for a workspace whose repositories are on no forge
-// zero knows: there is no token and no push gate.
-const noForge = "forge: none, the agent cannot push (zero pushes to GitLab; a self-hosted GitLab needs a glab login before the sandbox is created)"
+// noForge is the line for a workspace whose repositories are on no GitLab
+// host: there is no access and no push gate.
+const noForge = "GitLab sign-in: none, the agent cannot push; sign in first: glab auth login --hostname HOST --use-keyring, then: zero rm && zero up"
 
 // errNoSandbox is the error of a command that needs an existing sandbox.
 func (s *Sandbox) errNoSandbox() error {
@@ -706,19 +706,19 @@ func (s *Sandbox) Status(out io.Writer) error {
 		fmt.Fprintln(out, "forward: off")
 	}
 	if f := s.forge(); f != nil && s.read("forge.id") != "" {
-		fmt.Fprintf(out, "%s token: %s; capabilities: %s\n", f.Name(), strings.Join(s.forgePaths(), ", "), strings.Join(strings.Fields(s.read("caps")), ", "))
+		fmt.Fprintf(out, "%s access: %s; rules: %s\n", f.Name(), strings.Join(s.forgePaths(), ", "), strings.Join(strings.Fields(s.read("caps")), ", "))
 		if t := strings.Fields(s.read("tools")); len(t) > 0 {
 			via := ""
 			if s.read("mcp.id") != "" {
-				via = " through the model proxy (" + litellm.MCPName(s.Name) + ", its own token)"
+				via = " through the AI model service (" + litellm.MCPName(s.Name) + ", its own access)"
 				if s.mcpAged() {
-					via += "; that token may have ended, zero up makes a new one"
+					via += "; that access may have ended, zero up makes a new one"
 				}
 			}
 			fmt.Fprintf(out, "%s tools: %s%s\n", f.Name(), strings.Join(t, ", "), via)
 		}
 	} else if f != nil {
-		fmt.Fprintf(out, "%s token: none; zero up makes a new one\n", f.Name())
+		fmt.Fprintf(out, "%s access: none; zero up makes a new one\n", f.Name())
 	} else {
 		fmt.Fprintln(out, noForge)
 	}
@@ -732,8 +732,8 @@ func (s *Sandbox) Status(out io.Writer) error {
 		if s.Model != "" {
 			fmt.Fprintf(out, "model: %s (default; --model wins, and for opencode a repository's opencode.json)\n", s.Model)
 		}
-		fmt.Fprintf(out, "copilot: %s may reach the model proxy only (zero copilot --model PROVIDER/MODEL, or the workspace's model)\n", copilot.Bin)
-		fmt.Fprintf(out, "claude: %s may reach the model proxy only (zero claude --model PROVIDER/MODEL, or the workspace's model)\n", claude.Bin)
+		fmt.Fprintf(out, "copilot: %s may reach the AI model service only (zero copilot --model PROVIDER/MODEL, or the workspace's model)\n", copilot.Bin)
+		fmt.Fprintf(out, "claude: %s may reach the AI model service only (zero claude --model PROVIDER/MODEL, or the workspace's model)\n", claude.Bin)
 	} else if core.FileExists(s.path("copilot-cli.rule")) {
 		fmt.Fprintf(out, "copilot: %s may reach %s\n", copilot.Bin, copilotHost)
 	}
@@ -748,11 +748,11 @@ func (s *Sandbox) Status(out io.Writer) error {
 		running, err := s.serveRunning()
 		switch {
 		case err != nil:
-			fmt.Fprintln(out, "serve: unreachable; check: zero logs")
+			fmt.Fprintln(out, "web service: does not answer; check: zero logs")
 		case running:
-			fmt.Fprintln(out, "serve: running")
+			fmt.Fprintln(out, "web service: running")
 		default:
-			fmt.Fprintln(out, "serve: stopped")
+			fmt.Fprintln(out, "web service: stopped")
 		}
 	}
 	return nil
@@ -827,7 +827,7 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 	if s.exists() {
 		if err := rt.Delete(s.Name); err != nil {
 			if strings.Contains(err.Error(), "driver operation is still pending") {
-				return fmt.Errorf("delete sandbox: the gateway was stopped while it worked on %s and OpenShell keeps it locked (caveat C62, NVIDIA/OpenShell#4409); state kept: %w", s.Name, err)
+				return fmt.Errorf("delete sandbox: the sandbox service was stopped while it worked on %s and OpenShell keeps it locked (caveat C62, NVIDIA/OpenShell#4409); state kept; check: zero doctor: %w", s.Name, err)
 			}
 			return fmt.Errorf("delete sandbox (state kept for retry): %w", err)
 		}
@@ -847,7 +847,7 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 		return fmt.Errorf("%w (state kept for retry)", err)
 	}
 	if err := s.revokeModelKey(); err != nil {
-		fmt.Fprintf(out, "models: %v; its only copy is deleted, the proxy drops the key when it ends (7 days)\n", err)
+		fmt.Fprintf(out, "models: %v; its only copy is deleted, the AI model service drops the key when it ends (7 days)\n", err)
 		os.Remove(s.path("models.key"))
 	}
 	if err := os.RemoveAll(s.stage()); err != nil {
@@ -866,10 +866,10 @@ func (s *Sandbox) Code(out io.Writer) error {
 		return err
 	}
 	if len(s.Models) > 0 {
-		fmt.Fprintln(out, "models: this workspace uses the model proxy; Copilot inside VS Code has no login and no way out here")
+		fmt.Fprintln(out, "models: this workspace uses the AI model service; Copilot inside VS Code has no sign-in and no way out here")
 	} else if !core.FileExists(s.path("copilot.done")) {
 		if err := rt.AllowEgress(s.Name, "copilot", "/go/.vscode-server/**", "read-write", copilotEndpoints); err != nil {
-			return fmt.Errorf("copilot policy: %w", err)
+			return fmt.Errorf("Copilot rules: %w", err)
 		}
 		if err := s.write("copilot.done", "1", 0o600); err != nil {
 			return err
@@ -946,7 +946,7 @@ func (s *Sandbox) Logs(out io.Writer, follow bool) error {
 		return cmd.Run()
 	}
 	text, err := s.ssh("if test -f ~/.local/share/opencode/log/opencode.log; then tail -n 200 ~/.local/share/opencode/log/opencode.log; " +
-		"else echo 'no serve log (serve not started)'; fi")
+		"else echo 'no web service log (service not started; start it: zero up)'; fi")
 	if err != nil {
 		return err
 	}
