@@ -144,6 +144,9 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 			return 0, err
 		}
 	}
+	if err := s.syncIdentity(); err != nil {
+		return 0, err
+	}
 	lap("rules, GitLab access")
 	if len(s.Models) > 0 {
 		// Models come through the proxy only: no other model host stays open.
@@ -794,6 +797,9 @@ func (s *Sandbox) Pause(out io.Writer) error {
 	if err := s.revokeModelKey(); err != nil {
 		return err
 	}
+	if err := s.dropIdentity(); err != nil {
+		return err
+	}
 	if !rt.Stopped(s.Name) {
 		if err := rt.Stop(s.Name); err != nil {
 			return fmt.Errorf("stop sandbox: %w", err)
@@ -831,6 +837,9 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 			}
 			return fmt.Errorf("delete sandbox (state kept for retry): %w", err)
 		}
+	}
+	if err := s.dropIdentity(); err != nil {
+		return fmt.Errorf("%w (state kept for retry)", err)
 	}
 	rt.UnbindCredential(s.copilotProvider())
 	// The binding holds the only copy of the model key. Once it is gone the

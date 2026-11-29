@@ -282,6 +282,11 @@ func Ls(out io.Writer) error {
 			orphans = append(orphans, fmt.Sprintf("input copy %s (no workspace)%s", d, adopt(filepath.Base(d))))
 		}
 	}
+	if left, err := identityOrphans(dirs); err != nil {
+		warn = append(warn, err.Error())
+	} else {
+		orphans = append(orphans, left...)
+	}
 	for _, o := range orphans {
 		fmt.Fprintf(out, "leftover: %s\n", o)
 	}
