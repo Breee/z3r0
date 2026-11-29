@@ -35,7 +35,7 @@ type profile struct {
 
 // ProfileYAML renders a credential type as an OpenShell provider profile.
 // The values every zero credential shares are fixed here, not in core.
-func ProfileYAML(t core.CredentialType) []byte {
+func ProfileYAML(t core.CredentialType) ([]byte, error) {
 	p := profile{
 		ID:          t.ID,
 		DisplayName: t.DisplayName,
@@ -54,6 +54,5 @@ func ProfileYAML(t core.CredentialType) []byte {
 	for _, h := range t.Hosts {
 		p.Endpoints = append(p.Endpoints, profileEndpoint{h, 443, "rest", "read-write", "enforce"})
 	}
-	b, _ := yaml.Marshal(p)
-	return b
+	return yaml.Marshal(p)
 }

@@ -24,6 +24,10 @@ func (s *Sandbox) proxyTools() bool { return len(s.Models) > 0 && len(s.Tools) >
 // tools no longer go through the proxy.
 func (s *Sandbox) syncMCP() error {
 	f := s.forge()
+	old := s.read("mcp.url")
+	if f != nil && toolURLChanged(old, f.ToolURL()) {
+		return fmt.Errorf("tools: the forge of workspace %s changed (%s, was %s); run: zero rm, then zero up", s.Name, f.ToolURL(), old)
+	}
 	if !s.proxyTools() || f == nil {
 		return s.revokeMCP()
 	}
@@ -76,6 +80,12 @@ func (s *Sandbox) syncMCP() error {
 		return f.Revoke(id)
 	}
 	return nil
+}
+
+// toolURLChanged reports a recorded tool URL from another forge. An empty
+// record means no URL was written yet, so the token is re-minted as before.
+func toolURLChanged(recorded, current string) bool {
+	return recorded != "" && recorded != current
 }
 
 // revokeMCP revokes the workspace's tool token and forgets it.
