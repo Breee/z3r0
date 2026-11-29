@@ -112,11 +112,32 @@ func TestTutorialState(t *testing.T) {
 	}
 }
 
+// --offer shows the offer unless the login answered no; done and no answer
+// still show it (unlike a bare zero, which only offers when unanswered).
+func TestTutorialOfferAnswer(t *testing.T) {
+	dir := t.TempDir()
+	if tutorialOfferBlocked(dir) {
+		t.Error("no answer blocks the offer")
+	}
+	if err := rememberTutorial(dir, "done"); err != nil {
+		t.Fatal(err)
+	}
+	if tutorialOfferBlocked(dir) {
+		t.Error("a remembered done blocks the offer")
+	}
+	if err := rememberTutorial(dir, "no"); err != nil {
+		t.Fatal(err)
+	}
+	if !tutorialOfferBlocked(dir) {
+		t.Error("a remembered no does not block the offer")
+	}
+}
+
 func TestTutorialOffer(t *testing.T) {
 	src := tutSources("", "", nil)
 	m := newTutorialWith(src, true)
 	m.dir = t.TempDir()
-	for _, size := range [][2]int{{80, 24}, {50, 18}} {
+	for _, size := range [][2]int{{100, 24}, {80, 24}, {50, 18}} {
 		m.w, m.h = size[0], size[1]
 		out := tutFit(t, m)
 		for _, want := range []string{"guided start", "Do you want a short guided start?", "yes", "no (never ask again)", "not now", "esc not now"} {
@@ -170,7 +191,7 @@ func TestTutorialStepsFit(t *testing.T) {
 		"which package sites", "hands over", "zero opencode",
 	} {
 		m.step = step
-		for _, size := range [][2]int{{80, 24}, {50, 18}} {
+		for _, size := range [][2]int{{100, 24}, {80, 24}, {50, 18}} {
 			m.w, m.h = size[0], size[1]
 			out := tutFit(t, m)
 			if !strings.Contains(out, want) || !strings.Contains(out, "enter next · esc back · q leave") {
@@ -311,6 +332,11 @@ func TestTutorialPlain(t *testing.T) {
 		"5. Start", "6. Next", "glab auth login", "opencode auth login", "zero -c NAME up", "zero opencode", "zero rm", "zero tutorial"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("plain text has no %q in\n%s", want, out)
+		}
+	}
+	for _, word := range []string{"runtime", "gateway", "forge", "token", "policy"} {
+		if strings.Contains(strings.ToLower(out), word) {
+			t.Errorf("plain text says %q in\n%s", word, out)
 		}
 	}
 }

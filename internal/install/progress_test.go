@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -275,6 +276,27 @@ func TestScriptMarkers(t *testing.T) {
 		if !strings.Contains(installScript, want) {
 			t.Errorf("install.sh has no %q", want)
 		}
+	}
+}
+
+func TestTutorialAsEnv(t *testing.T) {
+	t.Setenv("PATH", "/usr/bin")
+	t.Setenv("TERM", "xterm")
+	t.Setenv("LANG", "C.UTF-8")
+	t.Setenv("LC_ALL", "C")
+	t.Setenv("XDG_STATE_HOME", "/root/.local/state")
+	t.Setenv("XDG_CONFIG_HOME", "/root/.config")
+	c := tutorialAs("bree", "/usr/bin/zero")
+	want := []string{"PATH=/usr/bin", "TERM=xterm", "LANG=C.UTF-8", "LC_ALL=C"}
+	if !slices.Equal(c.Env, want) {
+		t.Errorf("environment = %q, want %q", c.Env, want)
+	}
+	if c.Stdin != os.Stdin || c.Stdout != os.Stdout || c.Stderr != os.Stderr {
+		t.Error("the tutorial is not attached to the terminal")
+	}
+	wantArgs := []string{"sudo", "-u", "bree", "-H", "/usr/bin/zero", "tutorial", "--offer"}
+	if !slices.Equal(c.Args, wantArgs) {
+		t.Errorf("args = %q, want %q", c.Args, wantArgs)
 	}
 }
 

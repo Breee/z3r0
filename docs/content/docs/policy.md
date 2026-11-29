@@ -167,7 +167,7 @@ provider_keys:
   openrouter: pass show OPENROUTER_API_KEY
 ```
 
-A changed key makes the proxy anew (about 20 s). `zero doctor` runs the commands (`model provider keys`).
+A changed key makes the proxy anew (about 20 s). `zero doctor` runs the commands (`AI model service: provider keys`).
 
 `zero up` then starts the proxy (two containers, on `127.0.0.1:18096`), makes a key for this sandbox that is good for the listed models only, and writes the model list for opencode:
 
@@ -177,7 +177,7 @@ models: 64 through the model proxy (github_copilot/*)
 
 Once, connect your Copilot account to the proxy: open `http://127.0.0.1:18096/ui/` (or run `zero ui` and follow Parts to the proxy's page), user `admin`, password in `~/.local/state/zero/parts/models.key`, then Models + Endpoints, LLM Credentials, Connect. Until then `zero up` says that no answer will come.
 
-- The proxy runs under Docker (`docker compose`); `zero doctor` checks that this command runs (`model proxy runtime`) and that the provider is connected in the proxy (`model proxy login`). Another compose command can be named in `ZERO_COMPOSE`. Sandboxes stay on podman.
+- The proxy runs under Docker (`docker compose`); `zero doctor` checks that this command runs (`AI model service: container tool`) and that the provider is connected in the proxy (`AI model service: sign-in`). Another compose command can be named in `ZERO_COMPOSE`. Sandboxes stay on podman.
 - The sandbox holds a placeholder for its proxy key, not the key. The placeholder is swapped for the key only on the way to the proxy.
 - From the sandbox only the proxy is reachable for models; the model hosts are not, also not opencode's free models and not Copilot inside VS Code.
 - Of the proxy the sandbox reaches the model list and the model calls only. Its keys, users, credentials and settings are refused.

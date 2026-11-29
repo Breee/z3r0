@@ -322,6 +322,15 @@ func installPlain(cmd *exec.Cmd) error {
 func tutorialAs(lu, exe string) *exec.Cmd {
 	c := exec.Command("sudo", "-u", lu, "-H", exe, "tutorial", "--offer")
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+	// The screen runs as the login user, not root: pass only what a terminal
+	// needs. XDG_* would point that user's screen at root's state and config.
+	env := []string{"PATH=" + os.Getenv("PATH"), "TERM=" + os.Getenv("TERM")}
+	for _, k := range []string{"LANG", "LC_ALL"} {
+		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
+		}
+	}
+	c.Env = env
 	return c
 }
 

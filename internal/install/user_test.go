@@ -29,6 +29,23 @@ func TestUsableUser(t *testing.T) {
 	}
 }
 
+func TestValidLogin(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		want bool
+	}{
+		{"bree", true}, {"_svc", true}, {"zero-2", true}, {"host$", true},
+		{"a234567890123456789012345678901b", true},
+		{"", false}, {"root", false}, {"Root", false}, {"2zero", false},
+		{"zero user", false}, {"zero;id", false}, {"zero\n", false},
+		{"a2345678901234567890123456789012b", false}, {"../etc", false},
+	} {
+		if got := validLogin(c.name); got != c.want {
+			t.Errorf("validLogin(%q) = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 func TestUseScreen(t *testing.T) {
 	for _, c := range []struct{ flags, plain, term, want bool }{
 		{false, false, true, true},

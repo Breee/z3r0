@@ -1,6 +1,7 @@
 package zero
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -145,10 +146,17 @@ func (m tutorial) checkParts() tea.Cmd {
 	}
 }
 
+// tutorialOfferBlocked reports whether a remembered "no" suppresses the
+// offer. "done" and a missing answer do not.
+func tutorialOfferBlocked(dir string) bool { return tutorialAnswer(dir) == "no" }
+
 // Tutorial runs the guide; offer shows the three answers first. A non-nil
 // result is the normal zero command to run after the guide.
 func Tutorial(offer bool) ([]string, error) {
-	if offer && !TutorialOfferable() {
+	if !core.IsTerminal(os.Stdin) || !core.IsTerminal(os.Stdout) {
+		return nil, errors.New("zero tutorial needs a terminal; without one: zero tutorial --plain")
+	}
+	if offer && tutorialOfferBlocked(core.StateRoot()) {
 		return nil, nil
 	}
 	res, err := tea.NewProgram(newTutorial(offer)).Run()

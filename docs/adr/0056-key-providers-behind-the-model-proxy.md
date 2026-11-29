@@ -19,7 +19,7 @@ The model proxy (ADR 0049) knew one provider, GitHub Copilot. A second provider 
 4. The key reaches the proxy only through the environment of the compose command. zero writes it to no file. It keeps the key's SHA-256 in `parts/keys.sha` to see a change; the file is written once the proxy answers with the new key.
 5. The proxy config gets one entry per provider (`P/*`, key from the container's environment). A workspace names the models as before (`openrouter/*` or a full name).
 6. A changed key makes the proxy anew.
-7. `zero doctor` runs the commands and reports `model provider keys`. It shows no value.
+7. `zero doctor` runs the commands and reports `AI model service: provider keys`. It shows no value.
 
 ## Consequences
 
