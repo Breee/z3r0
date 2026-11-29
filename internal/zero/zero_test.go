@@ -2243,3 +2243,12 @@ binaries: [/usr/local/libexec/opencode/node_modules/@opencode/cli/bin/opencode.e
 		t.Errorf("rendered copilot profile differs from the old yaml:\n%s\nwant:\n%s", rendered, old)
 	}
 }
+
+func TestIdentitySelectors(t *testing.T) {
+	if got := identitySelectors("podman", "x"); got[0] != "docker:label:openshell.managed:true" || got[1] != "docker:label:openshell.ai/sandbox-id:x" {
+		t.Errorf("podman: %v", got)
+	}
+	if got := identitySelectors("docker-rootless", "x"); got[0] != "docker:label:openshell.ai/managed-by:openshell" {
+		t.Errorf("docker: %v", got)
+	}
+}
