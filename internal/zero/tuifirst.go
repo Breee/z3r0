@@ -119,7 +119,7 @@ func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
 					m.msg = err.Error()
 					return m, nil
 				}
-				return m, m.subEnv("up "+f.name, []string{shownEnv + "=" + sb + "\n" + v}, "-c", f.name, "up")
+				return m, (&m).beginStart(f.name, []string{shownEnv + "=" + sb + "\n" + v})
 			}
 			screenShown[sb] = f.shown
 			m.cmd = f.action

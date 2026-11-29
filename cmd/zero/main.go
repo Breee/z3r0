@@ -98,7 +98,10 @@ func main() {
 			if err == nil && args == nil {
 				args, err = zero.Home(exe)
 			}
-			if err == nil && args != nil {
+			if err == nil && args == nil {
+				return
+			}
+			if err == nil {
 				os.Args = append(os.Args[:1], args...)
 			}
 		}

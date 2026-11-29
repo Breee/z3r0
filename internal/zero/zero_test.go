@@ -2158,6 +2158,9 @@ func TestHomeKeys(t *testing.T) {
 	if c, quit := press(m, tea.KeyEscape); c.cmd != "" || quit {
 		t.Error("esc on the list quits")
 	}
+	if u, ran := press(m, 'u'); u.mode != homeStart || u.st == nil || !ran {
+		t.Errorf("u did not open the start view: mode %v", u.mode)
+	}
 	for _, k := range "usrd" {
 		if c, run := press(home{w: 100, h: 24, ready: true}, k); run || c.mode != homeList {
 			t.Errorf("key %q with no workspace does something", k)

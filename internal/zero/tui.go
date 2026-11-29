@@ -36,6 +36,7 @@ const (
 	homeDescribe
 	homeHelp
 	homeFirst
+	homeStart
 )
 
 type keyHint struct{ key, what string }
@@ -94,6 +95,8 @@ type home struct {
 	want           string     // the workspace to stay on while the filter changes
 	loading, again bool       // one load at a time; again: one more after it
 	fr             *firstView // the first run being asked (mode homeFirst)
+	st             *startView // the start being watched (mode homeStart)
+	sp             *startProc // the child the screen owns during a start
 	parts          []partState
 	signIns        []partState // the slow checks, kept for one minute
 	signInAt       time.Time   // when their answer was received
@@ -200,6 +203,28 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case partsSignIn:
 		m.signIns, m.signInAt, m.signInRunning = msg.parts, time.Now(), false
 		return m, nil
+	case startLine:
+		if m.mode == homeStart && m.st != nil {
+			s := m.st.update(msg)
+			m.st = &s
+		}
+		return m, m.nextStartMsg()
+	case startExit:
+		if m.mode == homeStart && m.st != nil {
+			s := m.st.update(msg)
+			m.st = &s
+			return m, m.load() // fresh list for when the view closes
+		}
+		return m, nil
+	case startTick:
+		if m.mode == homeStart && m.st != nil {
+			s := m.st.update(msg)
+			m.st = &s
+			if !s.ended {
+				return m, startTickCmd()
+			}
+		}
+		return m, nil
 	case homeLoaded:
 		m.loading = false
 		if m.again {
@@ -241,6 +266,8 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		k := msg.String()
 		switch {
+		case m.mode == homeStart:
+			return m.startKey(k)
 		case k == "ctrl+c":
 			return m, tea.Quit
 		case m.mode == homeFilter || m.mode == homeCommand:
@@ -366,7 +393,7 @@ func (m home) key(k string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if action == "up" {
-			return m, m.exec(c.Name, "up")
+			return m, (&m).beginStart(c.Name, nil)
 		}
 		m.cmd = action
 		return m, tea.Quit
@@ -685,6 +712,8 @@ func (m home) frame() string {
 	}
 	bh := m.h - headH - 1
 	switch c := m.cur(); {
+	case m.mode == homeStart && m.st != nil:
+		out = append(out, box("start("+m.st.name+")", m.st.lines(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeDescribe && c != nil:
 		out = append(out, box("describe("+c.Name+")", m.describe(c), m.w, bh))
 	case m.mode == homeFirst && m.fr != nil:
