@@ -136,6 +136,7 @@ GitLab access without a sandbox is revoked by `zero-cp` within 10 minutes.
 | Command | What it does |
 |---|---|
 | `sudo zero install [--user NAME] [--podman \| --docker-rootless \| --docker] [--plain]` | on a terminal shows a screen: it asks which runtimes to set up on a first install, only on a terminal; the flags replace the set, later runs keep the recorded set, and without a terminal or a recorded set every safe runtime found is set up. With a runtime flag or `--plain` there is no screen and no question: plain lines, for scripts. `--user NAME` names the system user instead of `zero`. Sets up one gateway per runtime and `zero-cp`; see [Getting started](../getting-started) |
+| `zero tutorial [--offer \| --plain]` | six-step guided start in the screen: what zero is, checks with their fixes, the first workspace, what the agent may do, start, what to type next. `zero tutorial` always runs it; `--offer` asks yes / no (never ask again) / not now first and skips a remembered answer; without a terminal, or with `--plain`, it prints the steps and asks nothing. A bare `zero` offers it on a login that has not answered; `no` is kept in `~/.local/state/zero/tutorial` |
 | `zero doctor` | checks every installed runtime and its gateway, the host setup and, inside a repository, the GitLab project settings |
 | `zero completion bash` | prints bash completion: `source <(zero completion bash)` |
 | `zero version` | prints the commit and date this build was made from; `zero --version` does the same |

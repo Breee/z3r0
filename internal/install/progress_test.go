@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -154,7 +155,7 @@ func TestProgressSuccess(t *testing.T) {
 	m = progressSend(m, progressLine{"done", "zero is set up. Sandboxes run in Podman."})
 	m = progressSend(m, progressExit{nil})
 	out := progressPlain(m)
-	for _, want := range []string{"✓ Setting up Podman 9s", "zero is set up.", "Sandboxes run in Podman.", "Press enter, then run: zero doctor", "enter close"} {
+	for _, want := range []string{"✓ Setting up Podman 9s", "zero is set up.", "Sandboxes run in Podman.", "Press enter to go on", "enter close"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
@@ -176,7 +177,7 @@ func TestProgressKeys(t *testing.T) {
 		t.Error("ctrl+c did not stop")
 	}
 	m = progressSend(m, progressExit{nil})
-	if _, quit := progressKey(m, tea.KeyEnter); !quit {
+	if n, quit := progressKey(m, tea.KeyEnter); !quit || !n.byEnter {
 		t.Error("enter did not close the finished screen")
 	}
 }
@@ -221,6 +222,17 @@ func TestProgressSizes(t *testing.T) {
 	v := newProgress(80, 24).View()
 	if v.WindowTitle != "zero install" || !v.AltScreen {
 		t.Errorf("window: title %q alt %v", v.WindowTitle, v.AltScreen)
+	}
+}
+
+func TestTutorialHandoverCommand(t *testing.T) {
+	c := tutorialAs("bree", "/usr/local/bin/zero")
+	want := "sudo -u bree -H /usr/local/bin/zero tutorial --offer"
+	if got := strings.Join(c.Args, " "); got != want {
+		t.Errorf("command = %q, want %q", got, want)
+	}
+	if c.Stdin != os.Stdin || c.Stdout != os.Stdout || c.Stderr != os.Stderr {
+		t.Error("the terminal is not attached to the guided start")
 	}
 }
 

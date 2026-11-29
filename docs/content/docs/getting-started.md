@@ -47,7 +47,9 @@ make install   # as your user, not with sudo: builds bin/zero and bin/zero-cp, t
 5. gives your login access to every sandbox service
 6. copies `zero` and `zero-cp` to `/usr/local/bin` and starts `zero-cp` as a user service
 
-`zero-cp` checks every push of the agent and renews its GitLab access. On a terminal, the setup shows each step and ends with `zero doctor` as the one next command.
+`zero-cp` checks every push of the agent and renews its GitLab access. On a terminal, the setup shows each step and ends with `Press enter to go on`.
+
+On a terminal, setup then offers a short guided start as your login: yes, no (never ask again), or not now. The guide shows the state of zero's parts, helps you pick a first workspace, and hands over to the normal `zero up` when you start. `no` is remembered in `~/.local/state/zero/tutorial`; the first bare `zero` also offers the guide until you answer. `zero tutorial` runs it again at any time. Without a terminal it prints the six steps as plain lines and asks nothing.
 
 ## Container tools
 

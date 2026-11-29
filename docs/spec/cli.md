@@ -103,22 +103,24 @@ A person who has never used zero gets from `sudo zero install` to a running agen
 **Offered, not forced.** zero asks "Do you want a short guided start?" with three answers: yes, no, not now.
 
 - It asks when setup ends on a terminal, and at the first `zero` without a command of a login that has not answered yet.
-- No is remembered in the login's state (`tutorial` under zero's state directory) and zero never asks again. Not now asks again next time.
-- `zero tutorial` runs the guided start at any time, whatever was answered. It is named in `zero help` and in the screen's help.
-- Without a terminal, with runtime flags or with `--plain`, zero asks nothing.
+- No is remembered in the login's state (`tutorial` under zero's state directory) and zero never asks again; yes is remembered as `done` (seen once is enough). Not now asks again next time.
+- `zero tutorial` runs the guided start at any time, whatever was answered. It is named in `zero help` and in the screen's help. `zero tutorial --offer` asks first and skips a remembered answer.
+- Without a terminal or with `--plain`, zero asks nothing and prints the six steps; runtime flags are refused.
 
-**After setup.** Setup runs as root. When it ends well, zero goes on as the login user (`sudo -u LOGIN zero tutorial`, terminal attached); the screen never runs as root.
+**After setup.** Setup runs as root. When it ends well and the screen was used, enter goes on as the login user (`sudo -u LOGIN -H EXE tutorial --offer`, terminal attached); the screen never runs as root. If that fails, the screen says: Next: type zero.
 
 **Steps.** Each step is one view in the screen's look. Enter goes on, esc goes back, q leaves; leaving loses nothing.
 
 | Step | What it shows |
 |---|---|
-| 1. What zero is | Two sentences: an agent works in a locked copy of your project; it can push only to its own branch, you review and merge. |
-| 2. Checks | One line each, green or red, with the command that fixes a red one: sandbox service per container tool, zero's helper, GitLab sign-in, model sign-in. `r` checks again. Red does not block going on; the step says what will not work. |
-| 3. First workspace | The current directory if it is a Git repository, else a path to type. Says what happens to a directory without a GitLab origin. |
-| 4. What the agent may do | The first-run view of section 2. |
-| 5. Start | The start steps, each with its time, inside the screen. A failure shows its reason and the next command. |
-| 6. Next | How to open the agent, where its branch appears (`zero/...`), how to stop and remove the sandbox. Enter opens the agent. |
+| 1. What zero is | Two sentences: zero runs one coding agent per workspace inside a locked sandbox; the agent reaches only what you allow and pushes only to `zero/...`. |
+| 2. Checks | One line each, green or red, with the command that fixes a red one: sandbox service per container tool, zero's helper, the AI model service, GitLab sign-in, model sign-in. `r` checks again. Red does not block going on; the step says what will not work. |
+| 3. First workspace | The current Git repository, with its GitLab origin or the plain note that the agent cannot push. Existing workspaces are listed for `j`/`k`. Else: go to a Git repository and run `zero tutorial`, or press `n` in the workspace screen. |
+| 4. What the agent may do | Plain words: the next start asks which package sites and permissions the agent gets. The first-run view of section 2 asks this at the start of `zero up`; the guide does not duplicate it. |
+| 5. Start | Enter hands over to the normal command (`zero -c NAME up`, or `zero up` for the current directory) and ends the guide; the first-run questions are asked there. It has no timed steps of its own. |
+| 6. Next | Commands: `zero`, `zero opencode`, `zero stop`, `zero rm`, `zero tutorial`; the agent's branch `zero/...` is reviewed and merged by the person. Enter ends and remembers `done`. |
+
+Steps 4 to 6 were built as in the table: the guide explains and hands over instead of repeating the first-run view or running the start itself.
 
 **Top block of the workspace screen.** It shows the state of zero's parts in plain words and colour: sandbox service per container tool, zero's helper, model service, GitLab sign-in, model sign-in. Cheap checks run with every reload; sign-in checks run in the background and are kept for a minute.
 
