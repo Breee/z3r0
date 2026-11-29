@@ -150,6 +150,7 @@ func main() {
 	sessions := flag.String("sessions", "", "directory with one backend credential file per sandbox id (PoC 14)")
 	tools := flag.String("tools", "", "directory with one tool list file per sandbox id; no file means no tool (PoC 15)")
 	gatewayKey := flag.String("gateway-key", "", "file with the key the gateway sends to /authz/ (PoC 14)")
+	keysDir := flag.String("keys", "", "directory with one key file per sandbox id; the key is granted as the token (PoC 42)")
 	signKey := flag.String("sign-key", "", "private SSH key that signs commits for a granted token on /sign (PoC 40)")
 	flag.Parse()
 
@@ -198,6 +199,14 @@ func main() {
 		token := "zerocp-test-" + hex.EncodeToString(raw)
 		if *svid {
 			token = assertion
+		}
+		if *keysDir != "" {
+			b, err := os.ReadFile(filepath.Join(*keysDir, filepath.Base(id)))
+			if err != nil {
+				deny(w, id, "no key for the sandbox")
+				return
+			}
+			token = strings.TrimSpace(string(b))
 		}
 		mu.Lock()
 		granted[token] = id

@@ -1,0 +1,30 @@
+id: zero-model-grant-poc
+display_name: zero model key grant PoC
+description: The sandbox's model proxy key, granted per request by the token endpoint to the sandbox's identity
+category: inference
+credentials:
+  - name: access_token
+    description: Model proxy key of the sandbox
+    required: true
+    auth_style: bearer
+    header_name: Authorization
+    token_grant:
+      grant_type: client_credentials
+      token_endpoint: http://127.0.0.1:18090/token
+      jwt_svid_audience: zero-cp
+      client_assertion_type: urn:ietf:params:oauth:client-assertion-type:jwt-spiffe
+      cache_ttl: 0s
+endpoints:
+  - host: host.openshell.internal
+    port: 18096
+    protocol: rest
+    enforcement: enforce
+    rules:
+      - allow:
+          method: GET
+          path: /v1/models
+      - allow:
+          method: POST
+          path: /v1/chat/completions
+binaries:
+  - /usr/bin/curl
