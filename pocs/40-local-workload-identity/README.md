@@ -61,13 +61,20 @@ supervisor puts the token into the agent's request. The agent holds nothing.
 - Credentials per request from the identity (tool token, cluster token) were
   shown before: PoC 09, 13, 14, 15. Not run again here.
 
+## Docker (`run-docker.sh`): 9 PASS, 0 FAIL
+
+Rootless Docker, OpenShell 0.1.10 gateway as a host process with `compute_driver = "docker"` and `provider_spiffe_workload_api_socket`; SPIRE server and agent as containers of the same Docker daemon.
+
+- Agent attests with its certificate; sandbox without an entry fails closed; sandboxes a and b get a token, zero-cp names each by its SPIFFE ID; the agent sees neither token nor socket; entry removed ends access, the other sandbox is not affected.
+- The Docker driver labels its containers differently from the podman driver. The entry selectors are `docker:label:openshell.ai/managed-by:openshell` and `docker:label:openshell.ai/sandbox-id:<id>` (podman: `openshell.managed:true`). With the podman selector the agent answers `No identity issued ... registered=false`.
+
 ## Limits
 
 - Run on 0.1.8 (default) and on 0.1.10 (CLI 0.1.10, gateway and supervisor
   from `quay.io/ai-openshell` by digest): 27 PASS each, no change to the files.
   The 0.1.10 images carry no signature (`cosign tree`), so only a digest pin
   is possible for them.
-- podman only; docker runtime not run.
+- `run.sh` is podman. The Docker variant (`run-docker.sh`) covers attestation, entries, token grant and removal; it does not repeat renewal, restart and commit signing.
 - Whoever owns the podman socket can start a container with a sandbox's labels
   and get its identity (PoC 08). The identity is as strong as the socket owner.
 - CA key, agent key and signing key are plain files in the work dir.
@@ -87,3 +94,5 @@ SIGN_PROJECT=<gitlab project path> pocs/40-local-workload-identity/run.sh
 About 6.5 minutes. Without `SIGN_PROJECT` the GitLab checks are skipped.
 Needs podman, openshell 0.1.8 CLI, glab login, go, openssl. For 0.1.10 set
 `OPENSHELL`, `GATEWAY_IMAGE`, `SUPERVISOR_IMAGE`.
+
+Docker: `pocs/40-local-workload-identity/run-docker.sh` (about 3 minutes).
