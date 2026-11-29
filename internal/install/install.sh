@@ -338,6 +338,14 @@ WantedBy=default.target
 UNIT
         as systemctl --user daemon-reload
       fi
+      # Podman must find the helpers that came with it before any older ones
+      # of the distribution (caveat C65).
+      PC=0
+      put PC "$OH/.config/containers/containers.conf" <<CONF
+[engine]
+helper_binaries_dir = ["$(dirname "$(command -v podman)")", "/usr/local/libexec/podman", "/usr/libexec/podman", "/usr/lib/podman"]
+CONF
+      [ "$PC" = 0 ] || as systemctl --user stop podman.service 2>/dev/null || true
       as systemctl --user enable --now podman.socket
       ;;
     docker-rootless)
@@ -390,7 +398,7 @@ ACTIVE=openshell
 case " $RTS " in *" podman "*) ;; *) ACTIVE=$FIRST;; esac
 for rt in $RTS; do
   set -- $(runtime_fields "$rt")
-  g_name=$1; g_port=$2; g_state=$5
+  g_name=$1; g_port=$2; g_unit=$3; g_state=$5
   S="$OH/.local/state/${g_state%%/*}/tls"
   M="$LH/.config/openshell/gateways/$g_name/mtls"
   [ -f "$LH/.config/openshell/gateways/$g_name/metadata.json" ] ||
@@ -403,7 +411,7 @@ for rt in $RTS; do
   install -o "$LU" -g "$LU" -m 600 "$S/client/tls.key" "$M/tls.key"
   sudo -u "$LU" openshell gateway select "$ACTIVE" >/dev/null
   i=0; until sudo -u "$LU" openshell --gateway "$g_name" gateway info >/dev/null 2>&1; do
-    i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: gateway $g_name not reachable" >&2; exit 1; }; sleep 1
+    i=$((i+1)); [ $i -lt 30 ] || { as journalctl --user -u "$g_unit" -n 5 --no-pager -o cat 2>/dev/null | cut -c1-300 >&2 || true; echo "zero install: the sandbox service $g_name does not answer; its last lines are above" >&2; exit 1; }; sleep 1
   done
   OK="${OK:+$OK }$rt"
   GLIST="${GLIST:+$GLIST, }$g_name"
