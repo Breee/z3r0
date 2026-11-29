@@ -24,7 +24,7 @@ Every command that acts on a workspace prints the workspace and where it came fr
 workspace: app (flag)
 ```
 
-`zero up`, `opencode`, `vscode`, `run` and `web` in a git repository that belongs to no workspace create a new workspace for it.
+`zero up`, `opencode`, `vscode`, `copilot`, `claude` and `run` in a git repository that belongs to no workspace create a new workspace for it.
 
 `zero` alone, on a terminal, opens the workspace screen. Its top block shows the current workspace, zero's version and the state of zero's parts: the sandbox service per container tool, zero's helper, the AI model service, GitLab sign-in and model sign-in. Cheap checks run with every reload; sign-ins are checked in the background and kept for a minute. `?` lists each part with its full note and the command that fixes a problem. The keys are: arrows or `j`/`k` to move (`g` first, `G` last), `enter` or `o` for the agent, `v` VS Code, `u` start, `s` stop, `r` remove, `w` switch, `n` new, `d` describe, `/` filter, `:` command (`q`, `help`, `all`, `new`, or a workspace name), `?` help, `ctrl-r` reload, `q` quit, `esc` clear the filter. Press `u` to start a workspace: its steps appear inside the screen with a tick or a cross and their time; `ctrl+c` stops a running start, and if the rules widened, press `a` to answer in the terminal. An empty list says to press `n` for the first workspace. Piped, `zero` prints the help and exits with 2.
 
@@ -112,10 +112,10 @@ zero ls
 
 ```
   WORKSPACE  STATUS   TOOL             DIRS  ACCESS       RULES
-  api        none                      1     gitlab none  ok
+  api        none                      1     -            -
   web        running  podman           1     gitlab 35h   ok
 * app        running  docker-rootless  2     gitlab 35h   ok
-  notes      none                      1     -            ok
+  notes      none                      1     -            -
 legend: * marks the current workspace
   STATUS: running, paused, none (no sandbox), unknown (sandbox service did not answer; check: zero doctor)
   TOOL: the container tool the sandbox uses; empty for a MicroVM or a new workspace
@@ -140,7 +140,7 @@ GitLab access without a sandbox is revoked by `zero-cp` within 10 minutes.
 
 | Command | What it does |
 |---|---|
-| `sudo zero install [--user NAME] [--podman \| --docker-rootless \| --docker] [--plain]` | set up this computer (sudo). On a first install on a terminal it asks which container tools to set up; the flags replace the set and skip the screen, later runs keep the recorded set, and without a terminal or a recorded set every safe container tool found is set up. With a container tool flag or `--plain` there is no screen and no question: plain lines, for scripts. `--user NAME` names the system user instead of `zero`. Sets up one sandbox service per container tool and `zero-cp`, then offers the guided start; see [Getting started](../getting-started) |
+| `sudo zero install [--user NAME] [--podman \| --docker-rootless \| --docker] [--plain]` | set up this computer (sudo). On a first install on a terminal it asks which container tools to set up; the flags replace the set and skip the screen, later runs keep the recorded set, and without a terminal or a recorded set every safe container tool found is set up. With a container tool flag or `--plain` there is no screen and no question: plain lines, for scripts. `--user NAME` names the system user instead of `zero`. Sets up one sandbox service per container tool and `zero-cp`; when setup ran in the screen it then offers the guided start; see [Getting started](../getting-started) |
 | `zero tutorial [--offer \| --plain]` | six-step guided start in the screen: what zero is, checks with their fixes, the first workspace, what the agent may do, start, what to type next. `zero tutorial` always runs it; `--offer` asks yes / no (never ask again) / not now first, unless a remembered `no` (then it does nothing), while a remembered `done` still shows the offer; without a terminal, or with `--plain`, it prints the steps and asks nothing. It is offered after setup on a terminal and by a bare `zero` on a login that has not answered; `no` is kept in `~/.local/state/zero/tutorial` |
 | `zero doctor` | checks every installed container tool and its sandbox service, the host setup, GitLab sign-in and, inside a repository, its GitLab project settings |
 | `zero completion bash` | prints bash completion: `source <(zero completion bash)` |
