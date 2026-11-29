@@ -13,7 +13,7 @@ The agent works in a sandbox, sees no secret, can only reach what the project al
 | `zero` CLI | laptop | `zero up/attach/web/code/status/pause/rm/ls/switch/doctor/install` (all commands: `docs/content/docs/commands.md`); reads `.zero/policy.yaml` from the host checkout |
 | `zero-cp` | laptop (user unit `zero-cp.service`) or cluster | the service (control plane): mints/renews/revokes credentials, push gate, decision log. Not a command: `zero up` starts it. Same binary in both places; the laptop instance serves one user |
 | OpenShell (dependency) | laptop / cluster | gateway + supervisor: sandbox, egress policy, placeholder substitution |
-| optional: OpenBao, SPIRE | cluster | credential storage off the laptop, workload identity |
+| optional: OpenBao, SPIRE | laptop (SPIRE, opt-in part, ADR 0068) or cluster | credential storage off the laptop, workload identity |
 
 Built (#97, ADR 0031; own binary since #119, ADR 0040): `zero-cp` hosts the push gate and the token upkeep loop (renew before expiry, revoke orphans); `zero up` starts it, `zero install` makes it a user unit. Creating and removing a sandbox still mint and revoke in the CLI. Not yet in it: the token endpoint for supervisor identities (PoC 09) and a central deployment.
 
@@ -84,7 +84,7 @@ Project owners add `.zero/policy.yaml` (hosts, capabilities). Widening asks the 
 |---|---|---|
 | zero-cp | user unit on laptop | in cluster behind HTTPS |
 | credential source | developer's glab/OAuth login | GitLab OAuth app, refresh token in OpenBao |
-| identity | local session | SPIFFE per sandbox (L7) |
+| identity | SPIFFE per sandbox when the identity part is on (ADR 0068, PoC 40); else local session with keys held by OpenShell | SPIFFE per sandbox (L7) |
 | revocation | `zero rm` / orphan sweep | central, without laptop |
 
 The CLI, policy file and layers are identical; only where `zero-cp` runs changes.

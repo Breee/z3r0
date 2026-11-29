@@ -1,11 +1,13 @@
 ---
-status: proposed
+status: superseded
 date: 2026-11-29
 deciders: bree
 requirements: [Z-INV-1, Z-INV-2, Z-INV-4, Z-INV-6]
 ---
 
 # 0066 — Without SPIRE, a sandbox proves itself to agentgateway with a key that OpenShell holds
+
+Superseded by [ADR 0068](0068-workload-identity-in-the-local-version-as-an-opt-in-part.md) (2026-11-29): the local version gets SPIRE as an opt-in part, so tools use ADR 0043 and no tool key is needed. PoC 37 stays as the record of what the key does.
 
 ## Context
 

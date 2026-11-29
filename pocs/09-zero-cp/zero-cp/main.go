@@ -17,10 +17,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"math/big"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -148,6 +150,7 @@ func main() {
 	sessions := flag.String("sessions", "", "directory with one backend credential file per sandbox id (PoC 14)")
 	tools := flag.String("tools", "", "directory with one tool list file per sandbox id; no file means no tool (PoC 15)")
 	gatewayKey := flag.String("gateway-key", "", "file with the key the gateway sends to /authz/ (PoC 14)")
+	signKey := flag.String("sign-key", "", "private SSH key that signs commits for a granted token on /sign (PoC 40)")
 	flag.Parse()
 
 	keys, err := loadKeys(*jwks)
@@ -166,6 +169,8 @@ func main() {
 			"time": time.Now().UTC().Format(time.RFC3339), "spiffe_id": id, "decision": decision, "reason": reason,
 		})
 	}
+	// Granted tokens and the identity each was granted to (PoC 40: /sign names the signer).
+	granted := map[string]string{}
 	deny := func(w http.ResponseWriter, id, reason string) {
 		decide(id, "deny", reason)
 		w.Header().Set("Content-Type", "application/json")
@@ -194,6 +199,14 @@ func main() {
 		if *svid {
 			token = assertion
 		}
+		mu.Lock()
+		granted[token] = id
+		mu.Unlock()
+		time.AfterFunc(time.Minute, func() {
+			mu.Lock()
+			delete(granted, token)
+			mu.Unlock()
+		})
 		decide(id, "allow", "registered sandbox")
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"access_token": token, "token_type": "Bearer", "expires_in": 60})
@@ -230,6 +243,35 @@ func main() {
 		}
 		decide(id, "allow", reason)
 		w.Header().Set("X-Zero-Backend-Token", strings.TrimSpace(string(cred)))
+	})
+	// Commit signing (PoC 40). The key stays here; the caller is named by its granted token.
+	// The body is what git wants signed; the answer is the SSH signature in git's format.
+	http.HandleFunc("POST /sign", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		id := granted[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+		mu.Unlock()
+		if id == "" || !allowed(*allow, id) {
+			decide(id, "deny", "sign: no granted token of a registered sandbox")
+			http.Error(w, "no granted token", http.StatusUnauthorized)
+			return
+		}
+		payload, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if err != nil || len(payload) == 0 || *signKey == "" {
+			decide(id, "deny", "sign: no payload or no signing key")
+			http.Error(w, "cannot sign", http.StatusBadRequest)
+			return
+		}
+		cmd := exec.Command("ssh-keygen", "-Y", "sign", "-n", "git", "-f", *signKey)
+		cmd.Stdin = bytes.NewReader(payload)
+		sig, err := cmd.Output()
+		if err != nil {
+			decide(id, "deny", "sign: ssh-keygen failed")
+			http.Error(w, "cannot sign", http.StatusInternalServerError)
+			return
+		}
+		sum := sha256.Sum256(payload)
+		decide(id, "allow", "sign: payload sha256 "+hex.EncodeToString(sum[:]))
+		w.Write(sig)
 	})
 	// Test upstream: accepts only a granted token and never echoes it back.
 	http.HandleFunc("GET /protected", func(w http.ResponseWriter, r *http.Request) {

@@ -18,3 +18,5 @@ Build one control plane (`zero-cp`): session/epoch store, capability decision, O
 - More local services (SPIRE, OpenBao, zero-cp) for `zero install`/`zero doctor`.
 - Basic mode trusts the laptop's root; enterprise mode does not.
 - Supersedes ADR 0020 once implemented.
+
+Note 2026-11-29: the SPIRE side of basic mode is decided in detail in [ADR 0068](0068-workload-identity-in-the-local-version-as-an-opt-in-part.md) (opt-in part, certificate attestation, entry per sandbox, commit signing).
