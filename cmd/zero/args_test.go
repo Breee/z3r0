@@ -20,6 +20,7 @@ func TestCheckArgs(t *testing.T) {
 		{"rm"}, {"rm", "-y"}, {"ls"}, {"switch"}, {"switch", "api"},
 		{"completion", "bash"}, {"install"}, {"install", "--podman"}, {"install", "--docker-rootless"}, {"install", "--docker"},
 		{"install", "--podman", "--docker-rootless"}, {"install", "--podman", "--docker"}, {"install", "--docker-rootless", "--docker"},
+		{"install", "--user", "zero"}, {"install", "--user", "sandbox_user-1", "--podman"},
 		{"install", "--docker", "--podman", "--docker-rootless"}, {"doctor"}, {"version"}, {"help"},
 		{"run", "fix", "--the", "bug"}, {"copilot"}, {"copilot", "-p", "fix it", "--allow-all-tools"},
 		{"claude", "--model", "a/b", "-p", "fix it"},
@@ -64,7 +65,8 @@ func TestCheckArgs(t *testing.T) {
 		{[]string{"completion"}, "usage: zero completion bash"},
 		{[]string{"completion", "bash", "x"}, "usage: zero completion bash"},
 		{[]string{"install", "-f"}, "unknown option"},
-		{[]string{"install", "--bogus"}, `zero install: unknown option "--bogus" (options: --podman, --docker-rootless, --docker)`},
+		{[]string{"install", "--user"}, "--user needs a value"},
+		{[]string{"install", "--bogus"}, `zero install: unknown option "--bogus" (options: --podman, --docker-rootless, --docker, --user N)`},
 		{[]string{"doctor", "x"}, "takes no argument"},
 		{[]string{"version", "-v"}, "unknown option"},
 		{[]string{"help", "--bogus"}, "unknown option"},
@@ -129,6 +131,23 @@ func TestInstallRuntimes(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := strings.Join(installRuntimes(c.args), " "); got != c.want {
+			t.Errorf("%v: got %q, want %q", c.args, got, c.want)
+		}
+	}
+}
+
+func TestInstallUser(t *testing.T) {
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{nil, ""},
+		{[]string{"--user", "zero"}, "zero"},
+		{[]string{"--podman", "--user", "zb"}, "zb"},
+		{[]string{"--user"}, ""},
+	}
+	for _, c := range cases {
+		if got := installUser(c.args); got != c.want {
 			t.Errorf("%v: got %q, want %q", c.args, got, c.want)
 		}
 	}

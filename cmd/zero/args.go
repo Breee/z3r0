@@ -36,7 +36,7 @@ var argSpecs = map[string]argSpec{
 	"ui":         {},
 	"switch":     {max: 1, names: "NAME"},
 	"completion": {min: 1, max: 1, names: "bash"},
-	"install":    {flags: []string{"--podman", "--docker-rootless", "--docker"}},
+	"install":    {flags: []string{"--podman", "--docker-rootless", "--docker"}, values: []string{"--user"}},
 	"doctor":     {},
 	"version":    {},
 	"help":       {},
@@ -93,6 +93,9 @@ func checkArgs(cmd string, args []string) error {
 			i++
 			if i == len(args) {
 				return usageError(fmt.Sprintf("zero %s: %s needs a value", cmd, a))
+			}
+			if a == "--user" {
+				continue // a name, checked by install
 			}
 			if v, err := strconv.Atoi(args[i]); err != nil || v <= 0 {
 				return usageError(fmt.Sprintf("zero %s: %s needs a number above 0, got %q", cmd, a, args[i]))
@@ -171,6 +174,14 @@ func installRuntimes(args []string) []string {
 		}
 	}
 	return out
+}
+
+// installUser is the name install should give the system user, or empty.
+func installUser(args []string) string {
+	if i := slices.Index(args, "--user"); i >= 0 && i+1 < len(args) {
+		return args[i+1]
+	}
+	return ""
 }
 
 func contains(list []string, a string) bool {

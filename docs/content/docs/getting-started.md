@@ -31,7 +31,7 @@ make install   # as your user, not with sudo: builds bin/zero and bin/zero-cp, t
 `zero install` can be run again at any time. On a first install it asks which runtimes to set up, but only on a terminal; flags choose them without the question. Later runs keep the recorded set. With no terminal and no recorded set it takes every safe runtime it finds, never the rootful Docker daemon. It does this:
 
 1. downloads the pinned OpenShell release and checks its checksum
-2. creates the user `zero`; the gateways and the container runtimes run under it, not under your login
+2. creates the user `zero`; the gateways and the container runtimes run under it, not under your login. If that name is taken, `sudo zero install --user NAME` sets up another one
 3. sets up each chosen runtime (podman: an image allowlist and its podman socket), one gateway per runtime
 4. starts the gateways and creates `/var/lib/zero/input`, the place input directories are handed over through
 5. gives your login the client certificate for every gateway
@@ -48,6 +48,7 @@ The sandboxes run in containers. On a terminal, the first `sudo zero install` sh
 | `sudo zero install` | asks on a terminal the first time; keeps the recorded set after that; otherwise sets up podman and rootless Docker where found | podman runs rootless under the user `zero` |
 | `sudo zero install --podman --docker-rootless` | podman and a rootless Docker daemon of the user `zero` | rootless Docker needs `dockerd-rootless.sh` and `rootlesskit` |
 | `sudo zero install --docker` | adds the system's Docker daemon | **dangerous**, see below |
+| `sudo zero install --user NAME` | the same, under the system user `NAME` instead of `zero` | for a host where `zero` is already a login user |
 
 Every installed runtime gets its own gateway (`openshell`, `openshell-docker`, `openshell-docker-root`) on its own port. `zero doctor` shows one line per runtime.
 

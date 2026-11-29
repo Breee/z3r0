@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 
@@ -72,11 +73,15 @@ func Found() []Runtime {
 // Install sets up the host (one OpenShell gateway per runtime) for the user
 // who invoked sudo. It must run as root. Empty runtimes keeps the recorded
 // set, or asks on a first install at a terminal; without a terminal it takes
-// every safe runtime found (ADR 0061).
-func Install(runtimes []string) error {
+// every safe runtime found (ADR 0061). Empty user keeps the recorded system
+// user name, or `zero`.
+func Install(runtimes []string, user string) error {
 	lu := os.Getenv("SUDO_USER")
 	if os.Geteuid() != 0 || lu == "" || lu == "root" {
 		return fmt.Errorf("run as: sudo zero install")
+	}
+	if user != "" && !usableUser(user, lu) {
+		return fmt.Errorf("zero install: %s is not a usable user name", user)
 	}
 	if len(runtimes) == 0 {
 		if _, err := os.Stat("/var/lib/zero/runtimes"); errors.Is(err, os.ErrNotExist) {
@@ -100,10 +105,19 @@ func Install(runtimes []string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("sh", "-s", lu, exe, strings.Join(runtimes, " "))
+	cmd := exec.Command("sh", "-s", lu, exe, strings.Join(runtimes, " "), user)
 	cmd.Stdin = strings.NewReader(installScript)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd.Run()
+}
+
+// userName is what install accepts as a name for the system user.
+var userName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+
+// usableUser reports whether install may create a system user with this name:
+// a name useradd takes, not root, and not the login user itself.
+func usableUser(name, login string) bool {
+	return name != "root" && name != login && userName.MatchString(name)
 }
 
 // ask is the first-install question at a terminal. Podman and rootless Docker

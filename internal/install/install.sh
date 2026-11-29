@@ -1,21 +1,33 @@
 #!/bin/sh
-# zero install: one OpenShell gateway per runtime, under dedicated user `zero`;
-# the login user only gets the mTLS client cert (F09, F15). Idempotent. Run as root.
+# zero install: one OpenShell gateway per runtime, under a dedicated user
+# (`zero` unless --user names another); the login user only gets the mTLS
+# client cert (F09, F15). Idempotent. Run as root.
 # $3 is a space-separated list of runtimes (ADR 0061): podman, docker-rootless,
 # docker; empty keeps /var/lib/zero/runtimes (first installs pass the detected
-# safe runtimes from install.go).
+# safe runtimes from install.go). $4 is the name of the system user, empty for
+# the recorded one or `zero`.
 set -eu
-LU="$1"; EXE="${2:-}"; OU=zero; VER=0.1.10
+LU="$1"; EXE="${2:-}"; VER=0.1.10
 RTS_IN="${3:-}"
+USER_IN="${4:-}"
 RT_FILE=/var/lib/zero/runtimes
 UFILE=/var/lib/zero/user
 DOWN=
 OK=
 GLIST=
 
-# A user zero that zero install did not create is not ours to take over.
-if id "$OU" >/dev/null 2>&1 && [ ! -f "$UFILE" ]; then
-  echo "zero install: a user named $OU already exists and was not made by zero install; remove or rename it, then run this again" >&2
+# The file holds the name of the user install made, and is the marker for it.
+REC=
+[ -f "$UFILE" ] && REC=$(cat "$UFILE")
+OU=${USER_IN:-${REC:-zero}}
+if [ -n "$USER_IN" ] && [ -n "$REC" ] && [ "$USER_IN" != "$REC" ]; then
+  echo "zero install: the system user is $REC; to change it remove that user first (sudo loginctl disable-linger $REC; sudo userdel -r $REC; sudo rm $UFILE), then run this again" >&2
+  exit 1
+fi
+
+# A user that zero install did not create is not ours to take over.
+if id "$OU" >/dev/null 2>&1 && [ "$REC" != "$OU" ]; then
+  echo "zero install: a user named $OU already exists and was not made by zero install; choose another name: sudo zero install --user NAME" >&2
   exit 1
 fi
 
