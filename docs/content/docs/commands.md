@@ -25,7 +25,7 @@ workspace: developer (cwd)
 
 `zero up`, `opencode`, `vscode`, `run` and `web` in a git repository that belongs to no workspace create a new workspace for it.
 
-`zero` alone, on a terminal, opens the workspace screen: a table of the workspaces with their status (enter opencode, `v` VS Code, `u` up, `s` stop, `r` remove, `n` new, `d` describe, `/` filter, `:` command, `?` help, `q` quit). Piped, it prints the help and exits with 2.
+`zero` alone, on a terminal, opens the workspace screen: a table of the workspaces with their status (enter opencode, `v` VS Code, `u` up, `s` stop, `r` remove, `n` new, `d` describe, `/` filter, `:` command, `?` help, `q` quit). The top block shows the current workspace and zero's version next to the state of zero's parts: the sandbox service per container tool, zero's helper, the AI model service, GitLab sign-in and model sign-in. Cheap checks run with every reload; sign-ins are checked in the background and kept for a minute. `?` lists each part with its full note and the command that fixes a problem. Piped, `zero` prints the help and exits with 2.
 
 ## Sandbox
 

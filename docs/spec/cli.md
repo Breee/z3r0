@@ -56,7 +56,7 @@ The terminal form sets the height of each question itself (caveat C63).
 
 `zero` on a terminal opens a full-screen view in the style of k9s (ADR 0059). Without a terminal it prints the help and exits with 2.
 
-- Top: the current workspace, container tool, sandbox service state and zero's version; the keys; the zero logo. Narrow windows drop the keys first (below 78 columns), then the logo (below 48), then the whole top (below 16 rows).
+- Top: the current workspace, zero's version and the state of zero's parts in plain words and colour: sandbox service per installed container tool (`ready` / `not answering`), zero's helper (`running` / `not running`), AI model service (`ready` / `not answering` / `off`), GitLab sign-in (`signed in` / `not signed in`) and model sign-in (`ok` / `missing` / `not needed`). A problem is red with a short reason, off and unknown are grey; before a sign-in answer the word is `…`. Parts fill two columns beside the keys and the logo. Narrow windows drop the keys first (below 100 columns), then the logo (below 80), then show one short `parts: N ok, M problem` summary instead (below 64); below 16 rows the whole top is hidden. `?` lists every part with its full note and the command that fixes a problem.
 - Middle: a framed table `NAME STATUS DIRS ACCESS RULES`, with a short legend as its last line; titled `workspaces(all)[N]` or `workspaces(/FILTER)[N]`. The current workspace is marked `*` and selected at the start. An empty list says how to add the first workspace (`n`).
 - Bottom: one line with the result of the last action, or a warning.
 

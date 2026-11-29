@@ -2102,12 +2102,15 @@ func TestHomeKeys(t *testing.T) {
 				t.Errorf("%dx%d: line wider than the window: %q", m.w, m.h, l)
 			}
 		}
-		for _, want := range []string{"NAME", "workspaces(all)[3]", "dev*", "█"} {
+		for _, want := range []string{"NAME", "workspaces(all)[3]", "dev*"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%dx%d: no %q in\n%s", m.w, m.h, want, out)
 			}
 		}
-		if hints := strings.Contains(out, "<v>"); hints != (m.w >= 78) {
+		if logo := strings.Contains(out, "█"); logo != (m.w >= 80) {
+			t.Errorf("%dx%d: logo shown = %v", m.w, m.h, logo)
+		}
+		if hints := strings.Contains(out, "<v>"); hints != (m.w >= 100) {
 			t.Errorf("%dx%d: key hints shown = %v", m.w, m.h, hints)
 		}
 	}

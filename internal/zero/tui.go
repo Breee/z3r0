@@ -54,6 +54,8 @@ var (
 	cHead   = lipgloss.NewStyle().Bold(true)
 	cSel    = lipgloss.NewStyle().Reverse(true)
 	cLogo   = lipgloss.NewStyle().Foreground(lipgloss.Color("14"))
+	cOK     = lipgloss.NewStyle().Foreground(lipgloss.Color("10"))
+	cBad    = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
 	cStatus = map[string]lipgloss.Style{
 		"running": lipgloss.NewStyle().Foreground(lipgloss.Color("10")),
 		"paused":  lipgloss.NewStyle().Foreground(lipgloss.Color("11")),
@@ -64,44 +66,72 @@ var (
 
 type (
 	homeLoaded struct {
-		o   *overview
-		err error
+		o     *overview
+		parts []partState
+		err   error
 	}
 	homeTick struct{}
 	homeRan  struct {
 		what, last string
 		err        error
 	}
+	partsSignInStart struct{}
+	partsSignIn      struct{ parts []partState }
 )
 
 // home is the workspace screen behind a bare `zero` (ADR 0059).
 type home struct {
-	exe              string
-	rows             []wsRow
-	ws               map[string]*workspace.Workspace
-	runtime, gateway string
-	warn             []string
-	ready            bool
-	sel, w, h        int
-	mode             homeMode
-	input, filter    string
-	msg              string
-	cmd              string     // opencode, vscode or new: what to do after the screen
-	want             string     // the workspace to stay on while the filter changes
-	loading, again   bool       // one load at a time; again: one more after it
-	fr               *firstView // the first run being asked (mode homeFirst)
+	exe            string
+	rows           []wsRow
+	ws             map[string]*workspace.Workspace
+	warn           []string
+	ready          bool
+	sel, w, h      int
+	mode           homeMode
+	input, filter  string
+	msg            string
+	cmd            string     // opencode, vscode or new: what to do after the screen
+	want           string     // the workspace to stay on while the filter changes
+	loading, again bool       // one load at a time; again: one more after it
+	fr             *firstView // the first run being asked (mode homeFirst)
+	parts          []partState
+	signIns        []partState // the slow checks, kept for one minute
+	signInAt       time.Time   // when their answer was received
+	signInRunning  bool
+	probes         partProbes
 }
 
-func homeLoad() tea.Msg {
+func homeLoadWith(p partProbes) tea.Msg {
 	o, err := loadOverview()
-	return homeLoaded{o, err}
+	if err != nil {
+		return homeLoaded{err: err}
+	}
+	return homeLoaded{o: o, parts: cheapParts(o, p)}
 }
+
+func homeLoad() tea.Msg { return homeLoadWith(defaultPartProbes()) }
 
 func homeTicker() tea.Cmd {
 	return tea.Tick(5*time.Second, func(time.Time) tea.Msg { return homeTick{} })
 }
 
-func (m home) Init() tea.Cmd { return tea.Batch(homeLoad, homeTicker()) }
+func (m home) Init() tea.Cmd {
+	return tea.Batch(homeLoad, homeTicker(), func() tea.Msg { return partsSignInStart{} })
+}
+
+// startSignIns runs the slow checks in the background. One answer at a time;
+// the timestamp of the last one keeps it useful for a minute.
+func (m *home) startSignIns() tea.Cmd {
+	if m.signInRunning || m.probes.config == nil {
+		return nil
+	}
+	m.signInRunning = true
+	p := m.probes
+	return func() tea.Msg {
+		c := p.config()
+		return partsSignIn{slowParts(c, p)}
+	}
+}
 
 // load starts a load unless one runs; then it asks for one more after it,
 // so an older answer never replaces a newer one.
@@ -155,11 +185,21 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case homeTick:
-		if m.loading {
-			return m, homeTicker()
+		cmds := []tea.Cmd{homeTicker()}
+		if !m.loading {
+			cmds = append(cmds, m.load())
 		}
-		c := m.load()
-		return m, tea.Batch(c, homeTicker())
+		if !m.signInRunning && (m.signInAt.IsZero() || time.Since(m.signInAt) >= time.Minute) {
+			if c := (&m).startSignIns(); c != nil {
+				cmds = append(cmds, c)
+			}
+		}
+		return m, tea.Batch(cmds...)
+	case partsSignInStart:
+		return m, (&m).startSignIns()
+	case partsSignIn:
+		m.signIns, m.signInAt, m.signInRunning = msg.parts, time.Now(), false
+		return m, nil
 	case homeLoaded:
 		m.loading = false
 		if m.again {
@@ -171,17 +211,12 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.msg = msg.err.Error()
 			return m, nil
 		}
+		m.parts = msg.parts
 		name := ""
 		if c := m.cur(); c != nil {
 			name = c.Name
 		}
 		m.rows, m.ws, m.warn = msg.o.rows, msg.o.c.Workspaces, msg.o.warn
-		m.gateway = "ok"
-		for _, w := range m.warn {
-			if strings.HasPrefix(w, "sandbox service does not answer") {
-				m.gateway = "no answer"
-			}
-		}
 		if !m.ready {
 			m.ready = true
 			for _, r := range m.rows {
@@ -389,6 +424,29 @@ func clipTo(s string, w int) string {
 	return string(r)
 }
 
+// partLine is one labelled, coloured state in the top block.
+func partLine(p partState) string {
+	style := cFaint
+	switch p.State {
+	case partOK:
+		style = cOK
+	case partBad:
+		style = cBad
+	}
+	return pad(pad(cLabel.Render(clipTo(p.Name+":", 14)), 15)+style.Render(clipTo(p.Value, 13)), 28)
+}
+
+func (m home) shownParts() []partState {
+	parts := append([]partState{}, m.parts...)
+	if len(m.signIns) > 0 {
+		return append(parts, m.signIns...)
+	}
+	return append(parts, unknownSignIns()...)
+}
+
+// header fits in six lines: the parts in two columns, the hints and logo to
+// their right. Narrow windows drop the hints, then the logo; below that a
+// single summary line takes the place of the whole block.
 func (m home) header() []string {
 	current := "-"
 	for _, r := range m.rows {
@@ -396,31 +454,68 @@ func (m home) header() []string {
 			current = r.Name
 		}
 	}
-	info := [][2]string{{"Workspace", current}, {"Tool", m.runtime}, {"Sandbox", m.gateway}, {"Zero", strings.Fields(Version() + " -")[0]}}
+	version := strings.Fields(Version() + " -")[0]
+	parts := m.shownParts()
+	ok, bad := 0, 0
+	for _, p := range parts {
+		switch p.State {
+		case partOK:
+			ok++
+		case partBad:
+			bad++
+		}
+	}
+	summary := fmt.Sprintf("Workspace: %s Zero: %s parts: %d ok, %d problem", current, version, ok, bad)
+	if m.w < 64 {
+		return []string{clipTo(summary, m.w)}
+	}
+
+	logoLines := strings.Split(logo, "\n")
+	logoW := 0
+	for _, l := range logoLines {
+		logoW = max(logoW, lipgloss.Width(l)+5)
+	}
+	const partW, hintW = 57, 20 // two 28-cell parts, then one hint
+	showHints := m.w >= 100 && partW+2+hintW+2+logoW <= m.w
+	showLogo := m.w >= 80 && partW+2+logoW <= m.w
+
+	rows := min((len(parts)+1)/2, 4)
+	cells := make([]string, 6)
+	for i, p := range parts {
+		if i >= 2*rows {
+			break
+		}
+		col, row := 0, i
+		if i >= rows {
+			col, row = 1, i-rows
+		}
+		sep := ""
+		if col == 1 {
+			sep = " "
+		}
+		cells[row] += sep + partLine(p)
+	}
+	cells[4] = pad(clipTo("Workspace: "+current, 28), 28)
+	cells[5] = pad(clipTo("Zero: "+version, 28), 28)
+
 	lines := make([]string, 6)
 	for i := range lines {
-		if i < len(info) {
-			lines[i] = cLabel.Render(fmt.Sprintf("%-11s", info[i][0]+":")) + clipTo(info[i][1], 16)
-		}
-		lines[i] = pad(lines[i], 28)
-	}
-	left := 28
-	if m.w >= 78 {
-		for i := range lines {
-			for _, h := range []keyHint{homeHints[i], homeHints[i+6]} {
-				lines[i] += pad(cKey.Render("<"+h.key+">")+" "+h.what, 18)
+		lines[i] = pad(cells[i], partW)
+		if showHints {
+			h := " "
+			if i < 6 {
+				hint := homeHints[i]
+				h = pad(cKey.Render("<"+hint.key+">"), 8) + clipTo(hint.what, 12)
 			}
+			lines[i] += "  " + pad(h, hintW)
 		}
-		left += 36
-	}
-	if m.w >= 48 {
-		gap := strings.Repeat(" ", max(m.w-left-14, 0))
-		for i, l := range strings.Split(logo, "\n") {
+		if showLogo {
+			lines[i] += strings.Repeat(" ", max(m.w-lipgloss.Width(lines[i])-logoW, 0))
 			word := "    "
 			if i == 2 {
 				word = cHead.Render("Z3R0")
 			}
-			lines[i] += gap + word + " " + cLogo.Render(l)
+			lines[i] += word + " " + cLogo.Render(logoLines[i])
 		}
 	}
 	return lines
@@ -518,6 +613,51 @@ func (m home) describe(r *wsRow) []string {
 	return append(out, "", cFaint.Render(" esc back"))
 }
 
+// helpLines lists every part with its full note and the fixing command, then
+// as many key hints as fit above the fixed lines at the bottom.
+func wrapWords(s string, w int) []string {
+	words := strings.Fields(s)
+	if len(words) == 0 {
+		return []string{""}
+	}
+	var out []string
+	l := words[0]
+	for _, word := range words[1:] {
+		if lipgloss.Width(l)+1+lipgloss.Width(word) > w {
+			out = append(out, l)
+			l = word
+			continue
+		}
+		l += " " + word
+	}
+	return append(out, l)
+}
+
+func (m home) helpLines(w, h int) []string {
+	lines := []string{" " + cTitle.Render("parts:")}
+	for _, p := range m.shownParts() {
+		lines = append(lines, " "+partLine(p))
+		for _, l := range wrapWords(p.Note, max(w-3, 1)) {
+			lines = append(lines, "   "+l)
+		}
+	}
+	tail := []string{" :NAME goes there, :all, :new, :q",
+		" " + pad(cKey.Render("<ctrl-r>"), 10) + "reload now", cFaint.Render(" esc back")}
+
+	perRow := min(max(w/23, 1), 6)
+	var hints []string
+	for i := 0; i < len(homeHints); i += perRow {
+		l := " "
+		for _, hint := range homeHints[i:min(i+perRow, len(homeHints))] {
+			l += pad(pad(cKey.Render("<"+hint.key+">"), 10)+hint.what, 23)
+		}
+		hints = append(hints, l)
+	}
+	n := min(len(hints), max(h-len(lines)-len(tail), 0))
+	lines = append(lines, hints[:n]...)
+	return append(lines, tail...)
+}
+
 // frame is the whole screen as text.
 func (m home) frame() string {
 	if m.w == 0 {
@@ -528,10 +668,12 @@ func (m home) frame() string {
 	}
 	var out []string
 	headH := 0
-	// the first run needs the room: every option on one screen
-	if m.h >= 16 && m.mode != homeFirst {
-		out = append(out, m.header()...)
-		headH = 6
+	// the first run needs the room for every option; the help needs it for
+	// every part and its fix
+	if m.h >= 16 && m.mode != homeFirst && m.mode != homeHelp {
+		head := m.header()
+		out = append(out, head...)
+		headH = len(head)
 	}
 	switch m.mode {
 	case homeFilter:
@@ -548,17 +690,7 @@ func (m home) frame() string {
 	case m.mode == homeFirst && m.fr != nil:
 		out = append(out, box("first run("+m.fr.name+")", m.firstLines(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeHelp:
-		lines := []string{""}
-		for i := 0; i < 6; i++ {
-			l := " "
-			for _, h := range []keyHint{homeHints[i], homeHints[i+6]} {
-				l += pad(pad(cKey.Render("<"+h.key+">"), 10)+h.what, 23)
-			}
-			lines = append(lines, l)
-		}
-		lines = append(lines, " "+pad(cKey.Render("<j/k>"), 10)+"move, g first, G last",
-			" :NAME goes there, :all, :new, :q", " "+pad(cKey.Render("<ctrl-r>"), 10)+"reload now", "", cFaint.Render(" esc back"))
-		out = append(out, box("help", lines, m.w, bh))
+		out = append(out, box("help", m.helpLines(m.w-2, bh-2), m.w, bh))
 	default:
 		scope := "all"
 		if m.filter != "" {
@@ -587,7 +719,7 @@ func Interactive() bool { return core.IsTerminal(os.Stdin) && core.IsTerminal(os
 // Home shows the workspace screen until the person picks something to run
 // outside it; it returns the arguments for zero, nil to leave.
 func Home(exe string) ([]string, error) {
-	m := home{exe: exe, runtime: strings.Join(installedRuntimes(), ", "), gateway: "-", loading: true}
+	m := home{exe: exe, loading: true, probes: defaultPartProbes()}
 	for {
 		m.cmd, m.mode, m.fr = "", homeList, nil
 		res, err := tea.NewProgram(m).Run()
