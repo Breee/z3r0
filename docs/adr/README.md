@@ -67,5 +67,6 @@ MADR format. One file per decision: `NNNN-<slug>.md`, front matter `status`, `da
 | [63](0063-openshell-0-1-10-images-from-quay-io-ai-openshell.md) | 2026-11-28 | OpenShell 0.1.10; its images from quay.io/ai-openshell allowed under podman | Z-OS-3 |
 | [64](0064-the-system-user-is-called-zero-no-migration-code-before-release.md) | 2026-11-28 | The system user is called zero; no migration code or old-state guards before the first release | Z-OS-3 |
 | [65](0065-guided-start-offered-continues-as-the-login-user.md) | 2026-11-29 | A guided start, offered; after setup the screen goes on as the login user | Z-INV-1 |
-| [66](0066-tool-key-as-sandbox-identity-toward-agentgateway.md) | 2026-11-29 | Without SPIRE, a sandbox proves itself to agentgateway with a key that OpenShell holds (proposed) | Z-INV-1, Z-INV-2, Z-INV-4, Z-INV-6 |
+| [66](0066-tool-key-as-sandbox-identity-toward-agentgateway.md) | 2026-11-29 | Without SPIRE, a sandbox proves itself to agentgateway with a key that OpenShell holds (superseded by 68) | Z-INV-1, Z-INV-2, Z-INV-4, Z-INV-6 |
 | [67](0067-the-web-ui-changes-only-settings-that-do-not-widen.md) | 2026-11-29 | Proposed: the web UI changes only settings that do not widen; it never approves a widening | Z-INV-1 |
+| [68](0068-workload-identity-in-the-local-version-as-an-opt-in-part.md) | 2026-11-29 | Workload identity in the local version: SPIRE as an opt-in part, for credentials, requests and commits | Z-INV-1, Z-INV-3, Z-INV-4, Z-INV-6 |

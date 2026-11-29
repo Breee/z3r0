@@ -1,0 +1,24 @@
+id: zero-id-poc
+display_name: zero identity PoC
+description: Token granted by zero-cp to a registered sandbox identity; lets the sandbox call zero-cp
+category: other
+credentials:
+  - name: access_token
+    description: Token from zero-cp
+    required: true
+    auth_style: bearer
+    header_name: Authorization
+    token_grant:
+      grant_type: client_credentials
+      token_endpoint: http://127.0.0.1:18090/token
+      jwt_svid_audience: zero-cp
+      client_assertion_type: urn:ietf:params:oauth:client-assertion-type:jwt-spiffe
+      cache_ttl: 0s
+endpoints:
+  - host: host.openshell.internal
+    port: 18090
+    protocol: rest
+    access: read-write
+    enforcement: enforce
+binaries:
+  - /usr/bin/curl
