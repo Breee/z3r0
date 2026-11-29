@@ -39,7 +39,7 @@ type firstView struct {
 // directory of a workspace.
 func (m home) firstSandbox(name string) *Sandbox {
 	sb := "zero-" + name
-	return &Sandbox{Name: sb, Folders: m.ws[name].Folders, State: filepath.Join(core.StateRoot(), sb)}
+	return &Sandbox{Name: sb, Directories: m.ws[name].Directories, State: filepath.Join(core.StateRoot(), sb)}
 }
 
 // first opens the first run when the workspace has no sandbox yet and a

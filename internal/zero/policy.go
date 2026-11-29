@@ -33,7 +33,7 @@ func (s *Sandbox) loadPolicy() (*policy.Policy, error) {
 	if slices.Contains(u.Capabilities, core.CapMRCreate) && !slices.Contains(u.Capabilities, core.CapCIRun) {
 		return nil, fmt.Errorf(".zero/policy.yaml: %s needs %s: a merge request opened by the agent starts a pipeline; add %s or take %s out", core.CapMRCreate, core.CapCIRun, core.CapCIRun, core.CapMRCreate)
 	}
-	if f, _, err := s.folderForge(); err != nil {
+	if f, _, err := s.dirForge(); err != nil {
 		return nil, err
 	} else if f != nil {
 		if err := policy.CheckForgeHost(f.Host(), u.Network.Allow); err != nil {

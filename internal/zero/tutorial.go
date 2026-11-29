@@ -83,7 +83,7 @@ func defaultTutorialSources() tutorialSources {
 				if w == nil {
 					continue
 				}
-				out = append(out, tutorialChoice{n, strings.Join(w.Folders, ", "), w.Folders})
+				out = append(out, tutorialChoice{n, strings.Join(w.Directories, ", "), w.Directories})
 			}
 			return out
 		},

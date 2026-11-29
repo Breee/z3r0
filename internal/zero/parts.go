@@ -86,7 +86,7 @@ func partGitLab(c *workspace.Config) (bool, string) {
 			if w == nil {
 				continue
 			}
-			for _, dir := range w.Folders {
+			for _, dir := range w.Directories {
 				origin, _ := core.Sh("git", "-C", dir, "remote", "get-url", "origin")
 				if host, _, ok := gitlab.ParseRemote(strings.TrimSpace(origin)); ok {
 					hosts[host] = true

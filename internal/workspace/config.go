@@ -19,7 +19,7 @@ import (
 // directories. The config holds names and directory paths only, never secrets.
 
 type Workspace struct {
-	Folders []string `yaml:"folders"`
+	Directories []string `yaml:"directories"`
 	// Tools are the forge MCP tools of the workspace: "default" or tool
 	// names. Empty means none (ADR 0043).
 	Tools []string `yaml:"tools,omitempty"`
@@ -83,7 +83,7 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", Path(), err)
 	}
 	for name, w := range c.Workspaces {
-		if !NameRe.MatchString(name) || w == nil || len(w.Folders) == 0 {
+		if !NameRe.MatchString(name) || w == nil || len(w.Directories) == 0 {
 			return nil, fmt.Errorf("%s: workspace %q needs a name of [a-z0-9-]{1,40} and at least one directory", Path(), name)
 		}
 		if w.Runtime != "" && !slices.Contains(core.Runtimes, w.Runtime) {
@@ -122,7 +122,7 @@ func Name(base string) string {
 func (c *Config) At(dir string) []string {
 	var names []string
 	for name, w := range c.Workspaces {
-		for _, f := range w.Folders {
+		for _, f := range w.Directories {
 			if dir == f || strings.HasPrefix(dir, f+string(filepath.Separator)) {
 				names = append(names, name)
 				break
@@ -169,6 +169,6 @@ func (c *Config) Adopt(top string) bool {
 	if _, err := os.Stat(filepath.Join(core.StateRoot(), "zero-"+name)); err != nil {
 		return false
 	}
-	c.Workspaces[name] = &Workspace{Folders: []string{top}}
+	c.Workspaces[name] = &Workspace{Directories: []string{top}}
 	return true
 }

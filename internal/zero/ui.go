@@ -126,7 +126,7 @@ type uiWorkspace struct {
 	Name         string   `json:"name"`
 	Current      bool     `json:"current"`
 	Status       string   `json:"status"`
-	Folders      []string `json:"folders"`
+	Directories  []string `json:"directories"`
 	Token        string   `json:"token,omitempty"`
 	Projects     []string `json:"projects,omitempty"`
 	Capabilities []string `json:"capabilities,omitempty"`
@@ -183,7 +183,7 @@ func uiDetail(c *workspace.Config, row wsRow) uiWorkspace {
 		return w
 	}
 	s := sandboxOf(c, row.Name)
-	w.Folders = cleanAll(ws.Folders)
+	w.Directories = cleanAll(ws.Directories)
 	w.Tools = cleanAll(strings.Fields(s.read("tools")))
 	w.Models = cleanAll(ws.Models)
 	w.Instructions = cleanAll(bases(s.Instructions))
@@ -427,7 +427,7 @@ th{font-weight:600}code{background:#f3f3f3;padding:0 .2rem}th,td{overflow-wrap:a
 {{define "Workspaces"}}{{template "head" .}}
 {{if .Warn}}<p class="warn">{{.Warn}}</p>{{end}}
 <table><tr><th>Workspace</th><th>Sandbox</th><th>Directories</th><th>Token</th><th>Policy</th></tr>
-{{range .List}}<tr><td><a href="/ui/workspace?workspace={{.Name}}">{{.Name}}</a>{{if .Current}} (current){{end}}</td><td class="s-{{.Status}}">{{.Status}}</td><td>{{len .Folders}}</td><td>{{.Token}}</td><td>{{.Policy}}</td></tr>
+{{range .List}}<tr><td><a href="/ui/workspace?workspace={{.Name}}">{{.Name}}</a>{{if .Current}} (current){{end}}</td><td class="s-{{.Status}}">{{.Status}}</td><td>{{len .Directories}}</td><td>{{.Token}}</td><td>{{.Policy}}</td></tr>
 {{else}}<tr><td colspan="5">no workspace yet</td></tr>{{end}}</table>
 {{template "foot" .}}{{end}}
 
@@ -435,7 +435,7 @@ th{font-weight:600}code{background:#f3f3f3;padding:0 .2rem}th,td{overflow-wrap:a
 <h2>{{.Name}}</h2>
 <table>
 <tr><th>Sandbox</th><td class="s-{{.Status}}">{{.Status}}</td></tr>
-<tr><th>Directories</th><td>{{range .Folders}}<code>{{.}}</code><br>{{end}}</td></tr>
+<tr><th>Directories</th><td>{{range .Directories}}<code>{{.}}</code><br>{{end}}</td></tr>
 <tr><th>Forge token</th><td>{{if .Token}}{{.Token}}{{else}}none{{end}}</td></tr>
 <tr><th>Projects it reaches</th><td>{{if .Projects}}{{join .Projects ", "}}{{else}}none{{end}}</td></tr>
 <tr><th>Capabilities</th><td>{{if .Capabilities}}{{join .Capabilities ", "}}{{else}}none recorded{{end}}</td></tr>

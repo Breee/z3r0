@@ -47,7 +47,7 @@ func isInput(top string) bool { return !core.FileExists(filepath.Join(top, ".git
 
 func (s *Sandbox) inputs() []string {
 	var out []string
-	for _, top := range s.Folders {
+	for _, top := range s.Directories {
 		if isInput(top) {
 			out = append(out, top)
 		}
@@ -58,7 +58,7 @@ func (s *Sandbox) inputs() []string {
 // repos are the directories that are cloned into the sandbox.
 func (s *Sandbox) repos() []string {
 	var out []string
-	for _, top := range s.Folders {
+	for _, top := range s.Directories {
 		if !isInput(top) {
 			out = append(out, top)
 		}

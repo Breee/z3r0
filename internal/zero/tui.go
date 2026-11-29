@@ -567,7 +567,7 @@ func (m home) table(w, h int) []string {
 		if r.Current {
 			name += "*"
 		}
-		l := pad(line(name, r.Status, strconv.Itoa(r.Folders), r.Token, r.Policy), w)
+		l := pad(line(name, r.Status, strconv.Itoa(r.Directories), r.Token, r.Policy), w)
 		if i == m.sel {
 			l = cSel.Render(l)
 		} else {
@@ -594,9 +594,9 @@ func (m home) describe(r *wsRow) []string {
 		if w.Model != "" {
 			out = append(out, " "+cLabel.Render("Model:   ")+w.Model)
 		}
-		list("Directories", w.Folders)
+		list("Directories", w.Directories)
 		var ps []*policy.Policy
-		for _, d := range w.Folders {
+		for _, d := range w.Directories {
 			p, err := policy.LoadDir(d)
 			if err != nil {
 				out = append(out, "", " "+cLabel.Render("Rules file: ")+err.Error())

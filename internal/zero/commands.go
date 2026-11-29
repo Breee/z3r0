@@ -358,7 +358,7 @@ func (s *Sandbox) writeSSHConfig() error {
 // dirs are the checkout paths of all directories inside the sandbox.
 func (s *Sandbox) dirs() []string {
 	var out []string
-	for _, top := range s.Folders {
+	for _, top := range s.Directories {
 		out = append(out, sandboxDir(top))
 	}
 	return out
@@ -388,7 +388,7 @@ func (s *Sandbox) ensureCheckout(w io.Writer) error {
 			continue
 		}
 		if paths == nil {
-			if _, paths, err = s.folderForge(); err != nil {
+			if _, paths, err = s.dirForge(); err != nil {
 				return err
 			}
 		}
@@ -879,8 +879,8 @@ func (s *Sandbox) Code(out io.Writer) error {
 		return err
 	}
 	remote := "vscode-remote://ssh-remote+" + s.Host
-	if len(s.Folders) == 1 {
-		return core.Passthrough("code", "--folder-uri", remote+sandboxDir(s.Folders[0]))
+	if len(s.Directories) == 1 {
+		return core.Passthrough("code", "--folder-uri", remote+sandboxDir(s.Directories[0]))
 	}
 	// Several directories open as a multi-root workspace (spec F11).
 	type folder struct {
