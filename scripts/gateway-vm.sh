@@ -3,7 +3,8 @@
 # Usage: sudo scripts/gateway-vm.sh <login-user>      remove: sudo scripts/gateway-vm.sh <login-user> --remove
 # Prereq: sudo zero install done (pinned OpenShell in $LIB); zero in group kvm.
 set -eu
-LU="$1"; OU=zero; PORT=17671; cd /
+LU="$1"; PORT=17671; cd /
+OU=$(cat /var/lib/zero/user 2>/dev/null || echo zero); OU=${OU:-zero}
 VER=0.1.10; LIB=/usr/local/lib/zero/openshell-$VER
 DRV_SHA=0518338eb001ea8592c2700d657a2bdd73b2849e9f1ef63ca211b2e205585e67
 LUID=$(id -u "$LU"); OUID=$(id -u "$OU"); OH=$(getent passwd "$OU" | cut -d: -f6); LH=$(getent passwd "$LU" | cut -d: -f6)

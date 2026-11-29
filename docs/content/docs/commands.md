@@ -130,7 +130,7 @@ A token without a sandbox is revoked by `zero-cp` within 10 minutes.
 
 | Command | What it does |
 |---|---|
-| `sudo zero install [--podman \| --docker-rootless \| --docker]` | asks which runtimes to set up on a first install, only on a terminal; the flags choose them, later runs keep the recorded set, and without a terminal or a recorded set every safe runtime found is set up. Sets up one gateway per runtime and `zero-cp`; see [Getting started](../getting-started) |
+| `sudo zero install [--user NAME] [--podman \| --docker-rootless \| --docker]` | asks which runtimes to set up on a first install, only on a terminal; the flags choose them, later runs keep the recorded set, and without a terminal or a recorded set every safe runtime found is set up. `--user NAME` names the system user instead of `zero`. Sets up one gateway per runtime and `zero-cp`; see [Getting started](../getting-started) |
 | `zero doctor` | checks every installed runtime and its gateway, the host setup and, inside a repository, the GitLab project settings |
 | `zero completion bash` | prints bash completion: `source <(zero completion bash)` |
 | `zero version` | prints the commit and date this build was made from; `zero --version` does the same |

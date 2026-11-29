@@ -1,5 +1,10 @@
 package core
 
+import (
+	"os"
+	"strings"
+)
+
 // Runtimes are the container runtimes zero can use, in install order (ADR 0061).
 // Parts that only import core (not sandbox/openshell) use this list.
 var Runtimes = []string{"podman", "docker-rootless", "docker"}
@@ -7,8 +12,20 @@ var Runtimes = []string{"podman", "docker-rootless", "docker"}
 // DefaultRuntime is the runtime of a workspace that does not choose one.
 const DefaultRuntime = "podman"
 
-// SystemUser is the dedicated Unix user zero install creates for the gateways.
-const SystemUser = "zero"
+// SystemUserFile is where install records the name of the user it created.
+var SystemUserFile = "/var/lib/zero/user"
+
+// SystemUser is the dedicated Unix user zero install creates for the gateways;
+// the name can be chosen at install (ADR 0064).
+func SystemUser() string {
+	b, err := os.ReadFile(SystemUserFile)
+	if err == nil {
+		if name := strings.TrimSpace(string(b)); name != "" {
+			return name
+		}
+	}
+	return "zero"
+}
 
 // Runtime is the sandbox substrate zero runs on. zero owns the workflow,
 // credentials and policy intent; a Runtime only executes them.
