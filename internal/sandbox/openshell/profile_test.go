@@ -1,8 +1,8 @@
 package openshell_test
 
 import (
-	"strings"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Breee/z3r0/internal/core"
@@ -81,7 +81,7 @@ credentials:
 }
 
 func TestProfileYAMLGrant(t *testing.T) {
-	out, err := ProfileYAML(litellm.GrantType("http://127.0.0.1:18095/token", "zero-cp", []string{"/usr/bin/curl"}))
+	out, err := openshell.ProfileYAML(litellm.GrantType("http://127.0.0.1:18095/token", "zero-cp", []string{"/usr/bin/curl"}))
 	if err != nil {
 		t.Fatal(err)
 	}
