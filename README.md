@@ -1,18 +1,20 @@
 # zero
 
-zero runs a coding agent in a sandbox on your machine. The agent works on a copy of your repositories with a short-lived GitLab token for exactly these projects. Its only way out is `git push` to the branch `zero/<workspace>`, through a gate that refuses every other branch and starts no pipeline unless your policy allows it.
+zero runs a coding agent in a sandbox on your machine. The agent works on a copy of your repositories with short-lived GitLab access for exactly these projects. Its only way out is `git push` to the branch `zero/<workspace>`, through a gate that refuses every other branch and starts no pipeline unless the rules allow it.
 
 ## Quick start
 
-Needs Linux on x86_64 with systemd, `podman`, `go`, `make`, `glab` (logged in) and `opencode` (connected to GitHub Copilot).
+Needs Linux on x86_64 with systemd, `podman`, `go`, `make`, `glab` and `opencode` (connected to GitHub Copilot).
 
 ```sh
 git clone https://github.com/Breee/z3r0 && cd z3r0
 make install   # as your user, not with sudo: builds bin/zero and bin/zero-cp, then runs sudo bin/zero install
+glab auth login --hostname HOST --use-keyring   # HOST: your GitLab host
+opencode auth login                            # model sign-in
 zero doctor
 
-cd ~/src/your-gitlab-project
-zero opencode
+cd ~/repos/app
+zero opencode   # the agent pushes to the branch zero/app
 ```
 
 ## Documentation

@@ -4,7 +4,7 @@ weight: 3
 description: Hosts, capabilities and tools of a workspace.
 ---
 
-The policy says which hosts the sandbox reaches and what the agent's token may do. It is a file in the repository:
+The rules say which hosts the sandbox reaches and what the agent's access may do. They are in a file in the repository:
 
 ```yaml {filename=".zero/policy.yaml"}
 network:
@@ -30,7 +30,7 @@ zero reads the file from your checkout on the host, never from the sandbox. The 
 When the file allows more than before (a new host or capability), `zero up` prints what is new and asks:
 
 ```
-policy widens for zero-developer:
+policy widens for zero-app:
   + network example.com
 approve? [y/N]
 ```
@@ -66,7 +66,7 @@ Without `ci.run` the push gate adds `ci.skip` to every push, so no pipeline runs
 
 With `ci.run` a push starts the pipeline, with one exception: while the agent's branch changes a pipeline definition, the pipeline is still skipped and the push output says so. A human starts it after a look at the change. Pipeline definition means the project's CI configuration file (default `.gitlab-ci.yml`), everything under `.gitlab/` and every `.yml` or `.yaml` file.
 
-`ci.run` also gives the token API read access to the whole repository of the project.
+`ci.run` also lets the access read the whole repository of the project through the API.
 
 ### gitlab.mr.create
 
@@ -92,23 +92,23 @@ workspaces:
     tools: [get_project, list_branches]
 ```
 
-`default` stands for 15 read tools (projects, files, branches, tags, commits, merge requests, pipelines, jobs, work items, labels). The token gets the permissions these tools need on top of the capabilities. A changed list takes effect at the next `zero up`. An unknown tool name stops every zero command until it is corrected.
+`default` stands for 15 read tools (projects, files, branches, tags, commits, merge requests, pipelines, jobs, work items, labels). The access gets the permissions these tools need on top of the capabilities. A changed list takes effect at the next `zero up`. An unknown tool name stops every zero command until it is corrected.
 
-With the [model proxy](#models-through-the-model-proxy) on, the agent reaches these tools through the proxy:
+With the [AI model service](#models-through-the-ai-model-service) on, the agent reaches these tools through the service:
 
-- zero makes a second GitLab token for the workspace's projects that can do only what the listed tools need. It stays on the host; the sandbox never holds it.
-- The sandbox's own token gets no tool permissions.
+- zero makes a second GitLab access for the workspace's projects that can do only what the listed tools need. It stays on the host; the sandbox never holds it.
+- The sandbox's own access gets no tool permissions.
 - opencode in the sandbox sees one MCP server, `gitlab`, with the listed tools and no other. Their names start with `gitlab_<workspace>-`.
-- `zero status` shows the list. `zero pause` and `zero rm` revoke the token.
+- `zero status` shows the list. `zero pause` and `zero rm` revoke the access.
 
 Limits:
 
-- A new or changed list restarts the model proxy at `zero up`; every sandbox that uses it waits about 20 seconds.
-- The tool token lasts two days and is renewed at `zero up` only.
+- A new or changed list restarts the AI model service at `zero up`; every sandbox that uses it waits about 20 seconds.
+- The tool access lasts two days and is renewed at `zero up` only.
 - No record per tool call. Only opencode is told about the server.
 
 {{< callout type="warning" >}}
-Without the model proxy the list decides the token's permissions only. The sandbox cannot reach GitLab's MCP endpoint, so the agent has no GitLab MCP tools.
+Without the AI model service the list only decides what the access may do. The sandbox cannot reach GitLab's MCP endpoint, so the agent has no GitLab MCP tools.
 {{< /callout >}}
 
 ## Instructions and skills
@@ -141,9 +141,9 @@ Limits:
 - A path that is a link is followed: the file or directory it points to is copied, under that name.
 - If the sandbox already has an opencode user config that zero did not write, zero leaves it alone and says so.
 
-## Models through the model proxy
+## Models through the AI model service
 
-By default the sandbox uses the Copilot login of the host's opencode. With the model proxy, the sandbox holds no provider login at all: it reaches models only through a LiteLLM proxy that zero starts on your machine. This is set in zero's own configuration:
+By default the sandbox uses the Copilot login of the host's opencode. With the AI model service, the sandbox holds no provider login at all: it reaches models only through LiteLLM, which zero starts on your machine. This is set in zero's own configuration:
 
 ```yaml
 # ~/.config/zero/config.yaml
@@ -151,7 +151,7 @@ parts:
   models: litellm
 providers: [github_copilot]
 workspaces:
-  developer:
+  app:
     directories: [...]
     models: [github_copilot/*]
     model: github_copilot/claude-haiku-4.5   # optional: the default model
@@ -159,7 +159,7 @@ workspaces:
 
 `model` must be one of the workspace's models. opencode starts with it, and `zero copilot` and `zero claude` use it when you give no `--model`. `--model` still wins; for opencode a repository's own `opencode.json` wins too.
 
-Other providers take a key: `openai`, `anthropic`, `openrouter`. Name the provider and a command that prints its key. zero runs the command at `zero up` of a workspace with models and hands the key to the proxy; the key is in no file of zero and not in the sandbox. The command is split at spaces and run without a shell, so quotes, pipes and variables do not work (put them into a script and name that). It has 30 seconds.
+Other providers take a key: `openai`, `anthropic`, `openrouter`. Name the provider and a command that prints its key. zero runs the command at `zero up` of a workspace with models and hands the key to the service; the key is in no file of zero and not in the sandbox. The command is split at spaces and run without a shell, so quotes, pipes and variables do not work (put them into a script and name that). It has 30 seconds.
 
 ```yaml
 providers: [github_copilot, openrouter]
@@ -167,21 +167,21 @@ provider_keys:
   openrouter: pass show OPENROUTER_API_KEY
 ```
 
-A changed key makes the proxy anew (about 20 s). `zero doctor` runs the commands (`AI model service: provider keys`).
+A changed key makes the service anew (about 20 s). `zero doctor` runs the commands (`AI model service: provider keys`).
 
-`zero up` then starts the proxy (two containers, on `127.0.0.1:18096`), makes a key for this sandbox that is good for the listed models only, and writes the model list for opencode:
+`zero up` then starts the service (two containers, on `127.0.0.1:18096`), makes a key for this sandbox that is good for the listed models only, and writes the model list for opencode:
 
 ```
 models: 64 through the model proxy (github_copilot/*)
 ```
 
-Once, connect your Copilot account to the proxy: open `http://127.0.0.1:18096/ui/` (or run `zero ui` and follow Parts to the proxy's page), user `admin`, password in `~/.local/state/zero/parts/models.key`, then Models + Endpoints, LLM Credentials, Connect. Until then `zero up` says that no answer will come.
+Once, connect your Copilot account to the service: open `http://127.0.0.1:18096/ui/` (or run `zero ui` and follow Parts to the service's page), user `admin`, password in `~/.local/state/zero/parts/models.key`, then Models + Endpoints, LLM Credentials, Connect. Until then `zero up` says that no answer will come.
 
-- The proxy runs under Docker (`docker compose`); `zero doctor` checks that this command runs (`AI model service: container tool`) and that the provider is connected in the proxy (`AI model service: sign-in`). Another compose command can be named in `ZERO_COMPOSE`. Sandboxes stay on podman.
-- The sandbox holds a placeholder for its proxy key, not the key. The placeholder is swapped for the key only on the way to the proxy.
-- From the sandbox only the proxy is reachable for models; the model hosts are not, also not opencode's free models and not Copilot inside VS Code.
-- Of the proxy the sandbox reaches the model list and the model calls only. Its keys, users, credentials and settings are refused.
-- `zero pause` and `zero rm` delete the key at the proxy. A key lives 7 days. `zero up` keeps it and makes a new one when less than 12 hours are left, when the models or tools of the workspace changed, for a new or started sandbox, and whenever the key at the proxy or its credential in the sandbox is not as zero made it.
+- The service runs under Docker (`docker compose`); `zero doctor` checks that this command runs (`AI model service: container tool`) and that the provider is connected in the service (`AI model service: sign-in`). Another compose command can be named in `ZERO_COMPOSE`. Sandboxes keep their own container tool.
+- The sandbox holds a placeholder for its service key, not the key. The placeholder is swapped for the key only on the way to the service.
+- From the sandbox only the service is reachable for models; the model hosts are not, also not opencode's free models and not Copilot inside VS Code.
+- Of the service the sandbox reaches the model list and the model calls only. Its keys, users, credentials and settings are refused.
+- `zero pause` and `zero rm` delete the key at the service. A key lives 7 days. `zero up` keeps it and makes a new one when less than 12 hours are left, when the models or tools of the workspace changed, for a new or started sandbox, and whenever the key at the service or its credential in the sandbox is not as zero made it.
 - `zero copilot` and `zero claude` need a model here: `zero copilot --model github_copilot/claude-haiku-4.5`. `zero claude` works only in such a workspace.
 - A workspace without `models` works as before.
 

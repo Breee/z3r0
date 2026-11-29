@@ -9,8 +9,8 @@ zero assumes that the agent can be turned against you: by a prompt hidden in an 
 ## What the agent has
 
 - a copy of the repositories and input directories of its workspace
-- network access to the workspace's projects on the GitLab host (API and git fetch, nothing else on that host), the model endpoint and the hosts in the [policy](../policy)
-- a GitLab token for exactly the projects of the workspace, with the permissions of the policy, valid for one to two days (it ends at midnight UTC of the day after tomorrow) and renewed while the sandbox runs
+- network access to the workspace's projects on the GitLab host (API and git fetch, nothing else on that host), the model endpoint and the hosts in the [rules](../policy)
+- GitLab access for exactly the projects of the workspace, with the permissions of the rules, valid for one to two days (it ends at midnight UTC of the day after tomorrow) and renewed while the sandbox runs
 - one way to hand over work: `git push` to `zero/<workspace>`
 
 ## What it cannot do
@@ -18,13 +18,13 @@ zero assumes that the agent can be turned against you: by a prompt hidden in an 
 | The agent cannot | Because |
 |---|---|
 | read your home directory, SSH keys or other repositories | it runs in an OpenShell sandbox with its own file system |
-| read its own GitLab token | the sandbox holds a placeholder; the real token is put into the request outside the sandbox |
+| read its own GitLab access | the sandbox holds a placeholder; the real access is put into the request outside the sandbox |
 | reach a host that is not allowed | all traffic passes the sandbox proxy; other hosts are blocked |
 | push to `main`, another branch or a tag, or delete a branch | the push gate allows `zero/<workspace>` and branches below it only; a direct push to GitLab is blocked |
-| start a pipeline with its code | the push gate adds `ci.skip` and refuses push options, unless the policy grants `ci.run` |
-| open a merge request | the token has no permission for it, unless the policy grants `gitlab.mr.create` |
-| widen its own policy | the policy is read from your host checkout and a wider one needs your approval (at the first run: your yes to the policy shown) |
-| keep access after you stop | `zero pause` and `zero rm` revoke the token |
+| start a pipeline with its code | the push gate adds `ci.skip` and refuses push options, unless the rules grant `ci.run` |
+| open a merge request | the access has no permission for it, unless the rules grant `gitlab.mr.create` |
+| widen its own rules | the rules are read from your host checkout and wider ones need your approval (at the first run: your yes to the rules shown) |
+| keep access after you stop | `zero pause` and `zero rm` revoke the access |
 
 These points are tested against a running sandbox by [`tests/attacks/forge.sh`](https://github.com/Breee/z3r0/blob/main/tests/attacks/forge.sh). Every decision of the push gate is written to `~/.local/state/zero/zero-<name>/gate.log`. Requests the gate refuses are written there too, and to the journal of `zero-cp` (`journalctl --user -u zero-cp`). One push may be 2 GiB at most, may pause for two minutes at most and takes 30 minutes at most; a sandbox has two pushes at a time.
 
@@ -42,12 +42,12 @@ Text that `zero` prints from a sandbox (unpushed work, notes, error messages, `z
 |---|---|---|
 | Data can leave through an allowed host | the agent can send data to an allowed host under an account of its own; keep `network.allow` short | [#37](https://github.com/Breee/z3r0/issues/37) |
 | Text from outside reaches the agent unmarked | an issue or merge request comment of a stranger can carry instructions for the agent | [#110](https://github.com/Breee/z3r0/issues/110) |
-| `zero ui` is open to every program of your user | any program running as you on this machine can open the read-only page; it shows what `zero ls` and `zero status` show, no token or key. The model proxy's own page is reached below `/litellm/` of the same port; it keeps its own login, and after that login it can change the proxy's settings | [ADR 0053](https://github.com/Breee/z3r0/blob/main/docs/adr/0053-read-only-api-and-ui-on-their-own-loopback-port.md) |
+| `zero ui` is open to every program of your user | any program running as you on this machine can open the read-only page; it shows what `zero ls` and `zero status` show, no access or key. The AI model service's own page is reached below `/litellm/` of the same port; it keeps its own login, and after that login it can change the service's settings | [ADR 0053](https://github.com/Breee/z3r0/blob/main/docs/adr/0053-read-only-api-and-ui-on-their-own-loopback-port.md) |
 | The agent can force-push its own branch | history of `zero/<workspace>` can be rewritten; other branches are not affected | [attack paths](https://github.com/Breee/z3r0/blob/main/docs/attack-paths.md) |
 | `ci.run` together with `gitlab.mr.create` | a merge request opened by the agent through the API runs a changed pipeline definition | [ADR 0045](https://github.com/Breee/z3r0/blob/main/docs/adr/0045-ci-run-skips-while-the-branch-changes-the-pipeline-definition.md) |
-| A foreign token can be sent to the workspace's own projects | the GitLab host is reachable for the workspace's projects only, but OpenShell cannot tell whose token a request carries | [ADR 0046](https://github.com/Breee/z3r0/blob/main/docs/adr/0046-forge-egress-limited-to-the-workspaces-projects.md) |
-| With the model proxy: the proxy sees every prompt and holds the Copilot connection | a compromised proxy image reads both; it runs under Docker, a daemon with root rights. The image is pinned by digest | [ADR 0049](https://github.com/Breee/z3r0/blob/main/docs/adr/0049-zero-cp-is-the-one-front-door-one-config-file.md), [ADR 0051](https://github.com/Breee/z3r0/blob/main/docs/adr/0051-opt-in-parts-run-under-docker-until-podman-has-health-checks.md) |
-| GitLab MCP tools only with the model proxy | with it, the listed tools go through the proxy with a token of their own that stays on the host; no record per tool call; the token is renewed at `zero up` only. Without it the agent has no MCP tool | [ADR 0055](https://github.com/Breee/z3r0/blob/main/docs/adr/0055-workspace-tools-go-through-the-model-proxy-when-it-is-on.md), [#178](https://github.com/Breee/z3r0/issues/178) |
+| A foreign access can be sent to the workspace's own projects | the GitLab host is reachable for the workspace's projects only, but OpenShell cannot tell whose access a request carries | [ADR 0046](https://github.com/Breee/z3r0/blob/main/docs/adr/0046-forge-egress-limited-to-the-workspaces-projects.md) |
+| With the AI model service: it sees every prompt and holds the Copilot connection | a compromised service image reads both; it runs under Docker, a daemon with root rights. The image is pinned by digest | [ADR 0049](https://github.com/Breee/z3r0/blob/main/docs/adr/0049-zero-cp-is-the-one-front-door-one-config-file.md), [ADR 0051](https://github.com/Breee/z3r0/blob/main/docs/adr/0051-opt-in-parts-run-under-docker-until-podman-has-health-checks.md) |
+| GitLab MCP tools only with the AI model service | with it, the listed tools go through the service with an access of its own that stays on the host; no record per tool call; the access is renewed at `zero up` only. Without it the agent has no MCP tool | [ADR 0055](https://github.com/Breee/z3r0/blob/main/docs/adr/0055-workspace-tools-go-through-the-model-proxy-when-it-is-on.md), [#178](https://github.com/Breee/z3r0/issues/178) |
 
 ## Background
 
