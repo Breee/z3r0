@@ -1,0 +1,197 @@
+package zero
+
+import (
+	"path/filepath"
+
+	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/forge/gitlab"
+	"github.com/Breee/z3r0/internal/model/litellm"
+	"github.com/Breee/z3r0/internal/sandbox/openshell"
+	"github.com/Breee/z3r0/internal/workspace"
+)
+
+// The four states of a part in the top block: a problem is red, off and
+// unknown are grey, and everything else is green.
+const (
+	partOK      = "ok"
+	partBad     = "bad"
+	partOff     = "off"
+	partUnknown = "unknown"
+)
+
+// partState is one line of the top block. Value is the short word shown in
+// the header; Note is the full explanation in the help view.
+type partState struct {
+	Name, State, Value, Note string
+}
+
+// partProbes are the checks behind a part line. Tests replace the fields;
+// defaultPartProbes talks to the real services.
+type partProbes struct {
+	runtimes   func() []string
+	reachable  func(string) bool
+	helper     func() bool
+	aiModels   func() bool
+	config     func() *workspace.Config
+	gitLab     func(*workspace.Config) (bool, string)
+	modelLogin func() string
+}
+
+// defaultPartProbes is what a bare `zero` uses.
+func defaultPartProbes() partProbes {
+	return partProbes{
+		runtimes: installedRuntimes,
+		reachable: func(gw string) bool {
+			up := false
+			withGateway(gw, func() { up = rt.Reachable() })
+			return up
+		},
+		helper:     gateUp,
+		aiModels:   litellm.Healthy,
+		config:     func() *workspace.Config { c, _ := loadConfig(); return c },
+		gitLab:     partGitLab,
+		modelLogin: modelLogin,
+	}
+}
+
+// partNames are the words of the spec for the container tools.
+var partNames = map[string]string{
+	"podman":          "Podman",
+	"docker-rootless": "Docker",
+	"docker":          "System Docker",
+}
+
+// partGitLab checks the sign-in of the GitLab a workspace or this repository
+// uses. An empty host means there is no GitLab sign-in to check.
+func partGitLab(c *workspace.Config) (bool, string) {
+	host := ""
+	if top := gitTop(); top != "" {
+		remote, _ := core.Sh("git", "-C", top, "remote", "get-url", "origin")
+		if h, _, ok := gitlab.ParseRemote(remote); ok {
+			host = h
+		}
+	}
+	if host == "" {
+		dirs, _ := filepath.Glob(filepath.Join(core.StateRoot(), "zero-*"))
+		for _, d := range dirs {
+			if f := forgeOf(d); f != nil {
+				host = f.Host()
+				break
+			}
+		}
+	}
+	if host == "" {
+		return false, ""
+	}
+	g := gitlab.Forge{HostName: host}
+	if err := g.LoggedIn(); err != nil {
+		return true, err.Error()
+	}
+	return true, ""
+}
+
+// modelsEnabled reports whether a workspace takes its models through zero's
+// AI model service. The same condition decides `zero doctor`'s model sign-in.
+func modelsEnabled(c *workspace.Config) bool {
+	if c == nil || c.Parts.Models != workspace.PartLiteLLM {
+		return false
+	}
+	for _, w := range c.Workspaces {
+		if w != nil && len(w.Models) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// cheapParts are the checks of every overview load: sandbox service per
+// container tool, zero's helper and the AI model service. Where the overview
+// already asked a gateway, its answer is used instead of a second call.
+func cheapParts(o *overview, p partProbes) []partState {
+	var out []partState
+	var rts []string
+	if p.runtimes != nil {
+		rts = p.runtimes()
+	}
+	for _, rt := range rts {
+		name := partNames[rt]
+		if name == "" {
+			name = rt
+		}
+		gw := openshell.Gateways[rt]
+		up := false
+		switch {
+		case o != nil && o.reachable != nil:
+			up = o.reachable[gw]
+		case p.reachable != nil:
+			up = p.reachable(gw)
+		}
+		st := partState{Name: name, State: partBad, Value: "not answering",
+			Note: "sandbox service for " + name + " does not answer; fix: sudo zero install"}
+		if up {
+			st.State, st.Value, st.Note = partOK, "ready", "sandbox service for "+name+" is answering"
+		}
+		out = append(out, st)
+	}
+	helper := partState{Name: "Helper", State: partUnknown, Value: "…", Note: "not checked"}
+	if p.helper != nil {
+		helper.State, helper.Value, helper.Note = partBad, "not running", "zero's helper is not running; fix: zero up"
+		if p.helper() {
+			helper.State, helper.Value, helper.Note = partOK, "running", "zero's helper is running"
+		}
+	}
+	out = append(out, helper)
+
+	cfg := (*workspace.Config)(nil)
+	if p.config != nil {
+		cfg = p.config()
+	}
+	ai := partState{Name: "AI models", State: partOff, Value: "off", Note: "no workspace uses the AI model service"}
+	if modelsEnabled(cfg) {
+		ai.State, ai.Value, ai.Note = partUnknown, "…", "not checked"
+		if p.aiModels != nil {
+			ai.State, ai.Value, ai.Note = partBad, "not answering", "the AI model service does not answer; fix: zero up"
+			if p.aiModels() {
+				ai.State, ai.Value, ai.Note = partOK, "ready", "the AI model service is answering"
+			}
+		}
+	}
+	out = append(out, ai)
+	return out
+}
+
+// slowParts are the sign-in checks. They run in their own command, away from
+// the five-second reload.
+func slowParts(c *workspace.Config, p partProbes) []partState {
+	gl := partState{Name: "GitLab", State: partOff, Value: "not needed", Note: "no GitLab sign-in in use"}
+	if p.gitLab != nil {
+		needed, problem := p.gitLab(c)
+		switch {
+		case !needed:
+		case problem == "":
+			gl.State, gl.Value, gl.Note = partOK, "signed in", "GitLab sign-in works"
+		default:
+			gl.State, gl.Value, gl.Note = partBad, "not signed in", problem
+		}
+	}
+	ms := partState{Name: "Model sign-in", State: partOff, Value: "not needed", Note: "every workspace uses the AI model service"}
+	if hostLoginNeeded(c) {
+		ms.State, ms.Value, ms.Note = partBad, "missing", "no model sign-in; fix: opencode auth login"
+		if p.modelLogin != nil {
+			if problem := p.modelLogin(); problem == "" {
+				ms.State, ms.Value, ms.Note = partOK, "ok", "model sign-in works"
+			} else {
+				ms.Note = problem
+			}
+		}
+	}
+	return []partState{gl, ms}
+}
+
+// unknownSignIns are the lines shown until the background check answers.
+func unknownSignIns() []partState {
+	return []partState{
+		{Name: "GitLab", State: partUnknown, Value: "…", Note: "checking in the background"},
+		{Name: "Model sign-in", State: partUnknown, Value: "…", Note: "checking in the background"},
+	}
+}

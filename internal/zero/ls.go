@@ -33,6 +33,7 @@ type overview struct {
 	tokens     map[string][]core.Token
 	liveTokens map[string]bool
 	sandboxes  map[string][]string
+	reachable  map[string]bool // gateway -> sandbox service answered, learned while listing
 	dirs       []string
 	warn       []string
 }
@@ -81,10 +82,13 @@ func loadOverview() (*overview, error) {
 	}
 
 	// Sandboxes per gateway, every installed runtime plus the VM gateway.
+	// The reachability answers are kept for the top block of the screen.
 	sandboxes := map[string][]string{}
+	reachable := map[string]bool{}
 	for _, gw := range installedGateways() {
 		withGateway(gw, func() {
-			if !rt.Reachable() {
+			reachable[gw] = rt.Reachable()
+			if !reachable[gw] {
 				if gw == primaryGateway() {
 					warn = append(warn, "sandbox service does not answer: sandbox status unknown; check: zero doctor")
 				}
@@ -151,7 +155,7 @@ func loadOverview() (*overview, error) {
 		rows = append(rows, wsRow{Name: n, Status: status, Runtime: runtime, Token: token, Policy: policy,
 			Folders: len(c.Workspaces[n].Folders), Current: n == c.Current})
 	}
-	return &overview{c, rows, tokens, liveTokens, sandboxes, dirs, warn}, nil
+	return &overview{c: c, rows: rows, tokens: tokens, liveTokens: liveTokens, sandboxes: sandboxes, reachable: reachable, dirs: dirs, warn: warn}, nil
 }
 
 // sandboxStatus reads the gateway's sandbox list. A gateway that did not
