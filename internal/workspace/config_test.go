@@ -54,7 +54,7 @@ func TestLoadDirectories(t *testing.T) {
 		t.Fatalf("directories key: %v", got)
 	}
 	write("workspaces:\n  api:\n    folders: [/tmp/api]\n")
-	if _, err := Load(); err == nil {
-		t.Fatal("old folders key must be refused: zero is not released, no second spelling")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "folders is now directories") {
+		t.Fatalf("old folders key must be refused and named: %v", err)
 	}
 }

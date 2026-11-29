@@ -4,7 +4,7 @@ Status: design (#157, ADR 0049). Built: `directories`, `tools` (#132), `instruct
 
 ## 1. The file
 
-`~/.config/zero/config.yaml`. No credential is ever written here. The example is the target shape: today's zero reads only `current`, `directories`, `tools`, `instructions` and `skills` (the last two per workspace, where they stay valid) and refuses the other fields.
+`~/.config/zero/config.yaml`. No credential is ever written here. The example is the target shape; the status line above names what is built, and zero refuses every field it does not read.
 
 ```yaml
 current: payments

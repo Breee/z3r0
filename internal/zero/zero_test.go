@@ -1689,6 +1689,9 @@ func TestUI(t *testing.T) {
 	if !strings.Contains(string(b), "git.push") || !strings.Contains(string(b), "get_project") || !strings.Contains(string(b), "zero/a") {
 		t.Fatalf("detail: %s", b)
 	}
+	if !strings.Contains(string(b), `"directories":`) || strings.Contains(string(b), `"folders":`) {
+		t.Fatalf("detail names its directories: %s", b)
+	}
 	if len(d) != 2 || d[0]["reason"] != "second[2J" || d[1]["reason"] != "first" {
 		t.Fatalf("decisions newest first, cleaned: %v", d)
 	}
