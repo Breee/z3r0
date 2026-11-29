@@ -36,7 +36,7 @@ var argSpecs = map[string]argSpec{
 	"ui":         {},
 	"switch":     {max: 1, names: "NAME"},
 	"completion": {min: 1, max: 1, names: "bash"},
-	"install":    {flags: []string{"--podman", "--docker-rootless", "--docker"}, values: []string{"--user"}},
+	"install":    {flags: []string{"--podman", "--docker-rootless", "--docker", "--plain"}, values: []string{"--user"}},
 	"doctor":     {},
 	"version":    {},
 	"help":       {},

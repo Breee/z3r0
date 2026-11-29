@@ -75,7 +75,14 @@ func Found() []Runtime {
 // set, or asks on a first install at a terminal; without a terminal it takes
 // every safe runtime found (ADR 0061). Empty user keeps the recorded system
 // user name, or `zero`.
-func Install(runtimes []string, user string) error {
+// useScreen says whether install shows zero's screen (question and steps).
+// Runtime flags or --plain mean a run by parameters: plain lines, no question.
+func useScreen(flags, plain, terminal bool) bool {
+	return terminal && !flags && !plain
+}
+
+func Install(runtimes []string, user string, plain bool) error {
+	screen := useScreen(len(runtimes) > 0, plain, core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stderr))
 	lu := os.Getenv("SUDO_USER")
 	if os.Geteuid() != 0 || lu == "" || lu == "root" {
 		return fmt.Errorf("run as: sudo zero install")
@@ -85,7 +92,7 @@ func Install(runtimes []string, user string) error {
 	}
 	if len(runtimes) == 0 {
 		if _, err := os.Stat("/var/lib/zero/runtimes"); errors.Is(err, os.ErrNotExist) {
-			if core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stderr) {
+			if screen {
 				var err error
 				runtimes, err = ask()
 				if err != nil {
@@ -107,8 +114,10 @@ func Install(runtimes []string, user string) error {
 	}
 	cmd := exec.Command("sh", "-s", lu, exe, strings.Join(runtimes, " "), user)
 	cmd.Stdin = strings.NewReader(installScript)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	return cmd.Run()
+	if screen {
+		return installScreen(cmd)
+	}
+	return installPlain(cmd)
 }
 
 // userName is what install accepts as a name for the system user.

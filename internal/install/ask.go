@@ -25,6 +25,7 @@ var (
 	askSel       = lipgloss.NewStyle().Reverse(true)
 	askLogoStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("14"))
 	askDanger    = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
+	askGood      = lipgloss.NewStyle().Foreground(lipgloss.Color("10"))
 )
 
 var askExplain = map[string]string{
@@ -139,11 +140,8 @@ func askWrap(s string, w int) []string {
 	return append(out, l)
 }
 
-func (m askModel) header() []string {
-	info := [][2]string{{"zero", "setup"}, {"Step", "1 of 1"}}
-	if m.version != "" {
-		info = append(info, [2]string{"OpenShell", m.version})
-	}
+// askHeader draws the info block and the logo in six lines of w cells.
+func askHeader(info [][2]string, w int) []string {
 	lines := make([]string, 6)
 	for i := range lines {
 		if i < len(info) {
@@ -151,8 +149,8 @@ func (m askModel) header() []string {
 		}
 		lines[i] = askPad(lines[i], 28)
 	}
-	if m.w >= 48 {
-		gap := strings.Repeat(" ", max(m.w-28-14, 0))
+	if w >= 48 {
+		gap := strings.Repeat(" ", max(w-28-14, 0))
 		for i, l := range strings.Split(askLogo, "\n") {
 			word := "    "
 			if i == 2 {
@@ -162,6 +160,14 @@ func (m askModel) header() []string {
 		}
 	}
 	return lines
+}
+
+func (m askModel) header() []string {
+	info := [][2]string{{"zero", "setup"}, {"Step", "1 of 1"}}
+	if m.version != "" {
+		info = append(info, [2]string{"OpenShell", m.version})
+	}
+	return askHeader(info, m.w)
 }
 
 // askFrameBox frames the lines, with the title in the top edge, to w by h cells.

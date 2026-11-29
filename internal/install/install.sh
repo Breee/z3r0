@@ -16,6 +16,19 @@ DOWN=
 OK=
 GLIST=
 
+# Markers for the progress screen: `::step` starts a step, `::done` ends the
+# setup with a plain summary. install.go turns them into the screen; without a
+# terminal they read like the other lines.
+step() { printf '::step %s\n' "$*"; }
+# The plain name of a runtime, for the steps and the summary.
+rt_name() {
+  case $1 in
+    podman) echo Podman;;
+    docker-rootless) echo "Docker (without administrator rights)";;
+    docker) echo "the system Docker";;
+  esac
+}
+
 # The file holds the name of the user install made, and is the marker for it.
 REC=
 [ -f "$UFILE" ] && REC=$(cat "$UFILE")
@@ -73,6 +86,7 @@ runtime_fields() {
   esac
 }
 
+step "Checking this computer"
 [ "$(uname -m)" = x86_64 ] || { echo "zero install: only x86_64 is pinned" >&2; exit 1; }
 for b in newuidmap newgidmap systemctl curl; do
   command -v "$b" >/dev/null || { echo "zero install: missing $b (Debian/Ubuntu: apt install uidmap curl)" >&2; exit 1; }
@@ -99,6 +113,7 @@ WARN
 esac
 
 # 1. pinned OpenShell binaries (sha256 pinned in zero, see C41)
+step "Downloading OpenShell (the sandbox engine)"
 if [ ! -x "$LIB/openshell-gateway" ]; then
   T=$(mktemp -d)
   curl -fsSL -o "$T/cli.tgz" "$BASE/openshell-x86_64-unknown-linux-musl.tar.gz"
@@ -116,6 +131,7 @@ fi
 ln -sfn "$LIB/openshell" /usr/local/bin/openshell
 
 # 2. dedicated user with subuids, lingering user manager
+step "Creating zero's own user"
 if ! id "$OU" >/dev/null 2>&1; then
   useradd -m -s /usr/sbin/nologin "$OU"
   mkdir -p /var/lib/zero
@@ -149,6 +165,7 @@ put() { new=$(cat); [ "$(as cat "$2" 2>/dev/null)" = "$new" ] || { printf '%s\n'
 down() { as systemctl --user disable --now "$1" 2>/dev/null || true; DOWN="${DOWN:+$DOWN }$1"; }
 
 # Runtimes no longer chosen: stop their gateway unit before any config changes.
+step "Updating what was set up before"
 for rt in podman docker-rootless docker; do
   case " $RTS " in *" $rt "*) continue;; esac
   set -- $(runtime_fields "$rt"); name=$1; unit=$3
@@ -264,6 +281,7 @@ as mkdir -p "$OH/.config/containers" "$OH/.config/systemd/user" "$OH/.config/ope
 install -d -m 0755 /var/lib/zero
 install -d -o "$LU" -g "$(id -gn "$OU")" -m 0750 /var/lib/zero/input
 for rt in $RTS; do
+  step "Setting up $(rt_name "$rt")"
   case $rt in
     podman)
       as tee "$OH/.config/containers/policy.json" >/dev/null <<'JSON'
@@ -362,9 +380,10 @@ UNIT
     docker) ;;
   esac
 done
-for rt in $RTS; do gateway $(runtime_fields "$rt"); done
+for rt in $RTS; do step "Starting the sandbox service for $(rt_name "$rt")"; gateway $(runtime_fields "$rt"); done
 
 # 4. login user: one registration per gateway, client cert only.
+step "Connecting your login to the sandbox services"
 first_rt=${RTS%% *}
 set -- $(runtime_fields "$first_rt"); FIRST=$1
 ACTIVE=openshell
@@ -391,6 +410,7 @@ for rt in $RTS; do
 done
 
 # 5. zero-cp, the zero service (push gate, token upkeep), as a user unit of the login user
+step "Starting zero's background helper"
 if [ -n "$EXE" ] && [ "$EXE" != /usr/local/bin/zero ]; then
   [ -x "$(dirname "$EXE")/zero-cp" ] || { echo "zero install: zero-cp not found next to $EXE" >&2; exit 1; }
   install -m 755 "$EXE" /usr/local/bin/zero
@@ -448,3 +468,7 @@ echo "zero install: done (gateways as $OU: $GLIST, OpenShell $VER). Next: zero d
 if id openshell >/dev/null 2>&1; then
   echo "zero install: the old user openshell is no longer used; remove it with: sudo loginctl disable-linger openshell; sudo userdel -r openshell"
 fi
+# The screen ends on this: what was set up, in plain words.
+names=
+for rt in $RTS; do names="${names:+$names and }$(rt_name "$rt")"; done
+printf '::done zero is set up. Sandboxes run in %s.\n' "$names"
