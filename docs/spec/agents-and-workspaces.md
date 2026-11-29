@@ -1,10 +1,10 @@
 # Spec: agents and workspaces in one config file
 
-Status: design (#157, ADR 0049). Built: `folders`, `tools` (#132), `instructions`, `skills` (#161), `parts.models`, `providers`, `models` per workspace (#162), `model` (#176), `provider_keys` (#177, ADR 0056), tools through the model proxy (#164, ADR 0055). Everything else on this page is not built. The built form of the providers differs from the example below: `providers` is a list of names (`[github_copilot, openrouter]`) and a key provider gets `provider_keys: NAME: COMMAND`, a command that prints its key (ADR 0056); `secret://` names are not built.
+Status: design (#157, ADR 0049). Built: `directories`, `tools` (#132), `instructions`, `skills` (#161), `parts.models`, `providers`, `models` per workspace (#162), `model` (#176), `provider_keys` (#177, ADR 0056), tools through the model proxy (#164, ADR 0055). Everything else on this page is not built. The built form of the providers differs from the example below: `providers` is a list of names (`[github_copilot, openrouter]`) and a key provider gets `provider_keys: NAME: COMMAND`, a command that prints its key (ADR 0056); `secret://` names are not built.
 
 ## 1. The file
 
-`~/.config/zero/config.yaml`. No credential is ever written here. The example is the target shape: today's zero reads only `current`, `folders`, `tools`, `instructions` and `skills` (the last two per workspace, where they stay valid) and refuses the other fields.
+`~/.config/zero/config.yaml`. No credential is ever written here. The example is the target shape: today's zero reads only `current`, `directories`, `tools`, `instructions` and `skills` (the last two per workspace, where they stay valid) and refuses the other fields.
 
 ```yaml
 current: payments
@@ -45,20 +45,20 @@ agents:
 
 workspaces:
   payments:
-    folders:
+    directories:
       - ~/src/payments
       - ~/src/payments-specs
     agents: [reviewer, builder]
     network: [proxy.golang.org]
 ```
 
-Short forms stay valid: a workspace with only `folders` (and today's `tools`, `instructions`, `skills`) behaves as it does now, with one unnamed agent of preset `gitlab-developer`.
+Short forms stay valid: a workspace with only `directories` (and today's `tools`, `instructions`, `skills`) behaves as it does now, with one unnamed agent of preset `gitlab-developer`.
 
 ## 2. How each field is applied
 
 | Field | Rendered into | Enforced by (outside the sandbox) | State |
 |---|---|---|---|
-| `folders` | checkout or read-only copy in the sandbox | sandbox, push gate | built |
+| `directories` | checkout or read-only copy in the sandbox | sandbox, push gate | built |
 | `capabilities`, `preset` | permissions of the forge token, gate settings | forge, push gate | built (capabilities come from `.zero/policy.yaml` today) |
 | `network` | rule `project` of the sandbox policy | OpenShell | built (from `.zero/policy.yaml` today) |
 | `instructions`, `skills` | read-only directory `/tmp/zero-input/.zero`, opencode user config | read-only mount | built for opencode (#161) |

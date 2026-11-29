@@ -85,10 +85,10 @@ The GitLab MCP tools of a workspace are set in zero's own configuration, not in 
 ```yaml {filename="~/.config/zero/config.yaml"}
 workspaces:
   team:
-    folders: [...]
+    directories: [...]
     tools: [default]
   small:
-    folders: [...]
+    directories: [...]
     tools: [get_project, list_branches]
 ```
 
@@ -118,7 +118,7 @@ Instructions (text files the agent always reads) and skills (directories with a 
 ```yaml {filename="~/.config/zero/config.yaml"}
 workspaces:
   team:
-    folders: [...]
+    directories: [...]
     instructions: [~/zero/instructions/review.md]
     skills: [~/zero/skills/go-review]
 ```
@@ -152,7 +152,7 @@ parts:
 providers: [github_copilot]
 workspaces:
   developer:
-    folders: [...]
+    directories: [...]
     models: [github_copilot/*]
     model: github_copilot/claude-haiku-4.5   # optional: the default model
 ```

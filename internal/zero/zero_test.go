@@ -215,10 +215,10 @@ func TestLinkPlainWhenNotTerminal(t *testing.T) {
 
 func TestResolveContext(t *testing.T) {
 	c := &workspace.Config{Current: "team", Workspaces: map[string]*workspace.Workspace{
-		"api":    {Folders: []string{"/src/api"}},
-		"team":   {Folders: []string{"/src/web", "/src/shared"}},
-		"hotfix": {Folders: []string{"/src/shared"}},
-		"other":  {Folders: []string{"/src/api2"}},
+		"api":    {Directories: []string{"/src/api"}},
+		"team":   {Directories: []string{"/src/web", "/src/shared"}},
+		"hotfix": {Directories: []string{"/src/shared"}},
+		"other":  {Directories: []string{"/src/api2"}},
 	}}
 	cases := []struct{ flag, env, cwd, name, source string }{
 		{"api", "team", "/src/web", "api", "flag"},
@@ -263,7 +263,7 @@ func TestLoadPolicyUnion(t *testing.T) {
 	os.MkdirAll(filepath.Join(b, ".git"), 0o700)
 	os.MkdirAll(filepath.Join(c, ".zero"), 0o700)
 	os.WriteFile(filepath.Join(c, ".zero", "policy.yaml"), []byte("network:\n  allow: [evil.example]\ncapabilities: [git.read]\n"), 0o600)
-	p, err := (&Sandbox{Folders: []string{a, b, c}}).loadPolicy()
+	p, err := (&Sandbox{Directories: []string{a, b, c}}).loadPolicy()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestMRCreateNeedsCIRun(t *testing.T) {
 		os.MkdirAll(filepath.Join(a, ".zero"), 0o700)
 		os.MkdirAll(filepath.Join(a, ".git"), 0o700)
 		os.WriteFile(filepath.Join(a, ".zero", "policy.yaml"), []byte("capabilities: "+caps+"\n"), 0o600)
-		_, err := (&Sandbox{Folders: []string{a}}).loadPolicy()
+		_, err := (&Sandbox{Directories: []string{a}}).loadPolicy()
 		if (err == nil) != ok {
 			t.Errorf("%s: err = %v, want ok %v", caps, err, ok)
 		}
@@ -532,7 +532,7 @@ func TestSyncInputs(t *testing.T) {
 	specs := filepath.Join(t.TempDir(), "specs")
 	writeTree(t, specs, map[string]string{"openapi.yaml": "openapi", ".env": "DB_PASSWORD=x", "bin/run.sh": "#!/bin/sh"})
 	os.Chmod(filepath.Join(specs, "bin/run.sh"), 0o700)
-	s := &Sandbox{Name: "zero-t", Folders: []string{specs}, State: t.TempDir()}
+	s := &Sandbox{Name: "zero-t", Directories: []string{specs}, State: t.TempDir()}
 	var out strings.Builder
 	if err := s.syncInputs(&out); err != nil {
 		t.Fatal(err)
@@ -571,7 +571,7 @@ func TestSyncInputs(t *testing.T) {
 	}
 
 	// A directory that left the workspace loses its copy.
-	s.Folders, s.MaxInput = nil, 0
+	s.Directories, s.MaxInput = nil, 0
 	if err := s.syncInputs(&out); err != nil {
 		t.Fatal(err)
 	}
@@ -673,8 +673,8 @@ func TestSwitchKey(t *testing.T) {
 
 func TestRenderSwitch(t *testing.T) {
 	o := &overview{rows: []wsRow{
-		{Name: "api", Status: "running", Token: "gitlab 20h", Policy: "abc123", Folders: 2, Current: true},
-		{Name: "web", Status: "none", Token: "-", Policy: "-", Folders: 1},
+		{Name: "api", Status: "running", Token: "gitlab 20h", Policy: "abc123", Directories: 2, Current: true},
+		{Name: "web", Status: "none", Token: "-", Policy: "-", Directories: 1},
 	}, warn: []string{"gateway not reachable"}}
 	var b bytes.Buffer
 	renderSwitch(&b, o, 1)
@@ -713,7 +713,7 @@ func TestSwitchByName(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	c := &workspace.Config{Current: "api", Workspaces: map[string]*workspace.Workspace{
-		"api": {Folders: []string{dir}}, "web": {Folders: []string{dir}}}}
+		"api": {Directories: []string{dir}}, "web": {Directories: []string{dir}}}}
 	if err := c.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -799,7 +799,7 @@ func TestWorkspaceTools(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", dir)
 	write := func(tools string) {
 		os.MkdirAll(filepath.Join(dir, "zero"), 0o700)
-		os.WriteFile(workspace.Path(), []byte("workspaces:\n    a:\n        folders: ["+dir+"]\n"+tools), 0o600)
+		os.WriteFile(workspace.Path(), []byte("workspaces:\n    a:\n        directories: ["+dir+"]\n"+tools), 0o600)
 	}
 	write("        tools: [default, nope]\n")
 	if _, err := loadConfig(); err == nil || !strings.Contains(err.Error(), `"nope"`) {
@@ -1134,7 +1134,7 @@ func TestProjectPolicy(t *testing.T) {
 	}
 }
 
-func TestCtxRemoveMissingFolder(t *testing.T) {
+func TestCtxRemoveMissingDirectory(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("PATH", t.TempDir())
@@ -1159,7 +1159,7 @@ func TestCtxRemoveMissingFolder(t *testing.T) {
 		t.Fatalf("remove of a directory that is gone: %v", err)
 	}
 	c, err := loadConfig()
-	if err != nil || !slices.Equal(c.Workspaces["w"].Folders, []string{a}) {
+	if err != nil || !slices.Equal(c.Workspaces["w"].Directories, []string{a}) {
 		t.Fatalf("directories = %v, %v", c.Workspaces["w"], err)
 	}
 	err = Ctx(&out, "w", []string{"remove", filepath.Join(root, "c")})
@@ -1181,8 +1181,8 @@ func TestCtxRemoveMissingFolder(t *testing.T) {
 	if err := Ctx(&out, "w", []string{"remove", d}); err != nil {
 		t.Fatal(err)
 	}
-	if c, _ := loadConfig(); !slices.Equal(c.Workspaces["w"].Folders, []string{a}) {
-		t.Errorf("after removing the linked directory: %v", c.Workspaces["w"].Folders)
+	if c, _ := loadConfig(); !slices.Equal(c.Workspaces["w"].Directories, []string{a}) {
+		t.Errorf("after removing the linked directory: %v", c.Workspaces["w"].Directories)
 	}
 }
 
@@ -1259,7 +1259,7 @@ func TestPolicyState(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", top).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
-	s := &Sandbox{Name: "zero-x", State: t.TempDir(), Folders: []string{top}}
+	s := &Sandbox{Name: "zero-x", State: t.TempDir(), Directories: []string{top}}
 	if got := s.policyState(); got != "ok" {
 		t.Errorf("no file, nothing approved: got %s, want ok", got)
 	}
@@ -1460,7 +1460,7 @@ func TestCopilotProxyScript(t *testing.T) {
 
 func TestCheckModels(t *testing.T) {
 	ws := func(m ...string) map[string]*workspace.Workspace {
-		return map[string]*workspace.Workspace{"a": {Folders: []string{"/x"}, Models: m}}
+		return map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: m}}
 	}
 	ok := []workspace.Config{
 		{Workspaces: ws()},
@@ -1668,7 +1668,7 @@ func TestUI(t *testing.T) {
 	}
 
 	// What a workspace shows: no token id, no key; text from the sandbox cleaned.
-	cfg := &workspace.Config{Workspaces: map[string]*workspace.Workspace{"a": {Folders: []string{"/x/a"}, Models: []string{"github_copilot/*"}}}}
+	cfg := &workspace.Config{Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x/a"}, Models: []string{"github_copilot/*"}}}}
 	st := filepath.Join(core.StateRoot(), "zero-a")
 	os.MkdirAll(st, 0o700)
 	for name, val := range map[string]string{
@@ -1695,8 +1695,8 @@ func TestUI(t *testing.T) {
 }
 
 func TestHostLoginNeeded(t *testing.T) {
-	proxy := &workspace.Workspace{Folders: []string{"/a"}, Models: []string{"github_copilot/*"}}
-	plain := &workspace.Workspace{Folders: []string{"/b"}}
+	proxy := &workspace.Workspace{Directories: []string{"/a"}, Models: []string{"github_copilot/*"}}
+	plain := &workspace.Workspace{Directories: []string{"/b"}}
 	on := workspace.Parts{Models: workspace.PartLiteLLM}
 	for _, tc := range []struct {
 		name string
@@ -1729,7 +1729,7 @@ func TestDefaultModel(t *testing.T) {
 		t.Error("a model outside a list without wildcard counts")
 	}
 	c := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLiteLLM}, Providers: []string{"github_copilot"},
-		Workspaces: map[string]*workspace.Workspace{"a": {Folders: []string{"/x"}, Models: []string{"github_copilot/a"}, Model: "github_copilot/b"}}}
+		Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: []string{"github_copilot/a"}, Model: "github_copilot/b"}}}
 	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "is not one of its models") {
 		t.Errorf("default model outside the list: %v", err)
 	}
@@ -1865,7 +1865,7 @@ func TestMCPProxy(t *testing.T) {
 
 func TestProviderKeys(t *testing.T) {
 	c := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLiteLLM}, Providers: []string{"openrouter"},
-		Workspaces: map[string]*workspace.Workspace{"a": {Folders: []string{"/x"}, Models: []string{"openrouter/*"}}}}
+		Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: []string{"openrouter/*"}}}}
 	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "provider_keys.openrouter") {
 		t.Errorf("key provider without a command: %v", err)
 	}
@@ -2081,12 +2081,12 @@ func TestHomeKeys(t *testing.T) {
 		return regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(m.frame(), "")
 	}
 	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{
-		"apps": {Folders: []string{"/src/apps"}},
-		"dev":  {Folders: []string{"/src/one", "/src/two"}, Model: "m1"},
+		"apps": {Directories: []string{"/src/apps"}},
+		"dev":  {Directories: []string{"/src/one", "/src/two"}, Model: "m1"},
 	}}, rows: []wsRow{
-		{Name: "apps", Status: "none", Token: "-", Policy: "-", Folders: 1},
-		{Name: "dev", Status: "running", Token: "ok", Policy: "default", Folders: 2, Current: true},
-		{Name: "docs", Status: "stopped", Token: "-", Policy: "-", Folders: 1},
+		{Name: "apps", Status: "none", Token: "-", Policy: "-", Directories: 1},
+		{Name: "dev", Status: "running", Token: "ok", Policy: "default", Directories: 2, Current: true},
+		{Name: "docs", Status: "stopped", Token: "-", Policy: "-", Directories: 1},
 	}}
 	n, _ := home{w: 100, h: 24}.Update(homeLoaded{o: o})
 	m := n.(home)
@@ -2255,8 +2255,8 @@ func TestHomeFirstRun(t *testing.T) {
 	plain := func(m home) string {
 		return regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(m.frame(), "")
 	}
-	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{"new": {Folders: []string{repo}}}},
-		rows: []wsRow{{Name: "new", Status: "none", Token: "-", Policy: "-", Folders: 1, Current: true}}}
+	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{"new": {Directories: []string{repo}}}},
+		rows: []wsRow{{Name: "new", Status: "none", Token: "-", Policy: "-", Directories: 1, Current: true}}}
 	n, _ := home{w: 80, h: 24}.Update(homeLoaded{o: o})
 	file := filepath.Join(repo, ".zero", "policy.yaml")
 
@@ -2407,9 +2407,9 @@ func TestSandboxStatus(t *testing.T) {
 
 func TestLsRuntimeColumn(t *testing.T) {
 	rows := []wsRow{
-		{Name: "api", Status: "running", Runtime: "podman", Token: "-", Policy: "-", Folders: 1},
-		{Name: "web", Status: "none", Runtime: "docker-rootless", Token: "-", Policy: "-", Folders: 1},
-		{Name: "vm", Status: "none", Token: "-", Policy: "-", Folders: 1},
+		{Name: "api", Status: "running", Runtime: "podman", Token: "-", Policy: "-", Directories: 1},
+		{Name: "web", Status: "none", Runtime: "docker-rootless", Token: "-", Policy: "-", Directories: 1},
+		{Name: "vm", Status: "none", Token: "-", Policy: "-", Directories: 1},
 	}
 	var b bytes.Buffer
 	if err := writeRows(&b, rows); err != nil {
@@ -2430,11 +2430,11 @@ func TestLsRuntimeColumn(t *testing.T) {
 
 func TestStyleRows(t *testing.T) {
 	rows := []wsRow{
-		{Name: "apps", Status: "none", Token: "-", Policy: "-", Folders: 1},
-		{Name: "running", Status: "running", Token: "gitlab 16h", Policy: "ok", Folders: 2, Current: true},
-		{Name: "old", Status: "paused", Token: "-", Policy: "changed", Folders: 1},
-		{Name: "none", Status: "running", Token: "none", Policy: "-", Folders: 1},
-		{Name: "näme-ü", Status: "none", Token: "-", Policy: "-", Folders: 1},
+		{Name: "apps", Status: "none", Token: "-", Policy: "-", Directories: 1},
+		{Name: "running", Status: "running", Token: "gitlab 16h", Policy: "ok", Directories: 2, Current: true},
+		{Name: "old", Status: "paused", Token: "-", Policy: "changed", Directories: 1},
+		{Name: "none", Status: "running", Token: "none", Policy: "-", Directories: 1},
+		{Name: "näme-ü", Status: "none", Token: "-", Policy: "-", Directories: 1},
 	}
 	var b bytes.Buffer
 	if err := writeRows(&b, rows); err != nil {

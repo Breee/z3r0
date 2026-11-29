@@ -54,12 +54,12 @@ func (s *Sandbox) forge() core.ForgeHost { return forgeOf(s.State) }
 // per line).
 func (s *Sandbox) forgePaths() []string { return strings.Fields(s.read("forge.path")) }
 
-// folderForge finds the forge and the project path of every directory; a directory
+// dirForge finds the forge and the project path of every directory; a directory
 // on no forge has path "". One workspace has one forge host.
-func (s *Sandbox) folderForge() (core.ForgeHost, map[string]string, error) {
+func (s *Sandbox) dirForge() (core.ForgeHost, map[string]string, error) {
 	var forge core.ForgeHost
 	paths := map[string]string{}
-	for _, top := range s.Folders {
+	for _, top := range s.Directories {
 		origin, _ := core.Sh("git", "-C", top, "remote", "get-url", "origin")
 		f, path := forgeFor(origin)
 		if f == nil {
@@ -76,7 +76,7 @@ func (s *Sandbox) folderForge() (core.ForgeHost, map[string]string, error) {
 // orderedPaths lists the project paths in directory order.
 func (s *Sandbox) orderedPaths(paths map[string]string) []string {
 	var out []string
-	for _, top := range s.Folders {
+	for _, top := range s.Directories {
 		if p := paths[top]; p != "" && !slices.Contains(out, p) {
 			out = append(out, p)
 		}
@@ -88,7 +88,7 @@ func (s *Sandbox) orderedPaths(paths map[string]string) []string {
 // the token must be minted anew for them. The marker forge.stale stays until
 // forgeSynced, so a failed mint is retried on the next zero up.
 func (s *Sandbox) syncForgePaths() (bool, error) {
-	f, byTop, err := s.folderForge()
+	f, byTop, err := s.dirForge()
 	if err != nil {
 		if s.forge() != nil {
 			err = fmt.Errorf("%w; %s", err, s.dropToken())
@@ -180,7 +180,7 @@ func (s *Sandbox) forgeProvider(f core.ForgeHost) string { return s.Name + "-" +
 // setupForge mints a token for origin's forge and stores it as an OpenShell
 // provider. It returns the provider name, or "" when origin is on no known forge.
 func (s *Sandbox) setupForge(caps []string) (string, error) {
-	f, byTop, err := s.folderForge()
+	f, byTop, err := s.dirForge()
 	if err != nil {
 		return "", err
 	}

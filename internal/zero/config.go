@@ -24,7 +24,7 @@ func loadConfig() (*workspace.Config, error) {
 		return nil, err
 	}
 	for name, w := range c.Workspaces {
-		for _, f := range w.Folders {
+		for _, f := range w.Directories {
 			if filepath.Base(f) == hostfiles.Dir {
 				return nil, fmt.Errorf("%s: workspace %q: a directory cannot be named %s", workspace.Path(), name, hostfiles.Dir)
 			}
@@ -89,7 +89,7 @@ func Open(flag string, create bool) (*Sandbox, error) {
 		if c.Workspaces[name] != nil {
 			return nil, fmt.Errorf("workspace %s exists with other directories; use zero ctx new NAME here", name)
 		}
-		c.Workspaces[name] = &workspace.Workspace{Folders: []string{top}}
+		c.Workspaces[name] = &workspace.Workspace{Directories: []string{top}}
 		c.Current, source, changed = name, "new", true
 	}
 	if changed {
@@ -100,7 +100,7 @@ func Open(flag string, create bool) (*Sandbox, error) {
 	fmt.Fprintf(os.Stderr, "workspace: %s (%s)\n", name, source)
 	s := sandboxOf(c, name)
 	seen := map[string]string{}
-	for _, f := range s.Folders {
+	for _, f := range s.Directories {
 		if _, err := os.Stat(f); err != nil {
 			return nil, fmt.Errorf("directory %s is missing; restore it, or take it out of the workspace: zero -c %s ctx remove %s", f, name, f)
 		}
@@ -113,12 +113,12 @@ func Open(flag string, create bool) (*Sandbox, error) {
 }
 
 func sandboxOf(c *workspace.Config, name string) *Sandbox {
-	top := c.Workspaces[name].Folders[0]
+	top := c.Workspaces[name].Directories[0]
 	repo := filepath.Base(top)
 	// The agent works in the first repo; a workspace of input directories only
 	// has no checkout.
 	dir := "/tmp/zero"
-	for _, f := range c.Workspaces[name].Folders {
+	for _, f := range c.Workspaces[name].Directories {
 		if !isInput(f) {
 			dir = sandboxDir(f)
 			break
@@ -128,7 +128,7 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 	instr, skills, _ := hostfiles.Resolve(c.Workspaces[name].Instructions, c.Workspaces[name].Skills)
 	s := &Sandbox{
 		Name:         "zero-" + name,
-		Folders:      c.Workspaces[name].Folders,
+		Directories:  c.Workspaces[name].Directories,
 		Tools:        tools,
 		Instructions: instr,
 		Skills:       skills,
@@ -177,7 +177,7 @@ func paths(args []string) ([]string, error) {
 // listed resolves the directories to take out of a workspace. A path that is in
 // the workspace as written wins over what it links to now; a directory that no
 // longer exists is matched the same way.
-func listed(folders, args []string) ([]string, error) {
+func listed(directories, args []string) ([]string, error) {
 	if len(args) == 0 {
 		args = []string{"."}
 	}
@@ -187,7 +187,7 @@ func listed(folders, args []string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !slices.Contains(folders, abs) {
+		if !slices.Contains(directories, abs) {
 			if p, err := core.RealPath(a); err == nil {
 				abs = p
 			}
@@ -226,7 +226,7 @@ func Ctx(out io.Writer, flag string, args []string) error {
 			} else if slices.Contains(here, n) {
 				mark = "+"
 			}
-			fmt.Fprintf(out, "%s %-20s %s\n", mark, n, strings.Join(c.Workspaces[n].Folders, " "))
+			fmt.Fprintf(out, "%s %-20s %s\n", mark, n, strings.Join(c.Workspaces[n].Directories, " "))
 		}
 		fmt.Fprintln(os.Stderr, "legend: * current workspace, + workspace of this directory")
 		return nil
@@ -251,7 +251,7 @@ func Ctx(out io.Writer, flag string, args []string) error {
 		if err != nil {
 			return err
 		}
-		c.Workspaces[args[0]] = &workspace.Workspace{Folders: ps}
+		c.Workspaces[args[0]] = &workspace.Workspace{Directories: ps}
 		c.Current = args[0]
 	case "add", "remove":
 		name, _, err := c.Resolve(flag, os.Getenv("ZERO_CONTEXT"), cwd)
@@ -264,31 +264,31 @@ func Ctx(out io.Writer, flag string, args []string) error {
 		w := c.Workspaces[name]
 		ps, err := paths(args)
 		if sub == "remove" {
-			ps, err = listed(w.Folders, args)
+			ps, err = listed(w.Directories, args)
 		}
 		if err != nil {
 			return err
 		}
 		for _, p := range ps {
-			i := slices.Index(w.Folders, p)
+			i := slices.Index(w.Directories, p)
 			switch {
 			case sub == "add" && i < 0:
-				w.Folders = append(w.Folders, p)
+				w.Directories = append(w.Directories, p)
 			case sub == "remove" && i < 0:
-				return fmt.Errorf("%s is not in workspace %s (directories: %s); name one of them: zero -c %s ctx remove PATH", p, name, strings.Join(w.Folders, " "), name)
+				return fmt.Errorf("%s is not in workspace %s (directories: %s); name one of them: zero -c %s ctx remove PATH", p, name, strings.Join(w.Directories, " "), name)
 			case sub == "remove":
 				if !isInput(p) || !core.FileExists(p) {
 					if s := sandboxOf(c, name); s.exists() {
 						fmt.Fprintf(out, "%s: unpushed: %s -> kept in sandbox, not reachable via token\n", sandboxDir(p), s.unpushedIn(p))
 					}
 				}
-				w.Folders = slices.Delete(w.Folders, i, i+1)
+				w.Directories = slices.Delete(w.Directories, i, i+1)
 			}
 		}
-		if len(w.Folders) == 0 {
+		if len(w.Directories) == 0 {
 			return fmt.Errorf("a workspace needs at least one directory; to delete the workspace: zero ctx rm %s", name)
 		}
-		fmt.Fprintf(out, "%s: %s\n", name, strings.Join(w.Folders, " "))
+		fmt.Fprintf(out, "%s: %s\n", name, strings.Join(w.Directories, " "))
 	case "rm":
 		yes := slices.Contains(args, "-y")
 		args = slices.DeleteFunc(args, func(a string) bool { return a == "-y" })

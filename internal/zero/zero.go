@@ -36,7 +36,7 @@ type Sandbox struct {
 	// chosen for this sandbox at up. WantRuntime is the flag of this command.
 	Runtime      string
 	WantRuntime  string
-	Folders      []string // host directories of the workspace
+	Directories  []string // host directories of the workspace
 	Tools        []string // forge MCP tools of the workspace, "default" expanded
 	Instructions []string // instruction files on the host, absolute
 	Skills       []string // skill directories on the host, absolute

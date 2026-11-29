@@ -22,7 +22,7 @@ import (
 // wsRow is one workspace with its live state.
 type wsRow struct {
 	Name, Status, Runtime, Token, Policy string
-	Folders                              int
+	Directories                          int
 	Current                              bool
 }
 
@@ -58,7 +58,7 @@ func loadOverview() (*overview, error) {
 		}
 	}
 	for _, n := range names {
-		if f, _, err := (&Sandbox{Folders: c.Workspaces[n].Folders}).folderForge(); err == nil && f != nil {
+		if f, _, err := (&Sandbox{Directories: c.Workspaces[n].Directories}).dirForge(); err == nil && f != nil {
 			forges[f.Name()+"@"+f.Host()] = f
 		}
 	}
@@ -153,7 +153,7 @@ func loadOverview() (*overview, error) {
 			policy = sandboxOf(c, n).policyState()
 		}
 		rows = append(rows, wsRow{Name: n, Status: status, Runtime: runtime, Token: token, Policy: policy,
-			Folders: len(c.Workspaces[n].Folders), Current: n == c.Current})
+			Directories: len(c.Workspaces[n].Directories), Current: n == c.Current})
 	}
 	return &overview{c: c, rows: rows, tokens: tokens, liveTokens: liveTokens, sandboxes: sandboxes, reachable: reachable, dirs: dirs, warn: warn}, nil
 }
@@ -217,7 +217,7 @@ func writeRows(out io.Writer, rows []wsRow) error {
 		if r.Current {
 			mark = "*"
 		}
-		fmt.Fprintf(tw, "%s %s\t%s\t%s\t%d\t%s\t%s\n", mark, r.Name, r.Status, r.Runtime, r.Folders, r.Token, r.Policy)
+		fmt.Fprintf(tw, "%s %s\t%s\t%s\t%d\t%s\t%s\n", mark, r.Name, r.Status, r.Runtime, r.Directories, r.Token, r.Policy)
 	}
 	return tw.Flush()
 }

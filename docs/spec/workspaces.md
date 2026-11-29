@@ -22,12 +22,12 @@ current: team
 workspaces:
   team:
     runtime: docker-rootless
-    folders:
+    directories:
       - /home/bree/src/api
       - /home/bree/src/web
       - /home/bree/notes/specs
   developer:
-    folders:
+    directories:
       - /tmp/opencode/developer
 ```
 
@@ -39,10 +39,10 @@ Runtime state stays per workspace: `~/.local/state/zero/zero-<name>/` (port, for
 
 ```yaml
   team:
-    folders: [...]
+    directories: [...]
     tools: [default]                      # the default list (15 read tools)
   small:
-    folders: [...]
+    directories: [...]
     tools: [get_project, list_branches]   # own list; names can stand next to default
 ```
 
@@ -52,7 +52,7 @@ Without `tools` nothing changes for the workspace. A name without an entry in ze
 
 ```yaml
   team:
-    folders: [...]
+    directories: [...]
     instructions: [~/zero/instructions/review.md]
     skills: [~/zero/skills/go-review]
 ```
