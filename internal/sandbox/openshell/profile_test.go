@@ -1,6 +1,7 @@
 package openshell_test
 
 import (
+	"strings"
 	"reflect"
 	"testing"
 
@@ -76,5 +77,21 @@ credentials:
 				t.Errorf("rendered profile differs from the old yaml:\n%s\nwant:\n%s", rendered, c.old)
 			}
 		})
+	}
+}
+
+func TestProfileYAMLGrant(t *testing.T) {
+	out, err := ProfileYAML(litellm.GrantType("http://127.0.0.1:18095/token", "zero-cp", []string{"/usr/bin/curl"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"token_grant:", "grant_type: client_credentials", "token_endpoint: http://127.0.0.1:18095/token",
+		"jwt_svid_audience: zero-cp", "jwt-spiffe", "port: 18096", "path: /v1/models", "/usr/bin/curl"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("profile lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(string(out), "env_vars") {
+		t.Errorf("a granted credential has no env var:\n%s", out)
 	}
 }
