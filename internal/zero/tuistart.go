@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -15,16 +17,40 @@ import (
 
 // The start runs as a child without a terminal. Its step lines are the plain
 // ones progress.go writes there: NAME ..., NAME: done (T), NAME: failed (T).
-type startLine struct{ text string }
-type startExit struct{ err error }
-type startTick struct{ now time.Time }
+// gen tells which start a message belongs to: an old child must not speak to
+// a new view.
+type startLine struct {
+	gen  int
+	text string
+}
+type startExit struct {
+	gen int
+	err error
+}
+type startTick struct {
+	gen int
+	now time.Time
+}
 
 // startProc is the child the screen owns; the pure view never sees it.
 type startProc struct {
-	ch   chan tea.Msg
-	cmd  *exec.Cmd
-	done chan struct{}
+	ch        chan tea.Msg
+	cmd       *exec.Cmd
+	done      chan struct{}
+	quit      chan struct{}
+	once      sync.Once
+	finished  bool
+	stopping  bool
+	killAfter time.Duration
 }
+
+func (p *startProc) stopReads() {
+	p.once.Do(func() { close(p.quit) })
+}
+
+// startKillAfter is how long SIGTERM gets before the group is killed. Tests
+// shorten it.
+var startKillAfter = 2 * time.Second
 
 const (
 	startRunning = iota
@@ -42,32 +68,40 @@ type startStep struct {
 // startView is pure: it holds what the child said and how it ended, and knows
 // nothing about processes or the terminal.
 type startView struct {
-	name             string
-	steps            []startStep
-	out              []string
-	now              time.Time
-	ended, failed    bool
-	widened, stopped bool
+	name          string
+	steps         []startStep
+	out           []string
+	now           time.Time
+	ended, failed bool
+	widened       bool
 }
 
 func newStartView(name string) *startView {
 	return &startView{name: name, now: time.Now()}
 }
 
-// startMarker splits a plain line into the kind of step event it is.
+// took() prints one of these three forms; nothing else ends a step line.
+var startDuration = regexp.MustCompile(`^(?:[0-9]+(?:\.[0-9])?s|[0-9]+m[0-9]{2}s)$`)
+
+// startMarker splits a plain line into the kind of step event it is. Anything
+// that is not one of the three forms progress.go prints stays output.
 func startMarker(line string) (kind, text, took string) {
-	if t, ok := strings.CutSuffix(line, " ..."); ok {
-		return "step", t, ""
+	if n, ok := strings.CutSuffix(line, " ..."); ok && strings.TrimSpace(n) != "" {
+		return "step", n, ""
 	}
-	if n, t, ok := strings.Cut(line, ": done ("); ok {
-		if t, ok := strings.CutSuffix(t, ")"); ok {
-			return "done", n, t
+	for _, sep := range []string{": done (", ": failed ("} {
+		n, t, ok := strings.Cut(line, sep)
+		if !ok || n == "" {
+			continue
 		}
-	}
-	if n, t, ok := strings.Cut(line, ": failed ("); ok {
-		if t, ok := strings.CutSuffix(t, ")"); ok {
+		t, ok = strings.CutSuffix(t, ")")
+		if !ok || !startDuration.MatchString(t) {
+			continue
+		}
+		if sep == ": failed (" {
 			return "failed", n, t
 		}
+		return "done", n, t
 	}
 	return "", line, ""
 }
@@ -167,66 +201,138 @@ func (w *lineWriter) flush() {
 	}
 }
 
-func startTickCmd() tea.Cmd {
-	return tea.Tick(200*time.Millisecond, func(t time.Time) tea.Msg { return startTick{t} })
+func startTickCmd(gen int) tea.Cmd {
+	return tea.Tick(200*time.Millisecond, func(t time.Time) tea.Msg { return startTick{gen: gen, now: t} })
 }
 
 // nextStartMsg waits for the next line or exit from the child, as bubbletea's
-// realtime example does. Each message re-arms it in home.Update.
+// realtime example does. Each message re-arms it in home.Update. The process
+// being done ends the wait, so the command never lives longer than the child.
 func (m home) nextStartMsg() tea.Cmd {
-	if m.sp == nil {
+	p := m.sp
+	if p == nil {
 		return nil
 	}
-	ch := m.sp.ch
-	return func() tea.Msg { return <-ch }
+	ch, done := p.ch, p.done
+	buffered := func() tea.Msg {
+		select {
+		case msg, ok := <-ch:
+			if ok {
+				return msg
+			}
+		default:
+		}
+		return nil
+	}
+	return func() tea.Msg {
+		if msg := buffered(); msg != nil {
+			return msg
+		}
+		select {
+		case msg, ok := <-ch:
+			if ok {
+				return msg
+			}
+		case <-done:
+			// The final messages are queued before ch and done are closed.
+			return buffered()
+		}
+		return nil
+	}
 }
 
-// beginStart starts zero up behind the screen and opens its start view. The
-// child has no terminal: its lines become messages, and its own session lets
-// the screen stop it without stopping itself.
-func (m *home) beginStart(name string, env []string) tea.Cmd {
-	ch := make(chan tea.Msg, 64)
-	cmd := exec.Command(m.exe, "-c", name, "up")
+// startArgs is the command a start runs: no approval flag is ever added.
+func startArgs(name string) []string { return []string{"-c", name, "up"} }
+
+// startCommand builds the child: its own session lets the screen stop the
+// whole group without stopping itself.
+func startCommand(exe, name string, env []string) *exec.Cmd {
+	cmd := exec.Command(exe, startArgs(name)...)
 	if env != nil {
 		cmd.Env = append(os.Environ(), env...)
 	}
-	w := &lineWriter{fn: func(line string) { ch <- startLine{line} }}
-	cmd.Stdout, cmd.Stderr = w, w
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	done := make(chan struct{})
+	return cmd
+}
+
+// beginStart starts zero up behind the screen and opens its start view. The
+// child has no terminal: its lines become messages.
+func (m *home) beginStart(name string, env []string) tea.Cmd {
+	if m.sp != nil {
+		m.sp.stopReads()
+	}
+	m.startGen++
+	gen := m.startGen
+	p := &startProc{
+		ch:        make(chan tea.Msg, 64),
+		done:      make(chan struct{}),
+		quit:      make(chan struct{}),
+		killAfter: startKillAfter,
+	}
+	send := func(msg tea.Msg) {
+		select {
+		case p.ch <- msg:
+		case <-p.quit:
+		}
+	}
+	cmd := startCommand(m.exe, name, env)
+	p.cmd = cmd
+	w := &lineWriter{fn: func(line string) { send(startLine{gen: gen, text: line}) }}
+	cmd.Stdout, cmd.Stderr = w, w
 	if err := cmd.Start(); err != nil {
-		ch <- startLine{err.Error()}
-		ch <- startExit{err}
-		close(done)
+		send(startLine{gen: gen, text: err.Error()})
+		send(startExit{gen: gen, err: err})
+		close(p.ch)
+		close(p.done)
 	} else {
 		go func() {
 			err := cmd.Wait()
 			w.flush()
-			ch <- startExit{err}
-			close(done)
+			send(startExit{gen: gen, err: err})
+			close(p.ch)
+			close(p.done)
 		}()
 	}
 	m.mode, m.st = homeStart, newStartView(name)
 	m.msg = ""
-	m.sp = &startProc{ch: ch, cmd: cmd, done: done}
-	return tea.Batch(m.nextStartMsg(), startTickCmd())
+	m.sp = p
+	return tea.Batch(m.nextStartMsg(), startTickCmd(gen))
 }
 
 // stopStart signals the child's group, not just its main process, so tools it
 // started are stopped too. The screen takes ctrl+c, so the child never sees it.
 func (m home) stopStart() {
-	if m.sp == nil || m.sp.cmd == nil || m.sp.cmd.Process == nil {
+	p := m.sp
+	if p == nil || p.finished || p.stopping || p.cmd == nil || p.cmd.Process == nil {
 		return
 	}
-	pid, done := m.sp.cmd.Process.Pid, m.sp.done
+	select {
+	case <-p.done: // already reaped: its group id may be reused
+		p.finished = true
+		return
+	default:
+	}
+	p.stopping = true
+	pid := p.cmd.Process.Pid
 	_ = syscall.Kill(-pid, syscall.SIGTERM)
 	go func() {
-		select {
-		case <-done:
-		case <-time.After(2 * time.Second):
-			_ = syscall.Kill(-pid, syscall.SIGKILL)
-		}
+		time.Sleep(p.killAfter)
+		// A descendant may have ignored SIGTERM even though the child went.
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
 	}()
+}
+
+// closeStart ends a start the screen still owns. It stops the child and waits
+// for it before the screen goes away, so nothing is left in its own session.
+func (m *home) closeStart() {
+	p := m.sp
+	if p == nil {
+		return
+	}
+	p.stopReads()
+	m.stopStart()
+	<-p.done
+	p.finished = true
 }
 
 var startSpin = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
@@ -367,13 +473,17 @@ func (m home) startKey(k string) (tea.Model, tea.Cmd) {
 	}
 	switch k {
 	case "ctrl+c":
+		if s.ended {
+			m.mode = homeList
+			return m, m.load()
+		}
 		m.stopStart()
-		m.st.stopped, m.mode = true, homeList
+		m.mode = homeList
 		return m, m.nextStartMsg() // keep draining the child until it exits
 	case "a":
 		if s.ended && s.widened {
 			m.mode = homeList
-			return m, m.sub("up "+s.name, "-c", s.name, "up")
+			return m, m.sub("up "+s.name, startArgs(s.name)...)
 		}
 	case "enter":
 		if s.ended {
