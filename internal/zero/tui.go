@@ -97,6 +97,7 @@ type home struct {
 	fr             *firstView // the first run being asked (mode homeFirst)
 	st             *startView // the start being watched (mode homeStart)
 	sp             *startProc // the child the screen owns during a start
+	startGen       int        // which start messages belong to this screen
 	parts          []partState
 	signIns        []partState // the slow checks, kept for one minute
 	signInAt       time.Time   // when their answer was received
@@ -204,12 +205,21 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.signIns, m.signInAt, m.signInRunning = msg.parts, time.Now(), false
 		return m, nil
 	case startLine:
+		if msg.gen != m.startGen {
+			return m, nil // an older child must not write into this view
+		}
 		if m.mode == homeStart && m.st != nil {
 			s := m.st.update(msg)
 			m.st = &s
 		}
 		return m, m.nextStartMsg()
 	case startExit:
+		if msg.gen != m.startGen {
+			return m, nil
+		}
+		if m.sp != nil {
+			m.sp.finished = true // never signal a reaped process group
+		}
 		if m.mode == homeStart && m.st != nil {
 			s := m.st.update(msg)
 			m.st = &s
@@ -217,11 +227,14 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case startTick:
+		if msg.gen != m.startGen {
+			return m, nil
+		}
 		if m.mode == homeStart && m.st != nil {
 			s := m.st.update(msg)
 			m.st = &s
 			if !s.ended {
-				return m, startTickCmd()
+				return m, startTickCmd(msg.gen)
 			}
 		}
 		return m, nil
@@ -756,6 +769,7 @@ func Home(exe string) ([]string, error) {
 			return nil, err
 		}
 		m = res.(home)
+		m.closeStart() // the screen is gone: no child may outlive it
 		switch c := m.cur(); {
 		case m.cmd == "new":
 			args, err := newWorkspaceArgs()

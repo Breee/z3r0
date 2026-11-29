@@ -91,19 +91,14 @@ func main() {
 		refuseRootScreen()
 		exe, err := os.Executable()
 		if err == nil {
-			var args []string
-			if zero.TutorialOfferable() {
-				args, err = zero.Tutorial(true)
-			}
-			if err == nil && args == nil {
-				args, err = zero.Home(exe)
-			}
-			if err == nil && args == nil {
+			args, argsErr := screenArgs(exe, zero.TutorialOfferable(), zero.Tutorial, zero.Home)
+			if argsErr == nil && args == nil {
 				return
 			}
-			if err == nil {
+			if argsErr == nil {
 				os.Args = append(os.Args[:1], args...)
 			}
+			err = argsErr
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "zero:", err)
@@ -111,6 +106,20 @@ func main() {
 		}
 	}
 	runZero(os.Args[1:])
+}
+
+// screenArgs is what the terminal screens hand over: nil to leave without a
+// command. The tutorial is offered first; its answer is kept when it has one.
+func screenArgs(exe string, offerable bool, offer func(bool) ([]string, error), home func(string) ([]string, error)) ([]string, error) {
+	var args []string
+	var err error
+	if offerable {
+		args, err = offer(true)
+	}
+	if err == nil && args == nil {
+		args, err = home(exe)
+	}
+	return args, err
 }
 
 // runZero is one command; the tutorial may hand over its own arguments.
