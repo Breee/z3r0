@@ -5,13 +5,21 @@
 # $3 is a space-separated list of container tools (ADR 0061): podman, docker-rootless,
 # docker; empty keeps /var/lib/zero/runtimes (first installs pass the detected
 # safe runtimes from install.go). $4 is the name of the system user, empty for
-# the recorded one or `zero`.
+# the recorded one or `zero`. $5 is `on` or `off` for the identity part
+# (ADR 0068), empty keeps what /var/lib/zero/identity/on records.
 set -eu
 LU="$1"; EXE="${2:-}"; VER=0.1.10
 RTS_IN="${3:-}"
 USER_IN="${4:-}"
 RT_FILE=/var/lib/zero/runtimes
 UFILE=/var/lib/zero/user
+ID_DIR=/var/lib/zero/identity
+SPIRE_VER=1.12.4
+SPIRE="/usr/local/lib/zero/spire-$SPIRE_VER"
+SPIRE_PORT=17680
+TD=openshell.local
+IDENT=${5:-}
+if [ -z "$IDENT" ]; then IDENT=off; [ ! -f "$ID_DIR/on" ] || IDENT=on; fi
 DOWN=
 OK=
 GLIST=
@@ -147,6 +155,21 @@ SUM
   rm -rf "$T"
 fi
 ln -sfn "$LIB/openshell" /usr/local/bin/openshell
+if [ "$IDENT" = on ]; then
+  command -v openssl >/dev/null || { echo "zero install: missing openssl (Debian/Ubuntu: apt install openssl)" >&2; exit 1; }
+  if [ ! -x "$SPIRE/spire-agent" ]; then
+    step "Downloading SPIRE (gives each sandbox an identity)"
+    T=$(mktemp -d)
+    curl -fsSL -o "$T/spire.tgz" "https://github.com/spiffe/spire/releases/download/v$SPIRE_VER/spire-$SPIRE_VER-linux-amd64-musl.tar.gz"
+    sha256sum -c - <<SUM
+fb1f04c7dd82422e1d8cc55e2dedff65eda3d1f1fb40a787c5b1b6309d46436f  $T/spire.tgz
+SUM
+    mkdir -p "$SPIRE"
+    tar -xzf "$T/spire.tgz" -C "$SPIRE" --strip-components=2 "spire-$SPIRE_VER/bin/spire-server" "spire-$SPIRE_VER/bin/spire-agent"
+    chmod 755 "$SPIRE/spire-server" "$SPIRE/spire-agent"
+    rm -rf "$T"
+  fi
+fi
 
 # 2. dedicated user with subuids, lingering user manager
 step "Creating a service user for zero (keeps sandboxes out of your files)"
@@ -235,6 +258,10 @@ gateway() {
   as mkdir -p "$(dirname "$g_cfg")" "$g_tls"
   # Fail closed, telemetry off. Bind mounts are on for the read-only input
   # mount (ADR 0039); they need driver config and resource admission off.
+  # Identity part (ADR 0068): the supervisor gets the agent's socket.
+  g_id=
+  [ "$IDENT" != on ] || g_id="
+provider_spiffe_workload_api_socket = \"$(id_sock "$g_name")\""
   g_changed=0
   put g_changed "$g_cfg" <<TOML
 [openshell]
@@ -247,7 +274,7 @@ policy_validation_failure_mode = "fail_closed"
 [openshell.drivers.$g_drv]
 socket_path = "$g_sock"
 allow_driver_config = true
-enable_bind_mounts = true
+enable_bind_mounts = true$g_id
 
 [openshell.drivers.$g_drv.resource_admission]
 enabled = false
@@ -412,6 +439,82 @@ UNIT
     docker) ;;
   esac
 done
+# 3b. identity part (ADR 0068, PoC 40): two local CAs, one SPIRE agent per
+# sandbox service under the service user. The trust root signs the server's CA,
+# so the agents know it before the server ever ran; the node CA signs the
+# agents' certificates, so a sandbox identity can never attest as an agent.
+id_sock() { echo "$OH/.local/state/zero-identity/$1/sock/agent.sock"; }
+id_ca() {
+  [ -f "$ID_DIR/$1.key" ] || openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -subj "/CN=$2" \
+    -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+    -keyout "$ID_DIR/$1.key" -out "$ID_DIR/$1.crt" 2>/dev/null
+}
+if [ "$IDENT" = on ]; then
+  step "Setting up sandbox identities"
+  install -d -m 0755 "$ID_DIR"
+  ( umask 077; id_ca root "zero trust root"; id_ca node "zero node CA" )
+  chmod 644 "$ID_DIR/root.crt" "$ID_DIR/node.crt"
+  for rt in $RTS; do
+    rt_fields "$rt"
+    a_dir="$OH/.config/zero-identity/$name"; a_state="$OH/.local/state/zero-identity/$name"
+    a_unit="zero-identity-agent-$rt.service"
+    as mkdir -p "$a_dir" "$a_state/data" "$a_state/sock"
+    if [ ! -f "$ID_DIR/agent-$rt.crt" ]; then
+      T=$(mktemp -d)
+      ( umask 077
+        openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=zero-agent-$rt" -keyout "$T/key" -out "$T/csr" 2>/dev/null
+        printf 'keyUsage=critical,digitalSignature\nextendedKeyUsage=clientAuth\n' > "$T/ext"
+        openssl x509 -req -in "$T/csr" -CA "$ID_DIR/node.crt" -CAkey "$ID_DIR/node.key" -CAcreateserial -days 3650 -extfile "$T/ext" -out "$ID_DIR/agent-$rt.crt" 2>/dev/null )
+      install -o "$OU" -g "$OU" -m 600 "$T/key" "$a_dir/agent.key"
+      rm -rf "$T"
+      chmod 644 "$ID_DIR/agent-$rt.crt"
+    fi
+    install -o "$OU" -g "$OU" -m 644 "$ID_DIR/agent-$rt.crt" "$a_dir/agent.crt"
+    install -o "$OU" -g "$OU" -m 644 "$ID_DIR/root.crt" "$a_dir/root.crt"
+    a_changed=0
+    put a_changed "$a_dir/agent.conf" <<CONF
+agent {
+    data_dir = "$a_state/data"
+    log_level = "INFO"
+    server_address = "127.0.0.1"
+    server_port = "$SPIRE_PORT"
+    socket_path = "$(id_sock "$name")"
+    trust_domain = "$TD"
+    trust_bundle_path = "$a_dir/root.crt"
+    retry_bootstrap = true
+}
+plugins {
+    NodeAttestor "x509pop" { plugin_data { private_key_path = "$a_dir/agent.key", certificate_path = "$a_dir/agent.crt" } }
+    KeyManager "disk" { plugin_data { directory = "$a_state/data" } }
+    WorkloadAttestor "docker" { plugin_data { docker_socket_path = "unix://$sock" } }
+}
+CONF
+    a_after=default.target; [ "$dep" = - ] || a_after="default.target $dep"
+    put a_changed "$OH/.config/systemd/user/$a_unit" <<UNIT
+[Unit]
+Description=Sandbox identities for $name (SPIRE agent, zero)
+After=$a_after
+
+[Service]
+ExecStart=$SPIRE/spire-agent run -config $a_dir/agent.conf
+Restart=on-failure
+RestartSec=5s
+UMask=0022
+
+[Install]
+WantedBy=default.target
+UNIT
+    as systemctl --user daemon-reload
+    as systemctl --user enable "$a_unit"
+    if [ "$a_changed" = 1 ] || ! as systemctl --user is-active -q "$a_unit"; then as systemctl --user restart "$a_unit"; fi
+  done
+  : > "$ID_DIR/on"
+else
+  for rt in podman docker-rootless docker; do
+    as systemctl --user disable --now "zero-identity-agent-$rt.service" 2>/dev/null || true
+  done
+  rm -f "$ID_DIR/on"
+fi
 for rt in $RTS; do step "Starting the sandbox service for $(rt_name "$rt")"; gateway $(runtime_fields "$rt"); done
 
 # 4. login user: one registration per gateway, client cert only.
@@ -491,6 +594,63 @@ if [ -S "/run/user/$LUID/bus" ]; then
   lu systemctl --user restart zero-cp.service
 else
   echo "zero install: no user session bus for $LU; zero up will start zero-cp"
+fi
+# 5b. identity part: the SPIRE server is a unit of the login user; zero
+# registers each sandbox through its socket.
+S_DIR="$LH/.local/state/zero/identity"
+if [ "$IDENT" = on ]; then
+  sudo -u "$LU" mkdir -p -m 700 "$LH/.local/state/zero" "$S_DIR"
+  install -o "$LU" -g "$LU" -m 600 "$ID_DIR/root.key" "$S_DIR/root.key"
+  for f in root.crt node.crt; do install -o "$LU" -g "$LU" -m 644 "$ID_DIR/$f" "$S_DIR/$f"; done
+  for rt in $RTS; do install -o "$LU" -g "$LU" -m 644 "$ID_DIR/agent-$rt.crt" "$S_DIR/agent-$rt.crt"; done
+  sudo -u "$LU" tee "$S_DIR/server.conf" >/dev/null <<CONF
+server {
+    bind_address = "127.0.0.1"
+    bind_port = "$SPIRE_PORT"
+    socket_path = "$S_DIR/api.sock"
+    trust_domain = "$TD"
+    data_dir = "$S_DIR/data"
+    log_level = "INFO"
+    jwt_issuer = "zero-spire"
+    agent_ttl = "1h"
+    default_jwt_svid_ttl = "5m"
+}
+plugins {
+    DataStore "sql" { plugin_data { database_type = "sqlite3", connection_string = "$S_DIR/data/datastore.sqlite3" } }
+    NodeAttestor "x509pop" { plugin_data { ca_bundle_path = "$S_DIR/node.crt" } }
+    KeyManager "disk" { plugin_data { keys_path = "$S_DIR/data/keys.json" } }
+    UpstreamAuthority "disk" { plugin_data { cert_file_path = "$S_DIR/root.crt", key_file_path = "$S_DIR/root.key" } }
+}
+CONF
+  sudo -u "$LU" mkdir -p -m 700 "$S_DIR/data"
+  sudo -u "$LU" tee "$LH/.config/systemd/user/zero-identity.service" >/dev/null <<UNIT
+[Unit]
+Description=Sandbox identities (SPIRE server, zero)
+
+[Service]
+ExecStart=$SPIRE/spire-server run -config $S_DIR/server.conf
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+
+[Install]
+WantedBy=default.target
+UNIT
+  if [ -S "/run/user/$LUID/bus" ]; then
+    lu systemctl --user daemon-reload
+    lu systemctl --user enable zero-identity.service
+    lu systemctl --user restart zero-identity.service
+    i=0; until sudo -u "$LU" "$SPIRE/spire-server" healthcheck -socketPath "$S_DIR/api.sock" >/dev/null 2>&1; do
+      i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: the identity service did not start; check: journalctl --user -u zero-identity, then run: sudo zero install" >&2; exit 1; }; sleep 1
+    done
+  else
+    echo "zero install: no user session bus for $LU; start the identity service after login: systemctl --user enable --now zero-identity"
+  fi
+  echo "zero install: sandbox identities on (SPIRE $SPIRE_VER)"
+elif [ -f "$LH/.config/systemd/user/zero-identity.service" ]; then
+  [ ! -S "/run/user/$LUID/bus" ] || lu systemctl --user disable --now zero-identity.service 2>/dev/null || true
+  rm -f "$LH/.config/systemd/user/zero-identity.service"
+  echo "zero install: sandbox identities off"
 fi
 # Only gateways that answered are recorded.
 : > "$RT_FILE"

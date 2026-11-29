@@ -67,7 +67,7 @@ func TestCheckArgs(t *testing.T) {
 		{[]string{"completion", "bash", "x"}, "usage: zero completion bash"},
 		{[]string{"install", "-f"}, "unknown option"},
 		{[]string{"install", "--user"}, "--user needs a value"},
-		{[]string{"install", "--bogus"}, `zero install: unknown option "--bogus" (options: --podman, --docker-rootless, --docker, --plain, --user N)`},
+		{[]string{"install", "--bogus"}, `zero install: unknown option "--bogus" (options: --podman, --docker-rootless, --docker, --plain, --identity, --no-identity, --user N)`},
 		{[]string{"doctor", "x"}, "takes no argument"},
 		{[]string{"tutorial", "--podman"}, "unknown option"},
 		{[]string{"tutorial", "x"}, "takes no argument"},

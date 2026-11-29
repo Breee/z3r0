@@ -82,10 +82,11 @@ func useScreen(flags, plain, terminal bool) bool {
 	return terminal && !flags && !plain
 }
 
-func Install(runtimes []string, user string, plain bool) error {
+// identity is "on", "off" or empty (keep what the last install chose).
+func Install(runtimes []string, user, identity string, plain bool) error {
 	// The screen needs all three: a pipe on stdout (sudo zero install | tee log)
 	// must read plain.
-	screen := useScreen(len(runtimes) > 0, plain,
+	screen := useScreen(len(runtimes) > 0 || identity != "", plain,
 		core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stdout) && core.IsTerminal(os.Stderr))
 	lu, err := loginUser()
 	if err != nil {
@@ -116,7 +117,7 @@ func Install(runtimes []string, user string, plain bool) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("sh", "-s", lu, exe, strings.Join(runtimes, " "), user)
+	cmd := exec.Command("sh", "-s", lu, exe, strings.Join(runtimes, " "), user, identity)
 	cmd.Stdin = strings.NewReader(installScript)
 	if screen {
 		return installScreen(cmd, lu, exe)

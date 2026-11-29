@@ -42,7 +42,7 @@ Workspaces
   ctx         workspaces and their directories; new NAME [PATH...], add, remove, rm, use
 
 This machine
-  install     set up this computer (sudo); choose container tools, or: --podman, --docker-rootless, --docker, --plain, --user NAME
+  install     set up this computer (sudo); choose container tools, or: --podman, --docker-rootless, --docker, --plain, --user NAME, --identity | --no-identity
   doctor      check the setup and, inside a repository, its GitLab project settings
   tutorial    short guided start (also offered at the first zero)
   completion  bash completion: source <(zero completion bash)
@@ -67,7 +67,7 @@ const bashCompletion = `_zero() {
     ctx)
       COMPREPLY=($(compgen -W "use new add remove rm" -- "$cur")) ;;
     install)
-      COMPREPLY=($(compgen -W "--podman --docker-rootless --docker --plain --user" -- "$cur")) ;;
+      COMPREPLY=($(compgen -W "--podman --docker-rootless --docker --plain --user --identity --no-identity" -- "$cur")) ;;
     tutorial)
       COMPREPLY=($(compgen -W "--offer --plain" -- "$cur")) ;;
     zero)
@@ -186,7 +186,7 @@ func runZero(in []string) {
 		runZero(handover)
 		return
 	case "install":
-		if err := install.Install(installRuntimes(args), installUser(args), slices.Contains(args, "--plain")); err != nil {
+		if err := install.Install(installRuntimes(args), installUser(args), installIdentity(args), slices.Contains(args, "--plain")); err != nil {
 			fatal(err)
 		}
 		return
