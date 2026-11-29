@@ -202,6 +202,10 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintln(w, serveGreeting)
 		return
 	}
+	if r.URL.Path == "/token" {
+		tokenHandler(w, r)
+		return
+	}
 	rest, ok := strings.CutPrefix(r.URL.Path, "/s/")
 	key, rest, _ := strings.Cut(rest, "/")
 	gs := gateLookup(key)

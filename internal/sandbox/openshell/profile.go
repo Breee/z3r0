@@ -7,20 +7,34 @@ import (
 )
 
 type profileCredential struct {
-	Name        string   `yaml:"name"`
-	Description string   `yaml:"description"`
-	EnvVars     []string `yaml:"env_vars"`
-	Required    bool     `yaml:"required"`
-	AuthStyle   string   `yaml:"auth_style"`
-	HeaderName  string   `yaml:"header_name"`
+	Name        string        `yaml:"name"`
+	Description string        `yaml:"description"`
+	EnvVars     []string      `yaml:"env_vars,omitempty"`
+	Required    bool          `yaml:"required"`
+	AuthStyle   string        `yaml:"auth_style"`
+	HeaderName  string        `yaml:"header_name"`
+	TokenGrant  *profileGrant `yaml:"token_grant,omitempty"`
+}
+
+type profileGrant struct {
+	GrantType           string `yaml:"grant_type"`
+	TokenEndpoint       string `yaml:"token_endpoint"`
+	Audience            string `yaml:"jwt_svid_audience"`
+	ClientAssertionType string `yaml:"client_assertion_type"`
+	CacheTTL            string `yaml:"cache_ttl"`
+}
+
+type profileRule struct {
+	Allow map[string]any `yaml:"allow"`
 }
 
 type profileEndpoint struct {
-	Host        string `yaml:"host"`
-	Port        int    `yaml:"port"`
-	Protocol    string `yaml:"protocol"`
-	Access      string `yaml:"access"`
-	Enforcement string `yaml:"enforcement"`
+	Host        string        `yaml:"host"`
+	Port        int           `yaml:"port"`
+	Protocol    string        `yaml:"protocol"`
+	Access      string        `yaml:"access,omitempty"`
+	Enforcement string        `yaml:"enforcement"`
+	Rules       []profileRule `yaml:"rules,omitempty"`
 }
 
 type profile struct {
@@ -52,7 +66,18 @@ func ProfileYAML(t core.CredentialType) ([]byte, error) {
 		Binaries: t.Binaries,
 	}
 	for _, h := range t.Hosts {
-		p.Endpoints = append(p.Endpoints, profileEndpoint{h, 443, "rest", "read-write", "enforce"})
+		p.Endpoints = append(p.Endpoints, profileEndpoint{Host: h, Port: 443, Protocol: "rest", Access: "read-write", Enforcement: "enforce"})
+	}
+	if g := t.Grant; g != nil {
+		// cache_ttl 0s: the token endpoint is asked on every request, so a
+		// withdrawn grant ends at once (PoC 42).
+		p.Credentials[0].TokenGrant = &profileGrant{"client_credentials", g.TokenEndpoint, g.Audience,
+			"urn:ietf:params:oauth:client-assertion-type:jwt-spiffe", "0s"}
+		e := profileEndpoint{Host: g.Host, Port: g.Port, Protocol: "rest", Enforcement: "enforce"}
+		for _, r := range g.Rules {
+			e.Rules = append(e.Rules, profileRule{r.Matcher()})
+		}
+		p.Endpoints = []profileEndpoint{e}
 	}
 	return yaml.Marshal(p)
 }

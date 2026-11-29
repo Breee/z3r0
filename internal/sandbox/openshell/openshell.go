@@ -210,6 +210,15 @@ func (Provider) BindCredential(id, typ, env, secret string) error {
 	return nil
 }
 
+// BindGrant makes a provider whose credential the supervisor fetches itself.
+func (Provider) BindGrant(id, typ string) error {
+	core.Sh("openshell", "provider", "delete", id)
+	if _, err := core.Sh("openshell", "provider", "create", "--name", id, "--type", typ, "--runtime-credentials"); err != nil {
+		return fmt.Errorf("provider create: %w", err)
+	}
+	return nil
+}
+
 func (Provider) UnbindCredential(id string) { core.Sh("openshell", "provider", "delete", id) }
 
 // RotateCredential passes the secret via env lookup, never in argv.

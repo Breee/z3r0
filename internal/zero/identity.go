@@ -114,6 +114,10 @@ func (s *Sandbox) syncIdentity() error {
 	if err != nil {
 		return err
 	}
+	// zero-cp finds the sandbox of an identity by this file.
+	if err := s.write("identity.id", id, 0o600); err != nil {
+		return err
+	}
 	have := s.read("identity.entry")
 	for _, e := range entries {
 		if e.ID == have && e.SpiffeID.Path == "/openshell/sandbox/"+id {
@@ -154,6 +158,7 @@ func (s *Sandbox) syncIdentity() error {
 // gets no new proof; one it holds ends within identityTTL seconds.
 func (s *Sandbox) dropIdentity() error {
 	have := s.read("identity.entry")
+	os.Remove(s.path("identity.id"))
 	if have == "" {
 		return nil
 	}

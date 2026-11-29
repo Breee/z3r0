@@ -602,7 +602,7 @@ func (s *Sandbox) Copilot(out io.Writer, args []string) error {
 	}
 	if proxy {
 		// The models rule of the sandbox names the binary (PoC 23).
-		ssh := []string{"-F", s.path("ssh.conf"), s.Host, copilot.ProxyScript(s.Dir, fmt.Sprintf("http://%s:%d", gateHost, litellm.Port)+"/v1", litellm.KeyEnv, args)}
+		ssh := []string{"-F", s.path("ssh.conf"), s.Host, s.modelKeyEnv() + copilot.ProxyScript(s.Dir, fmt.Sprintf("http://%s:%d", gateHost, litellm.Port)+"/v1", litellm.KeyEnv, args)}
 		if tty {
 			ssh = append([]string{"-t"}, ssh...)
 		}
@@ -662,7 +662,7 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 	if _, err := s.ssh("test -x " + claude.Bin); err != nil {
 		return fmt.Errorf("the base system of %s has no Claude Code; recreate it: zero rm && zero up", s.Name)
 	}
-	ssh := []string{"-F", s.path("ssh.conf"), s.Host, claude.Script(s.Dir, fmt.Sprintf("http://%s:%d", gateHost, litellm.Port), litellm.KeyEnv, args)}
+	ssh := []string{"-F", s.path("ssh.conf"), s.Host, s.modelKeyEnv() + claude.Script(s.Dir, fmt.Sprintf("http://%s:%d", gateHost, litellm.Port), litellm.KeyEnv, args)}
 	if core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stdout) {
 		ssh = append([]string{"-t"}, ssh...)
 	}

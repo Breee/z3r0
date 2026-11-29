@@ -79,6 +79,12 @@ func (s *Sandbox) syncModels(out io.Writer, providers []string) ([]core.Model, e
 	// and opencode's service. A sandbox made or started in this run, or one
 	// whose credential is not there, is set up again.
 	mp.Renew = s.fresh || !mp.HadKey || s.read("models.provider") == "" || rt.CredentialReady(s.Name, s.modelCredential()) != nil
+	// The way the key reaches the proxy changed (identity part switched on
+	// or off), or zero does not hold the key it must hand out: a new key.
+	grant := s.modelGrant()
+	if grant != (s.read("models.grant") != "") || grant && s.read(tokenSecret) == "" {
+		mp.Renew = true
+	}
 	var provider core.ModelProvider = mp
 	a, err := provider.Grant(s.Name, s.Models)
 	if err != nil {
@@ -106,7 +112,13 @@ func (s *Sandbox) syncModels(out io.Writer, providers []string) ([]core.Model, e
 	// opencode's service keeps, not the key.
 	lap("  key bound")
 	env := a.Credential.Env
-	if _, err := s.ssh(`[ -n "$` + env + `" ] && opencode service set env ` + env + ` "$` + env + `" >/dev/null && opencode service restart >/dev/null`); err != nil {
+	set := `[ -n "$` + env + `" ] && opencode service set env ` + env + ` "$` + env + `"`
+	if grant {
+		// No key and no placeholder in the sandbox: the clients send this
+		// word, the supervisor replaces it with the granted key.
+		set = `opencode service set env ` + env + ` ` + modelGrantWord
+	}
+	if _, err := s.ssh(set + ` >/dev/null && opencode service restart >/dev/null`); err != nil {
 		return nil, fmt.Errorf("model proxy key not handed to opencode in %s: %w; check: zero logs, then zero up", s.Name, err)
 	}
 	lap("  service restart")
@@ -128,6 +140,16 @@ func (s *Sandbox) modelCredential() string { return s.Name + "-models" }
 // from an earlier run only gets the new key.
 func (s *Sandbox) bindModelKey(key string) error {
 	id := s.modelCredential()
+	if s.modelGrant() {
+		return s.bindModelGrant(id, key)
+	}
+	if s.read("models.grant") != "" {
+		rt.DetachCredential(s.Name, id)
+		rt.UnbindCredential(id)
+		for _, f := range []string{"models.provider", "models.grant", tokenSecret} {
+			os.Remove(s.path(f))
+		}
+	}
 	if s.read("models.provider") == "" || rt.RotateCredential(id, litellm.KeyEnv, key) != nil {
 		if err := rt.SetRule(s.Name, litellm.Rule, nil); err != nil {
 			return err
@@ -153,6 +175,57 @@ func (s *Sandbox) bindModelKey(key string) error {
 	return rt.CredentialReady(s.Name, id)
 }
 
+// modelGrantWord stands where a client wants a key when the key is granted
+// to the sandbox's identity; it is no secret.
+const modelGrantWord = "zero-identity"
+
+// modelGrant reports whether the model proxy key is granted per request to
+// the sandbox's identity (ADR 0068) instead of being stored at the runtime.
+func (s *Sandbox) modelGrant() bool { return identityOn() && !isVM(s.gw) }
+
+// modelKeyEnv is put in front of a client's script: with the grant no
+// session has the key variable, and the clients refuse to start without it.
+func (s *Sandbox) modelKeyEnv() string {
+	if s.modelGrant() {
+		return "export " + litellm.KeyEnv + "=" + modelGrantWord + "\n"
+	}
+	return ""
+}
+
+// bindModelGrant keeps the key in zero's state, where zero-cp's token
+// endpoint reads it, and gives the sandbox a credential that holds nothing
+// (PoC 42). The credential's type carries the proxy's address and routes, so
+// the sandbox needs no rule of its own.
+func (s *Sandbox) bindModelGrant(id, key string) error {
+	if err := s.write(tokenSecret, key, 0o600); err != nil {
+		return err
+	}
+	if s.read("models.grant") != "" && s.read("models.provider") != "" && rt.CredentialReady(s.Name, id) == nil {
+		return nil
+	}
+	if err := rt.SetRule(s.Name, litellm.Rule, nil); err != nil {
+		return err
+	}
+	rt.DetachCredential(s.Name, id) // not attached on a first run
+	gt := litellm.GrantType(tokenURL(), tokenAudience, modelClients)
+	if err := rt.ImportCredentialType(gt); err != nil {
+		return err
+	}
+	if err := rt.BindGrant(id, gt.ID); err != nil {
+		return err
+	}
+	if err := rt.AttachCredential(s.Name, id); err != nil {
+		return err
+	}
+	if err := s.write("models.provider", id, 0o600); err != nil {
+		return err
+	}
+	if err := s.write("models.grant", "1", 0o600); err != nil {
+		return err
+	}
+	return rt.CredentialReady(s.Name, id)
+}
+
 // dropModelProvider takes the binding away; the rule that names it must be
 // gone or the sandbox deleted.
 func (s *Sandbox) dropModelProvider() error {
@@ -161,6 +234,8 @@ func (s *Sandbox) dropModelProvider() error {
 	}
 	rt.DetachCredential(s.Name, s.modelCredential()) // fails when the sandbox is gone
 	rt.UnbindCredential(s.modelCredential())
+	os.Remove(s.path("models.grant"))
+	os.Remove(s.path(tokenSecret))
 	return os.Remove(s.path("models.provider"))
 }
 
