@@ -62,6 +62,8 @@ type Runtime interface {
 	// BindCredential stores secret under id for type, exposed as env in the
 	// sandbox as a placeholder only.
 	BindCredential(id, typ, env, secret string) error
+	// BindGrant makes a binding of a type with a Grant: nothing is stored.
+	BindGrant(id, typ string) error
 	UnbindCredential(id string)
 	// RotateCredential replaces the secret of an existing binding.
 	RotateCredential(id, env, secret string) error

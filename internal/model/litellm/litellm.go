@@ -43,6 +43,24 @@ func KeyType() core.CredentialType {
 	}
 }
 
+// GrantType describes the same access without a stored key (ADR 0068): the
+// sandbox supervisor proves its identity at tokenEndpoint and gets the key
+// per request. It applies to the proxy's address and routes only.
+func GrantType(tokenEndpoint, audience string, binaries []string) core.CredentialType {
+	return core.CredentialType{
+		ID:                    "zero-model-grant",
+		DisplayName:           "zero model proxy key by identity",
+		Description:           "Key of one sandbox at zero's model proxy, granted per request to the sandbox's identity",
+		Category:              "inference",
+		Name:                  "access_token",
+		CredentialDescription: "Model proxy key",
+		Auth:                  "bearer",
+		Header:                "Authorization",
+		Binaries:              binaries,
+		Grant:                 &core.TokenGrant{TokenEndpoint: tokenEndpoint, Audience: audience, Host: core.SandboxHost, Port: Port, Rules: Routes},
+	}
+}
+
 const (
 	Port    = 18096
 	Rule    = "models"

@@ -24,6 +24,18 @@ type CredentialType struct {
 	Auth, Header                           string   // Auth: "basic" | "bearer"
 	Hosts                                  []string // hosts the credential may reach
 	Binaries                               []string // programs that may use it
+	// Grant set: the credential is not stored. The sandbox supervisor asks
+	// TokenEndpoint for it per request and proves itself with its identity
+	// (ADR 0068). It then applies to Host:Port with Rules, not to Hosts.
+	Grant *TokenGrant
+}
+
+// TokenGrant says where a granted credential comes from and where it goes.
+type TokenGrant struct {
+	TokenEndpoint, Audience string
+	Host                    string
+	Port                    int
+	Rules                   []EgressRule
 }
 
 // Egress is one thing the sandbox may reach.
