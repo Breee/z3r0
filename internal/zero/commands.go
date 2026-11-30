@@ -120,6 +120,9 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 				return 0, err
 			}
 		}
+		if err := s.syncForgeBinding(); err != nil {
+			return 0, err
+		}
 		revoked := s.forge() != nil && s.read("forge.id") == ""
 		if err := s.renewForge(pol.Capabilities, ch.caps || repaths || retools || revoked); err != nil {
 			return 0, err
@@ -134,7 +137,7 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 				fmt.Fprintf(out, "%s access: rotated (%s%s)\n", f.Name(), strings.Join(s.forgePaths(), ", "), tools)
 			}
 		}
-		if s.forge() != nil && !core.FileExists(s.path("forge.rule")) {
+		if s.forge() != nil && !s.forgeGrant() && !core.FileExists(s.path("forge.rule")) {
 			fmt.Fprintln(out, "GitLab: this sandbox can reach the whole GitLab host, not only its projects, until: zero rm && zero up")
 		}
 		if err := s.saveApproved(pol); err != nil {
@@ -295,11 +298,15 @@ func (s *Sandbox) create() error {
 	if prov != "" {
 		creds = append(creds, prov)
 		env = s.forge().Env()
-		if err := s.forgePolicyFile(base, prov); err != nil {
-			return err
-		}
-		if err := s.write("forge.rule", "1", 0o600); err != nil {
-			return err
+		if s.forgeGrant() {
+			env = append(env, s.forge().TokenEnv()+"="+modelGrantWord)
+		} else {
+			if err := s.forgePolicyFile(base, prov); err != nil {
+				return err
+			}
+			if err := s.write("forge.rule", "1", 0o600); err != nil {
+				return err
+			}
 		}
 	}
 	// With the model proxy the sandbox gets no provider login of its own.

@@ -95,3 +95,27 @@ func TestProfileYAMLGrant(t *testing.T) {
 		t.Errorf("a granted credential has no env var:\n%s", out)
 	}
 }
+
+func TestProfileYAMLGrantEndpoints(t *testing.T) {
+	out, err := openshell.ProfileYAML(core.CredentialType{
+		ID: "zero-gitlab-grant-test", DisplayName: "t", Description: "t", Category: "source_control",
+		Name: "access_token", CredentialDescription: "t", Auth: "bearer", Header: "Authorization",
+		Binaries: []string{"/usr/bin/git", "/usr/lib/git-core/git-remote-http"},
+		Grant: &core.TokenGrant{
+			TokenEndpoint: "http://127.0.0.1:18095/token/forge", Audience: "zero-cp",
+			Endpoints: []core.GrantEndpoint{
+				{Host: "host.openshell.internal", Port: 18095, Rules: []core.EgressRule{{Method: "GET", Path: "/**"}, {Method: "POST", Path: "/**"}}},
+				{Host: "gitlab.com", Port: 443, EncodedSlash: true, Rules: []core.EgressRule{{Method: "GET", Path: "/api/v4/projects/1"}}},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"token_endpoint: http://127.0.0.1:18095/token/forge", "host.openshell.internal", "port: 18095",
+		"gitlab.com", "allow_encoded_slash: true", "/api/v4/projects/1", "git-remote-http"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("profile lacks %q:\n%s", want, out)
+		}
+	}
+}

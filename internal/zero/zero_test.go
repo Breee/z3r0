@@ -210,6 +210,39 @@ func TestGateSeveralRepos(t *testing.T) {
 	}
 }
 
+func TestGateGrantIdentity(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	dir := filepath.Join(core.StateRoot(), "zero-team")
+	os.MkdirAll(dir, 0o700)
+	key := strings.Repeat("ab", 16)
+	tok := "glpat-gate-grant-test"
+	for k, v := range map[string]string{"gate.key": key, "forge": "gitlab", "forge.path": "g/api\n", forgeSecret: tok} {
+		os.WriteFile(filepath.Join(dir, k), []byte(v), 0o600)
+	}
+	req := func(path, auth string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/s/"+key+path, nil)
+		if auth != "" {
+			r.Header.Set("Authorization", auth)
+		}
+		w := httptest.NewRecorder()
+		gateHandler(w, r)
+		return w
+	}
+	if w := req("/g/api.git/info/refs?service=git-upload-pack", ""); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "identity of the sandbox") {
+		t.Errorf("no bearer: status %d body %q", w.Code, w.Body)
+	}
+	if w := req("/g/api.git/info/refs?service=git-upload-pack", "Bearer other"); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "identity of the sandbox") {
+		t.Errorf("wrong bearer: status %d body %q", w.Code, w.Body)
+	}
+	if w := req("/g/other.git/info/refs?service=git-upload-pack", "Bearer "+tok); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "fetch and push") {
+		t.Errorf("outside repo: status %d body %q", w.Code, w.Body)
+	}
+	logb, _ := os.ReadFile(filepath.Join(dir, "gate.log"))
+	if !strings.Contains(string(logb), `"decision":"refused"`) || !strings.Contains(string(logb), "identity of the sandbox") {
+		t.Errorf("gate.log missing identity refuse: %s", logb)
+	}
+}
+
 func TestGateLimits(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	dir := filepath.Join(core.StateRoot(), "zero-team")

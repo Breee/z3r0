@@ -26,16 +26,22 @@ type CredentialType struct {
 	Binaries                               []string // programs that may use it
 	// Grant set: the credential is not stored. The sandbox supervisor asks
 	// TokenEndpoint for it per request and proves itself with its identity
-	// (ADR 0068). It then applies to Host:Port with Rules, not to Hosts.
+	// (ADR 0068). It then applies to the grant's Endpoints, not to Hosts.
 	Grant *TokenGrant
 }
 
 // TokenGrant says where a granted credential comes from and where it goes.
 type TokenGrant struct {
 	TokenEndpoint, Audience string
-	Host                    string
-	Port                    int
-	Rules                   []EgressRule
+	Endpoints               []GrantEndpoint
+}
+
+// GrantEndpoint is one address a granted credential goes to.
+type GrantEndpoint struct {
+	Host         string
+	Port         int
+	Rules        []EgressRule
+	EncodedSlash bool
 }
 
 // Egress is one thing the sandbox may reach.

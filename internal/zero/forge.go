@@ -1,6 +1,8 @@
 package zero
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -177,6 +179,48 @@ func (s *Sandbox) forgeSynced() { os.Remove(s.path("forge.stale")) }
 
 func (s *Sandbox) forgeProvider(f core.ForgeHost) string { return s.Name + "-" + f.Name() }
 
+func (s *Sandbox) forgeGrant() bool { return identityOn() && !isVM(s.gw) }
+
+func forgeGrantType(f core.ForgeHost, paths []string) (core.CredentialType, error) {
+	allow, _, err := f.Egress(paths)
+	if err != nil {
+		return core.CredentialType{}, err
+	}
+	endpoints := []core.GrantEndpoint{{
+		Host: gateHost, Port: gatePort,
+		Rules: []core.EgressRule{{Method: "GET", Path: "/**"}, {Method: "POST", Path: "/**"}},
+	}}
+	api := make([]core.EgressRule, 0, len(allow))
+	for _, r := range allow {
+		if strings.HasPrefix(r.Path, "/api/") {
+			api = append(api, r)
+		}
+	}
+	if len(api) > 0 {
+		endpoints = append(endpoints, core.GrantEndpoint{Host: f.Host(), Port: 443, Rules: api, EncodedSlash: true})
+	}
+	h := sha256.New()
+	for _, e := range endpoints {
+		fmt.Fprintf(h, "%s\n%d\n%v\n", e.Host, e.Port, e.EncodedSlash)
+		for _, r := range e.Rules {
+			fmt.Fprintf(h, "%s %s %v\n", r.Method, r.Path, r.Query)
+		}
+	}
+	return core.CredentialType{
+		ID:                    "zero-" + f.Name() + "-grant-" + hex.EncodeToString(h.Sum(nil)[:8]),
+		DisplayName:           "zero " + f.Name() + " token by identity",
+		Description:           "Per-sandbox " + f.Name() + " token granted to the sandbox's identity",
+		Category:              "source_control",
+		Name:                  "access_token",
+		CredentialDescription: "token minted for this workspace and granted per request",
+		Auth:                  "bearer",
+		Header:                "Authorization",
+		Binaries:              forgeBinaries,
+		Grant: &core.TokenGrant{TokenEndpoint: fmt.Sprintf("http://127.0.0.1:%d/token/forge", gatePort), Audience: tokenAudience,
+			Endpoints: endpoints},
+	}, nil
+}
+
 // setupForge mints a token for origin's forge and stores it as an OpenShell
 // provider. It returns the provider name, or "" when origin is on no known forge.
 func (s *Sandbox) setupForge(caps []string) (string, error) {
@@ -191,8 +235,10 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 	if err := f.LoggedIn(); err != nil {
 		return "", err
 	}
-	if err := importProfile(f); err != nil {
-		return "", err
+	if !s.forgeGrant() {
+		if err := importProfile(f); err != nil {
+			return "", err
+		}
 	}
 	// A leftover token from a failed create is revoked before minting anew.
 	if err := s.revokeForge(); err != nil {
@@ -205,8 +251,6 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// The state names the forge before a token exists, so zero rm finds
-	// the token of a setup that stopped half way.
 	for k, v := range map[string]string{"forge": f.Name(), "forge.host": f.Host()} {
 		if err := s.write(k, v, 0o600); err != nil {
 			return "", err
@@ -217,7 +261,6 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 		return "", fmt.Errorf("%s: %w", f.Name(), err)
 	}
 	if err := s.recordToken(id); err != nil {
-		// The id is lost: revoke at once, the label would find it later.
 		f.Revoke(id)
 		return "", err
 	}
@@ -225,6 +268,25 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 		return "", err
 	}
 	prov := s.forgeProvider(f)
+	if s.forgeGrant() {
+		if err := s.write(forgeSecret, tok, 0o600); err != nil {
+			return "", err
+		}
+		gt, err := forgeGrantType(f, paths)
+		if err != nil {
+			return "", err
+		}
+		if err := rt.ImportCredentialType(gt); err != nil {
+			return "", err
+		}
+		if err := rt.BindGrant(prov, gt.ID); err != nil {
+			return "", err
+		}
+		if err := s.write("forge.grant", gt.ID, 0o600); err != nil {
+			return "", err
+		}
+		return prov, nil
+	}
 	if err := rt.BindCredential(prov, f.CredentialType().ID, f.TokenEnv(), tok); err != nil {
 		return "", err
 	}
@@ -287,6 +349,10 @@ func (s *Sandbox) revokeForge() error {
 	}
 	rt.UnbindCredential(s.forgeProvider(f))
 	os.Remove(s.path("forge.id"))
+	os.Remove(s.path("forge.grant"))
+	if err := os.Remove(s.path(forgeSecret)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	return nil
 }
 
@@ -338,10 +404,16 @@ func (s *Sandbox) pauseForge() error {
 		return err
 	}
 	if id == "" {
+		if err := os.Remove(s.path(forgeSecret)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 		return nil
 	}
 	if err := f.Revoke(id); err != nil {
 		return fmt.Errorf("revoke %s token %s: %w", f.Name(), id, err)
+	}
+	if err := os.Remove(s.path(forgeSecret)); err != nil && !os.IsNotExist(err) {
+		return err
 	}
 	return os.Remove(s.path("forge.id"))
 }
@@ -360,6 +432,13 @@ func (s *Sandbox) resumeForge(caps []string) error {
 	tok, id, err := s.mint(f, paths, perms)
 	if err != nil {
 		return fmt.Errorf("%s: %w", f.Name(), err)
+	}
+	if s.forgeGrant() || s.read("forge.grant") != "" {
+		if err := s.write(forgeSecret, tok, 0o600); err != nil {
+			f.Revoke(id)
+			return err
+		}
+		return s.recordToken(id)
 	}
 	if err := rt.RotateCredential(s.forgeProvider(f), f.TokenEnv(), tok); err != nil {
 		f.Revoke(id)
@@ -393,6 +472,22 @@ func (s *Sandbox) renewForge(caps []string, force bool) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", f.Name(), err)
 	}
+	if s.forgeGrant() {
+		if err := s.write(forgeSecret, tok, 0o600); err != nil {
+			f.Revoke(nid)
+			return err
+		}
+		if err := s.recordToken(nid); err != nil {
+			return err
+		}
+		if id == "" {
+			return nil
+		}
+		if err := f.Revoke(id); err != nil {
+			return fmt.Errorf("revoke old %s token %s: %w", f.Name(), id, err)
+		}
+		return nil
+	}
 	probe := "printf %s \"$" + f.TokenEnv() + "\""
 	before, err := s.ssh(probe)
 	if err != nil {
@@ -406,8 +501,6 @@ func (s *Sandbox) renewForge(caps []string, force bool) error {
 	if err := s.recordToken(nid); err != nil {
 		return err
 	}
-	// The sandbox polls provider revisions; keep the old token valid until new
-	// sessions resolve the new placeholder.
 	for i := 0; ; i++ {
 		if now, err := s.ssh(probe); err == nil && now != before {
 			break
@@ -466,6 +559,133 @@ func revokeOrphans(f core.ForgeHost) error {
 	return nil
 }
 
+// syncForgeBinding switches a running sandbox between a stored forge
+// credential and a grant (ADR 0070) when the identity part is toggled.
+func (s *Sandbox) syncForgeBinding() error {
+	if s.forge() == nil {
+		return nil
+	}
+	if s.forgeGrant() {
+		return s.bindForgeGrant()
+	}
+	if s.read("forge.grant") == "" {
+		return nil
+	}
+	return s.bindForgeStored()
+}
+
+func (s *Sandbox) bindForgeGrant() error {
+	f := s.forge()
+	if f == nil {
+		return nil
+	}
+	if core.FileExists(s.path("forge.rule")) {
+		if err := rt.SetRule(s.Name, forgeRule, nil); err != nil {
+			return err
+		}
+		os.Remove(s.path("forge.rule"))
+	}
+	if s.read(forgeSecret) == "" {
+		if err := s.renewForge(strings.Fields(s.read("caps")), true); err != nil {
+			return err
+		}
+	}
+	gt, err := forgeGrantType(f, s.forgePaths())
+	if err != nil {
+		return err
+	}
+	prov := s.forgeProvider(f)
+	if s.read("forge.grant") == gt.ID && rt.CredentialReady(s.Name, prov) == nil {
+		return nil
+	}
+	rt.DetachCredential(s.Name, prov)
+	if err := rt.ImportCredentialType(gt); err != nil {
+		return err
+	}
+	if err := rt.BindGrant(prov, gt.ID); err != nil {
+		return err
+	}
+	if err := rt.AttachCredential(s.Name, prov); err != nil {
+		return err
+	}
+	if err := s.write("forge.grant", gt.ID, 0o600); err != nil {
+		return err
+	}
+	if err := rt.CredentialReady(s.Name, prov); err != nil {
+		return err
+	}
+	if err := s.forgeDummyEnv(); err != nil {
+		return err
+	}
+	return s.reconfigureRemotes()
+}
+
+func (s *Sandbox) bindForgeStored() error {
+	f := s.forge()
+	tok := s.read(forgeSecret)
+	if f == nil || tok == "" {
+		return fmt.Errorf("cannot leave identity grant: no forge token in state; recreate: zero rm && zero up")
+	}
+	prov := s.forgeProvider(f)
+	rt.DetachCredential(s.Name, prov)
+	rt.UnbindCredential(prov)
+	os.Remove(s.path("forge.grant"))
+	if err := importProfile(f); err != nil {
+		return err
+	}
+	if err := rt.BindCredential(prov, f.CredentialType().ID, f.TokenEnv(), tok); err != nil {
+		return err
+	}
+	if err := rt.AttachCredential(s.Name, prov); err != nil {
+		return err
+	}
+	rule, err := forgePolicy(f, prov, s.forgePaths())
+	if err != nil {
+		return err
+	}
+	if err := rt.SetRule(s.Name, forgeRule, rule); err != nil {
+		return err
+	}
+	if err := s.write("forge.rule", "1", 0o600); err != nil {
+		return err
+	}
+	os.Remove(s.path(forgeSecret))
+	if err := rt.CredentialReady(s.Name, prov); err != nil {
+		return err
+	}
+	return s.reconfigureRemotes()
+}
+
+func (s *Sandbox) forgeDummyEnv() error {
+	f := s.forge()
+	if f == nil {
+		return nil
+	}
+	line := "export " + f.TokenEnv() + "=" + modelGrantWord
+	_, err := s.ssh("grep -qxF " + core.ShellQuote(line) + " \"$HOME/.profile\" 2>/dev/null || echo " + core.ShellQuote(line) + " >> \"$HOME/.profile\"")
+	return err
+}
+
+func (s *Sandbox) reconfigureRemotes() error {
+	_, byTop, err := s.dirForge()
+	if err != nil {
+		return err
+	}
+	for _, top := range s.repos() {
+		path := byTop[top]
+		if path == "" {
+			continue
+		}
+		if _, err := s.ssh("test -d " + core.ShellQuote(sandboxDir(top))); err != nil {
+			continue
+		}
+		if err := s.configureRemote(top, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // configureRemote points origin of the checkout of top at https and makes git
 // send the placeholder from the token env; the proxy substitutes the token.
 func (s *Sandbox) configureRemote(top, path string) error {
@@ -473,11 +693,26 @@ func (s *Sandbox) configureRemote(top, path string) error {
 	if f == nil || path == "" {
 		return nil
 	}
-	helper := fmt.Sprintf(`!f() { echo username=%s; echo "password=$%s"; }; f`, f.GitUser(), f.TokenEnv())
 	push, err := s.gateURL(path)
 	if err != nil {
 		return err
 	}
+	if s.forgeGrant() {
+		script := "cd " + core.ShellQuote(sandboxDir(top)) + " && " +
+			"git remote set-url origin " + core.ShellQuote(push) + " && " +
+			"git config --unset-all remote.origin.pushurl || true && " +
+			"git config --unset-all credential.helper || true"
+		for _, k := range []string{"user.name", "user.email"} {
+			if v, err := core.Sh("git", "-C", top, "config", k); err == nil && strings.TrimSpace(v) != "" {
+				script += " && git config " + k + " " + core.ShellQuote(strings.TrimSpace(v))
+			}
+		}
+		if _, err := s.ssh(script); err != nil {
+			return fmt.Errorf("configure %s remote: %w", f.Name(), err)
+		}
+		return nil
+	}
+	helper := fmt.Sprintf(`!f() { echo username=%s; echo "password=$%s"; }; f`, f.GitUser(), f.TokenEnv())
 	script := "cd " + core.ShellQuote(sandboxDir(top)) + " && " +
 		"git remote set-url origin " + core.ShellQuote("https://"+f.Host()+"/"+path+".git") + " && " +
 		"git config remote.origin.pushurl " + core.ShellQuote(push) + " && " +

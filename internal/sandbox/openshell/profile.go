@@ -34,6 +34,7 @@ type profileEndpoint struct {
 	Protocol    string        `yaml:"protocol"`
 	Access      string        `yaml:"access,omitempty"`
 	Enforcement string        `yaml:"enforcement"`
+	EncSlash    bool          `yaml:"allow_encoded_slash,omitempty"`
 	Rules       []profileRule `yaml:"rules,omitempty"`
 }
 
@@ -73,11 +74,14 @@ func ProfileYAML(t core.CredentialType) ([]byte, error) {
 		// withdrawn grant ends at once (PoC 42).
 		p.Credentials[0].TokenGrant = &profileGrant{"client_credentials", g.TokenEndpoint, g.Audience,
 			"urn:ietf:params:oauth:client-assertion-type:jwt-spiffe", "0s"}
-		e := profileEndpoint{Host: g.Host, Port: g.Port, Protocol: "rest", Enforcement: "enforce"}
-		for _, r := range g.Rules {
-			e.Rules = append(e.Rules, profileRule{r.Matcher()})
+		p.Endpoints = nil
+		for _, ge := range g.Endpoints {
+			e := profileEndpoint{Host: ge.Host, Port: ge.Port, Protocol: "rest", Enforcement: "enforce", EncSlash: ge.EncodedSlash}
+			for _, r := range ge.Rules {
+				e.Rules = append(e.Rules, profileRule{r.Matcher()})
+			}
+			p.Endpoints = append(p.Endpoints, e)
 		}
-		p.Endpoints = []profileEndpoint{e}
 	}
 	return yaml.Marshal(p)
 }
