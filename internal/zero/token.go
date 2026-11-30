@@ -28,6 +28,7 @@ import (
 const (
 	tokenAudience = "zero-cp"
 	tokenSecret   = "models.secret"
+	forgeSecret   = "forge.secret"
 )
 
 func tokenURL() string { return fmt.Sprintf("http://127.0.0.1:%d/token", gatePort) }
@@ -181,7 +182,9 @@ func tokenRecord(dir, spiffeID, decision, reason string) {
 	})
 }
 
-func tokenHandler(w http.ResponseWriter, r *http.Request) {
+// tokenHandler grants one kept credential of the sandbox that proves its
+// identity: file is the state file that holds it, what names it in the record.
+func tokenHandler(w http.ResponseWriter, r *http.Request, file, what string) {
 	deny := func(dir, id, reason string) {
 		tokenRecord(dir, id, "refused", reason)
 		w.Header().Set("Content-Type", "application/json")
@@ -203,12 +206,12 @@ func tokenHandler(w http.ResponseWriter, r *http.Request) {
 		deny("", id, "no sandbox of zero has this identity")
 		return
 	}
-	secret := readState(dir, tokenSecret)
+	secret := readState(dir, file)
 	if secret == "" {
 		deny(dir, id, "no credential kept for this sandbox")
 		return
 	}
-	tokenRecord(dir, id, "granted", "model proxy key")
+	tokenRecord(dir, id, "granted", what)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"access_token": secret, "token_type": "Bearer", "expires_in": 60})
 }

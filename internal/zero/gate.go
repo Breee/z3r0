@@ -109,6 +109,7 @@ type gateSession struct {
 	name, state, upstream string
 	repos                 []string // /<group/project>.git of every workspace repo
 	ciRun                 bool     // capability ci.run: pipelines start on push
+	fetch                 bool     // the gate holds the forge token: it serves fetch too (ADR 0070)
 	mrCreate              bool     // capability gitlab.mr.create: merge_request.* push options pass
 }
 
@@ -139,7 +140,7 @@ func gateLookup(key string) *gateSession {
 		}
 		caps := strings.Fields(read("caps"))
 		return &gateSession{filepath.Base(dir), dir, "https://" + f.Host(), repos,
-			slices.Contains(caps, core.CapCIRun), slices.Contains(caps, core.CapMRCreate)}
+			slices.Contains(caps, core.CapCIRun), false, slices.Contains(caps, core.CapMRCreate)}
 	}
 	return nil
 }
@@ -202,8 +203,12 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintln(w, serveGreeting)
 		return
 	}
-	if r.URL.Path == "/token" {
-		tokenHandler(w, r)
+	switch r.URL.Path {
+	case "/token":
+		tokenHandler(w, r, tokenSecret, "model proxy key")
+		return
+	case "/token/forge":
+		tokenHandler(w, r, forgeSecret, "forge token")
 		return
 	}
 	rest, ok := strings.CutPrefix(r.URL.Path, "/s/")
@@ -217,6 +222,18 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rest = "/" + rest
+	// With the identity part the sandbox holds no forge token: the request
+	// carries the one zero-cp granted to its identity, and the gate hands it
+	// to the forge itself (ADR 0070).
+	if tok := readState(gs.state, forgeSecret); tok != "" {
+		got, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if subtle.ConstantTimeCompare([]byte(got), []byte(tok)) != 1 {
+			gateRefuse(w, r, gs, key, rest, "the request does not carry the identity of the sandbox")
+			return
+		}
+		r.SetBasicAuth("oauth2", tok)
+		gs.fetch = true
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), pushTimeout)
 	defer cancel()
 	r = r.WithContext(ctx)
@@ -230,6 +247,9 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.Method == http.MethodGet && op == "info/refs" && r.URL.Query().Get("service") == "git-receive-pack":
+		proxy.ServeHTTP(w, r)
+	case gs.fetch && r.Method == http.MethodGet && op == "info/refs" && r.URL.Query().Get("service") == "git-upload-pack",
+		gs.fetch && r.Method == http.MethodPost && op == "git-upload-pack":
 		proxy.ServeHTTP(w, r)
 	case r.Method == http.MethodPost && op == "git-receive-pack":
 		free, ok := pushSlot(gs.name)
