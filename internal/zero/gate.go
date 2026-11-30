@@ -30,8 +30,9 @@ import (
 // The push gate (L4, #95) is a git smart-HTTP proxy on the host. Sandboxes
 // cannot push to the forge directly (provider profile deny rule); they push to
 // the gate, which forwards a push only if every ref update stays inside the
-// sandbox's session branches. It holds no credential: the Authorization header
-// (filled in by the supervisor) is passed through.
+// sandbox's session branches. With the identity part off, the Authorization
+// header (filled in by the supervisor) is passed through. With it on, the
+// gate holds the forge token and serves fetch too (ADR 0070).
 //
 // One gate serves all sandboxes: the port is fixed because the provider
 // profile that declares the endpoint is shared. A sandbox is identified by the
@@ -250,6 +251,7 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		proxy.ServeHTTP(w, r)
 	case gs.fetch && r.Method == http.MethodGet && op == "info/refs" && r.URL.Query().Get("service") == "git-upload-pack",
 		gs.fetch && r.Method == http.MethodPost && op == "git-upload-pack":
+		gateRecord(gs, gate.Update{Ref: op}, "allow", r.Method+" "+op)
 		proxy.ServeHTTP(w, r)
 	case r.Method == http.MethodPost && op == "git-receive-pack":
 		free, ok := pushSlot(gs.name)
@@ -365,7 +367,11 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		proxy.ServeHTTP(w, r)
 	default:
-		gateRefuse(w, r, gs, key, rest, "the gate only serves pushes to "+strings.Join(gs.repos, ", "))
+		what := "pushes"
+		if gs.fetch {
+			what = "fetch and push"
+		}
+		gateRefuse(w, r, gs, key, rest, "the gate only serves "+what+" of "+strings.Join(gs.repos, ", "))
 	}
 }
 

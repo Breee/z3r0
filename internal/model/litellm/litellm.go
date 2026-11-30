@@ -57,7 +57,7 @@ func GrantType(tokenEndpoint, audience string, binaries []string) core.Credentia
 		Auth:                  "bearer",
 		Header:                "Authorization",
 		Binaries:              binaries,
-		Grant:                 &core.TokenGrant{TokenEndpoint: tokenEndpoint, Audience: audience, Host: core.SandboxHost, Port: Port, Rules: Routes},
+		Grant:                 &core.TokenGrant{TokenEndpoint: tokenEndpoint, Audience: audience, Endpoints: []core.GrantEndpoint{{Host: core.SandboxHost, Port: Port, Rules: Routes}}},
 	}
 }
 
