@@ -21,6 +21,8 @@ import (
 	"log"
 	"math/big"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -152,6 +154,8 @@ func main() {
 	gatewayKey := flag.String("gateway-key", "", "file with the key the gateway sends to /authz/ (PoC 14)")
 	keysDir := flag.String("keys", "", "directory with one key file per sandbox id; the key is granted as the token (PoC 42)")
 	signKey := flag.String("sign-key", "", "private SSH key that signs commits for a granted token on /sign (PoC 40)")
+	gitDir := flag.String("git", "", "directory with token and repos files per sandbox id for the git gate on /git/ (PoC 44)")
+	gitUpstream := flag.String("git-upstream", "https://gitlab.com", "forge the git gate passes to (PoC 44)")
 	flag.Parse()
 
 	keys, err := loadKeys(*jwks)
@@ -281,6 +285,38 @@ func main() {
 		sum := sha256.Sum256(payload)
 		decide(id, "allow", "sign: payload sha256 "+hex.EncodeToString(sum[:]))
 		w.Write(sig)
+	})
+	// Git gate (PoC 44). The forge token stays here: <git>/<sandbox id>/token, and the repos the
+	// sandbox may use in <git>/<sandbox id>/repos. The caller is named by its granted token.
+	// Fetch and push of those repos are passed to the forge with the token put in here.
+	http.HandleFunc("/git/", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		id := granted[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+		mu.Unlock()
+		if id == "" || !allowed(*allow, id) {
+			decide(id, "deny", "git: no granted token of a registered sandbox")
+			http.Error(w, "no granted token", http.StatusUnauthorized)
+			return
+		}
+		dir := filepath.Join(*gitDir, filepath.Base(id))
+		tok, err := os.ReadFile(filepath.Join(dir, "token"))
+		list, _ := os.ReadFile(filepath.Join(dir, "repos"))
+		rest := strings.TrimPrefix(r.URL.Path, "/git")
+		repo, op, _ := strings.Cut(rest, ".git/")
+		service := r.URL.Query().Get("service")
+		ok := (r.Method == http.MethodGet && op == "info/refs" && (service == "git-upload-pack" || service == "git-receive-pack")) ||
+			(r.Method == http.MethodPost && (op == "git-upload-pack" || op == "git-receive-pack"))
+		if err != nil || !ok || !slices.Contains(strings.Fields(string(list)), repo+".git") {
+			decide(id, "deny", "git: "+r.Method+" "+rest+" is outside the workspace")
+			http.Error(w, "outside the workspace", http.StatusForbidden)
+			return
+		}
+		up, _ := url.Parse(*gitUpstream)
+		proxy := httputil.NewSingleHostReverseProxy(up)
+		r.URL.Path, r.Host = rest, up.Host
+		r.SetBasicAuth("oauth2", strings.TrimSpace(string(tok)))
+		decide(id, "allow", "git: "+r.Method+" "+rest+" "+service)
+		proxy.ServeHTTP(w, r)
 	})
 	// Test upstream: accepts only a granted token and never echoes it back.
 	http.HandleFunc("GET /protected", func(w http.ResponseWriter, r *http.Request) {
