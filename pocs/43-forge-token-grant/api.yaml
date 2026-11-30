@@ -1,0 +1,29 @@
+id: zero-forge-grant-poc-api
+display_name: zero forge grant PoC (api)
+description: Forge token for the API, sent as Bearer
+category: source_control
+credentials:
+  - name: access_token
+    description: Forge token for the API, sent as Bearer
+    required: true
+    auth_style: bearer
+    header_name: Authorization
+    token_grant:
+      grant_type: client_credentials
+      token_endpoint: http://127.0.0.1:18090/token
+      jwt_svid_audience: zero-cp
+      client_assertion_type: urn:ietf:params:oauth:client-assertion-type:jwt-spiffe
+      cache_ttl: 0s
+endpoints:
+  - host: FORGE_HOST
+    port: 443
+    path: /api/**
+    protocol: rest
+    enforcement: enforce
+    rules:
+      - allow: { method: GET, path: "**" }
+      - allow: { method: POST, path: "/**/git-upload-pack" }
+binaries:
+  - /usr/bin/curl
+  - /usr/bin/git
+  - /usr/lib/git-core/git-remote-https

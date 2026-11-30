@@ -1,0 +1,29 @@
+id: zero-forge-grant-poc-git
+display_name: zero forge grant PoC (git)
+description: Forge token for git over HTTPS, sent as a ready Basic value
+category: source_control
+credentials:
+  - name: access_token
+    description: Forge token for git over HTTPS, sent as a ready Basic value
+    required: true
+    auth_style: header
+    header_name: Authorization
+    token_grant:
+      grant_type: client_credentials
+      token_endpoint: http://127.0.0.1:18091/token
+      jwt_svid_audience: zero-cp
+      client_assertion_type: urn:ietf:params:oauth:client-assertion-type:jwt-spiffe
+      cache_ttl: 0s
+endpoints:
+  - host: FORGE_HOST
+    port: 443
+    path: GIT_PATH
+    protocol: rest
+    enforcement: enforce
+    rules:
+      - allow: { method: GET, path: "**" }
+      - allow: { method: POST, path: "/**/git-upload-pack" }
+binaries:
+  - /usr/bin/curl
+  - /usr/bin/git
+  - /usr/lib/git-core/git-remote-https
