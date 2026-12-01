@@ -77,6 +77,11 @@ func Doctor(out io.Writer) error {
 	} else {
 		check("zero-cp", "not running: systemctl --user start zero-cp (or zero up)")
 	}
+	if identityOn() {
+		check("identity part", identityProblem())
+	} else {
+		fmt.Fprintln(out, "na    identity part: off; to turn it on: sudo zero install --identity")
+	}
 
 	c, _ := loadConfig()
 	if hostLoginNeeded(c) {
@@ -111,6 +116,20 @@ func Doctor(out io.Writer) error {
 		return fmt.Errorf("%d check(s) failed", fails)
 	}
 	return nil
+}
+
+// identityProblem says what is wrong with the identity part (ADR 0068): its
+// server must answer and every installed runtime needs its agent.
+func identityProblem() string {
+	if _, err := spire("healthcheck"); err != nil {
+		return "the identity server does not answer; run: sudo zero install --identity"
+	}
+	for _, rt := range installedRuntimes() {
+		if _, err := identityAgent(rt); err != nil {
+			return err.Error()
+		}
+	}
+	return ""
 }
 
 // runtimeDriver is the compute driver the gateway of each runtime runs.
