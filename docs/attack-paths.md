@@ -30,7 +30,7 @@ Effort: what it takes to exploit the path, from least to most. Classified by jud
 | E4 | a foothold or preparation outside the sandbox (process on the host, published package or image, tampered provider) | malicious Go module |
 | E5 | an exploit or a bug in a dependency (kernel/container CVE, forge permission bug) | sandbox breakout |
 
-By effort: E1 P12 P30 P31 P34 P35 · E2 P02 P04 P06 P07 P08 P09 P15 P23 P25 P26 P27 · E3 P01 P05 P10 P13 P14 P16 P18 P36 P37 · E4 P11 P17 P21 P22 P24 P28 P29 P32 P33 · E5 P03 P19 P20.
+By effort: E1 P12 P30 P31 P34 P35 · E2 P02 P04 P06 P07 P08 P09 P15 P23 P25 P26 P27 · E3 P01 P05 P10 P13 P14 P16 P18 P36 P37 · E4 P11 P17 P21 P22 P24 P28 P29 P32 P33 P38 · E5 P03 P19 P20.
 
 "Practice: F1, C1, …" in a mitigation cell names the rules in [gitops-manifesto.md](gitops-manifesto.md) that close or narrow the path. They are practices of the team or platform, not controls zero enforces, unless the manifesto says so.
 P14 was E2 before the push gate added `ci.skip` (#102) and is E2 again where `ci.run` is approved; there the gate still skips the pipeline while the branch changes a pipeline definition file (#126, ADR 0045).
@@ -74,6 +74,7 @@ P14 was E2 before the push gate added `ci.skip` (#102) and is E2 again where `ci
 | <a id="p35"></a>P35 | low | E1 | Input directory content carries instructions | reasoning | 5 |
 | <a id="p36"></a>P36 | low | E3 | Repo bundle carries the stash into the sandbox | fixed #116 | 4 |
 | <a id="p37"></a>P37 | high | E3 | Merged gitops change points a lower environment at live data | reasoning | 4 |
+| <a id="p38"></a>P38 | med | E4 | With the identity part: a process of the login user reads the forge token zero keeps in its state | accepted | 4 |
 
 ## 2. Sandbox runtime and host
 
@@ -120,6 +121,7 @@ Recorded 2026-11-10 for the zero workflow, not proven unless noted. Recorded, no
 | P25 | high | Agent pushes to, force-pushes or deletes unprotected branches other than its session branch (token not branch-scoped) | Colleague work lost or tampered | tested 2026-11-23 (`tests/attacks/forge.sh`): refused; force-push on the own session branch stays possible | Push gate: only `zero/<name>` and below, no delete (ADR 0030); direct push to the forge blocked by policy. Force-push on the own session branch is not a gate matter (decided 2026-11-23): approvals are removed by new commits (F7). Practice: F1, F2, F7, Z1. | C43, #95 |
 | P36 | low | A repo directory is added while the agent runs; the bundle in `/tmp/.zero.bundle` was built with `--all` and carried `refs/stash` (a `git stash -u` holds untracked files such as `.env`); the agent copies the bundle before it is deleted | Stashed secrets readable by the agent | bundle content shown on the host (#116), sandbox side not run | fixed #116: bundle holds branches, tags and HEAD only Practice: G5, G6. | #116, spec §6.1 |
 | P37 | high | In a gitops repo the agent changes an allowed file of a lower environment (`qa/<service>/values.yaml`, extra manifests) so that the qa service uses live data: live database host, live secret reference, live bucket. The change looks like a normal config fix; a human merges it. The agent then reads live data through its qa read access (logs, config) | Live data reaches the agent and the model provider without any live access granted | reasoning only (2026-11-19) | open: path rules do not judge content; merge request review is the only control; candidate guards on the platform side: docs/scenarios/kubernetes-hardening.md (untested) zero's side: zero decides what is in the sandbox, not what a merged change does in a cluster; the control is the platform's (network policies, admission policies such as Kyverno or OPA), decision 2026-11-24, hardening from zero's side later. Practice: F9, C17, C18, G2, G3, G9, G10, D1, D2, D3, K3, K4, K6, K7, K8, K9, K10. | #124 |
+| P38 | med | With the identity part zero keeps each sandbox's forge token in a file of the login user (`forge.secret`, mode 0600) and zero-cp's gate adds it to fetch and push (ADR 0070). A process running as the login user reads it; before, the token lay in OpenShell's store under the system user | Access to the workspace's projects with the sandbox's permissions until the token ends (one to two days) | by design; from the sandbox tested 2026-12-01 (`tests/attacks/forge.sh`): gate without the granted token 403, token endpoint without the identity 401, token in no environment or file of the sandbox | token limited to the workspace's projects and the rules' permissions, revoked at `zero pause` / `zero rm`; the login user already holds the wider `glab` login | ADR 0070, #199 |
 
 ## 5. Gateway bind mounts and input directories
 
