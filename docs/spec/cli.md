@@ -16,6 +16,7 @@ Rules:
 - One spelling per action. There is no `zero up --opencode`.
 - The workspace comes from `-c`, else `ZERO_CONTEXT`, else the current directory, else the current context (workspaces spec, section 4).
 - A second run asks nothing.
+- The identity part is opt-in: `sudo zero install --identity` adds SPIRE and makes the gate hold each sandbox's forge token; without it zero keeps the old stored credentials path.
 
 `up`, `opencode`, `vscode`, `copilot`, `claude` and `run` take one of `--podman`, `--docker-rootless` or `--docker` for the runtime of a new workspace, which is kept until `zero rm` (#180); for `run` the flag is read only before the first word of the prompt. `web` takes no runtime flag (use `opencode --web`). Two runtime flags, or a runtime flag with `--vm`, are errors with exit 2. `zero install` takes the same flags to choose which runtimes to set up; on a terminal the first `sudo zero install` shows a screen with the runtimes found: space ticks, enter sets them up, esc cancels; the same screen then shows each step of the setup with a tick, and ends with what to type next; without a terminal it keeps the recorded set, else sets up every safe runtime found.
 

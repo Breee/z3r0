@@ -47,5 +47,5 @@ PoC 40 (#196, 27 checks pass, SPIRE 1.12.4, OpenShell 0.1.8 and 0.1.10 images, p
 - Commits appear under the human's account and email; the key title and zero-cp's record name the sandbox. An own agent account is #91.
 - Revocation takes up to the token lifetime.
 - zero-cp down: no credential, no signature. Fails closed.
-- Shown under podman and rootless Docker (PoC 40; the entry selectors differ per runtime). Not shown yet: model key and forge token from the grant inside zero (PoCs 09, 13 to 15 show the grant with test and tool credentials), which fine-grained permission lets a token add a signing key, a push gate rule that refuses unsigned commits, `zero trace`.
-- Not built. Building follows in #196.
+- Shown under podman and rootless Docker (PoC 40; the entry selectors differ per runtime). The git forge path is built in #199: zero-cp grants the workspace's GitLab token to the sandbox's SVID, and the gate adds it on fetch and push while keeping the secret in zero state. Not shown yet: model key and forge token from the grant inside zero (PoCs 09, 13 to 15 show the grant with test and tool credentials), which fine-grained permission lets a token add a signing key, a push gate rule that refuses unsigned commits, `zero trace`.
+- Commit signing through zero-cp is not yet designed. The identity part and the gate are built; the signing path remains a follow-up decision for #196 or a separate issue.
