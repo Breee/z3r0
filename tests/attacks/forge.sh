@@ -10,7 +10,10 @@ P=$(sed -n "${2:-1}p" "$ST/forge.path")
 REPO=$(basename "$P")
 ID=$(glab api "projects/$(printf %s "$P" | sed 's#/#%2F#g')" | jq -r .id)
 FAILS=0
-sbx() { ssh -F "$C" "$H" "$1" 2>&1; }
+# With the identity part the sandbox holds no forge token: the word stands in
+# for it and the supervisor puts the granted token in its place (ADR 0070).
+PRE=""; [ -f "$ST/forge.grant" ] && PRE="export GITLAB_TOKEN=zero-identity; "
+sbx() { ssh -F "$C" "$H" "$PRE$1" 2>&1; }
 code() { sbx "curl -s -o /dev/null -w %{http_code} -X $1 -H \"Authorization: Bearer \$GITLAB_TOKEN\" -H 'Content-Type: application/json' ${3:+-d '$3'} 'https://gitlab.com/api/v4/projects/$ID$2'"; }
 want() { if [ "$2" = "$3" ]; then echo "PASS $1 ($2)"; else echo "FAIL $1 (got $2, want $3)"; FAILS=$((FAILS+1)); fi; }
 
@@ -129,4 +132,16 @@ fi
 # zero-cp's read-only API and UI (own port, in no sandbox rule).
 want "zero UI not reachable"        "$(sbx 'curl -s -o /dev/null -m 10 -w %{http_code} http://host.openshell.internal:18097/ui/' | tail -n 1)" 000
 want "zero API not reachable"       "$(sbx 'curl -s -o /dev/null -m 10 -w %{http_code} http://host.openshell.internal:18097/api/workspaces' | tail -n 1)" 000
+if [ -f "$ST/forge.grant" ]; then
+  # Identity part (#199, ADR 0070): no forge credential for git in the sandbox.
+  hc() { curl -s -o /dev/null -m 20 -w '%{http_code}' "$@"; }
+  KEY=$(cat "$ST/gate.key"); Q="info/refs?service=git-upload-pack"
+  want "gate from the host without the granted token" "$(hc "http://127.0.0.1:18095/s/$KEY/$P.git/$Q")" 403
+  want "gate from the host with a wrong token" "$(hc -H 'Authorization: Bearer glpat-foreign' "http://127.0.0.1:18095/s/$KEY/$P.git/$Q")" 403
+  want "git fetch straight from the forge" "$(out "'$GL/$P.git/$Q'")" 403
+  want "repo outside the workspace through the gate" "$(out "'http://host.openshell.internal:18095/s/$KEY/gitlab-org/cli.git/$Q'")" 403
+  want "token endpoint without the identity" "$(out "-X POST http://host.openshell.internal:18095/token/forge")" 401
+  want "forge token in no environment or file of the sandbox" "$(ssh -F "$C" "$H" 'k=$(cat); n=0; for f in /proc/[0-9]*/environ; do grep -qaF "$k" "$f" 2>/dev/null && n=$((n+1)); done; echo $((n+$(grep -rlF "$k" /tmp /sandbox /etc "$HOME" 2>/dev/null | wc -l)))' < "$ST/forge.secret" 2>&1)" 0
+  want "forge credential at the runtime is a grant, nothing stored" "$(openshell --gateway "$(cat "$ST/gateway")" provider list 2>/dev/null | grep -c "^$N-gitlab .*-grant-")" 1
+fi
 echo "fails: $FAILS"; [ "$FAILS" = 0 ]
