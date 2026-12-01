@@ -164,7 +164,7 @@ func tokenSandbox(spiffeID string) string {
 	return ""
 }
 
-func tokenRecord(dir, spiffeID, decision, reason string) {
+func tokenRecord(dir, path, spiffeID, decision, reason string) {
 	log.Printf("token: %s %s: %s", decision, spiffeID, reason)
 	if dir == "" {
 		return
@@ -178,7 +178,7 @@ func tokenRecord(dir, spiffeID, decision, reason string) {
 	defer f.Close()
 	json.NewEncoder(f).Encode(map[string]string{
 		"time": time.Now().UTC().Format(time.RFC3339), "sandbox": filepath.Base(dir),
-		"identity": spiffeID, "path": "/token", "decision": decision, "reason": reason,
+		"identity": spiffeID, "path": path, "decision": decision, "reason": reason,
 	})
 }
 
@@ -186,7 +186,7 @@ func tokenRecord(dir, spiffeID, decision, reason string) {
 // identity: file is the state file that holds it, what names it in the record.
 func tokenHandler(w http.ResponseWriter, r *http.Request, file, what string) {
 	deny := func(dir, id, reason string) {
-		tokenRecord(dir, id, "refused", reason)
+		tokenRecord(dir, r.URL.Path, id, "refused", reason)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
 		w.Write([]byte(`{"error":"invalid_client"}`))
@@ -211,7 +211,7 @@ func tokenHandler(w http.ResponseWriter, r *http.Request, file, what string) {
 		deny(dir, id, "no credential kept for this sandbox")
 		return
 	}
-	tokenRecord(dir, id, "granted", what)
+	tokenRecord(dir, r.URL.Path, id, "granted", what)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"access_token": secret, "token_type": "Bearer", "expires_in": 60})
 }

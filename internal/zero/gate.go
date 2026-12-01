@@ -164,10 +164,15 @@ func gateRecord(gs *gateSession, u gate.Update, decision, reason string) {
 		return
 	}
 	defer f.Close()
-	json.NewEncoder(f).Encode(map[string]string{
+	rec := map[string]string{
 		"time": time.Now().UTC().Format(time.RFC3339), "sandbox": gs.name,
 		"ref": u.Ref, "old": u.Old, "new": u.New, "decision": decision, "reason": reason,
-	})
+	}
+	// The request carried the token granted to this identity (ADR 0070).
+	if id := readState(gs.state, "identity.id"); gs.fetch && id != "" {
+		rec["identity"] = identityID(id)
+	}
+	json.NewEncoder(f).Encode(rec)
 }
 
 // gateRefuse answers 403 and records the request: in the journal, and in the

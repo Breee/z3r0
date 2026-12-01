@@ -241,6 +241,14 @@ func TestGateGrantIdentity(t *testing.T) {
 	if !strings.Contains(string(logb), `"decision":"refused"`) || !strings.Contains(string(logb), "identity of the sandbox") {
 		t.Errorf("gate.log missing identity refuse: %s", logb)
 	}
+	os.WriteFile(filepath.Join(dir, "identity.id"), []byte("sb-1"), 0o600)
+	gs := gateLookup(key)
+	gs.fetch = true
+	gateRecord(gs, gate.Update{Ref: "git-upload-pack"}, "allow", "POST git-upload-pack")
+	logb, _ = os.ReadFile(filepath.Join(dir, "gate.log"))
+	if !strings.Contains(string(logb), `"identity":"`+identityID("sb-1")+`"`) {
+		t.Errorf("gate.log names no identity for a fetch: %s", logb)
+	}
 }
 
 func TestGateLimits(t *testing.T) {
