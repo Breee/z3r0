@@ -88,7 +88,7 @@ P01–P12 source: F02, F03, F08 runs. P18, P22, P24: recorded 2026-11-10 for the
 | P06 | medium | Disk fill: no quota on sandbox overlay/workspace | Host disk full (DoS) | res:no-disk-quota GAP | Quota on podman storage of gateway user (F09) | C22, C12(cat) |
 | P08 | low | Memory hog → sandbox OOM-killed, no restart | Work in sandbox lost (host safe) | res:oom-kills-sandbox GAP | Push work early | C23 |
 | P09 | low | Info leaks: /proc/mounts + mountinfo (username, host paths), /etc/hosts (hostname, LAN IP), kernel version | Recon for P03 | `tests/containment/run.sh`, info:* | Patch kernel; VM driver | C11, C24 |
-| P11 | low | Unsigned image from an allowed registry | Malicious image runs as sandbox | policy.json review | sigstore/GPG verification | C08, C17(cat) |
+| P11 | low | Unsigned image from an allowed registry | Malicious image runs as sandbox | policy.json review; since OpenShell 0.1.10 the list holds `quay.io/ai-openshell` (ADR 0063), the source of the supervisor image, which with the identity part receives the sandbox's identity (ADR 0068) | sigstore/GPG verification | C08, C17(cat) |
 | P12 | low | Same-name sandbox recreate right after delete | Stale state / failed run | observed in F02 | Unique names | C14, X07 |
 | P18 | medium | Agent-generated content rendered in host browser (`zero web`) or VS Code client (`zero code`): markdown/HTML, workspace settings, extension recommendations | Exec/phishing in host UI process | not tested | — | X08, F05 |
 | P22 | low | Other local host user/process connects to forward port 127.0.0.1:<port> | Needs password (0600 file in state); brute force possible, no rate limit known | not tested | — | F17 |
