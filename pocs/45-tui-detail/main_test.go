@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/exp/teatest/v2"
@@ -16,7 +17,7 @@ import (
 var sizes = [][2]int{{120, 30}, {80, 24}, {50, 18}}
 
 var scripts = []string{"list", "help", "overview", "access", "activity", "activity-paused",
-	"activity-back", "agent", "agent-wrap", "tabs-next", "tabs-prev", "back", "confirm",
+	"activity-back", "agent", "agent-wrap", "tabs-next", "tabs-prev", "tabs-shift", "agent-left", "back", "confirm",
 	"confirm-cancel", "confirm-wrong", "confirm-typed"}
 
 func state(t *testing.T) string {
@@ -58,12 +59,13 @@ func TestFramesFit(t *testing.T) {
 func TestStackAndTabs(t *testing.T) {
 	d := state(t)
 	want := map[string]string{
-		"overview":  "workspaces > developer > overview",
-		"tabs-next": "workspaces > developer > agent log",
-		"tabs-prev": "workspaces > developer > access",
-		"back":      "workspaces\n",
-		"help":      "workspaces > help",
-		"confirm":   "workspaces > developer > remove",
+		"overview":   "workspaces > developer > overview",
+		"tabs-next":  "workspaces > developer > agent log",
+		"tabs-prev":  "workspaces > developer > access",
+		"back":       "workspaces\n",
+		"tabs-shift": "workspaces > developer > agent log",
+		"help":       "workspaces > help",
+		"confirm":    "workspaces > developer > remove",
 	}
 	for s, w := range want {
 		m, _ := script(80, 24, s, d, false)
@@ -120,6 +122,24 @@ func TestKeyMapsFeedHelp(t *testing.T) {
 		}
 		if s == "activity" && strings.Contains(f, "w wrap") {
 			t.Error("disabled wrap binding shown on activity")
+		}
+	}
+}
+
+// left/right switch tabs and never reach the viewport.
+func TestArrowsSwitchTabs(t *testing.T) {
+	d := state(t)
+	m, _ := script(80, 24, "agent-left", d, false)
+	if m.tab != tabAgent || m.agent.vp.XOffset() != 0 {
+		t.Errorf("tab %d xoffset %d", m.tab, m.agent.vp.XOffset())
+	}
+	k := newDetailKeys()
+	if len(k.Tabs.Keys()) != len(k.Prev.Keys())+len(k.Next.Keys())+len(k.Tab.Keys()) {
+		t.Error("Tabs hint keys drift from Prev/Next/Tab")
+	}
+	for _, x := range []string{"[", "]"} {
+		if key.Matches(tea.KeyPressMsg{Code: rune(x[0]), Text: x}, k.Prev, k.Next, k.Tab) {
+			t.Errorf("%s still bound", x)
 		}
 	}
 }
