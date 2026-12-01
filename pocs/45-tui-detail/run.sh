@@ -12,6 +12,8 @@ cleanup() {
 }
 trap cleanup EXIT
 go build -o "$T/poc45" .
+S0=$T/state0
+"$T/poc45" mkstate "$S0"
 
 fails=0
 pass() { echo "PASS $1"; }
@@ -34,8 +36,20 @@ has "stack: enter opens detail" "$(frame 80 24 overview)" 'workspaces > develope
 has "stack: esc goes back" "$(frame 80 24 back)" '^ workspaces$'
 has "tabs: four tabs" "$(frame 80 24 overview)" '1 Overview.*2 Activity.*3 Agent log.*4 Access'
 has "tabs: 4 opens Access" "$(frame 80 24 access)" 'Grant: push to refs/heads/zero/\*'
-has "tabs: ] ] goes to agent log" "$(frame 80 24 tabs-next)" 'developer > agent log'
-has "tabs: [ wraps to access" "$(frame 80 24 tabs-prev)" 'developer > access'
+has "tabs: right, tab go to agent log" "$(frame 80 24 tabs-next)" 'developer > agent log'
+has "tabs: left wraps to access" "$(frame 80 24 tabs-prev)" 'developer > access'
+has "tabs: shift+tab twice to agent log" "$(frame 80 24 tabs-shift)" 'developer > agent log'
+has "tabs: left/right on agent keep text unscrolled" "$(frame 80 24 agent-left)" '│agent developer: started'
+has "help: lists left, right, 1-4" "$(frame 120 30 help-detail)" '←/shift+tab.*prev tab'
+has "help: lists next" "$(frame 120 30 help-detail)" '→/tab.*next tab'
+not "keys: no [ or ] hint" "$(frame 120 30 help-detail)" '\[ \|\] next'
+p=$(pty 'j|j|\r|\x1b[C|\x1b[C|\x1b[D|\t|\t|\x1b[Z|1|q' "$T/poc45" run "$S0")
+# The renderer redraws only changed cells, so check text unique to each tab.
+has "pty: right arrow to activity" "$p" 'following 40 lines'
+has "pty: right arrow to agent log" "$p" 'agent developer: step'
+has "pty: tab to access" "$p" 'Grant: push to refs/heads/zero'
+has "pty: 1 back to overview" "$p" 'Status: running'
+has "pty: exits 0" "$p" 'rc 0'
 
 # 3 header
 f=$(frame 120 30 activity)
@@ -79,7 +93,7 @@ not "confirm: wrong name no rm" "$f" 'would run'
 has "confirm: typed name runs rm" "$(frame 80 24 confirm-typed)" 'would run: zero -c developer rm'
 
 # 7 one key map
-has "keys: hint line from key map" "$(frame 80 24 activity)" 'esc back • \] next tab • 1-4 tab • G follow • ? help'
+has "keys: hint line from key map" "$(frame 80 24 activity)" 'esc back • ←/→ 1-4 tab • G follow • ? help'
 has "keys: help from key map" "$(frame 80 24 help)" 'enter open'
 
 # 8 sizes and NO_COLOR

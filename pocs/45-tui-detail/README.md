@@ -8,12 +8,12 @@ Can the k9s-style workspace screen get a detail view per workspace, with tabs, a
 
 ## Result (2026-12-01, bubbletea v2.2.0, lipgloss v2.1.1, bubbles v2.0.0, teatest/v2 v2.0.0-20261130135922-b3a3e23c3ccb)
 
-Yes, with fake state and a stand-in child. `run.sh`: 110 PASS, `fails: 0`. `gofmt -l` and `go vet` are clean.
+Yes, with fake state and a stand-in child. `run.sh`: 120 PASS, `fails: 0`. `gofmt -l` and `go vet` are clean.
 
 | # | Question | Result |
 |---|---|---|
 | 1 | View stack: list -> `enter` detail -> `esc` back; crumbs `workspaces > developer > activity` | yes |
-| 2 | Four tabs (Overview, Activity, Agent log, Access); `[` / `]` and `1`-`4` | yes |
+| 2 | Four tabs (Overview, Activity, Agent log, Access); `→`/`tab` next, `←`/`shift+tab` previous, `1`-`4`; one hint `←/→ 1-4 tab`; no `[` / `]` | yes |
 | 3 | Header: small logo (5x3 half blocks + `Z3R0`) left, info parts with a reason, key hints; narrow windows drop keys, then logo, then the block | yes |
 | 4 | Activity: live tail of `gate.log` (missing file, appends, truncation), viewport, 500-line cap, `paused` / `following`, `G`, decision as text and colour | yes |
 | 5 | Agent log: child started on first open of the tab, followed into a viewport, `w` wrap; group ended (SIGTERM) on `esc` and on quit; no process left | yes |
@@ -37,6 +37,7 @@ Yes, with fake state and a stand-in child. `run.sh`: 110 PASS, `fails: 0`. `gofm
 - Side effects stay out of Update: Update returns Cmds that call an `effects` interface (`Tail`, `Agent`, `Stop`). Tests use a no-op one. The runner owns the follower goroutine and the child (`Setsid`, pipe stdout/stderr, stdin `/dev/null`) and ends the group with `kill(-pgid)`.
 - The agent reader goroutine must stop sending when the view is left, or it blocks for ever on the channel. A `done` channel closed by `Stop` fixes it.
 - teatest v2 has no tagged release; `go get github.com/charmbracelet/x/exp/teatest/v2@main` gave the pseudo version above. Its go.mod needs bubbletea v2.0.0-rc.1; Go picks v2.2.0 and it builds and runs (`NewTestModel`, `Send`, `Type`, `WaitFor`, `FinalModel`). No replace needed.
+- Tab keys: `left`/`right` are matched before any key reaches the viewport, and only the scroll bindings (`up/down/k/j/pgup/pgdown`) are passed on, so the viewport never scrolls sideways (`XOffset` stays 0, checked in `main_test.go`). The one hint `←/→ 1-4 tab` is its own `key.Binding` whose keys are built from Prev, Next and Tab, so it cannot drift; the `?` help lists Prev, Next and Tab separately. In the pty, arrows arrive as `ESC [ C` / `ESC [ D` and shift+tab as `ESC [ Z`; bubbletea v2.2.0 reads them as `right`, `left`, `shift+tab`.
 - ptyrun output: the renderer only redraws changed cells, so checks must use text that is unique to the changed part (`paused (G to follow)`, not `paused`, which is also a workspace status).
 
 ## How to run

@@ -82,10 +82,12 @@ func (k listKeys) FullHelp() [][]key.Binding {
 
 type detailKeys struct {
 	Back, Prev, Next, Tab, Bottom, Wrap, Up, Down, Help, Quit key.Binding
+	// Tabs is the one hint for Prev, Next and Tab; its keys are theirs.
+	Tabs key.Binding
 }
 
 func (k detailKeys) ShortHelp() []key.Binding {
-	return []key.Binding{k.Back, k.Next, k.Tab, k.Bottom, k.Wrap, k.Help}
+	return []key.Binding{k.Back, k.Tabs, k.Bottom, k.Wrap, k.Help}
 }
 func (k detailKeys) FullHelp() [][]key.Binding {
 	return [][]key.Binding{{k.Back, k.Prev, k.Next, k.Tab}, {k.Up, k.Down, k.Bottom, k.Wrap}, {k.Help, k.Quit}}
@@ -114,10 +116,10 @@ func newListKeys() listKeys {
 }
 
 func newDetailKeys() detailKeys {
-	return detailKeys{
+	k := detailKeys{
 		Back:   b([]string{"esc"}, "esc", "back"),
-		Prev:   b([]string{"["}, "[", "prev tab"),
-		Next:   b([]string{"]"}, "]", "next tab"),
+		Prev:   b([]string{"left", "shift+tab"}, "←/shift+tab", "prev tab"),
+		Next:   b([]string{"right", "tab"}, "→/tab", "next tab"),
 		Tab:    b([]string{"1", "2", "3", "4"}, "1-4", "tab"),
 		Bottom: b([]string{"G", "end"}, "G", "follow"),
 		Wrap:   b([]string{"w"}, "w", "wrap"),
@@ -126,6 +128,12 @@ func newDetailKeys() detailKeys {
 		Help:   b([]string{"?"}, "?", "help"),
 		Quit:   b([]string{"q", "ctrl+c"}, "q", "quit"),
 	}
+	var all []string
+	for _, x := range []key.Binding{k.Prev, k.Next, k.Tab} {
+		all = append(all, x.Keys()...)
+	}
+	k.Tabs = b(all, "←/→ 1-4", "tab")
+	return k
 }
 
 func newConfirmKeys() confirmKeys {
@@ -1063,6 +1071,12 @@ func press(m model, keys ...string) model {
 			msg = tea.KeyPressMsg{Code: tea.KeyTab}
 		case "up":
 			msg = tea.KeyPressMsg{Code: tea.KeyUp}
+		case "left":
+			msg = tea.KeyPressMsg{Code: tea.KeyLeft}
+		case "right":
+			msg = tea.KeyPressMsg{Code: tea.KeyRight}
+		case "shift+tab":
+			msg = tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 		case "backspace":
 			msg = tea.KeyPressMsg{Code: tea.KeyBackspace}
 		default:
@@ -1115,6 +1129,8 @@ func script(w, h int, name, dir string, color bool) (model, bool) {
 	}
 	switch name {
 	case "list":
+	case "help-detail":
+		m = press(m, "enter", "?")
 	case "help":
 		m = press(m, "?")
 	case "overview":
@@ -1137,9 +1153,14 @@ func script(w, h int, name, dir string, color bool) (model, bool) {
 		m = feed(press(m, "enter", "3"), false, agentLines(2)...)
 		m = press(m, "w")
 	case "tabs-next":
-		m = press(m, "enter", "]", "]")
+		m = press(m, "enter", "right", "tab")
+	case "tabs-shift":
+		m = press(m, "enter", "shift+tab", "shift+tab")
+	case "agent-left":
+		m = feed(press(m, "enter", "3"), false, agentLines(2)...)
+		m = press(m, "left", "right")
 	case "tabs-prev":
-		m = press(m, "enter", "[")
+		m = press(m, "enter", "left")
 	case "back":
 		m = press(m, "enter", "2", "esc")
 	case "confirm":
