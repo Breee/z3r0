@@ -9,7 +9,7 @@ zero assumes that the agent can be turned against you: by a prompt hidden in an 
 ## What the agent has
 
 - a copy of the repositories and input directories of its workspace
-- network access to the workspace's projects on the GitLab host (API and git fetch, nothing else on that host), the model endpoint and the hosts in the [rules](../policy)
+- network access to the workspace's projects on the GitLab host (API and git fetch, nothing else on that host; with the identity part: the API only, git goes through the push gate), the model endpoint and the hosts in the [rules](../policy)
 - GitLab access for exactly the projects of the workspace, with the permissions of the rules, valid for one to two days (it ends at midnight UTC of the day after tomorrow) and renewed while the sandbox runs
 - one way to hand over work: `git push` to `zero/<workspace>`
 
@@ -19,6 +19,7 @@ zero assumes that the agent can be turned against you: by a prompt hidden in an 
 |---|---|
 | read your home directory, SSH keys or other repositories | it runs in an OpenShell sandbox with its own file system |
 | read its own GitLab access | the sandbox holds a placeholder; the real access is put into the request outside the sandbox |
+| fetch or push with the identity part without being the sandbox | zero keeps the GitLab access in its own state; the gate serves fetch and push of the workspace's repositories only to a request that carries the access granted to the sandbox's identity, and adds the access toward GitLab itself |
 | reach a host that is not allowed | all traffic passes the sandbox proxy; other hosts are blocked |
 | push to `main`, another branch or a tag, or delete a branch | the push gate allows `zero/<workspace>` and branches below it only; a direct push to GitLab is blocked |
 | start a pipeline with its code | the push gate adds `ci.skip` and refuses push options, unless the rules grant `ci.run` |
@@ -49,9 +50,14 @@ Text that `zero` prints from a sandbox (unpushed work, notes, error messages, `z
 | With the AI model service: it sees every prompt and holds the Copilot connection | a compromised service image reads both; it runs under Docker, a daemon with root rights. The image is pinned by digest | [ADR 0049](https://github.com/Breee/z3r0/blob/main/docs/adr/0049-zero-cp-is-the-one-front-door-one-config-file.md), [ADR 0051](https://github.com/Breee/z3r0/blob/main/docs/adr/0051-opt-in-parts-run-under-docker-until-podman-has-health-checks.md) |
 | GitLab MCP tools only with the AI model service | with it, the listed tools go through the service with an access of its own that stays on the host; no record per tool call; the access is renewed at `zero up` only. Without it the agent has no MCP tool | [ADR 0055](https://github.com/Breee/z3r0/blob/main/docs/adr/0055-workspace-tools-go-through-the-model-proxy-when-it-is-on.md), [#178](https://github.com/Breee/z3r0/issues/178) |
 
+## With the identity part
+
+With `zero install --identity` no GitLab access for git is stored in OpenShell or in the sandbox. `git fetch` and `git push` both go through the gate, and fetches are written to `gate.log` with the sandbox's identity. Without the identity part nothing changes. Git LFS is not covered. Sandboxes in a VM keep the stored access.
+
 ## Background
 
 - [Core security invariants](https://github.com/Breee/z3r0/blob/main/docs/architecture/02-core-security-invariants.md)
 - [Attack paths](https://github.com/Breee/z3r0/blob/main/docs/attack-paths.md)
 - [ADR 0030: push gate](https://github.com/Breee/z3r0/blob/main/docs/adr/0030-push-gate.md)
+- [ADR 0070: fetch and push through the gate with the identity part](https://github.com/Breee/z3r0/blob/main/docs/adr/0070-git-fetch-and-push-through-the-gate-with-the-identity-part.md)
 - [Known limitations](https://github.com/Breee/z3r0/blob/main/ai-docs/caveats.md)

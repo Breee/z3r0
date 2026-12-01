@@ -44,4 +44,4 @@ When OpenShell can place `Basic` from a grant (#198), fetch may go straight to t
 - All git traffic of a sandbox goes through one process of the login user. Large clones take its time and memory.
 - The token granted for the gate is a bearer value on the host's loopback between supervisor and zero-cp. The agent does not see it.
 - Git LFS is not covered. Not shown in PoC 44.
-- Not built yet (#199).
+- Built in #199: sandboxes of a container runtime; sandboxes in a VM keep the stored credential.
