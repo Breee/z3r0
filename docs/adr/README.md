@@ -72,3 +72,4 @@ MADR format. One file per decision: `NNNN-<slug>.md`, front matter `status`, `da
 | [68](0068-workload-identity-in-the-local-version-as-an-opt-in-part.md) | 2026-11-29 | Workload identity in the local version: SPIRE as an opt-in part, for credentials, requests and commits | Z-INV-1, Z-INV-3, Z-INV-4, Z-INV-6 |
 | [69](0069-image-checking-is-the-hosts-choice-zero-makes-it-one-switch.md) | 2026-11-29 | Image checking is the host owner's choice; zero pins its own images and makes the allowlist one switch (amends 28, 63) | Z-INV-5 |
 | [70](0070-git-fetch-and-push-through-the-gate-with-the-identity-part.md) | 2026-11-30 | With the identity part on, git fetch and push go through the gate, which holds the forge token | Z-INV-1, Z-INV-2, Z-INV-4, Z-INV-6 |
+| [72](0072-own-litellm-endpoint-behind-the-model-proxy.md) | 2026-12-02 | The user's own LiteLLM is an endpoint behind zero's model proxy: global config, key command, one entry per model | Z-INV-1, Z-INV-4 |
