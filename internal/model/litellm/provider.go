@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Breee/z3r0/internal/core"
@@ -26,6 +28,7 @@ type Proxy struct {
 	Tools     []string          // tools the key may call through ToolEntry
 	Renew     bool              // make a new key even if the old one would do
 	HadKey    bool              // a key was made before: its deletion must work
+	Endpoints []core.Endpoint   // the user's own LiteLLMs (ADR 0072)
 }
 
 var _ core.ModelProvider = Proxy{}
@@ -40,10 +43,13 @@ func (p Proxy) Check() []core.Check {
 	if len(p.KeyCmds) > 0 {
 		cs = append(cs, core.Check{Name: "AI model service: provider keys", Problem: ProviderKeysProblem(p.KeyCmds)})
 	}
+	if len(p.Endpoints) > 0 {
+		cs = append(cs, core.Check{Name: "AI model service: own endpoints", Problem: EndpointsProblem(p.Endpoints, p.KeyCmds)})
+	}
 	return cs
 }
 
-func (p Proxy) Ensure(out io.Writer) error { return Start(out, p.Providers, p.KeyCmds) }
+func (p Proxy) Ensure(out io.Writer) error { return Start(out, p.Providers, p.KeyCmds, p.Endpoints) }
 
 // Grant returns the access of one workspace. The secret is empty when the
 // key the workspace already has was kept.
@@ -52,6 +58,10 @@ func (p Proxy) Grant(ws string, models []string) (core.ModelAccess, error) {
 		Credential: core.Credential{Env: KeyEnv},
 		BaseURL:    fmt.Sprintf("http://%s:%d", core.SandboxHost, Port),
 		API:        "openai",
+	}
+	models, err := p.expand(models)
+	if err != nil {
+		return a, err
 	}
 	var ms []Model
 	if !p.Renew && p.keep(models) {
@@ -96,6 +106,40 @@ func (p Proxy) Grant(ws string, models []string) (core.ModelAccess, error) {
 		a.Warnings = append(a.Warnings, fmt.Sprintf("%s is not connected, no answer will come; connect it in the proxy's UI: %s/ui/ (user admin, password in %s), Models + Endpoints, LLM Credentials, Connect", n, URL(), filepath.Join(PartsDir(), "models.key")))
 	}
 	return a, nil
+}
+
+// expand puts the models the proxy has of an endpoint in place of
+// "<endpoint>/*": a key's wildcard lists nothing (PoC 46, ADR 0072).
+func (p Proxy) expand(models []string) ([]string, error) {
+	var out []string
+	var all []Model
+	for _, m := range models {
+		prov, rest, _ := strings.Cut(m, "/")
+		if rest != "*" || !slices.ContainsFunc(p.Endpoints, func(e core.Endpoint) bool { return e.Name == prov }) {
+			out = append(out, m)
+			continue
+		}
+		if all == nil {
+			list, err := API("", "GET", "/v1/models", nil)
+			if err != nil {
+				return nil, err
+			}
+			if all, err = Models(list); err != nil {
+				return nil, err
+			}
+		}
+		n := len(out)
+		for _, x := range all {
+			if strings.HasPrefix(x.ID, prov+"/") && !slices.Contains(out, x.ID) {
+				out = append(out, x.ID)
+			}
+		}
+		// A key with no models may use every model: never mint that.
+		if len(out) == n {
+			return nil, fmt.Errorf("model proxy: endpoint %s has no models; check: zero doctor", prov)
+		}
+	}
+	return out, nil
 }
 
 func (p Proxy) keep(models []string) bool {

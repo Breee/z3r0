@@ -1,6 +1,9 @@
 package core
 
 import (
+	"fmt"
+	"net"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -28,4 +31,38 @@ func ModelListed(m string, list []string) bool {
 		return false
 	}
 	return slices.Contains(list, m) || slices.Contains(list, prov+"/*")
+}
+
+// Endpoint is the user's own LiteLLM behind the model proxy (ADR 0072). Its
+// key is the command in provider_keys.<Name>.
+type Endpoint struct {
+	Name      string `yaml:"name"`
+	BaseURL   string `yaml:"base_url"`
+	AllowHTTP bool   `yaml:"allow_http,omitempty"`
+}
+
+var EndpointNameRe = regexp.MustCompile(`^[a-z0-9]{1,20}$`)
+
+// Problem says why the endpoint cannot be used, or "".
+func (e Endpoint) Problem() string {
+	if !EndpointNameRe.MatchString(e.Name) || slices.Contains(ModelProviders, e.Name) {
+		return fmt.Sprintf("endpoints: name %q: want [a-z0-9]{1,20} and no built-in provider", e.Name)
+	}
+	u, err := url.Parse(e.BaseURL)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Sprintf("endpoints.%s: base_url %q: want https://HOST[:PORT][/PATH]", e.Name, e.BaseURL)
+	}
+	switch {
+	case u.Scheme == "https":
+	case u.Scheme == "http" && e.AllowHTTP:
+	case u.Scheme == "http":
+		return fmt.Sprintf("endpoints.%s: base_url is plain http; the key would cross the network readable. Use https, or set allow_http: true if you decide to (ADR 0072)", e.Name)
+	default:
+		return fmt.Sprintf("endpoints.%s: base_url %q: want https://", e.Name, e.BaseURL)
+	}
+	h := u.Hostname()
+	if ip := net.ParseIP(h); h == "localhost" || ip != nil && ip.IsLoopback() {
+		return fmt.Sprintf("endpoints.%s: base_url %q is a loopback address; the model proxy runs in a container where it names the container itself (ADR 0072)", e.Name, e.BaseURL)
+	}
+	return ""
 }

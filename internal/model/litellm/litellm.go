@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -92,7 +93,7 @@ func ComposeProblem() string {
 }
 
 // Config is the proxy's config file for the given providers.
-func Config(providers []string, entries []MCPEntry) string {
+func Config(providers []string, entries []MCPEntry, eps ...EndpointModels) string {
 	var b strings.Builder
 	b.WriteString("# Written by zero; change providers in zero's config.\nmodel_list:\n")
 	creds := ""
@@ -103,6 +104,13 @@ func Config(providers []string, entries []MCPEntry) string {
 		}
 		if env, ok := core.KeyProviders[p]; ok {
 			fmt.Fprintf(&b, "  - model_name: \"%s/*\"\n    litellm_params:\n      model: \"%s/*\"\n      api_key: os.environ/%s\n", p, p, env)
+		}
+	}
+	// One entry per model of the user's endpoint: a wildcard entry serves
+	// nothing, and a key's wildcard lists nothing (PoC 46, ADR 0072).
+	for _, e := range eps {
+		for _, id := range e.IDs {
+			fmt.Fprintf(&b, "  - model_name: %q\n    litellm_params:\n      model: %q\n      api_base: %q\n      api_key: os.environ/%s\n", e.Name+"/"+id, "litellm_proxy/"+id, e.BaseURL, EndpointEnv(e.Name))
 		}
 	}
 	if creds != "" {
@@ -139,7 +147,7 @@ func Healthy() bool {
 
 // Start writes the Compose and config files and starts the proxy;
 // a changed config restarts it.
-func Start(out io.Writer, providers []string, keyCmds map[string]string) error {
+func Start(out io.Writer, providers []string, keyCmds map[string]string, endpoints []core.Endpoint) error {
 	dir := PartsDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -165,21 +173,29 @@ func Start(out io.Writer, providers []string, keyCmds map[string]string) error {
 	if err != nil {
 		return err
 	}
-	cfg, env := Config(providers, entries), MCPEnv(entries)
 	keys, err := ProviderKeys(keyCmds)
 	if err != nil {
 		return err
 	}
+	var eps []EndpointModels
+	for _, e := range endpoints {
+		ids, err := EndpointIDs(e, keys[e.Name])
+		if err != nil {
+			return err
+		}
+		eps = append(eps, EndpointModels{Endpoint: e, IDs: ids})
+	}
+	cfg, env, compose := Config(providers, entries, eps...), MCPEnv(entries), ComposeFor(endpoints)
 	sum := KeysSum(keys)
 	oldSum, _ := os.ReadFile(filepath.Join(dir, "keys.sha"))
 	old, _ := os.ReadFile(filepath.Join(dir, "litellm.yaml"))
 	oldCompose, _ := os.ReadFile(filepath.Join(dir, "compose.yaml"))
 	oldEnv, _ := os.ReadFile(filepath.Join(dir, "mcp.env"))
-	same := string(old) == cfg && bytes.Equal(oldCompose, ComposeYAML) && string(oldEnv) == env && string(oldSum) == sum
+	same := string(old) == cfg && bytes.Equal(oldCompose, compose) && string(oldEnv) == env && string(oldSum) == sum
 	if same && Healthy() {
 		return nil
 	}
-	if err := os.WriteFile(filepath.Join(dir, "compose.yaml"), ComposeYAML, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "compose.yaml"), compose, 0o644); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "litellm.yaml"), []byte(cfg), 0o644); err != nil {
@@ -527,6 +543,88 @@ func KeysSum(keys map[string]string) string {
 func ProviderKeysProblem(cmds map[string]string) string {
 	if _, err := ProviderKeys(cmds); err != nil {
 		return err.Error()
+	}
+	return ""
+}
+
+// EndpointModels is an endpoint with the models it listed at proxy start.
+type EndpointModels struct {
+	core.Endpoint
+	IDs []string
+}
+
+// EndpointEnv is the variable that holds the endpoint's key in the proxy.
+func EndpointEnv(name string) string { return "ZERO_ENDPOINT_" + strings.ToUpper(name) + "_KEY" }
+
+// ComposeFor is the Compose file with the key variable of every endpoint;
+// the value comes from the compose command's environment, as for providers.
+func ComposeFor(eps []core.Endpoint) []byte {
+	const anchor = "      OPENROUTER_API_KEY: ${ZERO_KEY_OPENROUTER-}\n"
+	add := ""
+	for _, e := range eps {
+		add += fmt.Sprintf("      %s: ${ZERO_KEY_%s-}\n", EndpointEnv(e.Name), strings.ToUpper(e.Name))
+	}
+	return []byte(strings.Replace(string(ComposeYAML), anchor, anchor+add, 1))
+}
+
+// EndpointIDs lists the models of the endpoint with its key (ADR 0072).
+// Neither the key nor the answer goes into an error.
+func EndpointIDs(e core.Endpoint, key string) ([]string, error) {
+	if p := e.Problem(); p != "" {
+		return nil, errors.New(p)
+	}
+	return fetchIDs(e, key)
+}
+
+func fetchIDs(e core.Endpoint, key string) ([]string, error) {
+	req, err := http.NewRequest("GET", strings.TrimRight(e.BaseURL, "/")+"/v1/models", nil)
+	if err != nil {
+		return nil, fmt.Errorf("endpoints.%s: %v", e.Name, err)
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	c := http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("endpoints.%s: %s/v1/models does not answer: %v", e.Name, e.BaseURL, errors.Unwrap(err))
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("endpoints.%s: %s/v1/models: %s (is provider_keys.%s a key of it?)", e.Name, e.BaseURL, resp.Status, e.Name)
+	}
+	var v struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&v); err != nil {
+		return nil, fmt.Errorf("endpoints.%s: %s/v1/models: not a model list", e.Name, e.BaseURL)
+	}
+	var ids []string
+	for _, d := range v.Data {
+		if core.ModelNameRe.MatchString(d.ID) && !slices.Contains(ids, d.ID) {
+			ids = append(ids, d.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("endpoints.%s: %s/v1/models lists no usable model", e.Name, e.BaseURL)
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+// EndpointsProblem is the doctor check: every endpoint lists models with its key.
+func EndpointsProblem(eps []core.Endpoint, cmds map[string]string) string {
+	if len(eps) == 0 {
+		return ""
+	}
+	keys, err := ProviderKeys(cmds)
+	if err != nil {
+		return err.Error()
+	}
+	for _, e := range eps {
+		if _, err := EndpointIDs(e, keys[e.Name]); err != nil {
+			return err.Error()
+		}
 	}
 	return ""
 }
