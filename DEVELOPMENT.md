@@ -51,7 +51,7 @@ Key point: zero is a set of host processes plus per-sandbox state. The agent its
 |---|---|
 | `cmd/zero` | CLI entry point: argument parsing (`args.go`), command dispatch (`main.go`), the TUI start (`zero` without a command) |
 | `cmd/zero-cp` | the zero service entry point; takes no arguments |
-| `internal/zero` | everything the commands do: sandbox lifecycle (`zero.go`, `commands.go`), workspace screen (`tui*.go`, `ui.go`), push gate (`gate.go`, `forward.go`), forge tokens (`forge.go`, `token.go`), model proxy (`modelproxy.go`), identity (`identity.go`), doctor (`doctor.go`), policy (`policy.go`, `policy.yaml`), first run (`firstrun.go`, `tutorial.go`), service (`serve.go`) |
+| `internal/zero` | everything the commands do: sandbox lifecycle (`zero.go`, `commands.go`), workspace screen (`tui*.go`, `ui.go`), push gate (`gate.go`, `forward.go`), forge tokens (`forge.go`, `token.go`), model proxy (`modelproxy.go`), identity (`identity.go`), doctor (`doctor.go`), screen header parts and their probes (`parts.go`), policy (`policy.go`, `policy.yaml`), first run (`firstrun.go`, `tutorial.go`), service (`serve.go`) |
 | `internal/core` | shared types and interfaces: `Runtime`, `Token`, state root, helpers, command execution (`core.Sh`, `core.Passthrough`) |
 | `internal/sandbox/openshell` | the one implementation of the sandbox runtime: all `openshell` calls, gateway names, profiles |
 | `internal/agent/{opencode,copilot,claude}` | how each agent is started inside the sandbox and what guidance it gets |
@@ -62,23 +62,22 @@ Key point: zero is a set of host processes plus per-sandbox state. The agent its
 | `internal/workspace` | workspace configuration `~/.config/zero/config.yaml`, names |
 | `internal/install` | `zero install` (`install.sh`, sudo steps: system user, gateways, service units, identity) |
 | `internal/guidance` | instructions and host files injected into the sandbox (`hostfiles/`) |
-| `internal/zero/parts` | (directory) the parts of the screen header and their probes |
 
-Rule of thumb: the sandbox runtime is only called through `internal/sandbox/openshell`; agents only through `internal/agent/*`; GitLab only through `internal/forge/gitlab`. Nothing else shells out to `openshell` or `glab` directly.
+Rule of thumb: the sandbox runtime is reached through `internal/sandbox/openshell`, agents through `internal/agent/*`, GitLab through `internal/forge/gitlab` (rule G2, including its current exceptions).
 
 ### 2.3 Where state lives
 
 | What | Where | Who writes |
 |---|---|---|
 | workspace definitions | `~/.config/zero/config.yaml` | `zero ctx`, `zero switch` |
-| per-sandbox state | `$XDG_STATE_HOME/zero/<workspace>` (default `~/.local/state/zero/<workspace>`) | zero (login user) |
+| per-sandbox state | `$XDG_STATE_HOME/zero/zero-<workspace>` (default `~/.local/state/zero/zero-<workspace>`) | zero (login user) |
 | sandbox name | `zero-<workspace>` | zero |
 | system user and runtimes | `/var/lib/zero/user`, `/var/lib/zero/runtimes` | `sudo zero install` |
 | identity marker and CA | `/var/lib/zero/identity/on`, `/var/lib/zero/identity/` | `sudo zero install --identity` |
 | per-sandbox gate log | `<state>/gate.log` (JSON lines) | zero-cp |
 | policy of a workspace | `.zero/policy.yaml` in the workspace directory (read from the host, never from the sandbox) | user, reviewed in git |
 
-Per-sandbox state files you will meet: `ssh.conf` (how to reach the sandbox), `gate.key` (URL key of the push gate), `caps` (capabilities granted), `forge.*` (GitLab access, see ADR 0020 and 0070), `models.*` (AI model access), `identity.id` (identity, ADR 0068), `policy.sha` (approved policy hash).
+Per-sandbox state files you will meet: `ssh.conf` (how to reach the sandbox), `gateway` (the sandbox's gateway), `port`, `gate.key` (URL key of the push gate), `gate.log`, `caps` (capabilities granted), `forge`, `forge.path`, `forge.secret`, `forge.grant` and other `forge.*` (GitLab access, ADR 0020 and 0070), `models.*` (AI model access), `identity.id` (identity, ADR 0068), `policy.yaml`, `policy.sha`, `policy.approved` (approved policy), `lock`.
 
 ### 2.4 Gateways and runtimes
 
@@ -91,7 +90,7 @@ Sandbox runtimes (ADR 0015, 0010): one OpenShell gateway per container tool or V
 | `--docker` | `openshell-docker-root` | Docker (root daemon) |
 | `--vm` or `Z3R0_DRIVER=vm` | `openshell-vm` | MicroVM (E3); no pause |
 
-A workspace's runtime is fixed at its first start (`zero rm` to change). Every `openshell` call names its gateway: this is the reason for the rules in section 5.
+A workspace's runtime is fixed at its first start (`zero rm` to change) and stored in `<state>/gateway`. Each `openshell` call must reach that gateway (rule G1).
 
 ### 2.5 Access and identity
 
@@ -104,7 +103,7 @@ A workspace's runtime is fixed at its first start (`zero rm` to change). Every `
 ### 2.6 Architecture documents
 
 - `docs/architecture/` — the architecture (arc42 layout, C4 context, requirements in `requirements.yaml`). Start with `README.md`.
-- `docs/adr/` — decisions, MADR format. `docs/adr/README.md` lists them.
+- `docs/adr/` — decisions (68 today), MADR format. `docs/adr/README.md` lists them.
 - `docs/spec/` — the CLI and workspace behaviour as specified.
 - `docs/attack-paths.md` — the attack paths (P01…) and their status.
 - `docs/content/` — the user guide (Hugo).
@@ -184,9 +183,9 @@ Rules for tests:
 
 These rules come from bugs we hit. Follow them.
 
-- **G1 — name the gateway on every call.** Each `openshell` call gets the gateway of its sandbox. No code relies on the process-wide `OPENSHELL_GATEWAY` variable, because goroutines change it (#205). Until #205 is done, the variable is set by `Sandbox.setGateway`; do not add new readers of it.
-- **G2 — the runtime is only reached through `internal/sandbox/openshell`.** Do not call `openshell` from other packages.
-- **G3 — no hidden hand-over.** A screen action runs `zero` as a child process without a terminal and shows its result in place. Only the agent (`o`) takes the terminal. Commands that ask a question on the terminal get a flag (`--yes`, `-y`, `--approve`) for the other path.
+- **G1 — name the gateway on every call.** Target: each `openshell` call passes the gateway of its sandbox and nothing relies on the process-wide `OPENSHELL_GATEWAY` variable, because goroutines change it. Today (until #205) the variable is still set by `Sandbox.setGateway`, `withGateway` and the header probe in `parts.go`; do not add new readers or writers of it.
+- **G2 — one package per external tool.** `openshell` is called only from `internal/sandbox/openshell`, `glab` only from `internal/forge/gitlab`. Current exceptions to remove, do not add more: `internal/zero/identity.go` (`openshell sandbox get`) and `internal/zero/parts.go` (`openshell gateway info`).
+- **G3 — no hidden hand-over** (target of #203, not yet done everywhere). A screen action runs `zero` as a child process without a terminal and shows its result in place. Only the agent (`o`) takes the terminal. Commands that ask a question on the terminal get a flag (`--yes`, `-y`, `--approve`) for the other path.
 - **G4 — one function per action.** The CLI command and the screen action call the same function. Do not write the action twice.
 - **G5 — the sandbox never sees a real secret.** A value that is a credential goes to the gate, a provider credential or the model proxy, never into a file, environment variable or log line inside the sandbox. Logs name the token's ID or path, never its value.
 - **G6 — fail closed.** On an error in a gate, policy or identity check, refuse. Do not fall back to the stored credential silently. The identity-off path is the only documented fallback (ADR 0070).
@@ -197,7 +196,7 @@ These rules come from bugs we hit. Follow them.
 
 Style:
 
-- Go standard library first (ADR 0012); the only third-party modules are the Charm libraries for the TUI, and Go module updates need a note in the PR.
+- Go standard library first (ADR 0012); the direct third-party modules are the Charm libraries for the TUI (`charm.land/*`). Module updates need a note in the PR.
 - `gofmt` clean; `go vet ./...` clean.
 - Comments say why, not what. Keep them short and only where the code does not say it.
 - Names: a workspace is `<name>`; its sandbox is `zero-<name>`; its branch is `zero/<name>`.
@@ -223,7 +222,7 @@ Style:
 
 ### 6.3 Add an agent
 
-Agents are in `internal/agent/<name>` and are listed where the others are (see `internal/agent/opencode` as the reference). Each agent declares how it starts in the sandbox, which guidance files it reads, and what it needs from the sandbox. Test that it starts with `zero <agent>` in a live workspace and quote the result.
+Agents are in `internal/agent/<name>` (reference: `internal/agent/opencode`). There is no registry: wire the new one where the others are imported (`internal/zero/commands.go`, `modelproxy.go`) and add its command in `cmd/zero/main.go`. Each agent declares how it starts in the sandbox, which guidance files it reads, and what it needs from the sandbox. Test that it starts with `zero <agent>` in a live workspace and quote the result.
 
 ### 6.4 Change the sandbox, the gate or the identity part
 
@@ -308,7 +307,7 @@ When an upstream component (OpenShell, podman, glab, gh, GitLab, opencode) block
 - [ ] `gofmt -l internal cmd` prints nothing; `make test` passes.
 - [ ] New behaviour has a test that fails without it.
 - [ ] Live checks needed by the change ran; the output is in the issue.
-- [ ] No `openshell` call outside `internal/sandbox/openshell`; no new reader of `OPENSHELL_GATEWAY`.
+- [ ] No new `openshell` call outside `internal/sandbox/openshell` or `glab` call outside `internal/forge/gitlab`; no new use of `OPENSHELL_GATEWAY` (G1, G2).
 - [ ] No secret value in a log, file or sandbox; the logs name IDs.
 - [ ] Errors name the fix.
 - [ ] Docs in section 8 are updated; `hugo --source docs --panicOnWarning` is clean.
