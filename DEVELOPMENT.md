@@ -1,0 +1,329 @@
+# Developing zero
+
+This guide is for people who change zero's code, docs or tests, with or without an AI agent. It covers the architecture, the layout, the build and test loop, the rules, and how a change goes from issue to merge. The rules for coding agents are in [AGENTS.md](AGENTS.md); they apply to people too.
+
+For using zero, read the user guide in `docs/` (Hugo site) or `docs/spec/cli.md`.
+
+## 1. What zero is
+
+zero runs AI coding agents in sandboxes on a developer's machine. The agent gets a copy of the workspace's repositories and only the GitLab access, model access and network hosts its rules allow. Work leaves the sandbox through one path: `git push` to `zero/<workspace>`, checked by a push gate.
+
+Core invariants (full list: `docs/architecture/02-core-security-invariants.md`):
+
+- The agent is never root and cannot reach the host's container tool or the host's files.
+- The agent never holds a real secret. It sees placeholders; the real value is put into the request outside the sandbox.
+- Pushes are limited to the session branch. The gate refuses everything else.
+- Every access is time-limited and revoked by `zero pause` / `zero rm`.
+
+zero is a control layer. It does not implement the sandbox itself: that is [OpenShell](https://github.com/NVIDIA/OpenShell), driven through its `openshell` CLI (ADR 0001).
+
+## 2. Architecture
+
+### 2.1 Processes and what they run in
+
+```
+ developer terminal
+   zero (CLI, TUI)             cmd/zero, internal/zero       runs as the login user
+     │  shells out to             
+     ├── openshell (CLI)         OpenShell 0.1.10, pinned     runs as the login user
+     │      gateway "openshell"       podman         (E1)
+     │      gateway "openshell-docker" rootless Docker
+     │      gateway "openshell-vm"     MicroVM        (E3)
+     │      each gateway runs its sandboxes; the sandbox holds the agent
+     │
+   zero-cp (service)           cmd/zero-cp, internal/zero    systemd user unit, one per login user
+       push gate        127.0.0.1:18095  (sandbox reaches it as host.openshell.internal)
+       token upkeep     renews GitLab access every 10 minutes
+       read-only UI/API 127.0.0.1:18097  (zero ui, /api/...)
+       identity server  (only with the identity part, ADR 0068)
+
+ sandbox (OpenShell)
+   agent process tree (opencode, copilot, claude, `zero run`)   untrusted
+   supervisor (OpenShell): policy, Landlock, network proxy,
+                           placeholder substitution
+```
+
+Key point: zero is a set of host processes plus per-sandbox state. The agent itself runs only in the sandbox.
+
+### 2.2 Packages
+
+| Path | What it does |
+|---|---|
+| `cmd/zero` | CLI entry point: argument parsing (`args.go`), command dispatch (`main.go`), the TUI start (`zero` without a command) |
+| `cmd/zero-cp` | the zero service entry point; takes no arguments |
+| `internal/zero` | everything the commands do: sandbox lifecycle (`zero.go`, `commands.go`), workspace screen (`tui*.go`, `ui.go`), push gate (`gate.go`, `forward.go`), forge tokens (`forge.go`, `token.go`), model proxy (`modelproxy.go`), identity (`identity.go`), doctor (`doctor.go`), policy (`policy.go`, `policy.yaml`), first run (`firstrun.go`, `tutorial.go`), service (`serve.go`) |
+| `internal/core` | shared types and interfaces: `Runtime`, `Token`, state root, helpers, command execution (`core.Sh`, `core.Passthrough`) |
+| `internal/sandbox/openshell` | the one implementation of the sandbox runtime: all `openshell` calls, gateway names, profiles |
+| `internal/agent/{opencode,copilot,claude}` | how each agent is started inside the sandbox and what guidance it gets |
+| `internal/forge/gitlab` | GitLab: remote parsing, `glab` login checks, project access |
+| `internal/model/litellm` | the AI model service (LiteLLM-style endpoint): keys and grants |
+| `internal/gate` | the wire format of the push gate (`wire.go`) |
+| `internal/policy` | policy file handling: approval, first-run defaults |
+| `internal/workspace` | workspace configuration `~/.config/zero/config.yaml`, names |
+| `internal/install` | `zero install` (`install.sh`, sudo steps: system user, gateways, service units, identity) |
+| `internal/guidance` | instructions and host files injected into the sandbox (`hostfiles/`) |
+| `internal/zero/parts` | (directory) the parts of the screen header and their probes |
+
+Rule of thumb: the sandbox runtime is only called through `internal/sandbox/openshell`; agents only through `internal/agent/*`; GitLab only through `internal/forge/gitlab`. Nothing else shells out to `openshell` or `glab` directly.
+
+### 2.3 Where state lives
+
+| What | Where | Who writes |
+|---|---|---|
+| workspace definitions | `~/.config/zero/config.yaml` | `zero ctx`, `zero switch` |
+| per-sandbox state | `$XDG_STATE_HOME/zero/<workspace>` (default `~/.local/state/zero/<workspace>`) | zero (login user) |
+| sandbox name | `zero-<workspace>` | zero |
+| system user and runtimes | `/var/lib/zero/user`, `/var/lib/zero/runtimes` | `sudo zero install` |
+| identity marker and CA | `/var/lib/zero/identity/on`, `/var/lib/zero/identity/` | `sudo zero install --identity` |
+| per-sandbox gate log | `<state>/gate.log` (JSON lines) | zero-cp |
+| policy of a workspace | `.zero/policy.yaml` in the workspace directory (read from the host, never from the sandbox) | user, reviewed in git |
+
+Per-sandbox state files you will meet: `ssh.conf` (how to reach the sandbox), `gate.key` (URL key of the push gate), `caps` (capabilities granted), `forge.*` (GitLab access, see ADR 0020 and 0070), `models.*` (AI model access), `identity.id` (identity, ADR 0068), `policy.sha` (approved policy hash).
+
+### 2.4 Gateways and runtimes
+
+Sandbox runtimes (ADR 0015, 0010): one OpenShell gateway per container tool or VM.
+
+| Runtime flag | Gateway | Use |
+|---|---|---|
+| default / `--podman` | `openshell` | rootless Podman (E1) |
+| `--docker-rootless` | `openshell-docker` | rootless Docker |
+| `--docker` | `openshell-docker-root` | Docker (root daemon) |
+| `--vm` or `Z3R0_DRIVER=vm` | `openshell-vm` | MicroVM (E3); no pause |
+
+A workspace's runtime is fixed at its first start (`zero rm` to change). Every `openshell` call names its gateway: this is the reason for the rules in section 5.
+
+### 2.5 Access and identity
+
+- **GitLab access**: zero mints one fine-grained token per sandbox from the user's `glab` login (ADR 0020). It is stored as an OpenShell provider credential, or, with the identity part, kept in zero state and added by the gate (ADR 0070).
+- **Push gate**: the sandbox's git talks to zero-cp; zero-cp only accepts pushes to `zero/<workspace>` and branches under it, refuses `ci.skip`-style push options, and logs every decision (`gate.log`).
+- **Model access**: the sandbox sees a placeholder key; the model proxy adds the real key (`modelproxy.go`, ADR 0025, ADR 0068 point 4).
+- **Identity part** (opt-in, ADR 0068): SPIRE issues each sandbox an identity; grants go to that identity. Off by default; `sudo zero install --identity` turns it on.
+- **Commit signing**: not built; designed in ADR 0068 point 5, tracked in #200.
+
+### 2.6 Architecture documents
+
+- `docs/architecture/` — the architecture (arc42 layout, C4 context, requirements in `requirements.yaml`). Start with `README.md`.
+- `docs/adr/` — decisions, MADR format. `docs/adr/README.md` lists them.
+- `docs/spec/` — the CLI and workspace behaviour as specified.
+- `docs/attack-paths.md` — the attack paths (P01…) and their status.
+- `docs/content/` — the user guide (Hugo).
+
+## 3. Repository layout
+
+```
+cmd/                 binaries (zero, zero-cp)
+internal/            all Go packages (section 2.2)
+images/dev/          dev image of the sandbox (built by .github/workflows/dev-image.yml, cosign-signed, pushed to ghcr.io)
+scripts/             host setup helpers for the gateways and sandboxes (sandbox-up.sh, gateway-*.sh, podman-*.sh)
+tests/               live attack and containment checks, run against a running sandbox (section 6.3)
+pocs/NN-name/        proofs of concept, numbered; each has a README with the result and a run script
+docs/                user guide (Hugo), ADRs, architecture, specs, attack paths
+ai-docs/             planning and tracking for agents: sprints, caveats, upstream bug drafts
+.github/             issue templates, CI workflow
+bin/                 build output (ignored by git)
+```
+
+## 4. Build, run, test
+
+### 4.1 Requirements
+
+- Go (version in `go.mod`, currently 1.26).
+- `openshell` 0.1.10 at `/usr/local/lib/zero/openshell-0.1.10/openshell` (installed by `sudo zero install`).
+- For live runs: rootless Podman or rootless Docker, `glab` logged in to gitlab.com, `jq`, `curl`, `ssh`.
+- For docs: Hugo extended (the theme is pinned in `docs/go.mod`).
+
+Nothing here is optional for a live test. Unit tests need only Go.
+
+### 4.2 Commands
+
+```sh
+make build          # bin/zero and bin/zero-cp
+make test           # go vet ./... and go test -count=1 ./...
+go test ./internal/zero -run TestHostSSHConfig   # one test
+bin/zero            # the workspace screen
+bin/zero doctor     # check the host setup (without sudo)
+make install        # sudo bin/zero install: installs the system parts
+sudo bin/zero install --identity   # enable the identity part
+bin/zero up         # start the sandbox of the current workspace
+hugo --source docs --panicOnWarning   # docs build: must print no warning
+```
+
+After you change `cmd/zero-cp` or code it runs, the installed service keeps the old binary until you run `sudo bin/zero install` again. Check with `cmp bin/zero-cp /usr/local/bin/zero-cp`.
+
+`scripts/zero` builds `bin/zero` when a Go file is newer than the binary, then runs it. Use it for quick runs.
+
+### 4.3 Tests
+
+| Kind | Where | Runs | Needs a live sandbox |
+|---|---|---|---|
+| unit | `*_test.go` next to the code | `go test ./...` | no |
+| gate and token | `internal/zero/zero_test.go`, `token_test.go` | `go test ./internal/zero` | no (fake state dirs) |
+| TUI frames | `internal/zero/*_test.go` (`parts_test.go`, `tui*_test.go`) | `go test ./internal/zero` | no; they check text in ANSI-stripped frames at 120x30, 80x24, 50x18 |
+| attacks | `tests/attacks/*.sh` (`forge.sh`, `egress.sh`, `exfil.sh`, `gateway.sh`, `resources.sh`, `info.sh`, `run.sh`) | `tests/attacks/forge.sh zero-<workspace>` | yes; PASS means blocked; prints `fails: 0` |
+| containment | `tests/containment/run.sh`, `tests/breakout/blast-radius.sh` | by hand | yes |
+| k8s | `tests/k8s/` | by hand, see its README | yes |
+| PoCs | `pocs/NN-name/run.sh` | per PoC | depends; each README says |
+
+Rules for tests:
+
+- A behaviour change needs a test that fails without it. Keep fixtures in the test or in `tests/fixtures/`.
+- Frame tests check that the text is there at each size; they do not compare golden files.
+- A live check must show its decisive output in the issue (section 7), not only "passed".
+
+### 4.4 Debugging
+
+- `bin/zero logs` / `bin/zero -c <workspace> logs -f` — agent log inside the sandbox.
+- `~/.local/state/zero/zero-<workspace>/gate.log` — every gate decision as JSON lines (`decision`, `reason`, `ref`, `identity`).
+- `zero-cp` logs to the journal: `journalctl --user -u zero-cp`.
+- `openshell --gateway <name> sandbox list` — what the gateway runs.
+- `zero doctor` — host checks, one line each with the fix named.
+- Never change `OPENSHELL_GATEWAY` by hand to get around an error: find the call that used the wrong gateway (section 5, rule G1).
+
+## 5. Rules for code
+
+These rules come from bugs we hit. Follow them.
+
+- **G1 — name the gateway on every call.** Each `openshell` call gets the gateway of its sandbox. No code relies on the process-wide `OPENSHELL_GATEWAY` variable, because goroutines change it (#205). Until #205 is done, the variable is set by `Sandbox.setGateway`; do not add new readers of it.
+- **G2 — the runtime is only reached through `internal/sandbox/openshell`.** Do not call `openshell` from other packages.
+- **G3 — no hidden hand-over.** A screen action runs `zero` as a child process without a terminal and shows its result in place. Only the agent (`o`) takes the terminal. Commands that ask a question on the terminal get a flag (`--yes`, `-y`, `--approve`) for the other path.
+- **G4 — one function per action.** The CLI command and the screen action call the same function. Do not write the action twice.
+- **G5 — the sandbox never sees a real secret.** A value that is a credential goes to the gate, a provider credential or the model proxy, never into a file, environment variable or log line inside the sandbox. Logs name the token's ID or path, never its value.
+- **G6 — fail closed.** On an error in a gate, policy or identity check, refuse. Do not fall back to the stored credential silently. The identity-off path is the only documented fallback (ADR 0070).
+- **G7 — errors name the fix.** Every error and `doctor` FAIL line says the command that fixes it, e.g. `run: sudo zero install --identity`.
+- **G8 — the host decides the policy.** `.zero/policy.yaml` is read from the host workspace, never from the sandbox. A change to it needs approval (`zero up --approve`).
+- **G9 — no workarounds.** If something upstream (OpenShell, glab, gh, podman, GitLab) blocks you, stop and record it (section 7.4). Do not relax a check, add a retry that hides the error, or disable a policy to get through.
+- **G10 — no dead code, no TODO left in a merged change.** Track the open point in an issue and name it in a comment.
+
+Style:
+
+- Go standard library first (ADR 0012); the only third-party modules are the Charm libraries for the TUI, and Go module updates need a note in the PR.
+- `gofmt` clean; `go vet ./...` clean.
+- Comments say why, not what. Keep them short and only where the code does not say it.
+- Names: a workspace is `<name>`; its sandbox is `zero-<name>`; its branch is `zero/<name>`.
+- User-facing words: container tool, sandbox service, GitLab sign-in, access, rules, AI model service (see `docs/AGENTS.md`).
+
+## 6. How to change zero
+
+### 6.1 Make a change
+
+1. Find the issue. Every change has one (section 7). If none exists, open one first.
+2. Read the architecture or ADR for the area. If a decision changes, write a new ADR (`docs/adr/NNNN-slug.md`, next free number, MADR front matter). Do not rewrite an accepted ADR; supersede it.
+3. For a new external tool or an upstream behaviour: read its docs and `--help` first, then build a PoC in `pocs/NN-name/` with a README and `run.sh`, and only then code (the research-before-build rule).
+4. Change the code, the tests, and the docs the change touches (section 8). Same commit series.
+5. Run `make test` and the relevant live checks.
+6. Commit with `<what> (#N)`; push to `origin main` after each closed issue.
+
+### 6.2 Add a command
+
+1. Add the case in `cmd/zero/main.go` (`switch` on the first argument) and the flags in `cmd/zero/args.go`; `args_test.go` covers the parsing.
+2. Put the logic in `internal/zero` as a function that takes an `io.Writer` for output and returns an error (see `Sandbox.Status`, `Sandbox.Logs`).
+3. If the screen also runs it, call the same function from `tui*.go` (rule G4).
+4. Update `docs/content/docs/commands.md` (the usage text must match `bin/zero help`) and `docs/spec/cli.md`.
+
+### 6.3 Add an agent
+
+Agents are in `internal/agent/<name>` and are listed where the others are (see `internal/agent/opencode` as the reference). Each agent declares how it starts in the sandbox, which guidance files it reads, and what it needs from the sandbox. Test that it starts with `zero <agent>` in a live workspace and quote the result.
+
+### 6.4 Change the sandbox, the gate or the identity part
+
+These areas touch the security invariants. Before you change them:
+
+- read ADR 0030 (push gate), 0068 (identity), 0070 (git through the gate),
+- run `tests/attacks/forge.sh zero-<workspace>` before and after; the result must stay `fails: 0`,
+- add rows for the new behaviour to `tests/attacks/forge.sh` when a path is closed,
+- update `docs/content/docs/security.md` and `docs/attack-paths.md` (next free P-number for a new path).
+
+### 6.5 Change the installer
+
+`internal/install/install.sh` runs as root through `sudo zero install`. It creates the system user, writes the gateways' config and the service units, and downloads pinned binaries by checksum. Keep it idempotent: a second run must change nothing it does not have to. Test with `sudo bin/zero install` and again with `--identity` / `--no-identity`; check `zero doctor` after each.
+
+### 6.6 Change the docs
+
+The user guide is `docs/content/docs/*.md` (Hugo, Hextra theme). Rules are in `docs/AGENTS.md`. Build with `hugo --source docs --panicOnWarning`; it must print no warning. Check internal links to `blob/main` paths:
+
+```sh
+grep -o 'blob/main/[^)]*' docs/content/docs/*.md | cut -d: -f2 | sed 's#blob/main/##' | sort -u | while read -r f; do [ -e "$f" ] || echo "missing $f"; done
+```
+
+Quote command output only from a run of the current build.
+
+## 7. Issues, proof and review
+
+- Work is tracked in GitHub issues `Breee/z3r0` and the project "zero" (https://github.com/users/Breee/projects/2). Milestones are not used.
+- Types (one `type:` label): `feature`, `enhancement`, `bug`, `security`, `caveat`, `upstream`. Templates: `.github/ISSUE_TEMPLATE/`.
+- Each issue body has:
+  - **GOOD**: the quality bar.
+  - **DONE**: checkable criteria.
+  - **PROOF plan**: the commands that show each DONE item.
+- Project fields: Status (Backlog → Todo → In Progress → Review → Done), Phase (1–5, see `ai-docs/phases.md`), Severity for bug, security and caveat.
+
+### 7.1 Closing an issue
+
+1. Comment with the proof:
+   ```
+   PROOF
+   commits: abc123, def456
+   $ <command>
+   <decisive output>
+   REVIEW
+   reviewer: <who> → <findings and what was done about each>
+   ```
+2. Set Status Done, then `gh issue close <n>`.
+
+Review means a second person (or a fresh reading against the issue body, not the author's memory) checks each GOOD and DONE item against the code and the live result.
+
+### 7.2 Commits
+
+- Subject line: `<what> (#N)`, imperative, short. Body only when the why is not obvious.
+- One logical step per commit; the tests pass at every commit.
+
+### 7.3 Decisions
+
+A decision that changes architecture, a security invariant or a user-visible default becomes an ADR before the code. Accepted ADRs are append-only.
+
+### 7.4 Upstream limits
+
+When an upstream component (OpenShell, podman, glab, gh, GitLab, opencode) blocks the work:
+
+1. Write a caveat in `ai-docs/caveats.md` (C-number) with the exact symptom and versions.
+2. Look upstream: is there a newer version that fixes it (try it in a throwaway PoC); an open issue or PR (link it); else write a report draft in `ai-docs/upstream/<project>-<slug>.md`.
+3. Tell the maintainers and let them decide. A documented but unsafe option is used only after an ADR approves it.
+
+## 8. Docs that must change with the code
+
+| Change | Update |
+|---|---|
+| command, flag, output | `docs/content/docs/commands.md`, `docs/spec/cli.md` |
+| capability, default, policy | `docs/content/docs/policy.md`, `policy.DefaultCaps`, `gitlab.Caps` must agree |
+| protection, open point, access | `docs/content/docs/security.md` (tables), `docs/attack-paths.md` |
+| decision | new ADR in `docs/adr/` and the index in `docs/adr/README.md` |
+| architecture | `docs/architecture/` (the relevant file) |
+| install step | `docs/content/docs/getting-started.md` |
+| this guide | `DEVELOPMENT.md` and `AGENTS.md` |
+
+## 9. Checklist before you open a pull request
+
+- [ ] An issue exists with GOOD and DONE; the commits reference it.
+- [ ] `gofmt -l internal cmd` prints nothing; `make test` passes.
+- [ ] New behaviour has a test that fails without it.
+- [ ] Live checks needed by the change ran; the output is in the issue.
+- [ ] No `openshell` call outside `internal/sandbox/openshell`; no new reader of `OPENSHELL_GATEWAY`.
+- [ ] No secret value in a log, file or sandbox; the logs name IDs.
+- [ ] Errors name the fix.
+- [ ] Docs in section 8 are updated; `hugo --source docs --panicOnWarning` is clean.
+- [ ] `bin/zero-cp` rebuilt; the installed service reinstalled if the service changed.
+
+## 10. Glossary
+
+- **workspace** — a named set of host directories with one sandbox, one rule set and one GitLab access.
+- **sandbox** — the OpenShell sandbox that runs the agent for one workspace (`zero-<workspace>`).
+- **gateway** — the OpenShell service that runs sandboxes for one container tool or VM (`openshell`, `openshell-docker`, `openshell-vm`).
+- **runtime** — the container tool or VM a workspace uses (podman, docker-rootless, docker, vm).
+- **gate** — the push gate in zero-cp: the only way work leaves the sandbox.
+- **zero-cp** — the zero service (control plane) of the login user.
+- **identity part** — the opt-in SPIRE-based identity layer (ADR 0068).
+- **policy** — `.zero/policy.yaml` in the workspace: filesystem, network, capabilities.
+- **PoC** — a numbered proof in `pocs/` that shows a research claim before code relies on it.
+- **caveat (C-number)** — a known upstream or design limit in `ai-docs/caveats.md`.
+- **attack path (P-number)** — a documented way for the agent to cause damage, in `docs/attack-paths.md`.
