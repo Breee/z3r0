@@ -1,0 +1,25 @@
+upstream ids: fake-model
+model_list:
+  - model_name: "mine/fake-model"
+    litellm_params:
+      model: "litellm_proxy/fake-model"
+      api_base: "http://upstream:4000"
+      api_key: os.environ/ZERO_ENDPOINT_MINE_KEY
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  require_key_mcp_access_defined: true
+litellm_settings:
+  telemetry: false
+  check_provider_endpoint: true
+PASS virtual key minted
+sandbox key /v1/models: {"data":[],"object":"list"}
+FAIL sandbox key lists mine/fake-model
+sandbox key chat: {"id":"chatcmpl-da76f7ca-f942-441b-b5dd-8d16791f4e80","created":1796206385,"model":"mine/fake-model","object":"chat.completion","choices":[{"finish_reason":"stop","index":0,"message":{"content":"hello from upstream fake-model","role":"assistant"},"provider_specific_fields":{}}],"usage":{"completion_tokens":20,"prompt_tokens":10,"total_tokens":30}}
+PASS answer comes from upstream fake model
+front with wrong key: {"error":{"message":"Authentication Error, Invalid API key provided.","type":"token_not_found_in_db","param":"key","code":"401"}}
+PASS front refuses a wrong key
+upstream with sandbox key: {"error":{"message":"No connected db.","type":"no_db_connection","param":null,"code":"400"}}
+PASS upstream refuses the sandbox key
+PASS upstream key not in any sandbox-facing answer
+5 PASS, 1 FAIL
+rc=1

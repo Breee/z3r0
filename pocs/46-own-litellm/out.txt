@@ -1,0 +1,9 @@
+front /v1/models: {"data":[{"id":"mine/fake-model","object":"model","created":1677610602,"owned_by":"openai"}],"object":"list"}
+PASS front lists mine/fake-model
+front chat: {"id":"chatcmpl-14debcc4-9cfa-4836-bb77-52fa831ae1b6","created":1796206617,"model":"mine/fake-model","object":"chat.completion","choices":[{"finish_reason":"stop","index":0,"message":{"content":"hello from upstream fake-model","role":"assistant"},"provider_specific_fields":{}}],"usage":{"completion_tokens":20,"prompt_tokens":10,"total_tokens":30}}
+PASS answer comes from upstream fake model
+PASS upstream log shows the request
+upstream with wrong key: {"error":{"message":"No connected db.","type":"no_db_connection","param":null,"code":"400"}}
+PASS upstream refuses a wrong key
+PASS upstream key not in front answers
+5 PASS, 0 FAIL

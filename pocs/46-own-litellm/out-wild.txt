@@ -1,0 +1,49 @@
+upstream ids: fake-model
+model_list:
+  - model_name: "mine/README.md"
+    litellm_params:
+      model: "litellm_proxy/README.md"
+      api_base: "http://upstream:4000"
+      api_key: os.environ/ZERO_ENDPOINT_MINE_KEY
+  - model_name: "mine/container.sh"
+    litellm_params:
+      model: "litellm_proxy/container.sh"
+      api_base: "http://upstream:4000"
+      api_key: os.environ/ZERO_ENDPOINT_MINE_KEY
+  - model_name: "mine/out-container.txt"
+    litellm_params:
+      model: "litellm_proxy/out-container.txt"
+      api_base: "http://upstream:4000"
+      api_key: os.environ/ZERO_ENDPOINT_MINE_KEY
+  - model_name: "mine/out-wild.txt"
+    litellm_params:
+      model: "litellm_proxy/out-wild.txt"
+      api_base: "http://upstream:4000"
+      api_key: os.environ/ZERO_ENDPOINT_MINE_KEY
+  - model_name: "mine/out.txt"
+    litellm_params:
+      model: "litellm_proxy/out.txt"
+      api_base: "http://upstream:4000"
+      api_key: os.environ/ZERO_ENDPOINT_MINE_KEY
+  - model_name: "mine/run.sh"
+    litellm_params:
+      model: "litellm_proxy/run.sh"
+      api_base: "http://upstream:4000"
+      api_key: os.environ/ZERO_ENDPOINT_MINE_KEY
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  require_key_mcp_access_defined: true
+litellm_settings:
+  telemetry: false
+  check_provider_endpoint: true
+PASS virtual key minted
+sandbox key /v1/models: {"data":[],"object":"list"}
+FAIL sandbox key lists mine/fake-model
+sandbox key chat: {"error":{"message":"/chat/completions: Invalid model name passed in model=mine/fake-model. Call `/v1/models` to view available models for your key.","type":"invalid_request_error","param":null,"code":"400","provider_specific_fields":{"error":"/chat/completions: Invalid model name passed in model=mine/fake-model. Call `/v1/models` to view available models for your key."}}}
+FAIL answer comes from upstream fake model
+front with wrong key: {"error":{"message":"Authentication Error, Invalid API key provided.","type":"token_not_found_in_db","param":"key","code":"401"}}
+PASS front refuses a wrong key
+upstream with sandbox key: {"error":{"message":"No connected db.","type":"no_db_connection","param":null,"code":"400"}}
+PASS upstream refuses the sandbox key
+PASS upstream key not in any sandbox-facing answer
+4 PASS, 2 FAIL
