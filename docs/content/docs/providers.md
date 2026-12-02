@@ -60,12 +60,31 @@ $ zero -c app claude --model github_copilot/claude-haiku-4.5 -p "what is 17 plus
 
 In opencode the models appear as `litellm/github_copilot/...` in `/models`.
 
+### Your own LiteLLM
+
+A LiteLLM you run yourself (on the LAN or the internet) can stand behind the AI model service ([ADR 0072](https://github.com/Breee/z3r0/blob/main/docs/adr/0072-own-litellm-endpoint-behind-the-model-proxy.md)). In `~/.config/zero/config.yaml`:
+
+```yaml
+parts: {models: litellm}
+endpoints:
+  - name: mine
+    base_url: https://llm.example.org
+provider_keys:
+  mine: pass show my-litellm-key
+workspaces:
+  developer:
+    models: ["mine/*"]
+```
+
+At the start of the service zero asks `<base_url>/v1/models` with the key and adds each model as `mine/<id>`; the key goes only into the service's environment. `zero doctor` checks that the endpoint answers with the key. `http://` is refused unless the entry says `allow_http: true`; `localhost` and `127.0.0.1` are refused, since the service runs in a container.
+
 ## Limits
 
 - The AI model service sees every prompt and every answer and holds your Copilot connection. Two LiteLLM releases were compromised in 2026 (March and October). zero pins the service's image by digest ([ADR 0049](https://github.com/Breee/z3r0/blob/main/docs/adr/0049-zero-cp-is-the-one-front-door-one-config-file.md)).
 - The service runs under Docker, a daemon with root rights, until the podman on the host can run health checks ([ADR 0051](https://github.com/Breee/z3r0/blob/main/docs/adr/0051-opt-in-parts-run-under-docker-until-podman-has-health-checks.md)).
 - Anthropic supports Claude Code behind a gateway with Claude models only. Shown here: a Claude model served by Copilot. Another model was not tried ([ADR 0052](https://github.com/Breee/z3r0/blob/main/docs/adr/0052-claude-code-runs-in-the-sandbox-through-the-model-proxy.md)).
 - Providers are GitHub Copilot, and with a key `openai`, `anthropic`, `openrouter` (`provider_keys`, see [Policy](../policy/#models-through-the-ai-model-service), ADR 0056). Run with a real key: `openrouter` only; `openai` and `anthropic` were not run. The key is readable with `docker inspect` by everyone who may use Docker on this machine.
+- Own LiteLLM: run with zero's pinned service image against a second LiteLLM with one test model over plain HTTP on the Docker bridge address (PoC 46): a sandbox-style key listed and called `mine/<id>`, the endpoint key was in no answer. Not run: an HTTPS endpoint, opencode in a sandbox with such a model. A model added at the endpoint appears after the next start of the service.
 - zero checks a workspace's `model:` against its list, not whether the provider serves it; a model the provider refuses shows as the provider's error (ADR 0054).
 - Run for this page: the three quoted commands, `zero up`, `zero doctor`, and opencode with a `litellm/` model inside the sandbox. Not run: the screens of `zero copilot` and `zero claude` in a terminal, `zero run` with a model set in the repository, VS Code with the AI model service.
 - Instructions and skills of a workspace are told to opencode only.
