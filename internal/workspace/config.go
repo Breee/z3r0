@@ -49,8 +49,11 @@ type Config struct {
 	Providers []string `yaml:"providers,omitempty"`
 	// ProviderKeys names, per provider that takes a key, the command that
 	// prints it. The key itself is in no file of zero (ADR 0056).
-	ProviderKeys map[string]string     `yaml:"provider_keys,omitempty"`
-	Workspaces   map[string]*Workspace `yaml:"workspaces"`
+	ProviderKeys map[string]string `yaml:"provider_keys,omitempty"`
+	// Endpoints are the user's own LiteLLMs behind the model proxy; the key
+	// of each is the command in provider_keys.<name> (ADR 0072).
+	Endpoints  []core.Endpoint       `yaml:"endpoints,omitempty"`
+	Workspaces map[string]*Workspace `yaml:"workspaces"`
 }
 
 var NameRe = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)

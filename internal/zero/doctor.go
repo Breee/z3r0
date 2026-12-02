@@ -90,7 +90,7 @@ func Doctor(out io.Writer) error {
 		fmt.Fprintln(out, "na    model sign-in: every workspace uses the AI model service")
 	}
 	if c != nil && c.Parts.Models != "" {
-		var mp core.ModelProvider = litellm.Proxy{KeyCmds: c.ProviderKeys}
+		var mp core.ModelProvider = litellm.Proxy{KeyCmds: c.ProviderKeys, Endpoints: c.Endpoints}
 		for _, k := range mp.Check() {
 			check(k.Name, k.Problem)
 		}

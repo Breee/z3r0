@@ -60,6 +60,12 @@ func (s *Sandbox) syncModels(out io.Writer, providers []string) ([]core.Model, e
 	}
 	lap("  tool token")
 	mp := litellm.Proxy{Providers: providers, KeyCmds: s.ProviderKeys, Alias: s.modelKeyAlias(), Tools: s.Tools, HadKey: s.read("models.key") != ""}
+	// The user's own LiteLLMs are in the global config only (ADR 0072).
+	if c, err := loadConfig(); err == nil {
+		mp.Endpoints = c.Endpoints
+	} else {
+		return nil, err
+	}
 	if s.read("mcp.id") != "" {
 		mp.ToolEntry = litellm.MCPName(s.Name)
 	}

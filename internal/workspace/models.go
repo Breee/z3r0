@@ -29,18 +29,31 @@ func (c *Config) CheckModels() error {
 			return fmt.Errorf("providers: %s needs provider_keys.%s, a command that prints its key (e.g. pass show NAME)", p, p)
 		}
 	}
+	eps := map[string]bool{}
+	for _, e := range c.Endpoints {
+		if pr := e.Problem(); pr != "" {
+			return fmt.Errorf("%s", pr)
+		}
+		if eps[e.Name] {
+			return fmt.Errorf("endpoints: %s is listed twice", e.Name)
+		}
+		eps[e.Name] = true
+		if len(strings.Fields(c.ProviderKeys[e.Name])) == 0 {
+			return fmt.Errorf("endpoints: %s needs provider_keys.%s, a command that prints its key (e.g. pass show NAME)", e.Name, e.Name)
+		}
+	}
 	for p := range c.ProviderKeys {
-		if _, ok := core.KeyProviders[p]; !ok || !slices.Contains(c.Providers, p) {
+		if _, ok := core.KeyProviders[p]; !eps[p] && (!ok || !slices.Contains(c.Providers, p)) {
 			return fmt.Errorf("provider_keys: %s is not a listed provider that takes a key", p)
 		}
 		if strings.ContainsAny(c.ProviderKeys[p], "\"'|;&$<>`\\") {
 			return fmt.Errorf("provider_keys.%s: the command is split at spaces and run without a shell; quotes, pipes and variables do not work (put them into a script and name that)", p)
 		}
 	}
-	if c.Parts.Models == "" && len(c.Providers) > 0 {
+	if c.Parts.Models == "" && len(c.Providers)+len(c.Endpoints) > 0 {
 		return fmt.Errorf("providers needs parts.models: %s", PartLiteLLM)
 	}
-	if c.Parts.Models != "" && len(c.Providers) == 0 {
+	if c.Parts.Models != "" && len(c.Providers)+len(c.Endpoints) == 0 {
 		return fmt.Errorf("parts.models: %s needs providers (one of: %s)", PartLiteLLM, strings.Join(core.ModelProviders, ", "))
 	}
 	for name, w := range c.Workspaces {
@@ -53,7 +66,7 @@ func (c *Config) CheckModels() error {
 		seen := map[string]bool{}
 		for _, m := range w.Models {
 			prov, model, ok := strings.Cut(m, "/")
-			if !ok || !slices.Contains(c.Providers, prov) {
+			if !ok || !slices.Contains(c.Providers, prov) && !eps[prov] {
 				return fmt.Errorf("workspace %q: model %q: want PROVIDER/MODEL or PROVIDER/* with a provider of: %s", name, m, strings.Join(c.Providers, ", "))
 			}
 			if model != "*" && !core.ModelNameRe.MatchString(model) {
