@@ -1,5 +1,15 @@
 # zero — Agent Rules
 
+These rules are for coding agents and for people. Developing zero without an agent: [DEVELOPMENT.md](DEVELOPMENT.md) (architecture, layout, build and test, code rules G1–G10, issue and proof flow, PR checklist).
+
+## Quick rules for changing code
+
+- Read `DEVELOPMENT.md` sections 2 (architecture) and 5 (code rules) before editing `internal/`.
+- Build and test: `make test`; live checks per `DEVELOPMENT.md` section 4.3, output quoted in the issue.
+- Every change has an issue with GOOD and DONE; commits `<what> (#N)`; push to `origin main` after each closed issue.
+- Name the gateway on every `openshell` call (G1); only `internal/sandbox/openshell` calls `openshell`; no secret value in a file, log or the sandbox (G5); refuse on error (G6).
+- A decision changes → ADR in `docs/adr/` first. Docs that change with the code: `DEVELOPMENT.md` section 8.
+
 ## HARD RULE: never hack around limitations
 
 If you hit a limitation that may be a bug, a design flaw, or something that would break a security invariant — in OpenShell, podman/docker, glab, gh, opencode, GitLab, or anything else:
