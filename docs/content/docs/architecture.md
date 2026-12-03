@@ -7,36 +7,16 @@ description: How zero is built today, the parts and the paths between them.
 zero is a set of processes on your machine plus one sandbox per workspace. The agent runs only in the sandbox; everything that holds access runs outside it.
 
 ```mermaid
-flowchart LR
-  subgraph host["Your machine (login user)"]
-    cli["zero<br/>CLI and screen"]
-    cp["zero-cp (service)<br/>push gate :18095<br/>token upkeep every 10 min<br/>read-only UI :18097"]
-    proxy["AI model service<br/>LiteLLM :18096"]
-    id["identity part (opt-in)<br/>SPIRE server and agents"]
-    state[("zero state<br/>~/.local/state/zero")]
+flowchart TB
+  you(["you"]) --> cli["zero"]
+  cli -->|"start, stop, remove"| sb
+  subgraph sb["Sandbox (OpenShell)"]
+    agent["agent (untrusted)"] --> sup["supervisor"]
   end
-  subgraph svc["Sandbox service (OpenShell, system user)"]
-    gw["gateway per container tool<br/>podman · Docker · MicroVM"]
-    subgraph sb["Sandbox of a workspace"]
-      sup["supervisor<br/>rules, network proxy,<br/>puts access into requests"]
-      agent["agent<br/>opencode · copilot · claude<br/>(untrusted)"]
-    end
-  end
-  gitlab["GitLab"]
-  hosts["hosts in the rules"]
-
-  cli -- "openshell CLI" --> gw
-  gw --> sb
-  cli --- state
-  cp --- state
-  agent --> sup
-  sup -- "API, access added" --> gitlab
-  sup -- "allowed hosts only" --> hosts
-  sup -- "models" --> proxy
-  sup -- "git push (and fetch with the identity part)" --> cp
-  cp -- "checked push, access added" --> gitlab
-  cp -- "renews short-lived access" --> gitlab
-  id -. "identity of each sandbox" .-> sup
+  sup -->|"git push"| cp["zero-cp: push gate"]
+  sup -->|"models"| models["AI model service"]
+  sup -->|"API, allowed hosts"| net(["GitLab, hosts in the rules"])
+  cp -->|"zero/&lt;workspace&gt; only"| gl(["GitLab"])
 ```
 
 | Part | Runs as | Does |
