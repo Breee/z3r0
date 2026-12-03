@@ -3,9 +3,9 @@ title: Attack paths
 weight: 7
 ---
 
-All attack paths found for zero that are not fully blocked. Numbers (P01…) are stable and never reused; a new path gets the next number, a row in the index and a row in its area.
+This page lists every attack path we found for zero that is not fully blocked. Each path has a number (P01 to P38). Numbers are never reused: a new path gets the next number, a row in the index and a row in its section.
 
-Related: design-level threat model in `architecture/14-threat-model-and-attack-paths.md`, layers in `architecture/28-target-architecture.md`, caveats (C) in `../ai-docs/caveats.md`, catalog (A, X) in F07 `catalog.md`, practices zero assumes around it in `gitops-manifesto.md`, attack tests in `../tests/attacks/`.
+The design-level threat model is `docs/architecture/14-threat-model-and-attack-paths.md`; the target layers are in `docs/architecture/28-target-architecture.md`. Caveats (C numbers) are in `ai-docs/caveats.md`. The attack tests that check these paths are in `tests/attacks/`. The catalog of attack sources (A, X) is `F07 catalog.md`; the practices zero assumes around it are in `gitops-manifesto.md`.
 
 Contents:
 - [What a rogue agent can do](#what-a-rogue-agent-can-do)
