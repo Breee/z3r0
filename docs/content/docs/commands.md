@@ -1,8 +1,10 @@
 ---
 title: Commands
 weight: 2
-description: Every zero command with an example.
+description: Every zero command, what it changes, and the exit codes.
 ---
+
+This page is the reference for every command. The usage line is what `zero help` prints; the tables say what each command does. Examples under a table are output from a run of the current build.
 
 ```
 Usage: zero [-c WORKSPACE] COMMAND [OPTIONS]
@@ -24,23 +26,53 @@ Every command that acts on a workspace prints the workspace and where it came fr
 workspace: app (flag)
 ```
 
-`zero up`, `opencode`, `vscode`, `copilot`, `claude` and `run` in a git repository that belongs to no workspace create a new workspace for it.
+`zero up`, `opencode`, `vscode`, `copilot`, `claude` and `run` run in a Git repository that belongs to no workspace, and create a workspace for it.
 
-`zero` alone, on a terminal, opens the workspace screen. Its top block shows the current workspace, zero's version and the state of zero's parts: the sandbox service per container tool, zero's helper, the AI model service, GitLab sign-in and model sign-in. Cheap checks run with every reload; sign-ins are checked in the background and kept for a minute. `?` lists each part with its full note and the command that fixes a problem. The keys are: arrows or `j`/`k` to move (`g` first, `G` last), `enter` or `o` for the agent, `v` VS Code, `u` start, `s` stop, `r` remove, `w` switch, `n` new, `d` describe, `/` filter, `:` command (`q`, `help`, `all`, `new`, or a workspace name), `?` help, `ctrl-r` reload, `q` quit, `esc` clear the filter. Press `u` to start a workspace: its steps appear inside the screen with a tick or a cross and their time; `ctrl+c` stops a running start, and if the rules widened, press `a` to answer in the terminal. An empty list says to press `n` for the first workspace. Piped, `zero` prints the help and exits with 2.
+## The workspace screen
+
+`zero` without a command opens the screen on a terminal. It has three parts:
+
+- **Top block.** The current workspace, zero's version, and the state of zero's parts: the sandbox service of each container tool, the helper, the AI model service, GitLab sign-in, model sign-in and the identity part. A part that is not ready shows its reason.
+- **Workspace list.** One row per workspace, with status, sandbox, directories, access and rules.
+- **Status line.** The result of the last action, and the keys that apply to the current view.
+
+Cheap checks run on every reload. Sign-ins are checked in the background and kept for one minute. `?` lists each part with its full note and the command that fixes it.
+
+| Key | Action |
+|---|---|
+| arrows, `j` / `k` | move; `g` first, `G` last |
+| `enter`, `o` | agent (opencode in this terminal) |
+| `v` | VS Code |
+| `u` | start: the steps appear in the screen with a tick or a cross and their time |
+| `s` | stop |
+| `r` | remove (asks for the name) |
+| `w` | switch the current workspace |
+| `n` | new workspace |
+| `d` | describe |
+| `/` | filter |
+| `:` | command: `q`, `help`, `all`, `new`, or a workspace name |
+| `?` | help |
+| `ctrl-r` | reload |
+| `q` | quit |
+| `esc` | clear the filter; never quits |
+
+`ctrl+c` stops a running start. If the rules widened, press `a` to answer the question in the terminal. An empty list says to press `n`.
+
+Piped, `zero` prints the help and exits with 2.
 
 ## Sandbox
 
 | Command | What it does |
 |---|---|
-| `zero up` | starts or continues the sandbox, cloning the repositories the first time; opens nothing |
+| `zero up` | starts or continues the sandbox; the first time it clones the repositories. Opens nothing |
 | `zero up --approve` | accepts wider rules without the question |
 | `zero up --max-input MiB` | size limit for input directories, instructions and skills (default 100) |
 | `zero up --vm` | new sandbox as a MicroVM instead of a container; not with a container tool flag |
-| `zero up [--podman \| --docker-rootless \| --docker]` | chooses the container tool of a new sandbox; refused for any one that already exists, including a MicroVM sandbox. An existing sandbox keeps its tool until `zero rm` |
+| `zero up [--podman \| --docker-rootless \| --docker]` | container tool of a new sandbox. Refused for a sandbox that already exists, including a MicroVM. An existing sandbox keeps its tool until `zero rm` |
 | `zero status` | sandbox, access, rules and port forward |
 | `zero stop` | ends the port forward; the sandbox keeps running |
-| `zero pause` | stops the sandbox and revokes its access; files stay. Not available for `--vm` sandboxes |
-| `zero rm [-y]` | deletes the sandbox, after listing work not pushed; `-y` does not ask |
+| `zero pause` | stops the sandbox and revokes its access; files stay. Not for `--vm` sandboxes |
+| `zero rm [-y]` | deletes the sandbox after listing work that is not pushed; `-y` does not ask |
 | `zero logs [-f]` | agent log of the sandbox; `-f` follows it |
 
 ```sh
@@ -65,7 +97,7 @@ Other lines you can see there:
 | `sandbox zero-app: none` and `next: zero up` | the workspace has no sandbox yet |
 | `sandbox zero-app: paused` | stopped by `zero pause`; `zero up` continues |
 | `gitlab access: none; zero up makes a new one` | the access was revoked |
-| `GitLab sign-in: none, the agent cannot push ...` | no repository of the workspace is on GitLab, or the sandbox was created without a GitLab sign-in for a self-hosted GitLab |
+| `GitLab sign-in: none, the agent cannot push ...` | no repository of the workspace is on GitLab, or the sandbox was made without a GitLab sign-in for a self-hosted GitLab |
 
 `ZERO_TIMING=1 zero up` prints how long each part of the start took, as `timing:` lines on the error output.
 
@@ -75,26 +107,30 @@ Other lines you can see there:
 
 | Command | What it does |
 |---|---|
-| `zero opencode` | `up`, then the agent here; `--web` opens the browser, like `zero web`; takes a container tool flag like `zero up`; needs a terminal |
-| `zero run PROMPT` | `up`, then one prompt without the UI; opencode runs inside the sandbox and uses its default model |
-| `zero web` | same as `zero opencode --web`: the opencode web page in the browser. Home lists one session of the workspace's first repository under "Recent sessions"; open it to work in that directory. Other repositories: "Add project" with the path `/tmp/zero/<directory>` |
-| `zero vscode` | `up`, then VS Code with Remote-SSH on the sandbox; takes a container tool flag like `zero up` |
-| `zero copilot [ARG...]` | `up`, then the Copilot CLI in the sandbox, in the first repository; arguments go to it, so put the workspace option first (`zero -c app copilot`), for example `zero copilot -p "fix the test"`; without a terminal it needs arguments. It uses the Copilot sign-in of the host's opencode and may reach `api.githubcopilot.com` only, so its built-in GitHub tools do not connect. A sandbox made before this command existed has no Copilot CLI: `zero rm`, then `zero up`. In a workspace with `models` (AI model service) it talks to the service instead, needs no Copilot sign-in in the sandbox and needs a model: `zero copilot --model github_copilot/claude-haiku-4.5 -p "fix the test"`, or `model:` for the workspace in zero's config. A container tool flag before the tool arguments picks the tool |
-| `zero claude [ARG...]` | `up`, then Claude Code in the sandbox, in the first repository. Only in a workspace that uses the [AI model service](../policy/#models-through-the-ai-model-service): it talks to the service, with no Anthropic sign-in. Name a model: `zero claude --model github_copilot/claude-haiku-4.5 -p "fix the test"`, or `model:` for the workspace in zero's config. Arguments go to it, so the workspace is `zero -c app claude`. Without a terminal it needs arguments. A container tool flag before the tool arguments picks the tool. A sandbox made before needs `zero rm`, then `zero up` |
+| `zero opencode` | `up`, then the agent in this terminal. `--web` opens the browser, like `zero web`. Takes a container tool flag like `zero up`. Needs a terminal |
+| `zero run PROMPT` | `up`, then one prompt without the UI. opencode runs inside the sandbox with its default model |
+| `zero web` | the opencode web page in the browser, the same as `zero opencode --web`. Home lists one session of the workspace's first repository under "Recent sessions"; open it to work in that directory. Other repositories: "Add project" with the path `/tmp/zero/<directory>` |
+| `zero vscode` | `up`, then VS Code with Remote-SSH on the sandbox. Takes a container tool flag like `zero up` |
+| `zero copilot [ARG...]` | `up`, then the Copilot CLI in the sandbox, in the first repository. Arguments go to it, so put the workspace first: `zero -c app copilot -p "fix the test"`. Without a terminal it needs arguments |
+| `zero claude [ARG...]` | `up`, then Claude Code in the sandbox, in the first repository. Only in a workspace that uses the [AI model service](../policy/#models-through-the-ai-model-service); it needs no Anthropic sign-in. Without a terminal it needs arguments |
 
-zero sets no model unless the workspace names one (`model:`, with the [AI model service](../policy/#models-through-the-ai-model-service)). Without it opencode starts with its own default, a free model with a daily limit; when the limit is reached it says so instead of answering. `/models` in the UI lists the models and switches to the one you pick; or set `model` in an `opencode.json` of the repository (this is also what `zero run` uses). The GitHub Copilot models are in the list when the host's opencode had a Copilot login at the time the sandbox was created.
+**Copilot without the model service.** The Copilot CLI uses the Copilot sign-in of the host's opencode and may reach `api.githubcopilot.com` only, so its built-in GitHub tools do not connect. A sandbox created before this command existed has no Copilot CLI: run `zero rm`, then `zero up`.
+
+**Models.** In a workspace with `models` (AI model service), `copilot` and `claude` talk to the service, need no Copilot sign-in in the sandbox and need a model: `zero copilot --model github_copilot/claude-haiku-4.5 -p "fix the test"`, or a `model:` entry for the workspace in zero's config. A container tool flag before the tool arguments picks the tool.
+
+zero sets no model unless the workspace names one (`model:`). Without it opencode uses its own default, a free model with a daily limit; when the limit is reached it says so. `/models` in the UI lists the models and switches to one. You can also set `model` in an `opencode.json` of the repository; `zero run` uses that too. The GitHub Copilot models appear when the host's opencode had a Copilot login at the time the sandbox was created.
 
 ```sh
 zero run "add a test for the parser and push"
 ```
 
-On a terminal the help and the workspace table are coloured; piped or with `NO_COLOR` set they are plain, with the same text and columns.
+On a terminal the help and the workspace table are coloured. Piped, or with `NO_COLOR` set, they are plain, with the same text and columns.
 
 ## Workspaces
 
 | Command | What it does |
 |---|---|
-| `zero ui` | prints a link that works once (5 minutes) and opens a read-only page in the browser: every workspace, what its agent may reach (projects, capabilities, hosts, tools, models, instructions, skills), the push gate's decisions, the parts. Served by zero-cp on `127.0.0.1:18097`; no sandbox can reach it; it changes nothing and shows no access or key. With the AI model service on, its own page is reached through here below `/litellm/ui/`; that page keeps its own login and is the one place there that can change something |
+| `zero ui` | prints a link that works once (5 minutes) and opens a read-only page: every workspace, what its agent may reach (projects, capabilities, hosts, tools, models, instructions, skills), the push gate's decisions and the parts. Served by zero-cp on `127.0.0.1:18097`; no sandbox can reach it; it shows no access or key. With the AI model service on, its page is reached below `/litellm/ui/`; that page keeps its own login and is the one place there that can change something |
 | `zero ls` | all workspaces with status, access and rules; leftovers without a workspace |
 | `zero switch NAME` | makes NAME the current workspace |
 | `zero switch` | the same, picked from the list (up/down or j/k, enter, q) |
@@ -103,8 +139,10 @@ On a terminal the help and the workspace table are coloured; piped or with `NO_C
 | `zero ctx new NAME [PATH...]` | new workspace with these directories |
 | `zero ctx add [PATH...]` | adds directories to the workspace |
 | `zero ctx remove [PATH...]` | removes directories from the workspace |
-| `zero ctx rm [-y] NAME` | deletes the workspace and its sandbox; also takes a name from a `leftover:` line of `zero ls` |
+| `zero ctx rm [-y] NAME` | deletes the workspace and its sandbox. Also takes a name from a `leftover:` line of `zero ls` |
 | `zero ctx --prompt` | prints the name of the workspace a command would act on, for a shell prompt |
+
+`zero switch` changes only the current workspace. It never starts or removes a sandbox.
 
 ```sh
 zero ls
@@ -124,9 +162,14 @@ legend: * marks the current workspace
   RULES: ok, or changed: the .zero/policy.yaml files differ from the sandbox's rules; zero up applies them or says why not
 ```
 
-`TOOL` comes from the workspace's state or config, empty for a MicroVM sandbox and for a workspace with no sandbox and no `runtime:` entry in its config. `RULES` is `changed` when the `.zero/policy.yaml` in the directories differs from the sandbox's rules; the next `zero up` applies them or says why it cannot; `-` when no rules are recorded (no sandbox yet). The legend goes to the error output, so a script reads rows only.
+The columns, read from the workspace's state or config:
 
-What is left over without a workspace gets a line each, with the command that removes it:
+- **TOOL** is empty for a MicroVM sandbox and for a workspace with no sandbox and no `runtime:` entry.
+- **RULES** is `changed` when the `.zero/policy.yaml` in the directories differs from the sandbox's rules. The next `zero up` applies them or says why it cannot. It is `-` when no rules are recorded, that is, before the first sandbox.
+
+The legend goes to the error output, so a script reads only the rows.
+
+Leftovers without a workspace get one line each, with the command that removes them:
 
 ```
 leftover: state ~/.local/state/zero/zero-left (no workspace); to remove it: zero ctx rm left
@@ -134,20 +177,18 @@ leftover: state ~/.local/state/zero/zero-left (no workspace); to remove it: zero
 
 GitLab access without a sandbox is revoked by `zero-cp` within 10 minutes.
 
-`zero switch` only changes the current workspace. It never starts or removes a sandbox.
-
 ## Host
 
 | Command | What it does |
 |---|---|
-| `sudo zero install [--user NAME] [--podman \| --docker-rootless \| --docker] [--plain] [--identity \| --no-identity]` | set up this computer (sudo). On a first install on a terminal it asks which container tools to set up; the flags replace the set and skip the screen, later runs keep the recorded set, and without a terminal or a recorded set every safe container tool found is set up. With a container tool flag or `--plain` there is no screen and no question: plain lines, for scripts. `--user NAME` names the system user instead of `zero`. `--identity` turns the identity part on: each sandbox gets an identity of its own, and its AI model key and GitLab access are handed out for that identity instead of being stored in the sandbox service (see [Security](../security)); `--no-identity` turns it off, and without either flag the last choice is kept. Sets up one sandbox service per container tool and `zero-cp`; when setup ran in the screen it then offers the guided start; see [Getting started](../getting-started) |
-| `zero tutorial [--offer \| --plain]` | six-step guided start in the screen: what zero is, checks with their fixes, the first workspace, what the agent may do, start, what to type next. `zero tutorial` always runs it; `--offer` asks yes / no (never ask again) / not now first, unless a remembered `no` (then it does nothing), while a remembered `done` still shows the offer; without a terminal, or with `--plain`, it prints the steps and asks nothing. It is offered after setup on a terminal and by a bare `zero` on a login that has not answered; `no` is kept in `~/.local/state/zero/tutorial` |
-| `zero doctor` | checks every installed container tool and its sandbox service, the host setup, the identity part, GitLab sign-in and, inside a repository, its GitLab project settings |
-| `zero completion bash` | prints bash completion: `source <(zero completion bash)` |
-| `zero version` | prints the commit and date this build was made from; `zero --version` does the same |
-| `zero help` | prints this text: the usage and the command list |
+| `sudo zero install [--user NAME] [--podman \| --docker-rootless \| --docker] [--plain] [--identity \| --no-identity]` | sets up this computer. On a first install on a terminal it asks which container tools to use. The flags replace the recorded set and skip the screen. Later runs keep the recorded set. Without a terminal or a recorded set, every safe container tool found is set up. `--plain` prints plain lines, for scripts. `--user NAME` names the system user instead of `zero`. `--identity` turns the identity part on; `--no-identity` turns it off. Without either flag the last choice is kept. See [Getting started](../getting-started) and [Security](../security) |
+| `zero tutorial [--offer \| --plain]` | six-step guided start in the screen: what zero is, the checks with their fixes, the first workspace, what the agent may do, start, and what to type next. `zero tutorial` always runs it. `--offer` asks yes, no (never ask again) or not now, unless `no` was remembered. Without a terminal, or with `--plain`, it prints the steps and asks nothing. The answer is kept in `~/.local/state/zero/tutorial` |
+| `zero doctor` | checks every installed container tool and its sandbox service, the host setup, the identity part, GitLab sign-in and, in a repository, its GitLab project settings |
+| `zero completion bash` | prints bash completion; load it with `source <(zero completion bash)` |
+| `zero version` | prints the commit and date of this build. `zero --version` does the same |
+| `zero help` | prints the usage and the command list |
 
-A command refuses an option or argument it does not know, and exits with 2 before it starts anything. It names the option and lists what the command accepts (`zero up --bogus`, for example). Two container tool flags, or a container tool flag with `--vm`, are refused the same way.
+A command refuses an option or argument it does not know. It names the option, lists what the command accepts and exits with 2 before it starts anything (`zero up --bogus`, for example). Two container tool flags, or a container tool flag with `--vm`, are refused the same way.
 
 A directory whose name starts with `-` is written as `./-name`.
 
@@ -155,14 +196,14 @@ A directory whose name starts with `-` is written as `./-name`.
 
 | Path | Content |
 |---|---|
-| `~/.config/zero/config.yaml` | workspaces, their directories, tools, instructions, skills and models, the AI model service, the current workspace |
-| `~/.local/state/zero/zero-<name>/` | state of one sandbox (access id, capabilities, push gate log `gate.log`) |
-| `.zero/policy.yaml` in a repository | [rules](../policy) of the project |
+| `~/.config/zero/config.yaml` | workspaces, their directories, tools, instructions, skills and models; the AI model service; the current workspace |
+| `~/.local/state/zero/zero-<name>/` | state of one sandbox: access id, capabilities, push gate log `gate.log` |
+| `.zero/policy.yaml` in a repository | the [rules](../policy) of the project |
 
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
-| 0 | done; also `zero status` and `zero ls` when there is no sandbox |
-| 1 | failed; the message says why and names the next command |
-| 2 | wrong command, option or argument; nothing ran |
+| 0 | done. Also `zero status` and `zero ls` when there is no sandbox |
+| 1 | failed. The message says why and names the next command |
+| 2 | wrong command, option or argument. Nothing ran |
