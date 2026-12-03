@@ -1,6 +1,6 @@
 # zero architecture
 
-Source of truth for the architecture (draft v0.9, split from the former `Z3R0_ARCHITECTURE_v0.9_OPEN_SHELL.md`; section numbers `§N` are unchanged).
+Target design (draft v0.9, not all built; what is built: [Architecture](https://breee.github.io/z3r0/docs/architecture/); short version: [summary.md](summary.md); split from the former `Z3R0_ARCHITECTURE_v0.9_OPEN_SHELL.md`; section numbers `§N` are unchanged).
 Requirements carry inline markers like `[Z-P0-8]` and are listed in [requirements.yaml](requirements.yaml). Decisions: [../adr/](../adr/README.md). Progress: GitHub issues, labelled `req:<ID>`.
 
 ## arc42 mapping

@@ -1,6 +1,6 @@
 # ai-docs — Agent Rules
 
-Planning + tracking for Z3R0. Source docs: `../Z3R0_10min_summary.md`, `../docs/architecture/` (requirements: `requirements.yaml`), decisions: `../docs/adr/`.
+Planning + tracking for Z3R0. Source docs: `../docs/architecture/summary.md`, `../docs/architecture/` (requirements: `requirements.yaml`), decisions: `../docs/adr/`.
 
 ## Layout
 
