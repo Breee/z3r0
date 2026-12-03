@@ -1,7 +1,7 @@
 ---
 title: Policy
 weight: 3
-description: The rules of a workspace: hosts, capabilities, GitLab tools, instructions, skills and models.
+description: "The rules of a workspace: hosts, capabilities, GitLab tools, instructions, skills and models."
 ---
 
 A workspace has rules. They decide which hosts the sandbox can reach and what the agent's GitLab access may do. Rules that belong to a project live in the repository. Rules that belong to your setup live in zero's configuration.
