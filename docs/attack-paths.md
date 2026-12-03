@@ -1,3 +1,8 @@
+---
+title: Attack paths
+weight: 7
+---
+
 # Attack paths
 
 All attack paths found for zero that are not fully blocked. Numbers (P01…) are stable and never reused; a new path gets the next number, a row in the index and a row in its area.
@@ -32,7 +37,7 @@ Effort: what it takes to exploit the path, from least to most. Classified by jud
 
 By effort: E1 P12 P30 P31 P34 P35 · E2 P02 P04 P06 P07 P08 P09 P15 P23 P25 P26 P27 · E3 P01 P05 P10 P13 P14 P16 P18 P36 P37 · E4 P11 P17 P21 P22 P24 P28 P29 P32 P33 P38 · E5 P03 P19 P20.
 
-"Practice: F1, C1, …" in a mitigation cell names the rules in [gitops-manifesto.md](gitops-manifesto.md) that close or narrow the path. They are practices of the team or platform, not controls zero enforces, unless the manifesto says so.
+"Practice: F1, C1, …" in a mitigation cell names the rules in [gitops-manifesto.md](https://github.com/Breee/z3r0/blob/main/docs/gitops-manifesto.md) that close or narrow the path. They are practices of the team or platform, not controls zero enforces, unless the manifesto says so.
 P14 was E2 before the push gate added `ci.skip` (#102) and is E2 again where `ci.run` is approved; there the gate still skips the pipeline while the branch changes a pipeline definition file (#126, ADR 0045).
 
 | # | Severity | Effort | Path | Evidence | Section |

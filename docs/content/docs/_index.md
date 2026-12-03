@@ -28,7 +28,7 @@ These documents are written for people who work on zero itself. They live in the
 
 - [Architecture](https://github.com/Breee/z3r0/blob/main/docs/architecture)
 - [Decisions (ADR)](https://github.com/Breee/z3r0/blob/main/docs/adr/README.md)
-- [Attack paths](https://github.com/Breee/z3r0/blob/main/docs/attack-paths.md)
+- [Attack paths](attack-paths)
 - [Workspace specification](https://github.com/Breee/z3r0/blob/main/docs/spec/workspaces.md)
 - [Roadmap](https://github.com/Breee/z3r0/blob/main/docs/roadmap.md)
 
