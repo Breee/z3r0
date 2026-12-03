@@ -1,5 +1,7 @@
 # Z3R0 — Short Architecture Summary
 
+Target concept (draft v0.9), not a description of what is built. What is built: [Architecture](https://breee.github.io/z3r0/docs/architecture/).
+
 ## Problem statement
 
 AI coding and operations agents are useful because they can act autonomously, but they also process untrusted input: issues, documentation, logs, tool responses, dependencies and source code.

@@ -18,6 +18,7 @@ zero runs a coding agent in a sandbox on your machine. The agent gets a copy of 
   {{< card link="commands" title="Commands" subtitle="Every command with an example." >}}
   {{< card link="policy" title="Policy" subtitle="Hosts, capabilities and tools of a workspace." >}}
   {{< card link="providers" title="Model providers" subtitle="Where the model login lives, without and with the AI model service." >}}
+  {{< card link="architecture" title="Architecture" subtitle="The parts of zero and the paths between them." >}}
   {{< card link="security" title="Security" subtitle="What the agent can do, what it cannot do, what is open." >}}
 {{< /cards >}}
 

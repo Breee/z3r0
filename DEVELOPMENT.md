@@ -21,29 +21,7 @@ zero is a control layer. It does not implement the sandbox itself: that is [Open
 
 ### 2.1 Processes and what they run in
 
-```
- developer terminal
-   zero (CLI, TUI)             cmd/zero, internal/zero       runs as the login user
-     │  shells out to             
-     ├── openshell (CLI)         OpenShell 0.1.10, pinned     runs as the login user
-     │      gateway "openshell"       podman         (E1)
-     │      gateway "openshell-docker" rootless Docker
-     │      gateway "openshell-vm"     MicroVM        (E3)
-     │      each gateway runs its sandboxes; the sandbox holds the agent
-     │
-   zero-cp (service)           cmd/zero-cp, internal/zero    systemd user unit, one per login user
-       push gate        127.0.0.1:18095  (sandbox reaches it as host.openshell.internal)
-       token upkeep     renews GitLab access every 10 minutes
-       read-only UI/API 127.0.0.1:18097  (zero ui, /api/...)
-       identity server  (only with the identity part, ADR 0068)
-
- sandbox (OpenShell)
-   agent process tree (opencode, copilot, claude, `zero run`)   untrusted
-   supervisor (OpenShell): policy, Landlock, network proxy,
-                           placeholder substitution
-```
-
-Key point: zero is a set of host processes plus per-sandbox state. The agent itself runs only in the sandbox.
+The diagram and the table of parts are on the site: [Architecture](https://breee.github.io/z3r0/docs/architecture/) (source `docs/content/docs/architecture.md`; change it with the code). In short: `zero` (`cmd/zero`, `internal/zero`) and `zero-cp` (`cmd/zero-cp`, systemd user unit: push gate 127.0.0.1:18095, token upkeep every 10 minutes, read-only UI/API 127.0.0.1:18097) run as the login user; the `openshell` CLI (0.1.10, pinned) talks to one gateway per container tool; the agent runs only in the sandbox, behind OpenShell's supervisor.
 
 ### 2.2 Packages
 
@@ -102,7 +80,8 @@ A workspace's runtime is fixed at its first start (`zero rm` to change) and stor
 
 ### 2.6 Architecture documents
 
-- `docs/architecture/` — the architecture (arc42 layout, C4 context, requirements in `requirements.yaml`). Start with `README.md`.
+- `docs/content/docs/architecture.md` — what is built (diagram, on the site).
+- `docs/architecture/` — the target design, not all built (arc42 layout, C4 context, requirements in `requirements.yaml`). Start with `README.md`.
 - `docs/adr/` — decisions (68 today), MADR format. `docs/adr/README.md` lists them.
 - `docs/spec/` — the CLI and workspace behaviour as specified.
 - `docs/attack-paths.md` — the attack paths (P01…) and their status.
@@ -146,6 +125,7 @@ make install        # sudo bin/zero install: installs the system parts
 sudo bin/zero install --identity   # enable the identity part
 bin/zero up         # start the sandbox of the current workspace
 hugo --source docs --panicOnWarning   # docs build: must print no warning
+hugo server --source docs             # preview at http://localhost:1313/z3r0/; published by .github/workflows/docs.yml
 ```
 
 After you change `cmd/zero-cp` or code it runs, the installed service keeps the old binary until you run `sudo bin/zero install` again. Check with `cmp bin/zero-cp /usr/local/bin/zero-cp`.
@@ -297,7 +277,8 @@ When an upstream component (OpenShell, podman, glab, gh, GitLab, opencode) block
 | capability, default, policy | `docs/content/docs/policy.md`, `policy.DefaultCaps`, `gitlab.Caps` must agree |
 | protection, open point, access | `docs/content/docs/security.md` (tables), `docs/attack-paths.md` |
 | decision | new ADR in `docs/adr/` and the index in `docs/adr/README.md` |
-| architecture | `docs/architecture/` (the relevant file) |
+| parts, processes, paths between them | `docs/content/docs/architecture.md` (diagram) |
+| target design | `docs/architecture/` (the relevant file) |
 | install step | `docs/content/docs/getting-started.md` |
 | this guide | `DEVELOPMENT.md` and `AGENTS.md` |
 
