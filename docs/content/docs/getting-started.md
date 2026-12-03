@@ -1,21 +1,25 @@
 ---
 title: Getting started
 weight: 1
-description: Install zero and start the first workspace.
+description: Install zero, sign in, and start the first workspace.
 ---
 
-## What you need
+This page takes a computer from nothing to a running agent sandbox. Each step says what it changes and how to check it.
+
+## Requirements
 
 | Tool | Why |
 |---|---|
 | Linux on x86_64 with systemd | the installer pins OpenShell binaries for this platform |
-| `podman`, `newuidmap`, `newgidmap`, `curl` | Debian/Ubuntu: `apt install podman uidmap passt curl` |
-| Docker instead of podman (optional) | see [Container tools](#container-tools) |
-| `go` 1.26, `make` | to build zero |
+| `podman`, `newuidmap`, `newgidmap`, `curl` | the sandboxes run in containers. On Debian or Ubuntu: `apt install podman uidmap passt curl` |
+| Docker (optional) | see [Container tools](#container-tools) |
+| `go` 1.26 and `make` | to build zero |
 | `glab`, signed in to your GitLab host | zero creates the agent's GitLab access with it |
-| `opencode`, connected to GitHub Copilot | one model path: zero copies that sign-in into the sandbox |
+| `opencode`, signed in to GitHub Copilot | the default model path: zero copies this sign-in into the sandbox |
 
-**Sign in to GitLab before the first start.** Use the keyring; otherwise `zero doctor` warns that the sign-in is stored in plain text:
+### Sign in to GitLab first
+
+Use the keyring. Without it, `zero doctor` warns that the sign-in is stored in plain text.
 
 ```sh
 glab auth login --hostname HOST --use-keyring
@@ -23,98 +27,160 @@ glab auth login --hostname HOST --use-keyring
 
 Replace `HOST` with your GitLab host, for example `gitlab.example.org`.
 
-**Sign in for models.** zero has two paths: the Copilot sign-in of `opencode` on this computer (the default), or the [AI model service](../providers/). For the default path:
+### Sign in for models
 
-```sh
-opencode auth login
-```
+zero has two model paths:
 
-For the AI model service, set `parts.models: litellm` and the model keys in zero's config instead; then no Copilot sign-in is needed.
+- **Copilot sign-in of `opencode`** (default). Run `opencode auth login`. zero copies the sign-in into the sandbox.
+- **[AI model service](../providers/).** Set `parts.models: litellm` and the provider keys in zero's config. No Copilot sign-in is needed.
 
 ## Install
 
 ```sh
 git clone https://github.com/Breee/z3r0 && cd z3r0
-make install   # as your user, not with sudo: builds bin/zero and bin/zero-cp, then runs sudo bin/zero install
+make install   # run as your user, not with sudo
 ```
 
-`sudo zero install` can be run again at any time. On a first install on a terminal it asks which container tools to set up. A container tool flag or `--plain` asks nothing; the flags replace the recorded set, later runs without a flag keep it. With no terminal and no recorded set it takes every safe tool it finds, never the system Docker daemon. It does this:
+`make install` builds `bin/zero` and `bin/zero-cp`, then runs `sudo bin/zero install`. You can run `sudo zero install` again at any time.
+
+On a first install on a terminal, setup asks which container tools to set up. A container tool flag or `--plain` skips the question. A flag replaces the recorded set; a later run without a flag keeps it. Without a terminal and without a recorded set, setup takes every safe tool it finds. It never takes the system Docker daemon unless you ask for it.
+
+Setup does six things:
 
 1. downloads the pinned OpenShell release (the program that runs the sandboxes) and checks its checksum
-2. creates the service user `zero`; the sandbox services and container tools run under it, not under your login. If that name is taken, `sudo zero install --user NAME` sets up another one
-3. sets up each chosen container tool (podman: a list of allowed base systems and its podman socket), one sandbox service per tool
+2. creates the service user `zero`. The sandbox services and container tools run under this user, not under your login. If the name is taken, `sudo zero install --user NAME` uses another one.
+3. sets up each chosen container tool. For podman this includes a list of allowed base systems and the podman socket. Each tool gets one sandbox service.
 4. starts the sandbox services and creates `/var/lib/zero/input`, where input directories are handed over
 5. gives your login access to every sandbox service
-6. copies `zero` and `zero-cp` to `/usr/local/bin` and starts `zero-cp` as a user service
+6. copies `zero` and `zero-cp` to `/usr/local/bin` and starts `zero-cp` as a systemd user service
 
-`zero-cp` checks every push of the agent and renews its GitLab access. With the screen, setup shows each step and ends with what was set up and `Press enter to go on`. A container tool flag or `--plain` prints plain lines instead.
+`zero-cp` checks every push of the agent and renews its GitLab access.
 
-When setup used the screen it then offers `Do you want a short guided start?` as your login: yes, no (never ask again), or not now. The guide shows the state of zero's parts, helps you pick a first workspace, and hands over to the normal `zero up` when you start. `no` is remembered in `~/.local/state/zero/tutorial`; the first bare `zero` also offers the guide until you answer. `zero tutorial` runs it again at any time. Without a terminal, or with `zero tutorial --plain`, it prints the six steps as plain lines and asks nothing.
+On a terminal, setup shows each step and ends with what was set up. It then waits for `Press enter to go on`. A container tool flag or `--plain` prints plain lines instead.
+
+After a setup on the screen, zero offers a short guided start: `Do you want a short guided start?` with the answers yes, no (never ask again), or not now. The guide shows the state of zero's parts, helps pick a first workspace and hands over to `zero up`. A `no` is stored in `~/.local/state/zero/tutorial`. `zero tutorial` runs the guide again. Without a terminal, or with `zero tutorial --plain`, it prints the six steps as plain lines.
 
 ## Container tools
 
-The sandboxes run in containers. On a terminal with no flag, the first `sudo zero install` shows the tools found; space ticks, enter sets them up, esc cancels. The screen then shows each step and the next command. A container tool flag or `--plain` skips the screen; flags replace the set, later runs without a flag keep it. Without a terminal or a recorded set it takes podman and rootless Docker where found; the system Docker daemon is set up only when asked for explicitly:
+Each sandbox runs in a container tool. On a terminal, the first `sudo zero install` lists the tools it finds. Space ticks a tool, enter sets up the ticked ones, esc cancels.
 
-| Command | Container tool | Note |
-|---|---|---|
-| `sudo zero install` | asks on a terminal the first time; keeps the recorded set after that; otherwise sets up podman and rootless Docker where found | podman runs rootless under the service user `zero` |
-| `sudo zero install --podman --docker-rootless` | podman and a rootless Docker daemon of the service user `zero` | rootless Docker needs `dockerd-rootless.sh` and `rootlesskit` |
-| `sudo zero install --docker` | sets up only the system's Docker daemon | **dangerous**, see below; for it next to podman: `sudo zero install --podman --docker` |
-| `sudo zero install --user NAME` | the same, under the service user `NAME` instead of `zero` | for a host where `zero` is already a login user |
+| Command | Result |
+|---|---|
+| `sudo zero install` | First run on a terminal: asks. Later runs keep the recorded set. Otherwise: podman and rootless Docker, where found. |
+| `sudo zero install --podman --docker-rootless` | podman, and a rootless Docker daemon of the service user. Rootless Docker needs `dockerd-rootless.sh` and `rootlesskit`. |
+| `sudo zero install --docker` | the system's Docker daemon only. **Read the warning below.** For podman next to it: `sudo zero install --podman --docker`. |
+| `sudo zero install --user NAME` | the same, for the service user `NAME` instead of `zero`. Use it when `zero` is already a login user. |
 
-Every installed tool gets its own sandbox service (`openshell`, `openshell-docker`, `openshell-docker-root`) on its own port. `zero doctor` shows one line per tool.
+Each installed tool gets its own sandbox service on its own port: `openshell` (podman), `openshell-docker` (rootless Docker), `openshell-docker-root` (system Docker). `zero doctor` prints one line per tool.
 
-Each workspace picks its container tool at the first `zero up`: a flag (`--podman`, `--docker-rootless` or `--docker`) wins, then `runtime:` in the workspace's config, then podman when it is installed, else the first installed tool. The workspace keeps that tool until `zero rm`; a flag or config value that names another one fails while the sandbox exists. To change it, run `zero rm` in that workspace, then `zero up --OTHER`. `zero ls` shows the tool in its `TOOL` column. The same applies after a change of GitLab sign-in or model sign-in: `zero rm`, then `zero up`.
+**Which tool a workspace uses.** The first `zero up` decides, in this order:
 
-**`--docker` is dangerous.** The system's Docker daemon runs as root, and whoever may use its socket controls this computer. With `--docker` the service user `zero` gets that socket. The sandbox itself is as closed as under the other tools, but a flaw in the sandbox service is then a way to root. Use it only where podman and rootless Docker are no option. `zero install` prints this warning and `zero doctor` repeats it.
+1. a flag (`--podman`, `--docker-rootless` or `--docker`)
+2. `runtime:` in the workspace's config
+3. podman, if installed
+4. the first installed tool
 
-Sandboxes of another tool are not moved. Differences under Docker: there is no list of allowed base systems (podman's `policy.json` has no Docker counterpart). With rootless Docker older than 29.10 an input directory on a `nosuid` filesystem cannot be mounted.
+The workspace keeps that tool until `zero rm`. A flag or config value that names another tool fails while the sandbox exists. To change the tool, run `zero rm` in the workspace, then `zero up` with the other flag. `zero ls` shows the tool in its `TOOL` column.
+
+A change of GitLab sign-in or model sign-in works the same way: `zero rm`, then `zero up`.
+
+**`--docker` is dangerous.** The system Docker daemon runs as root, and whoever can use its socket controls the computer. With `--docker`, the service user `zero` gets that socket. The sandbox is as closed as under the other tools. But a flaw in the sandbox service then becomes a path to root. Use it only where podman and rootless Docker do not work. `zero install` prints this warning, and `zero doctor` repeats it.
+
+Existing sandboxes are not moved when the set changes. Differences under Docker: there is no list of allowed base systems (podman's `policy.json` has no Docker counterpart). With rootless Docker older than 29.10, an input directory on a `nosuid` filesystem cannot be mounted.
 
 ## Check the setup
 
 ```sh
 zero doctor
-sudo zero doctor   # checks the sandbox services' credential store only
+sudo zero doctor   # checks only the sandbox services' credential store
 ```
 
-`zero doctor` starts with the version of the build. It prints one line per installed container tool with the tool's name and sandbox service, and fails there if that service does not answer or runs another engine (the podman service needs the podman driver, the two Docker services the docker driver). Then it checks the service user, your access key, `zero-cp`, the identity part (`ok    identity part` when it is on and its service answers, `na    identity part: off; to turn it on: sudo zero install --identity` when it is off), the model sign-in and the AI model service. In a repository it also checks the GitLab sign-in and the GitLab project settings: a default branch that allows direct or force push, merging without a green pipeline, and CI variables that are not protected. These settings keep a pushed branch from doing damage, so fix them before the agent works on the project.
+`zero doctor` reads the setup and changes nothing. It prints one line per check. Each line has a status (`ok`, `FAIL`, `na`, `warn` or `skip`). A `FAIL` line names the fix. The checks are:
 
-`model sign-in` fails when `opencode` on this computer has no GitHub Copilot sign-in; the line names the fix (`opencode auth login`). When every workspace uses the [AI model service](../providers/), the line is `na` instead. In a repository that is not on GitLab, `zero doctor` says that GitLab cannot be checked: the setup is fine, but the agent cannot push that repository. `zero doctor` ends with exit code 1 when a line says `FAIL`.
+- the version of the build
+- one line per installed container tool. It fails if the sandbox service does not answer or runs another engine. The podman service must use the podman driver; the two Docker services must use the docker driver.
+- the service user and your access key
+- `zero-cp`
+- the identity part. `ok    identity part` when it is on and its service answers. `na    identity part: off; to turn it on: sudo zero install --identity` when it is off.
+- the model sign-in and the AI model service
+
+Inside a repository, `zero doctor` also checks the GitLab sign-in and the project settings. Fix these before the agent works on the project:
+
+- the default branch must not allow direct or forced pushes
+- merging must require a green pipeline
+- CI variables must be protected
+
+Without these settings, a pushed branch can do damage.
+
+`model sign-in` fails when `opencode` has no GitHub Copilot sign-in. The line names the fix (`opencode auth login`). When every workspace uses the [AI model service](../providers/), the line is `na`.
+
+In a repository that is not on GitLab, `zero doctor` says that GitLab cannot be checked. The setup can still be fine, but the agent cannot push that repository.
+
+`zero doctor` exits with code 1 when any line is `FAIL`.
 
 ## The first workspace
 
-Start in a Git repository with a GitLab origin, then start the sandbox:
+Start in a Git repository with a GitLab origin:
 
 ```sh
 cd ~/repos/app
 zero up
 ```
 
-zero creates a workspace named after the directory, a sandbox `zero-app`, clones the repository into it and creates the GitLab access.
+zero creates a workspace named after the directory, a sandbox `zero-app`, clones the repository into the sandbox and creates the GitLab access.
 
-**No GitLab remote?** `zero doctor` says the repository has no origin and the agent cannot push. Add one before the first start:
+**No GitLab origin?** `zero doctor` reports that the repository has no origin, and the agent cannot push. Add the remote first:
 
 ```sh
 git remote add origin URL
-zero rm          # only if a sandbox was already created here
+zero rm          # only if a sandbox already exists for this directory
 zero up
 ```
 
-Without a GitLab origin the agent can still work inside the locked sandbox, but its commits stay there: you fetch, review and merge nothing until you add the remote and recreate the sandbox.
+Without a GitLab origin, the agent can still work in the locked sandbox. Its commits stay there, so you cannot fetch or review them until the remote exists and the sandbox is recreated.
 
-The first time, when the repository has no `.zero/policy.yaml`, zero asks what the agent may read and do: which package hosts it may reach (found from files like `go.mod` or `package.json`) and what it may do (read, commit and push are on; `ci.run` and `gitlab.mr.create` are off). It shows the file, writes it when you say yes and starts. Every option says in one line what it allows. Enter on every step keeps the safe default. Started from the workspace screen, the same questions show inside the screen. Without a terminal, or with `--approve`, it asks nothing and uses the default rules.
+**First-run policy.** If the repository has no `.zero/policy.yaml`, zero asks two things:
+
+- which package hosts the agent may reach. zero finds them from files such as `go.mod` or `package.json`.
+- what the agent may do. Read, commit and push are on. `ci.run` and `gitlab.mr.create` are off.
+
+zero shows the file, writes it when you confirm, and starts. Each option says in one line what it allows. Enter on every step keeps the safe default. Started from the screen, the same questions appear inside the screen. Without a terminal, or with `--approve`, zero asks nothing and uses the default rules.
 
 Then open the agent:
 
 ```sh
-zero opencode   # opencode in this terminal (runs inside the sandbox)
+zero opencode   # opencode in this terminal, running inside the sandbox
 zero web        # opencode in the browser
-zero vscode     # VS Code on the sandbox
+zero vscode     # VS Code connected to the sandbox
 ```
 
-The agent commits in the sandbox and pushes to the branch `zero/app`. Fetch that branch on the host, review it and open the merge request yourself.
+The agent commits in the sandbox and pushes to the branch `zero/app`. You fetch that branch on the host, review it and open the merge request yourself.
 
-`zero` without a command opens the workspace screen. Its top block shows the current workspace, zero's version and the state of zero's parts: the sandbox service per container tool, zero's helper, the AI model service, GitLab sign-in and model sign-in. Move with the arrow keys or `j`/`k` (`g` first, `G` last). `enter` or `o` opens the agent, `v` VS Code, `u` starts, `s` stops, `r` removes, `w` switches, `n` makes a new workspace, `d` describes, `/` filters, `:` runs a command, `?` lists every key, `ctrl-r` reloads, `q` quits, `esc` clears the filter. `u` shows the start steps inside the screen, with a tick and a time for each step; `ctrl+c` stops a running start, and `a` answers in the terminal if the rules widened. On an empty list, `n` is the way to add the first workspace; you can also run `zero up` in a Git repository.
+### The workspace screen
+
+`zero` without a command opens the workspace screen. The top block shows:
+
+- the current workspace and zero's version
+- the state of zero's parts: the sandbox service of each container tool, zero's helper, the AI model service, the GitLab sign-in and the model sign-in
+
+| Key | Action |
+|---|---|
+| `↑` `↓` or `j` `k` | move; `g` first, `G` last |
+| `enter` or `o` | open the agent |
+| `v` | open VS Code |
+| `u` | start the workspace; the start steps show inside the screen with a tick and a duration |
+| `s` | stop |
+| `r` | remove (asks for the name) |
+| `w` | switch the current workspace |
+| `n` | new workspace |
+| `d` | describe |
+| `/` | filter; `esc` clears it |
+| `:` | run a command |
+| `?` | list every key |
+| `ctrl-r` | reload |
+| `q` | quit |
+
+During a start, `ctrl+c` stops it. `a` answers in the terminal when the rules have widened. On an empty list, `n` adds the first workspace.
 
 ## More than one directory
 
@@ -125,16 +191,16 @@ zero ctx new team ~/repos/app ~/repos/web ~/notes/specs
 zero -c team up
 ```
 
-Repositories are cloned into the sandbox. Other directories are copied in read-only as input (limit 100 MiB, change it with `zero up --max-input MiB`). One GitLab access covers all projects of the workspace.
+Repositories are cloned into the sandbox. Other directories are copied in read-only as input. The input limit is 100 MiB; change it with `zero up --max-input MiB`. One GitLab access covers all projects of the workspace.
 
 ## Stop and remove
 
 ```sh
-zero pause      # stops the sandbox and revokes its access; zero up continues (not for --vm)
-zero rm         # deletes the sandbox; lists work that is not pushed and asks for the name
+zero pause      # stops the sandbox and revokes its access; zero up continues (not with --vm)
+zero rm         # deletes the sandbox; lists unpushed work and asks for the name
 ```
 
-`zero rm` keeps the workspace, so `zero up` makes a new sandbox for it. `zero ctx rm NAME` deletes the workspace too.
+`zero rm` keeps the workspace, so the next `zero up` creates a new sandbox. `zero ctx rm NAME` deletes the workspace too.
 
 ## Shell completion
 
