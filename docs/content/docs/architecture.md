@@ -1,94 +1,94 @@
 ---
 title: Architecture
 weight: 6
-description: How zero is built today, the parts and the paths between them.
+description: "How zero is built today: the processes, the sandbox, the push gate, the model proxy and the identity part."
 ---
 
-zero is a set of processes on your machine plus one sandbox per workspace. The agent runs only in the sandbox; everything that holds access runs outside it.
+zero runs a sandbox per workspace. The agent runs only inside the sandbox. Everything that holds access runs outside it, on your machine.
+
+## Overview
 
 ```mermaid
 flowchart TB
-  you(["you"]) --> cli["zero"]
-  cli -->|"start, stop, remove"| sb
-  subgraph sb["Sandbox (OpenShell)"]
-    agent["agent (untrusted)"] --> sup["supervisor"]
-  end
-  sup -->|"git push"| cp["zero-cp: push gate"]
-  sup -->|"models"| models["AI model service"]
-  sup -->|"API, allowed hosts"| net(["GitLab, hosts in the rules"])
-  cp -->|"zero/&lt;workspace&gt; only"| gl(["GitLab"])
+  you(["you"]) --> zero["zero (commands and screen)"]
+  zero --> sb["sandbox (agent)"]
+  sb -->|"git push"| gate["zero-cp: push gate"]
+  sb -->|"model requests"| proxy["AI model service"]
+  sb -->|"API and allowed hosts"| net(["GitLab and hosts in the rules"])
+  gate -->|"zero/&lt;workspace&gt; only"| gl(["GitLab"])
 ```
 
 | Part | Runs as | Does |
 |---|---|---|
-| `zero` | login user | Commands and the workspace screen. Starts, stops and removes sandboxes through the `openshell` CLI and writes zero's state. |
-| `zero-cp` | login user, systemd user unit | Push gate: allows a push only to `zero/<workspace>`. Renews GitLab access while a sandbox runs. Read-only UI and API on 127.0.0.1. |
-| AI model service | container on the host | One model key per workspace; the sandbox never sees a provider key. |
-| Sandbox service | dedicated system user | OpenShell gateways and their sandboxes. Holds the stored GitLab access and puts it into requests, so the sandbox only sees a placeholder. |
-| Identity part | SPIRE server as login user, agent per container tool as system user | Gives each sandbox an identity; access is granted to it instead of being stored. See [Security](../security). |
-
+| `zero` | your login user | Commands and the workspace screen. Starts, stops and removes sandboxes and writes zero's state. |
+| `zero-cp` | your login user, systemd user unit | Push gate, token renewal, read-only UI and API. |
+| AI model service | container on the host | Holds the provider keys. The sandbox gets one key per workspace. |
+| Sandbox service | dedicated system user | OpenShell gateways and the sandboxes. |
+| Identity part | SPIRE server (login user) and agents (system user) | Optional. Gives each sandbox an identity and grants access to it. |
 
 ## zero and the sandbox service
 
 ```mermaid
 flowchart LR
-  you(["you"]) --> cli["zero (commands, screen)"]
-  cli --> os["openshell CLI"]
-  os --> g1["gateway openshell (podman)"]
-  os --> g2["gateway openshell-docker (rootless Docker)"]
-  os --> g3["gateway openshell-vm (MicroVM)"]
-  g1 & g2 & g3 --> sb["sandboxes"]
+  zero["zero"] --> cli["openshell CLI"]
+  cli --> g1["gateway openshell (podman)"]
+  cli --> g2["gateway openshell-docker (rootless Docker)"]
+  cli --> g3["gateway openshell-vm (MicroVM)"]
 ```
 
-`zero` keeps each workspace's state in `~/.local/state/zero/zero-<workspace>` and its config in `~/.config/zero/config.yaml`. One gateway per container tool, run by the dedicated system user.
+One gateway per container tool (`internal/sandbox/openshell/openshell.go`). `zero` keeps its config in `~/.config/zero/config.yaml` and each workspace's state in `~/.local/state/zero/zero-<workspace>`.
 
 ## Inside the sandbox
 
 ```mermaid
 flowchart LR
   agent["agent"] --> sup["OpenShell supervisor"]
-  sup -->|"rules allow"| out(["allowed hosts"])
-  sup -.->|"refused"| x(["any other host"])
+  sup -->|"rules allow"| ok(["allowed hosts"])
+  sup -.->|"refused"| no(["other hosts"])
 ```
 
-The supervisor applies the rules (file system, network proxy). Requests to GitLab carry a placeholder; the supervisor puts the real access in outside the agent's reach.
+The supervisor applies the file system and network rules. Requests to GitLab carry a placeholder, not the real access. The real access is put into the request outside the sandbox.
 
 ## Push gate (zero-cp)
 
 ```mermaid
 flowchart LR
-  sb["sandbox"] -->|"git push, host.openshell.internal:18095"| gate["push gate"]
-  gate -->|"zero/&lt;workspace&gt; only, ci.skip added"| gl(["GitLab"])
+  sb["sandbox"] -->|"host.openshell.internal:18095"| gate["push gate"]
+  gate -->|"zero/&lt;workspace&gt; only"| gl(["GitLab"])
   gate --> log["gate.log"]
-  up["upkeep, every 10 min"] -->|"renews access"| gl
+  up["token renewal, every 10 min"] --> gl
 ```
 
-Every decision is written to `gate.log` in the workspace's state. The UI and API on 127.0.0.1:18097 are read-only.
+- Pushes are allowed only to `zero/<workspace>` and branches below it. `ci.skip` is added to each push.
+- Every decision is written to `gate.log` in the workspace's state directory.
+- The UI and API on 127.0.0.1:18097 only read; they do not change anything.
 
 ## AI model service
 
 ```mermaid
 flowchart LR
-  sb["sandbox"] -->|"workspace key, :18096"| proxy["model proxy (LiteLLM container)"]
-  proxy -->|"provider key"| prov(["model providers, own endpoints"])
+  sb["sandbox"] -->|"workspace key, 127.0.0.1:18096"| proxy["model proxy (LiteLLM container)"]
+  proxy -->|"provider key"| prov(["model providers"])
 ```
 
-The sandbox gets one key per workspace, limited to its models. Provider keys stay in the proxy container.
+The proxy runs on the host at port 18096 (`internal/model/litellm/litellm.go`). The provider keys stay in the proxy; the sandbox only sees its own workspace key, limited to its models.
 
 ## Identity part (optional)
 
 ```mermaid
 flowchart LR
-  spire["SPIRE server + agent per container tool"] -->|"identity"| sup["supervisor"]
-  sup -->|"/token, /token/forge"| cp["zero-cp"]
-  sup -->|"git fetch and push with the granted token"| gate["push gate"]
-  gate -->|"adds GitLab access"| gl(["GitLab"])
+  spire["SPIRE server and agents"] -->|"identity of the sandbox"| sup["supervisor"]
+  sup -->|"/token (model key), /token/forge (GitLab token)"| cp["zero-cp"]
+  sup -->|"git fetch and push"| gate["push gate"]
+  gate -->|"adds the granted GitLab token"| gl(["GitLab"])
 ```
 
-With `sudo zero install --identity` no access is stored in OpenShell: zero-cp grants the model key and the GitLab access to the sandbox's identity, and git fetch and push both go through the gate. Details: [Security](../security).
+Enabled with `sudo zero install --identity`, disabled with `--no-identity`. With the part on, no GitLab access is stored in OpenShell. zero-cp grants the model key and the GitLab token to the sandbox's identity, and git fetch and push both go through the gate. Details: [Security](../security/#with-the-identity-part).
 
-## Attack paths
+## Further reading
 
-Every path we found for an agent to do damage, with status and mitigation: [Attack paths](../attack-paths).
-
-Where the access lives and what the agent cannot do: [Security](../security). Why it is built this way: [decisions (ADR)](https://github.com/Breee/z3r0/blob/main/docs/adr/README.md). Code layout and rules for changing it: [DEVELOPMENT.md](https://github.com/Breee/z3r0/blob/main/DEVELOPMENT.md). The target design beyond this version: [architecture documents](https://github.com/Breee/z3r0/blob/main/docs/architecture).
+- [Attack paths](../attack-paths/): every path found for an agent to do damage, with status and mitigation.
+- [Security](../security/): what the agent has and cannot do.
+- [Decisions (ADR)](https://github.com/Breee/z3r0/blob/main/docs/adr/README.md): why it is built this way.
+- [DEVELOPMENT.md](https://github.com/Breee/z3r0/blob/main/DEVELOPMENT.md): code layout and rules for changing it.
+- [Architecture documents](https://github.com/Breee/z3r0/blob/main/docs/architecture): the target design beyond this version.

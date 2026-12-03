@@ -73,7 +73,7 @@ A workspace's runtime is fixed at its first start (`zero rm` to change) and stor
 ### 2.5 Access and identity
 
 - **GitLab access**: zero mints one fine-grained token per sandbox from the user's `glab` login (ADR 0020). It is stored as an OpenShell provider credential, or, with the identity part, kept in zero state and added by the gate (ADR 0070).
-- **Push gate**: the sandbox's git talks to zero-cp; zero-cp only accepts pushes to `zero/<workspace>` and branches under it, refuses `ci.skip`-style push options, and logs every decision (`gate.log`).
+- **Push gate**: the sandbox's git talks to zero-cp. zero-cp accepts pushes only to `zero/<workspace>` and branches below it, refuses push options the sandbox sends (such as `ci.skip`; it adds `ci.skip` itself), and logs every decision to `gate.log`.
 - **Model access**: the sandbox sees a placeholder key; the model proxy adds the real key (`modelproxy.go`, ADR 0025, ADR 0068 point 4).
 - **Identity part** (opt-in, ADR 0068): SPIRE issues each sandbox an identity; grants go to that identity. Off by default; `sudo zero install --identity` turns it on.
 - **Commit signing**: not built; designed in ADR 0068 point 5, tracked in #200.
@@ -128,7 +128,7 @@ hugo --source docs --panicOnWarning   # docs build: must print no warning
 hugo server --source docs             # preview at http://localhost:1313/z3r0/; published by .github/workflows/docs.yml
 ```
 
-After you change `cmd/zero-cp` or code it runs, the installed service keeps the old binary until you run `sudo bin/zero install` again. Check with `cmp bin/zero-cp /usr/local/bin/zero-cp`.
+After you change `cmd/zero-cp` or the code it runs, the installed service keeps the old binary until you run `sudo bin/zero install` again. Check that the installed binary is the new one with `cmp bin/zero-cp /usr/local/bin/zero-cp`.
 
 `scripts/zero` builds `bin/zero` when a Go file is newer than the binary, then runs it. Use it for quick runs.
 
