@@ -628,6 +628,8 @@ func (m home) keyMap() interface{ ShortHelp() []key.Binding } {
 		return newNewKeys(m.nv.tree, m.nv.add != "")
 	case m.mode == homeRemove:
 		return newRemoveKeys()
+	case m.mode == homeStop:
+		return newStopKeys()
 	case m.mode == homeDirRm && m.dv != nil:
 		return newDirKeys(m.dv.picked)
 	case m.mode == homeDoctor:
@@ -994,7 +996,7 @@ func (m home) frame() string {
 	case m.mode == homeDirRm && m.dv != nil:
 		out = append(out, box(m.crumbs("remove directory"), m.dirLines(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeStop && m.sv != nil:
-		out = append(out, box("stop("+m.sv.name+")", m.stopLines(m.w-2), m.w, bh))
+		out = append(out, box("stop("+m.sv.name+")", m.stopLines(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeDoctor:
 		out = append(out, box("doctor", m.doctorLines(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeFirst && m.fr != nil:

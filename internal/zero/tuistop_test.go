@@ -2,7 +2,10 @@ package zero
 
 import (
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // s asks first: nothing runs until y, and n cancels.
@@ -54,5 +57,18 @@ func TestStopBusyWorkspace(t *testing.T) {
 	}
 	if m.msg == "" {
 		t.Errorf("no message for a busy workspace")
+	}
+}
+
+// The question names its keys on the last line, so the user can answer it.
+func TestStopShowsKeys(t *testing.T) {
+	m := home{exe: "/bin/sh", w: 80, h: 24}
+	mm, _ := m.openStop("apps")
+	lines := mm.(home).stopLines(78, 20)
+	last := ansi.Strip(lines[len(lines)-1])
+	for _, want := range []string{"y", "stop", "n", "cancel"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("key line %q has no %q", last, want)
+		}
 	}
 }
