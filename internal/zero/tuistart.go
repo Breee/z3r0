@@ -496,6 +496,18 @@ func (s startView) lines(w, h int) []string {
 			foot = cKey.Render("enter") + cFaint.Render(" back")
 		}
 	}
+	if s.verb != "pause" && !s.failed && !s.widened {
+		// The next actions show from the start, so the person knows what to
+		// press once the sandbox is up.
+		next := "once it is up: o agent · v VS Code"
+		if s.ended {
+			next = "o open agent · v open VS Code · enter back"
+		}
+		lines = append(lines, "")
+		for _, l := range startWrap(next, tw-1) {
+			lines = append(lines, " "+cFaint.Render(l))
+		}
+	}
 	body := max(h-1, 1) // the key line is always the last line
 	if len(lines) > body {
 		drop := min(len(lines)-body, outEnd-outAt)
@@ -538,6 +550,17 @@ func (m home) startKey(k string) (tea.Model, tea.Cmd) {
 		if s.ended {
 			m.mode = m.base()
 			return m, m.load()
+		}
+	case "o", "v":
+		// Once a start has finished, the next actions work from here.
+		if s.ended && !s.failed && !s.widened && s.verb != "pause" {
+			action := "opencode"
+			if k == "v" {
+				action = "vscode"
+			}
+			m.mode, m.st = m.base(), nil
+			mm, cmd := m.open(s.name, action, nil)
+			return mm, cmd
 		}
 	}
 	return m, nil
