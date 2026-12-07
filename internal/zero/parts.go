@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +28,7 @@ const (
 // the header; Note is the full explanation in the help view.
 type partState struct {
 	Name, State, Value, Note string
+	Reason                   string // why it is not ok, shown after the value
 }
 
 // partProbes are the checks behind a part line. Tests replace the fields;
@@ -88,7 +90,7 @@ func partGitLab(c *workspace.Config) (bool, string) {
 			}
 			for _, dir := range w.Directories {
 				origin, _ := core.Sh("git", "-C", dir, "remote", "get-url", "origin")
-				if host, _, ok := gitlab.ParseRemote(strings.TrimSpace(origin)); ok {
+				if host, _, ok := gitlab.ParseRemote(strings.TrimSpace(origin)); ok && !slices.Contains(notGitlab, host) {
 					hosts[host] = true
 				}
 			}
@@ -96,8 +98,8 @@ func partGitLab(c *workspace.Config) (bool, string) {
 	}
 	for host := range hosts {
 		g := gitlab.Forge{HostName: host}
-		if err := g.LoggedIn(); err != nil {
-			return true, err.Error()
+		if why := g.LoginProblem(); why != "" {
+			return true, why + "; fix: glab auth login --hostname " + host + " --use-keyring"
 		}
 	}
 	return len(hosts) > 0, ""
@@ -185,6 +187,7 @@ func slowParts(c *workspace.Config, p partProbes) []partState {
 			gl.State, gl.Value, gl.Note = partOK, "signed in", "GitLab sign-in works"
 		default:
 			gl.State, gl.Value, gl.Note = partBad, "not signed in", problem
+			gl.Reason, _, _ = strings.Cut(problem, "; fix:")
 		}
 	}
 	ms := partState{Name: "Model sign-in", State: partOff, Value: "not needed", Note: "every workspace uses the AI model service"}
