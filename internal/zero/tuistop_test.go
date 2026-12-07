@@ -72,3 +72,30 @@ func TestStopShowsKeys(t *testing.T) {
 		}
 	}
 }
+
+// A sandbox that is not running has nothing to stop: s says so and asks nothing.
+func TestStopRefusesStoppedSandbox(t *testing.T) {
+	for _, st := range []string{"paused", "none"} {
+		m := home{exe: "/bin/sh", w: 80, h: 24, rows: []wsRow{{Name: "apps", Status: st}}}
+		mm, cmd := m.openStop("apps")
+		m = mm.(home)
+		if m.mode == homeStop || cmd != nil {
+			t.Errorf("%s: s opened the question", st)
+		}
+		if !strings.Contains(m.msg, "nothing to stop") {
+			t.Errorf("%s: msg %q", st, m.msg)
+		}
+	}
+}
+
+// The question is a dialog drawn over the list, centred, with its border.
+func TestStopModalOverList(t *testing.T) {
+	m := home{exe: "/bin/sh", w: 90, h: 24, rows: []wsRow{{Name: "apps", Status: "running", Token: "-", Policy: "-", Directories: 1}}}
+	mm, _ := m.openStop("apps")
+	view := ansi.Strip(mm.(home).frame())
+	for _, want := range []string{"stop(apps)", "Stop apps?", "┌", "┘"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("modal missing %q", want)
+		}
+	}
+}

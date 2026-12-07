@@ -16,6 +16,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // The mark of zero: a ring with a stroke, in half blocks.
@@ -996,7 +997,7 @@ func (m home) frame() string {
 	case m.mode == homeDirRm && m.dv != nil:
 		out = append(out, box(m.crumbs("remove directory"), m.dirLines(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeStop && m.sv != nil:
-		out = append(out, box("stop("+m.sv.name+")", m.stopLines(m.w-2, bh-2), m.w, bh))
+		out = append(out, m.stopModal(bh))
 	case m.mode == homeDoctor:
 		out = append(out, box("doctor", m.doctorLines(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeFirst && m.fr != nil:
@@ -1029,6 +1030,23 @@ func (m home) frame() string {
 	}
 	out = append(out, cFaint.Render(lipgloss.NewStyle().MaxWidth(m.w).Render(" "+status)))
 	return strings.Join(out, "\n")
+}
+
+// stopModal draws the stop question as a box centred over the screen, on top
+// of the workspace list, so it reads as a dialog and not a new page.
+func (m home) stopModal(bh int) string {
+	w := min(max(m.w*2/3, 40), m.w-4)
+	h := min(10, bh)
+	x := max((m.w-w)/2, 0)
+	y := max((bh-h)/2, 0)
+	base := strings.Split(box("workspaces", m.table(m.w-2, bh-2), m.w, bh), "\n")
+	dlg := strings.Split(box("stop("+m.sv.name+")", m.stopLines(w-2, h-2), w, h), "\n")
+	for i, l := range dlg {
+		if y+i < len(base) {
+			base[y+i] = ansi.Truncate(base[y+i], x, "") + l + ansi.TruncateLeft(base[y+i], x+w, "")
+		}
+	}
+	return strings.Join(base, "\n")
 }
 
 func (m home) View() tea.View {
