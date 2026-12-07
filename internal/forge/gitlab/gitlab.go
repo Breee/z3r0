@@ -179,6 +179,45 @@ func (g Forge) LoggedIn() error {
 	return nil
 }
 
+// TokenEnv are the environment variables glab takes a token from before the
+// stored login (glab auth login --help).
+var TokenEnv = []string{"GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN"}
+
+// LoginProblem is LoggedIn with glab's reason: "" when signed in.
+func (g Forge) LoginProblem() string {
+	cmd := exec.Command("glab", "auth", "status", "--hostname", g.HostName)
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		return ""
+	}
+	return LoginReason(string(out), os.Getenv)
+}
+
+// LoginReason says why glab's status check failed: a token in the
+// environment that glab used instead of the stored login, else glab's
+// failure line, else its last line.
+func LoginReason(out string, getenv func(string) string) string {
+	for _, e := range TokenEnv {
+		if getenv(e) != "" {
+			return e + " in the environment is refused"
+		}
+	}
+	last := ""
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimSpace(l)
+		if r, ok := strings.CutPrefix(l, "x "); ok {
+			return strings.TrimSpace(r)
+		}
+		if l != "" && l != "ERROR" {
+			last = l
+		}
+	}
+	if last == "" {
+		return "glab auth status failed"
+	}
+	return last
+}
+
 // PlaintextLogin reports whether glab keeps this host's token in its config
 // file instead of the OS keyring.
 func (g Forge) PlaintextLogin() bool {
