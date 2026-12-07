@@ -459,3 +459,42 @@ func TestStartNeverApproves(t *testing.T) {
 		t.Errorf("start command adds an approval flag: %v", cmd.Args)
 	}
 }
+
+// A step shows the moment it starts, with its elapsed time, before it ends.
+func TestStepShowsWhileRunning(t *testing.T) {
+	s := startAt("demo", "creating the sandbox (the first time downloads its base system) ...")
+	s.now = startBase.Add(7 * time.Second)
+	out := startFrame(s, 80, 20)
+	if !strings.Contains(out, "creating the sandbox") || !strings.Contains(out, "7s") {
+		t.Errorf("running step not shown with elapsed time:\n%s", out)
+	}
+}
+
+// Once the sandbox is up the next actions are on screen and o and v act on them.
+func TestStartNextActions(t *testing.T) {
+	s := startAt("demo", "demo ...", "demo: done (2.0s)")
+	s.ended = true
+	out := startFrame(s, 80, 20)
+	for _, want := range []string{"o open agent", "v open VS Code", "enter back"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("finished start has no %q:\n%s", want, out)
+		}
+	}
+	m := home{w: 80, h: 24, mode: homeStart, st: s, exe: "/bin/true"}
+	n, cmd := m.Update(tea.KeyPressMsg{Code: 'o', Text: "o"})
+	if got := n.(home); got.mode == homeStart || cmd == nil {
+		t.Errorf("o did not open the agent after the start: mode %v", got.mode)
+	}
+}
+
+// A failed start offers no next actions: they would not work.
+func TestStartFailedNoNextActions(t *testing.T) {
+	s := startAt("demo", "demo ...", "demo: failed (2.0s)")
+	s.ended, s.failed = true, true
+	out := startFrame(s, 80, 20)
+	// the header hints name the keys everywhere; only the start box counts
+	box := out[strings.Index(out, "┌"):]
+	if strings.Contains(box, "open agent") || strings.Contains(box, "agent · ") {
+		t.Errorf("failed start offers next actions:\n%s", box)
+	}
+}
