@@ -109,10 +109,20 @@ func (Provider) Start(name string) error {
 	return fmt.Errorf("sandbox %s not ready 60s after start (phase %s); check: zero doctor", name, sandboxPhase(name))
 }
 
-func (Provider) Stopped(name string) bool { return sandboxPhase(name) == "Stopped" }
+// Stopped reports a sandbox that is not running: openshell stops it (Stopped)
+// or suspends it (Suspended). Both need zero up to run again.
+func (Provider) Stopped(name string) bool {
+	p := sandboxPhase(name)
+	return p == "Stopped" || p == "Suspended"
+}
 
 func sandboxPhase(name string) string {
 	out, _ := core.Sh("openshell", "sandbox", "get", name)
+	return phaseOf(out)
+}
+
+// phaseOf reads the Phase line of openshell sandbox get.
+func phaseOf(out string) string {
 	for _, l := range strings.Split(out, "\n") {
 		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "Phase:"); ok {
 			return strings.TrimSpace(v)

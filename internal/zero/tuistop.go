@@ -19,6 +19,12 @@ func (m home) openStop(name string) (tea.Model, tea.Cmd) {
 		m.msg = name + ": wait, " + b
 		return m, nil
 	}
+	for _, r := range m.rows {
+		if r.Name == name && r.Status != "running" {
+			m.msg = name + " is " + tuiStatus(r.Status) + ": nothing to stop"
+			return m, nil
+		}
+	}
 	m.mode, m.sv = homeStop, &stopView{name: name}
 	return m, nil
 }
