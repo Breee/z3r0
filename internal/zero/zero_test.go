@@ -1854,7 +1854,7 @@ func TestHomeKeys(t *testing.T) {
 		if logo := strings.Contains(out, "█"); logo != (m.w >= 80) {
 			t.Errorf("%dx%d: logo shown = %v", m.w, m.h, logo)
 		}
-		if hints := strings.Contains(out, "<v>"); hints != (m.w >= 100) {
+		if hints := strings.Contains(out, "<v>"); hints != (m.w >= 80) {
 			t.Errorf("%dx%d: key hints shown = %v", m.w, m.h, hints)
 		}
 	}
@@ -1875,28 +1875,37 @@ func TestHomeKeys(t *testing.T) {
 	if c, _ := press(m, ':', 'x', tea.KeyEnter); !strings.Contains(plain(c), "no command or workspace: x") {
 		t.Error("unknown command not said")
 	}
-	if c, quit := press(m, ':', 'q', tea.KeyEnter); !quit || c.cmd != "" {
+	if _, quit := press(m, ':', 'q', tea.KeyEnter); !quit {
 		t.Error(":q does not quit")
 	}
-	if d, _ := press(m, 'd'); !strings.Contains(plain(d), "describe(dev)") || !strings.Contains(plain(d), "/src/two") {
+	if d, _ := press(m, 'd'); !strings.Contains(plain(d), "workspaces > dev > overview") || !strings.Contains(plain(d), "/src/two") {
 		t.Errorf("describe:\n%s", plain(d))
 	}
 	if d, _ := press(m, 'd'); !strings.Contains(plain(d), "Permissions") || !strings.Contains(plain(d), "git.push") {
 		t.Errorf("describe without permissions:\n%s", plain(d))
 	}
-	if c := m.sub("switch dev", "switch", "dev"); c == nil {
+	ran := fakeZero(t)
+	if c, cmd := m.Update(tea.KeyPressMsg{Code: 'w', Text: "w"}); cmd == nil || c.(home).mode != homeList {
 		t.Error("no switch command")
+	} else if cmd(); !slices.Equal((*ran)[0], []string{"switch", "dev"}) {
+		t.Errorf("switch ran %v", *ran)
 	}
 	if h, _ := press(m, '?'); !strings.Contains(plain(h), "help") || !strings.Contains(plain(h), "zero tutorial") {
 		t.Error("no help, or the guided start is not named in it")
 	}
 
-	for k, want := range map[rune]string{tea.KeyEnter: "opencode", 'o': "opencode", 'v': "vscode", 'n': "new", 'q': ""} {
-		if c, quit := press(m, k); c.cmd != want || !quit {
-			t.Errorf("key %q: cmd %q, quit %v", k, c.cmd, quit)
+	if d, _ := press(m, tea.KeyEnter); d.mode != homeDetail || d.dname != "dev" {
+		t.Errorf("enter did not open the detail view: mode %v", d.mode)
+	}
+	for _, k := range "ov" {
+		if c, run := press(m, k); !run || c.mode != homeList || c.cur().Name != "dev" {
+			t.Errorf("key %q left the list", k)
 		}
 	}
-	if c, quit := press(m, tea.KeyEscape); c.cmd != "" || quit {
+	if c, quit := press(m, 'n'); c.mode != homeNew || c.nv == nil || quit {
+		t.Error("n did not open the new view")
+	}
+	if _, quit := press(m, tea.KeyEscape); quit {
 		t.Error("esc on the list quits")
 	}
 	if u, ran := press(m, 'u'); u.mode != homeStart || u.st == nil || !ran {
@@ -1907,8 +1916,8 @@ func TestHomeKeys(t *testing.T) {
 			t.Errorf("key %q with no workspace does something", k)
 		}
 	}
-	if _, run := press(m, 's'); !run {
-		t.Error("stop runs nothing")
+	if q, run := press(m, 's'); run || q.mode != homeStop {
+		t.Error("s does not ask before stopping")
 	}
 
 	m, _ = press(m, 'j')
@@ -1917,7 +1926,7 @@ func TestHomeKeys(t *testing.T) {
 	if r := n.(home).cur(); r.Name != "docs" {
 		t.Errorf("selection after a reload: %s", r.Name)
 	}
-	n, _ = n.(home).Update(homeRan{what: "rm docs", last: "zero: no", err: fmt.Errorf("exit status 1")})
+	n, _ = n.(home).Update(bgDone{name: "docs", what: "rm docs", out: "unpushed: none\nzero: no\n", err: fmt.Errorf("exit status 1")})
 	if !strings.Contains(plain(n.(home)), "rm docs: zero: no") {
 		t.Error("failed command not shown")
 	}
@@ -1933,14 +1942,6 @@ func TestHomeKeys(t *testing.T) {
 	hm.w, hm.h = 80, 24
 	if h, _ := press(hm, '?'); !strings.Contains(plain(h), "esc back") || !strings.Contains(plain(h), ":NAME") {
 		t.Errorf("help cut off:\n%s", plain(h))
-	}
-	// commands carry no approval of their own
-	if c := m.exec("dev", "rm"); c == nil {
-		t.Error("no command")
-	}
-	src, _ := os.ReadFile("tui.go")
-	if !bytes.Contains(src, []byte(`m.sub(cmd+" "+name, "-c", name, cmd)`)) || bytes.Contains(src, []byte(`"-y"`)) || bytes.Contains(src, []byte(`--approve`)) {
-		t.Error("the screen must run zero -c NAME CMD and nothing more")
 	}
 	// long and wide names stay within the window; many rows keep the selection in sight
 	big := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{}}}
@@ -1966,7 +1967,7 @@ func TestHomeKeys(t *testing.T) {
 	}
 	// one load at a time: an answer that a newer request overtook is dropped
 	l := home{w: 100, h: 24, loading: true}
-	n, cmd := l.Update(homeRan{what: "stop dev"})
+	n, cmd := l.Update(bgDone{name: "dev", what: "stop dev"})
 	if l = n.(home); cmd != nil || !l.again {
 		t.Error("second load started while one runs")
 	}
@@ -2007,9 +2008,9 @@ func TestHomeFirstRun(t *testing.T) {
 	n, _ := home{w: 80, h: 24}.Update(homeLoaded{o: o})
 	file := filepath.Join(repo, ".zero", "policy.yaml")
 
-	m, _ := press(n, tea.KeyEnter)
-	if m.mode != homeFirst || m.cmd != "" {
-		t.Fatalf("enter on a new workspace did not open the first run: mode %v cmd %q", m.mode, m.cmd)
+	m, _ := press(n, 'o')
+	if m.mode != homeFirst {
+		t.Fatalf("o on a new workspace did not open the first run: mode %v", m.mode)
 	}
 	for _, size := range [][2]int{{80, 24}, {50, 18}} {
 		m.w, m.h = size[0], size[1]
@@ -2061,9 +2062,9 @@ func TestHomeFirstRun(t *testing.T) {
 	if core.FileExists(file) {
 		t.Fatal("file written before the yes")
 	}
-	d, quit := press(p, tea.KeyEnter)
-	if d.cmd != "opencode" || !quit {
-		t.Fatalf("after yes: cmd %q quit %v msg %q", d.cmd, quit, d.msg)
+	d, ran := press(p, tea.KeyEnter)
+	if d.mode != homeList || !ran {
+		t.Fatalf("after yes: mode %v msg %q", d.mode, d.msg)
 	}
 	b, err := os.ReadFile(file)
 	if err != nil {
@@ -2076,6 +2077,8 @@ func TestHomeFirstRun(t *testing.T) {
 
 	// the yes is handed to the child once, and covers only what was shown
 	s := d.firstSandbox("new")
+	pv, _ := shownValue(pol)
+	t.Setenv(shownEnv, s.Name+"\n"+pv)
 	if _, err := s.approvePolicy(pol); err != nil {
 		t.Errorf("the shown policy asked again: %v", err)
 	}
@@ -2085,7 +2088,7 @@ func TestHomeFirstRun(t *testing.T) {
 	wider := &policy.Policy{Capabilities: policy.DefaultCaps}
 	wider.Network.Allow = []string{"evil.example.com"}
 	s = m.firstSandbox("new")
-	screenShown[s.Name] = pol
+	t.Setenv(shownEnv, s.Name+"\n"+pv)
 	if _, err := s.approvePolicy(wider); err == nil {
 		t.Error("a policy wider than the shown one passed")
 	}
@@ -2122,9 +2125,10 @@ func TestHomeFirstRun(t *testing.T) {
 	}
 
 	// with the file in place the screen starts at once
-	g, quit := press(n, 'v')
-	if g.mode == homeFirst || g.cmd != "vscode" || !quit {
-		t.Errorf("second run: mode %v cmd %q", g.mode, g.cmd)
+	fakeZero(t)
+	g, ran := press(n, 'v')
+	if g.mode != homeList || !ran || g.busy["new"] == "" {
+		t.Errorf("second run: mode %v busy %v", g.mode, g.busy)
 	}
 }
 

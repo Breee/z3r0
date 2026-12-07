@@ -1,0 +1,119 @@
+package zero
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// newHome is a screen with the new view open on a tree in a temp dir:
+// root/a/b/c/deep, root/.hid, root/repo with .git.
+func newHome(t *testing.T) (home, string) {
+	t.Helper()
+	m, _ := detailHome(t)
+	root := t.TempDir()
+	for _, d := range []string{"a/b/c/deep", ".hid/x", "repo/.git", "repo/inner", "zz"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.mode, m.nv = homeNew, newTree(root, root)
+	return m, root
+}
+
+func plain(m home) string { return ansi.Strip(m.frame()) }
+
+func TestNewName(t *testing.T) {
+	m, _ := newHome(t)
+	m, _ = keys(m, "c", "v", "e", "enter")
+	if m.nv.tree || !strings.Contains(plain(m), "workspace cve exists") {
+		t.Fatalf("an existing name was taken:\n%s", plain(m))
+	}
+	m, _ = keys(m, "X", "enter")
+	if m.nv.tree {
+		t.Fatal("a bad name was taken")
+	}
+	m.nv.name = ""
+	m, _ = keys(m, "w", "s", "enter")
+	if !m.nv.tree {
+		t.Fatalf("a good name was refused: %s", m.nv.err)
+	}
+}
+
+func TestNewTree(t *testing.T) {
+	m, root := newHome(t)
+	m, _ = keys(m, "w", "enter")
+	f := plain(m)
+	if !strings.Contains(f, "workspaces > new") || !strings.Contains(f, "repo git") || strings.Contains(f, ".hid") {
+		t.Fatalf("tree:\n%s", f)
+	}
+	m, _ = keys(m, "down", "right") // a
+	if !strings.Contains(plain(m), "▸ b") {
+		t.Fatalf("a did not open:\n%s", plain(m))
+	}
+	m, _ = keys(m, "left")
+	if strings.Contains(plain(m), "▸ b") {
+		t.Fatal("a did not close")
+	}
+	m, _ = keys(m, ".")
+	if !strings.Contains(plain(m), ".hid") {
+		t.Fatal("hidden directories not shown")
+	}
+	m, _ = keys(m, ".", "/")
+	if m.nv.walking != true {
+		t.Fatal("no search walk")
+	}
+	msg := walkDirs(m.nv.gen, root)()
+	n, _ := m.Update(msg)
+	m = n.(home)
+	m, _ = keys(m, "d", "e", "e", "p", "enter")
+	f = plain(m)
+	if !strings.Contains(f, "deep") || !strings.Contains(f, "▸ c") || strings.Contains(f, "zz") || strings.Contains(f, "inner") {
+		t.Fatalf("search:\n%s", f)
+	}
+	m, _ = keys(m, "esc")
+	if m.mode != homeNew || m.nv.query != "" {
+		t.Fatal("esc did not clear the search")
+	}
+	m, _ = keys(m, "esc")
+	if m.mode != homeList || m.nv != nil {
+		t.Fatal("esc did not go back to the list")
+	}
+}
+
+func TestNewCreate(t *testing.T) {
+	m, root := newHome(t)
+	m, _ = keys(m, "w", "enter", "down", " ", "down", "down", " ")
+	want := []string{filepath.Join(root, "a"), filepath.Join(root, "zz")}
+	if !slices.Equal(m.nv.ticked, want) {
+		t.Fatalf("ticked %v", m.nv.ticked)
+	}
+	if got := m.nv.createArgs(); !slices.Equal(got, append([]string{"ctx", "new", "w"}, want...)) {
+		t.Fatalf("args %v", got)
+	}
+	m.exe = "/bin/true"
+	n, cmd := m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	m = n.(home)
+	if cmd == nil || m.mode != homeList || m.pick != "w" {
+		t.Fatal("ctrl+s did not run zero ctx new")
+	}
+}
+
+func TestNewFrames(t *testing.T) {
+	m, _ := newHome(t)
+	m.nv.root.path = "/a/very/long/path/" + strings.Repeat("x", 120)
+	for _, step := range []int{0, 1} {
+		if step == 1 {
+			m, _ = keys(m, "w", "enter", "/")
+		}
+		for _, s := range [][2]int{{120, 30}, {80, 24}, {50, 18}} {
+			m.w, m.h = s[0], s[1]
+			fits(t, "new", m.frame(), s[0], s[1])
+		}
+	}
+}

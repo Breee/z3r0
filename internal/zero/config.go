@@ -197,6 +197,17 @@ func listed(directories, args []string) ([]string, error) {
 	return out, nil
 }
 
+// newNameErr says why name cannot be the name of a new workspace.
+func newNameErr(ws map[string]*workspace.Workspace, name string) error {
+	if !workspace.NameRe.MatchString(name) {
+		return fmt.Errorf("usage: zero ctx new NAME [PATH...]; NAME is [a-z0-9-]{1,40}")
+	}
+	if ws[name] != nil {
+		return fmt.Errorf("workspace %s exists", name)
+	}
+	return nil
+}
+
 // Ctx implements `zero ctx ...`.
 func Ctx(out io.Writer, flag string, args []string) error {
 	c, err := loadConfig()
@@ -241,11 +252,11 @@ func Ctx(out io.Writer, flag string, args []string) error {
 		}
 		c.Current = args[0]
 	case "new":
-		if len(args) == 0 || !workspace.NameRe.MatchString(args[0]) {
-			return fmt.Errorf("usage: zero ctx new NAME [PATH...]; NAME is [a-z0-9-]{1,40}")
+		if len(args) == 0 {
+			return newNameErr(c.Workspaces, "")
 		}
-		if c.Workspaces[args[0]] != nil {
-			return fmt.Errorf("workspace %s exists", args[0])
+		if err := newNameErr(c.Workspaces, args[0]); err != nil {
+			return err
 		}
 		ps, err := paths(args[1:])
 		if err != nil {

@@ -85,7 +85,7 @@ func TestCheapParts(t *testing.T) {
 func TestSlowParts(t *testing.T) {
 	p := testProbes()
 	parts := slowParts(nil, p)
-	if len(parts) != 2 || parts[0].State != partBad || parts[0].Value != "not signed in" ||
+	if len(parts) != 3 || parts[0].State != partBad || parts[0].Value != "not signed in" ||
 		!strings.Contains(parts[0].Note, "glab auth login --hostname git.example --use-keyring") ||
 		parts[1].State != partOK || parts[1].Value != "ok" {
 		t.Fatalf("slow parts = %+v", parts)
@@ -116,7 +116,7 @@ func TestHomePartsFrame(t *testing.T) {
 		openshell.Gateways["podman"]: true,
 	}}, p)}
 	m.signIns = slowParts(nil, p)
-	for _, size := range [][2]int{{100, 24}, {80, 24}, {50, 18}} {
+	for _, size := range [][2]int{{120, 30}, {100, 24}, {80, 24}, {50, 18}} {
 		m.w, m.h = size[0], size[1]
 		out := plainHome(m)
 		for _, l := range strings.Split(out, "\n") {
@@ -125,16 +125,24 @@ func TestHomePartsFrame(t *testing.T) {
 			}
 		}
 		if m.w >= 80 {
-			for _, want := range []string{"Workspace", "Zero", "Podman", "Docker", "System Docker", "Helper", "AI models", "GitLab", "Model sign-in", "not answering", "not signed in", "missing"} {
+			for _, want := range []string{"Zero", "Podman", "Docker", "System Docker", "Helper", "AI models", "GitLab", "Model sign-in", "not answering", "not signed in", "missing"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("%dx%d: no %q in\n%s", m.w, m.h, want, out)
 				}
 			}
-		} else if !strings.Contains(out, "parts:") {
-			t.Errorf("no compact summary at %dx%d:\n%s", m.w, m.h, out)
+		} else if strings.Contains(out, "Podman") || !strings.Contains(out, "? help") {
+			t.Errorf("%dx%d: the info block must go, the help be named:\n%s", m.w, m.h, out)
+		}
+		if strings.Contains(out, "Workspace:") {
+			t.Errorf("%dx%d: Workspace: is gone from the header:\n%s", m.w, m.h, out)
 		}
 	}
-	m.w, m.h = 100, 24
+	// the reason of a part is in the header
+	m.w, m.h = 120, 30
+	if out := plainHome(m); !strings.Contains(out, "not signed in (glab auth login") {
+		t.Errorf("no reason for the GitLab sign-in:\n%s", out)
+	}
+	m.w = 200
 	if out := plainHome(m); !strings.Contains(out, "<enter>") || !strings.Contains(out, "Z3R0") {
 		t.Errorf("hints and logo missing:\n%s", out)
 	}
@@ -142,9 +150,9 @@ func TestHomePartsFrame(t *testing.T) {
 	if out := plainHome(m); strings.Contains(out, "<enter>") || !strings.Contains(out, "Z3R0") {
 		t.Errorf("hints must go before the logo:\n%s", out)
 	}
-	m.w = 50
-	if out := plainHome(m); strings.Contains(out, "Z3R0") {
-		t.Errorf("the logo must go on a narrow window:\n%s", out)
+	m.w, m.h = 56, 24
+	if out := plainHome(m); strings.Contains(out, "Z3R0") || !strings.Contains(out, "Helper") {
+		t.Errorf("the logo must go before the info block:\n%s", out)
 	}
 }
 
@@ -173,7 +181,7 @@ func TestHomeSignInCache(t *testing.T) {
 		t.Fatalf("background check did not run: %v, asked %d times", cmd, asked)
 	}
 	n, _ = m.Update(res)
-	if m = n.(home); m.signInRunning || m.signInAt.IsZero() || len(m.signIns) != 2 {
+	if m = n.(home); m.signInRunning || m.signInAt.IsZero() || len(m.signIns) != 3 {
 		t.Fatalf("answer not kept: %+v", m.signIns)
 	}
 	out := plainHome(m)
@@ -215,7 +223,7 @@ func TestHomeHelpParts(t *testing.T) {
 	p := testProbes()
 	p.modelLogin = func() string { return "opencode auth login" }
 	parts := cheapParts(&overview{reachable: map[string]bool{openshell.Gateways["docker"]: false}}, p)
-	m := home{w: 80, h: 24, mode: homeHelp, parts: parts}
+	m := home{w: 80, h: 80, mode: homeHelp, parts: parts} // the help scrolls; tall enough for all of it
 	m.signIns = slowParts(nil, p)
 	out := plainHome(m)
 	for _, want := range []string{"parts:", "Podman", "Docker", "System Docker", "Helper", "AI models", "GitLab", "Model sign-in",
