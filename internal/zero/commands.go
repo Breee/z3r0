@@ -792,26 +792,45 @@ func (s *Sandbox) Pause(out io.Writer) error {
 		// The VM driver loses /tmp, and with it the checkout, on stop (C50).
 		return fmt.Errorf("pause is not supported with --vm: the checkout would be lost; zero rm removes the sandbox")
 	}
-	if err := s.stopForward(io.Discard); err != nil {
+	// Each phase is one step line, so the screen can show it while it runs.
+	done := step("closing the forward")
+	err = s.stopForward(io.Discard)
+	done(err)
+	if err != nil {
 		return err
 	}
 	// The tool token and the model key go first: with the forge or the proxy
 	// down the pause stops here and neither outlives a stopped sandbox.
-	if err := s.revokeMCP(); err != nil {
+	done = step("revoking the tool token")
+	err = s.revokeMCP()
+	done(err)
+	if err != nil {
 		return err
 	}
-	if err := s.revokeModelKey(); err != nil {
+	done = step("revoking the model key")
+	err = s.revokeModelKey()
+	done(err)
+	if err != nil {
 		return err
 	}
-	if err := s.dropIdentity(); err != nil {
+	done = step("dropping the identity")
+	err = s.dropIdentity()
+	done(err)
+	if err != nil {
 		return err
 	}
 	if !rt.Stopped(s.Name) {
-		if err := rt.Stop(s.Name); err != nil {
+		done = step("stopping the sandbox")
+		err = rt.Stop(s.Name)
+		done(err)
+		if err != nil {
 			return fmt.Errorf("stop sandbox: %w", err)
 		}
 	}
-	if err := s.pauseForge(); err != nil {
+	done = step("pausing the forge")
+	err = s.pauseForge()
+	done(err)
+	if err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "paused %s\n", s.Name)

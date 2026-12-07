@@ -3,9 +3,11 @@ package zero
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -68,7 +70,9 @@ type startStep struct {
 // startView is pure: it holds what the child said and how it ended, and knows
 // nothing about processes or the terminal.
 type startView struct {
+	verb          string // "up" for a start, "pause" for a teardown
 	name          string
+	kind          []string // the kind flag the start was given
 	steps         []startStep
 	out           []string
 	now           time.Time
@@ -77,7 +81,7 @@ type startView struct {
 }
 
 func newStartView(name string) *startView {
-	return &startView{name: name, now: time.Now()}
+	return &startView{name: name, verb: "up", now: time.Now()}
 }
 
 // took() prints one of these three forms; nothing else ends a step line.
@@ -241,13 +245,25 @@ func (m home) nextStartMsg() tea.Cmd {
 	}
 }
 
-// startArgs is the command a start runs: no approval flag is ever added.
-func startArgs(name string) []string { return []string{"-c", name, "up"} }
+// startArgs is the command a start runs: the kind of a new sandbox, and
+// --approve only when the person pressed a on the widened lines.
+func startArgs(name string, kind ...string) []string {
+	return append([]string{"-c", name, "up"}, kind...)
+}
+
+// pauseArgs is the teardown: zero -c NAME pause.
+func pauseArgs(name string) []string {
+	return []string{"-c", name, "pause"}
+}
 
 // startCommand builds the child: its own session lets the screen stop the
 // whole group without stopping itself.
-func startCommand(exe, name string, env []string) *exec.Cmd {
-	cmd := exec.Command(exe, startArgs(name)...)
+func startCommand(exe, name string, env []string, kind ...string) *exec.Cmd {
+	return commandOf(exe, startArgs(name, kind...), env)
+}
+
+func commandOf(exe string, args []string, env []string) *exec.Cmd {
+	cmd := exec.Command(exe, args...)
 	if env != nil {
 		cmd.Env = append(os.Environ(), env...)
 	}
@@ -275,7 +291,25 @@ func (m *home) beginStart(name string, env []string) tea.Cmd {
 		case <-p.quit:
 		}
 	}
-	cmd := startCommand(m.exe, name, env)
+	var kind []string
+	if m.startFlag != "" {
+		kind = []string{m.startFlag}
+	}
+	if m.startKind != nil {
+		kind = m.startKind
+	}
+	flags := kind
+	if m.startApprove {
+		flags = append(slices.Clone(kind), "--approve")
+	}
+	m.startFlag, m.startKind, m.startApprove = "", nil, false
+	cmd := startCommand(m.exe, name, env, flags...)
+	verb := "up"
+	if m.pauseName != "" {
+		cmd = commandOf(m.exe, pauseArgs(name), env)
+		verb = "pause"
+		m.pauseName = ""
+	}
 	p.cmd = cmd
 	w := &lineWriter{fn: func(line string) { send(startLine{gen: gen, text: line}) }}
 	cmd.Stdout, cmd.Stderr = w, w
@@ -294,6 +328,17 @@ func (m *home) beginStart(name string, env []string) tea.Cmd {
 		}()
 	}
 	m.mode, m.st = homeStart, newStartView(name)
+	m.st.verb = verb
+	m.st.kind = kind
+	if verb == "pause" {
+		// A teardown holds the workspace like a background action does.
+		m.busy = maps.Clone(m.busy)
+		if m.busy == nil {
+			m.busy = map[string]string{}
+		}
+		m.busy[name] = "stopping " + name + " ..."
+		m.msg = "stopping " + name + " ..."
+	}
 	m.msg = ""
 	m.sp = p
 	return tea.Batch(m.nextStartMsg(), startTickCmd(gen))
@@ -437,12 +482,16 @@ func (s startView) lines(w, h int) []string {
 				lines = append(lines, " "+l)
 			}
 		default:
-			for _, l := range startWrap(s.name+" is running.", tw-1) {
+			end := s.name + " is running."
+			if s.verb == "pause" {
+				end = s.name + " is stopped."
+			}
+			for _, l := range startWrap(end, tw-1) {
 				lines = append(lines, " "+cOK.Render(l))
 			}
 		}
 		if s.widened {
-			foot = cKey.Render("a") + cFaint.Render(" approve in the terminal · enter back")
+			foot = cKey.Render("a") + cFaint.Render(" approve and start again · enter back")
 		} else {
 			foot = cKey.Render("enter") + cFaint.Render(" back")
 		}
@@ -468,26 +517,26 @@ func (s startView) lines(w, h int) []string {
 func (m home) startKey(k string) (tea.Model, tea.Cmd) {
 	s := m.st
 	if s == nil {
-		m.mode = homeList
+		m.mode = m.base()
 		return m, nil
 	}
 	switch k {
 	case "ctrl+c":
 		if s.ended {
-			m.mode = homeList
+			m.mode = m.base()
 			return m, m.load()
 		}
 		m.stopStart()
-		m.mode = homeList
+		m.mode = m.base()
 		return m, m.nextStartMsg() // keep draining the child until it exits
 	case "a":
 		if s.ended && s.widened {
-			m.mode = homeList
-			return m, m.sub("up "+s.name, startArgs(s.name)...)
+			m.startKind, m.startApprove = slices.Clone(s.kind), true
+			return m, (&m).beginStart(s.name, nil)
 		}
 	case "enter":
 		if s.ended {
-			m.mode = homeList
+			m.mode = m.base()
 			return m, m.load()
 		}
 	}

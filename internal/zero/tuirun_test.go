@@ -1,0 +1,250 @@
+package zero
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// noEscapes is the frame with colour taken out: no escape code may be left.
+func noEscapes(t *testing.T, name string, m home) {
+	t.Helper()
+	if out := plainHome(m); strings.Contains(out, "\x1b") {
+		t.Errorf("%s: escape code left without colour: %q", name, out)
+	}
+}
+
+func sizes(t *testing.T, name string, m home, want ...string) {
+	t.Helper()
+	for _, s := range [][2]int{{120, 30}, {80, 24}, {50, 18}} {
+		n, _ := m.Update(tea.WindowSizeMsg{Width: s[0], Height: s[1]})
+		x := n.(home)
+		out := ansi.Strip(x.frame())
+		fits(t, name, out, s[0], s[1])
+		noEscapes(t, name, x)
+		for _, w := range want {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s %dx%d: no %q in\n%s", name, s[0], s[1], w, out)
+			}
+		}
+	}
+}
+
+func TestBackgroundAction(t *testing.T) {
+	m, _ := detailHome(t)
+	ran := fakeZero(t)
+	// s asks first; y starts the teardown in the start view. While it runs
+	// the workspace is busy, and another workspace is not held up.
+	asked, _ := keys(m, "s")
+	if asked.mode != homeStop {
+		t.Fatalf("s did not ask: mode %v", asked.mode)
+	}
+	s, _ := keys(asked, "y")
+	if s.mode != homeStart || s.st == nil || s.st.verb != "pause" {
+		t.Fatalf("y did not start the teardown: mode %v", s.mode)
+	}
+	// Back on the list, the busy workspace refuses a second action.
+	s, _ = keys(s, "enter")
+	if s.mode != homeList && s.mode != homeDetail {
+		s.mode = homeList
+	}
+	if again, c := keys(s, "p"); c != nil || !strings.Contains(plainHome(again), "wait, ") {
+		t.Error("a second action ran on a busy workspace")
+	}
+	_ = ran
+}
+
+func TestRemoveDialog(t *testing.T) {
+	m, _ := detailHome(t)
+	ran := fakeZero(t)
+	r, cmd := keys(m, "r")
+	if r.mode != homeRemove || cmd == nil {
+		t.Fatalf("r: mode %v", r.mode)
+	}
+	sizes(t, "remove reading", r, "remove(developer)", "unpushed: reading ...")
+	n, _ := r.Update(cmd())
+	r = n.(home)
+	sizes(t, "remove", r, "unpushed: repo: zero/f1 (2 commits)", "Type developer to remove", "enter remove · esc cancel")
+	// enter with nothing typed is the default: cancel
+	if x, c := keys(r, "enter"); x.mode != homeList || c != nil || !strings.Contains(plainHome(x), "cancelled") {
+		t.Error("enter did not cancel")
+	}
+	if x, c := keys(r, "esc"); x.mode != homeList || c != nil {
+		t.Error("esc did not cancel")
+	}
+	w, c := keys(r, "d", "e", "v", "enter")
+	if w.mode != homeRemove || c != nil || !strings.Contains(plainHome(w), "the name typed is not developer") {
+		t.Errorf("a wrong name was taken:\n%s", plainHome(w))
+	}
+	ks := append(strings.Split("developer", ""), "enter")
+	y, c := keys(r, ks...)
+	if y.mode != homeList || c == nil || !y.busyFor("developer") || isQuit(c()) {
+		t.Fatal("the typed name did not remove")
+	}
+	if !slices.Equal((*ran)[0], []string{"-c", "developer", "rm", "-y"}) {
+		t.Errorf("rm ran %v", *ran)
+	}
+	// from the detail view it comes back to the detail view
+	d, _ := keys(m, "enter")
+	if x, _ := keys(d, "r", "esc"); x.mode != homeDetail {
+		t.Errorf("esc left the detail view: %v", x.mode)
+	}
+}
+
+func TestDirectories(t *testing.T) {
+	m, _ := detailHome(t)
+	ran := fakeZero(t)
+	d, _ := keys(m, "enter")
+	dirs := m.ws["developer"].Directories
+	if x, c := keys(d, "2", "a"); x.mode != homeDetail || c != nil {
+		t.Error("a works off the overview tab")
+	}
+	a, _ := keys(d, "a")
+	if a.mode != homeNew || a.nv.add != "developer" || !a.nv.tree {
+		t.Fatalf("a: mode %v", a.mode)
+	}
+	sizes(t, "add", a, "add to developer", "ctrl+s add")
+	if x, _ := keys(a, "esc"); x.mode != homeDetail {
+		t.Error("esc in the tree left the detail view")
+	}
+	a.exe = "/bin/true"
+	n, cmd := a.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	x := n.(home)
+	if cmd == nil || x.mode != homeDetail || isQuit(cmd()) {
+		t.Fatal("ctrl+s did not add")
+	}
+	if got := (*ran)[0]; !slices.Equal(got[:4], []string{"-c", "developer", "ctx", "add"}) || len(got) != 5 {
+		t.Errorf("add ran %v", got)
+	}
+
+	x, _ = keys(d, "x")
+	if x.mode != homeDirRm {
+		t.Fatalf("x: mode %v", x.mode)
+	}
+	sizes(t, "pick", x, "Which directory leaves developer?")
+	p, _ := keys(x, "down", "enter")
+	sizes(t, "confirm", p, "[ Cancel ]", "[ Remove ]")
+	if p.dv.yes {
+		t.Error("the choice does not start on Cancel")
+	}
+	if c, cmd := keys(p, "enter"); c.mode != homeDetail || cmd != nil {
+		t.Error("enter on Cancel removed")
+	}
+	if c, cmd := keys(p, "esc"); c.mode != homeDetail || cmd != nil {
+		t.Error("esc did not cancel")
+	}
+	*ran = nil
+	y, cmd := keys(p, "right", "enter")
+	if y.mode != homeDetail || cmd == nil || isQuit(cmd()) {
+		t.Fatal("Remove did not run")
+	}
+	if !slices.Equal((*ran)[0], []string{"-c", "developer", "ctx", "remove", dirs[1]}) {
+		t.Errorf("remove ran %v", *ran)
+	}
+}
+
+func TestDoctorView(t *testing.T) {
+	m, _ := detailHome(t)
+	var ran [][]string
+	old := runZero
+	runZero = func(_ string, _ []string, args ...string) (string, error) {
+		ran = append(ran, args)
+		return "zero dev\nok    openshell cli\nFAIL  gateway openshell: does not answer\nwarn  docker: old\nna    vm\nskip  credential store: run `sudo zero doctor`\n1 check(s) failed\n", errors.New("exit status 1")
+	}
+	t.Cleanup(func() { runZero = old })
+	for _, how := range [][]string{{"c"}, {":", "d", "o", "c", "t", "o", "r", "enter"}} {
+		d, cmd := keys(m, how...)
+		if d.mode != homeDoctor || cmd == nil {
+			t.Fatalf("%v: mode %v", how, d.mode)
+		}
+		sizes(t, "doctor running", d, "running zero doctor ...")
+		n, _ := d.Update(cmd())
+		d = n.(home)
+		sizes(t, "doctor", d, "FAIL: 1 check(s) failed", "ok    openshell cli", "FAIL  gateway openshell", "ctrl+r again")
+		if !slices.Equal(ran[len(ran)-1], []string{"doctor"}) {
+			t.Errorf("doctor ran %v", ran)
+		}
+		if r, c := keys(d, "down", "up"); r.mode != homeDoctor || c != nil {
+			t.Error("scroll left the view")
+		}
+		if r, c := d.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}); c == nil || !r.(home).docRunning {
+			t.Error("ctrl+r did not run it again")
+		}
+		if b, _ := keys(d, "esc"); b.mode != homeList {
+			t.Error("esc did not go back")
+		}
+	}
+	// an answer of a left view is dropped
+	d, _ := keys(m, "c")
+	b, _ := keys(d, "esc")
+	if n, _ := b.Update(doctorDone{gen: d.docGen, out: "FAIL  x"}); n.(home).docRunning != d.docRunning && len(n.(home).doc.lines) != 0 {
+		t.Error("a left doctor view took an answer")
+	}
+}
+
+func TestAgentKeepsView(t *testing.T) {
+	m, _ := detailHome(t)
+	c := agentCmd("/bin/zero", "developer", []string{"X=1"})
+	if !slices.Equal(c.Args, []string{"/bin/zero", "-c", "developer", "opencode"}) || !slices.Contains(c.Env, "X=1") {
+		t.Errorf("agent: %v", c.Args)
+	}
+	d, _ := keys(m, "enter", "2")
+	for _, from := range []home{m, d} {
+		x, cmd := keys(from, "o")
+		if cmd == nil || isQuit(cmd()) || x.mode != from.mode || x.dname != from.dname || x.tab != from.tab || x.sel != from.sel {
+			t.Fatal("o left the view")
+		}
+		n, reload := x.Update(agentDone{name: "developer"})
+		if y := n.(home); reload == nil || y.mode != from.mode || y.dname != from.dname || !strings.Contains(plainHome(y), "agent developer: ended") {
+			t.Errorf("after the agent:\n%s", plainHome(y))
+		}
+	}
+}
+
+func TestFirstRunVSCodeEnv(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	m, _ := detailHome(t)
+	repo := m.ws["apps"].Directories[0]
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ran := fakeZero(t)
+	x, _ := keys(m, "k", "k", "v")
+	if x.mode != homeFirst {
+		t.Fatalf("v: mode %v", x.mode)
+	}
+	sizes(t, "first", x, "first run(apps)")
+	y, cmd := keys(x, "enter", "enter")
+	if cmd == nil || y.mode != homeList || isQuit(cmd()) {
+		t.Fatalf("yes: mode %v", y.mode)
+	}
+	if !slices.Equal((*ran)[0], []string{"-c", "apps", "vscode"}) || len(fakeEnv) != 1 || !strings.HasPrefix(fakeEnv[0], shownEnv+"=zero-apps\n") {
+		t.Errorf("vscode ran %v env %v", *ran, fakeEnv)
+	}
+}
+
+func TestHelpListsNewKeys(t *testing.T) {
+	m, _ := detailHome(t)
+	m.h = 60
+	if h, _ := keys(m, "?"); !strings.Contains(plainHome(h), "doctor") {
+		t.Errorf("list help without doctor:\n%s", plainHome(h))
+	}
+	if h, _ := keys(m, "enter", "?"); !strings.Contains(plainHome(h), "add directories") || !strings.Contains(plainHome(h), "remove directory") {
+		t.Errorf("detail help without the directory keys:\n%s", plainHome(h))
+	}
+	if !slices.Contains(hintTexts(newListKeys().ShortHelp()), [2]string{"c", "doctor"}) {
+		t.Error("no doctor hint")
+	}
+	if h := hintTexts(newDetailKeys(tabOverview).ShortHelp()); !slices.Contains(h, [2]string{"a", "add directories"}) || !slices.Contains(h, [2]string{"x", "remove directory"}) {
+		t.Errorf("no directory hints: %v", h)
+	}
+	if h := hintTexts(newDetailKeys(tabActivity).ShortHelp()); slices.Contains(h, [2]string{"a", "add directories"}) {
+		t.Error("directory hints off the overview tab")
+	}
+}

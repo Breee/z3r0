@@ -102,7 +102,7 @@ func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
 			}
 			// what was shown must still be what gets written
 			if dirs, _, _ := policy.FirstRunPlan(f.repos); !slices.Equal(dirs, f.dirs) {
-				m.mode, m.fr = homeList, nil
+				m.mode, m.fr = m.base(), nil
 				m.msg = "first run: the directories changed meanwhile; nothing more written, start again"
 				return m, nil
 			}
@@ -111,25 +111,24 @@ func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			sb := m.firstSandbox(f.name).Name
-			m.mode, m.fr = homeList, nil
+			m.mode, m.fr = m.base(), nil
 			(&m).selectName(f.name)
-			if f.action == "up" {
-				v, err := shownValue(f.shown)
-				if err != nil {
-					m.msg = err.Error()
-					return m, nil
-				}
-				return m, (&m).beginStart(f.name, []string{shownEnv + "=" + sb + "\n" + v})
+			v, err := shownValue(f.shown)
+			if err != nil {
+				m.msg = err.Error()
+				return m, nil
 			}
-			screenShown[sb] = f.shown
-			m.cmd = f.action
-			return m, tea.Quit
+			env := []string{shownEnv + "=" + sb + "\n" + v}
+			if f.action == "up" {
+				return m, (&m).beginStart(f.name, env)
+			}
+			return m.open(f.name, f.action, env)
 		}
 		return m, nil
 	}
 	switch k {
 	case "esc":
-		m.mode, m.fr = homeList, nil
+		m.mode, m.fr = m.base(), nil
 	case "up", "k":
 		m.fr.cur = max(f.cur-1, 0)
 	case "down", "j":

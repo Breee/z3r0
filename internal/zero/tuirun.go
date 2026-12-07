@@ -1,0 +1,389 @@
+package zero
+
+import (
+	"bytes"
+	"io"
+	"maps"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"syscall"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// Everything the screen does it does by running zero, as the CLI would. The
+// child has no terminal: no stdin, its own session (no /dev/tty), output
+// captured. Only the agent gets the terminal (agentCmd).
+
+type (
+	bgDone struct {
+		name, what, out string
+		err             error
+		pick            bool
+	}
+	agentDone struct {
+		name, last string
+		err        error
+	}
+	rmUnpushed struct {
+		name, text string
+		err        error
+	}
+	doctorDone struct {
+		gen int
+		out string
+		err error
+	}
+)
+
+// runZero runs zero with args without a terminal and returns its output.
+// Tests replace it.
+var runZero = func(exe string, env []string, args ...string) (string, error) {
+	c := exec.Command(exe, args...)
+	if env != nil {
+		c.Env = append(os.Environ(), env...)
+	}
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	out, err := c.CombinedOutput()
+	return string(out), err
+}
+
+// readUnpushed is what zero rm prints before it asks. Tests replace it.
+var readUnpushed = unpushedOf
+
+// lastLine is the last line of s with text in it.
+func lastLine(s string) string {
+	last := ""
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			last = l
+		}
+	}
+	return last
+}
+
+// bg runs zero in the background for the workspace name, one at a time per
+// workspace; note is shown while it runs, what with its last line after.
+func (m home) bg(name, note, what string, env []string, args ...string) (home, tea.Cmd) {
+	if b := m.busy[name]; b != "" {
+		m.msg = name + ": wait, " + b
+		return m, nil
+	}
+	m.busy = maps.Clone(m.busy)
+	if m.busy == nil {
+		m.busy = map[string]string{}
+	}
+	m.busy[name] = note
+	m.msg = note
+	exe, pick := m.exe, m.pick == name
+	return m, func() tea.Msg {
+		out, err := runZero(exe, env, args...)
+		return bgDone{name: name, what: what, out: out, err: err, pick: pick}
+	}
+}
+
+func (m home) bgEnded(msg bgDone) (home, tea.Cmd) {
+	m.busy = maps.Clone(m.busy)
+	delete(m.busy, msg.name)
+	last := lastLine(msg.out)
+	switch {
+	case msg.err != nil && last == "":
+		last = lastLine(msg.err.Error())
+	case last == "":
+		last = "done"
+	}
+	m.msg = msg.what + ": " + last
+	if msg.err != nil && msg.pick && m.pick == msg.name {
+		m.pick = ""
+	}
+	c := m.load()
+	return m, c
+}
+
+// busyNote is what runs in the background, for the status line.
+func (m home) busyNote() string {
+	var ns []string
+	for _, n := range slices.Sorted(maps.Keys(m.busy)) {
+		ns = append(ns, m.busy[n])
+	}
+	return strings.Join(ns, " · ")
+}
+
+// agentCmd is the agent of a workspace: the one child that gets the terminal.
+// The screen waits for it and comes back as it was.
+func agentCmd(exe, name string, env []string) *exec.Cmd {
+	c := exec.Command(exe, "-c", name, "opencode")
+	if env != nil {
+		c.Env = append(os.Environ(), env...)
+	}
+	return c
+}
+
+func (m home) runAgent(name string, env []string) (home, tea.Cmd) {
+	var buf bytes.Buffer
+	c := agentCmd(m.exe, name, env)
+	c.Stderr = io.MultiWriter(os.Stderr, &buf)
+	return m, tea.ExecProcess(c, func(err error) tea.Msg {
+		return agentDone{name: name, last: lastLine(buf.String()), err: err}
+	})
+}
+
+func (m home) agentEnded(msg agentDone) (home, tea.Cmd) {
+	m.msg = "agent " + msg.name + ": ended"
+	if msg.err != nil {
+		m.msg = "agent " + msg.name + ": " + msg.err.Error()
+		if msg.last != "" {
+			m.msg = "agent " + msg.name + ": " + msg.last
+		}
+	}
+	c := m.load()
+	return m, c
+}
+
+// rmView asks before the sandbox of a workspace is removed: it shows what only
+// the sandbox holds, and the workspace name must be typed.
+type rmView struct {
+	name, unpushed, typed, err string
+	loading                    bool
+}
+
+func (m home) openRemove(name string) (tea.Model, tea.Cmd) {
+	if b := m.busy[name]; b != "" {
+		m.msg = name + ": wait, " + b
+		return m, nil
+	}
+	m.mode, m.rv = homeRemove, &rmView{name: name, loading: true}
+	return m, func() tea.Msg {
+		t, err := readUnpushed(name)
+		return rmUnpushed{name, t, err}
+	}
+}
+
+func (m home) removeKey(k, text string) (tea.Model, tea.Cmd) {
+	v := *m.rv
+	m.rv = &v
+	rk := newRemoveKeys()
+	switch {
+	case is(k, rk.Back):
+		m.mode, m.rv = m.base(), nil
+	case is(k, rk.Confirm):
+		switch strings.TrimSpace(v.typed) {
+		case "":
+			m.mode, m.rv, m.msg = m.base(), nil, "remove "+v.name+": cancelled"
+		case v.name:
+			m.mode, m.rv = m.base(), nil
+			return m.bg(v.name, "removing "+v.name+" ...", "rm "+v.name, nil, "-c", v.name, "rm", "-y")
+		default:
+			v.err = "the name typed is not " + v.name + "; nothing removed"
+		}
+	case k == "backspace":
+		if r := []rune(v.typed); len(r) > 0 {
+			v.typed = string(r[:len(r)-1])
+		}
+	default:
+		v.typed += text
+	}
+	return m, nil
+}
+
+func (m home) removeLines(w, h int) []string {
+	v := m.rv
+	tw := max(w-2, 10)
+	un := v.unpushed
+	if v.loading {
+		un = "reading ..."
+	}
+	var lines []string
+	for _, l := range wrap("Remove the sandbox of "+v.name+". The workspace and its directories stay.", tw) {
+		lines = append(lines, " "+l)
+	}
+	lines = append(lines, "")
+	for _, l := range startWrap("unpushed: "+un, tw) {
+		lines = append(lines, " "+cLabel.Render(l))
+	}
+	lines = append(lines, "", " "+clipTo("Type "+v.name+" to remove; enter alone cancels:", tw), " "+clipLeft(v.typed, tw-1)+"█")
+	if v.err != "" {
+		lines = append(lines, " "+cBad.Render(clipTo(v.err, tw)))
+	}
+	return fill(lines, h, footer(newRemoveKeys()), tw)
+}
+
+// fill keeps lines to h-1 and puts the key line last.
+func fill(lines []string, h int, foot string, tw int) []string {
+	lines = lines[:min(len(lines), max(h-1, 0))]
+	for len(lines) < h-1 {
+		lines = append(lines, "")
+	}
+	return append(lines, " "+cFaint.Render(clipTo(foot, tw)))
+}
+
+// dirView removes one directory from a workspace: pick it, then Remove or
+// Cancel; Cancel is where the choice starts.
+type dirView struct {
+	name   string
+	dirs   []string
+	cur    int
+	picked bool
+	yes    bool
+}
+
+func (m home) openDirRemove(name string) (tea.Model, tea.Cmd) {
+	w := m.ws[name]
+	if w == nil || len(w.Directories) == 0 {
+		return m, nil
+	}
+	m.mode, m.dv = homeDirRm, &dirView{name: name, dirs: slices.Clone(w.Directories)}
+	return m, nil
+}
+
+func (m home) dirKey(k string) (tea.Model, tea.Cmd) {
+	v := *m.dv
+	m.dv = &v
+	dk := newDirKeys(v.picked)
+	switch {
+	case is(k, dk.Back):
+		m.mode, m.dv = m.base(), nil
+	case is(k, dk.Up):
+		v.cur = max(v.cur-1, 0)
+	case is(k, dk.Down):
+		v.cur = min(v.cur+1, len(v.dirs)-1)
+	case is(k, dk.Switch):
+		v.yes = !v.yes
+	case is(k, dk.Choose) && !v.picked:
+		v.picked, v.yes = true, false
+	case is(k, dk.Choose) && !v.yes:
+		m.mode, m.dv, m.msg = m.base(), nil, "remove directory: cancelled"
+	case is(k, dk.Choose):
+		m.mode, m.dv = m.base(), nil
+		return m.bg(v.name, "removing a directory from "+v.name+" ...", "remove from "+v.name, nil, dirRemoveArgs(v.name, v.dirs[v.cur])...)
+	}
+	return m, nil
+}
+
+// dirRemoveArgs is the command that drops dir from the workspace; the files
+// stay where they are.
+func dirRemoveArgs(name, dir string) []string { return []string{"-c", name, "ctx", "remove", dir} }
+
+func (m home) dirLines(w, h int) []string {
+	v := m.dv
+	tw := max(w-2, 10)
+	var lines []string
+	if !v.picked {
+		lines = append(lines, " "+clipTo("Which directory leaves "+v.name+"?", tw), "")
+		for i, d := range v.dirs {
+			l := "  " + clipLeft(d, tw-2)
+			if i == v.cur {
+				l = cSel.Render(pad("> "+clipLeft(d, tw-2), tw))
+			}
+			lines = append(lines, " "+l)
+		}
+	} else {
+		for _, l := range wrap("Remove "+v.dirs[v.cur]+" from "+v.name+"? The directory itself stays; zero up applies the change.", tw) {
+			lines = append(lines, " "+l)
+		}
+		cancel, rm := "[ Cancel ]", "[ Remove ]"
+		if v.yes {
+			rm = cSel.Render(rm)
+		} else {
+			cancel = cSel.Render(cancel)
+		}
+		lines = append(lines, "", " "+cancel+"  "+rm)
+	}
+	return fill(lines, h, footer(newDirKeys(v.picked)), tw)
+}
+
+// The doctor view runs zero doctor and shows what it said.
+func (m home) openDoctor() (tea.Model, tea.Cmd) {
+	m.mode, m.msg = homeDoctor, ""
+	return m.runDoctor()
+}
+
+func (m home) runDoctor() (home, tea.Cmd) {
+	m.docGen++
+	m.docRunning = true
+	m.doc = newPane()
+	m = m.layout()
+	gen, exe := m.docGen, m.exe
+	return m, func() tea.Msg {
+		out, err := runZero(exe, nil, "doctor")
+		return doctorDone{gen, out, err}
+	}
+}
+
+// doctorLine marks a line of zero doctor by its first word; the word stays,
+// so the line reads the same without colour.
+func doctorLine(l string) string {
+	f := strings.Fields(l)
+	if len(f) == 0 {
+		return ""
+	}
+	switch f[0] {
+	case "ok":
+		return " " + cOK.Render(f[0]) + strings.TrimPrefix(l, f[0])
+	case "FAIL":
+		return " " + cBad.Render(l)
+	case "warn":
+		return " " + cStatus["paused"].Render(f[0]) + strings.TrimPrefix(l, f[0])
+	case "na", "skip":
+		return " " + cFaint.Render(l)
+	}
+	return " " + l
+}
+
+func (m home) doctorEnded(msg doctorDone) (home, tea.Cmd) {
+	if msg.gen != m.docGen {
+		return m, nil
+	}
+	m.docRunning = false
+	p := newPane()
+	p.follow = false
+	for _, l := range strings.Split(strings.TrimRight(msg.out, "\n"), "\n") {
+		p = p.add(doctorLine(l))
+	}
+	m.doc = p
+	m = m.layout()
+	m.doc.vp.GotoTop()
+	m.docErr = ""
+	if msg.err != nil {
+		m.docErr = lastLine(msg.out)
+		if m.docErr == "" {
+			m.docErr = msg.err.Error()
+		}
+	}
+	return m, nil
+}
+
+func (m home) doctorKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	k := msg.String()
+	dk := newDoctorKeys()
+	switch {
+	case is(k, dk.Back):
+		m.mode = m.base()
+		m.docGen++
+	case is(k, dk.Again):
+		if !m.docRunning {
+			return m.runDoctor()
+		}
+	case is(k, dk.Up, dk.Down):
+		m.doc.vp, _ = m.doc.vp.Update(msg)
+	}
+	return m, nil
+}
+
+func (m home) doctorLines(w, h int) []string {
+	tw := max(w-2, 10)
+	head := " " + cFaint.Render("zero doctor")
+	switch {
+	case m.docRunning:
+		head = " " + cFaint.Render("running zero doctor ...")
+	case m.docErr != "":
+		head = " " + cBad.Render(clipTo("FAIL: "+m.docErr, tw))
+	}
+	lines := []string{head}
+	if !m.docRunning {
+		lines = append(lines, strings.Split(m.doc.vp.View(), "\n")...)
+	}
+	return fill(lines, h, footer(newDoctorKeys()), tw)
+}

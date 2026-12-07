@@ -163,11 +163,9 @@ func (s *Sandbox) approvePolicy(p *policy.Policy) (policyChange, error) {
 }
 
 // The yes given in the workspace screen reaches exactly the command the screen
-// starts next: in this process through screenShown, in a child through its
-// environment. Nothing is stored, so no later run can use it.
+// starts next, a child, through its environment. Nothing is stored, so no
+// later run can use it.
 const shownEnv = "ZERO_SHOWN_POLICY"
-
-var screenShown = map[string]*policy.Policy{}
 
 func shownValue(p *policy.Policy) (string, error) {
 	out, err := yaml.Marshal(p)
@@ -175,10 +173,6 @@ func shownValue(p *policy.Policy) (string, error) {
 }
 
 func (s *Sandbox) takeShown() *policy.Policy {
-	if p := screenShown[s.Name]; p != nil {
-		delete(screenShown, s.Name)
-		return p
-	}
 	v := os.Getenv(shownEnv)
 	os.Unsetenv(shownEnv)
 	name, body, ok := strings.Cut(v, "\n")

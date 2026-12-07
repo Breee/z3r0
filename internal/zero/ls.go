@@ -367,3 +367,18 @@ func confirmName(name string) error {
 	}
 	return nil
 }
+
+// unpushedOf is what zero rm prints for a workspace before it asks; it reads
+// and changes nothing, and leaves the gateway of the process as it was.
+func unpushedOf(name string) (string, error) {
+	c, err := loadConfig()
+	if err != nil {
+		return "", err
+	}
+	if c.Workspaces[name] == nil {
+		return "", fmt.Errorf("no workspace %q (zero ls lists them)", name)
+	}
+	var out string
+	withGateway("", func() { out = sandboxOf(c, name).unpushed() })
+	return out, nil
+}

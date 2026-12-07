@@ -158,7 +158,7 @@ func TestStartFrames(t *testing.T) {
 		{"running", "start(demo)", running, []string{"check gateway", "✓", "0.3s", "sandbox ready on port 41000", "ctrl+c stop"}, []string{"enter back"}},
 		{"success", "start(demo)", success, []string{"✓", "start sandbox", "0.4s", "demo is running.", "enter back"}, []string{"ctrl+c stop"}},
 		{"failure", "start(demo)", failed, []string{"✗", "The start failed.", "Check: zero -c demo logs, then press u again.", "enter back"}, []string{"old line that scrolls away"}},
-		{"widening", "start(demo)", widened, []string{"+ network example.org", "The rules widened.", "a approve in the terminal · enter back"}, []string{"--approve"}},
+		{"widening", "start(demo)", widened, []string{"+ network example.org", "The rules widened.", "a approve and start again · enter back"}, []string{"--approve"}},
 	}
 	for _, size := range [][2]int{{80, 24}, {50, 18}} {
 		for _, c := range cases {
@@ -396,10 +396,19 @@ func TestStartKeys(t *testing.T) {
 
 	s := *m.st
 	s.ended, s.widened = true, true
-	m.st, m.sp = &s, &startProc{ch: make(chan tea.Msg)}
-	if n, cmd := m.Update(key('a', "a")); n.(home).mode != homeList || cmd == nil {
-		t.Error("a did not hand over to the terminal")
+	s.kind = []string{"--docker"}
+	m.st, m.sp = &s, &startProc{ch: make(chan tea.Msg), quit: make(chan struct{})}
+	m.exe = "/bin/true"
+	if n, cmd := m.Update(key('a', "a")); n.(home).mode != homeStart || cmd == nil || n.(home).st.ended {
+		t.Error("a did not start again in the start view")
+	} else if got := n.(home).sp.cmd.Args[1:]; !slices.Equal(got, []string{"-c", "demo", "up", "--docker", "--approve"}) || !slices.Equal(n.(home).st.kind, []string{"--docker"}) {
+		t.Errorf("approved start: %v kind %v", got, n.(home).st.kind)
+	} else {
+		x := n.(home)
+		x.closeStart()
 	}
+	m.exe = ""
+	s.kind = nil
 	s.widened = true
 	m.st = &s
 	if n, cmd := m.Update(enter); n.(home).mode != homeList || cmd == nil {

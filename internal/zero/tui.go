@@ -1,31 +1,25 @@
 package zero
 
 import (
-	"bytes"
 	"fmt"
-	"io"
+	"maps"
 	"os"
-	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Breee/z3r0/internal/core"
-	"github.com/Breee/z3r0/internal/policy"
+	"github.com/Breee/z3r0/internal/sandbox/openshell"
 	"github.com/Breee/z3r0/internal/workspace"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 )
 
-// The mark of zero, drawn in half blocks.
-const logo = ` ▄█████▄
-▄██   ██▀
-██  ▄█▀██
-██▄█▀  ██
-▄█▀   ▄██
- ▀█████▀`
+// The mark of zero: a ring with a stroke, in half blocks.
+var smallLogo = []string{"▄▀▀▀▄", "█ ▄▀█", "▀▄▄▄▀"}
 
 type homeMode int
 
@@ -33,18 +27,17 @@ const (
 	homeList homeMode = iota
 	homeFilter
 	homeCommand
-	homeDescribe
+	homeDetail
 	homeHelp
 	homeFirst
 	homeStart
+	homeKind
+	homeNew
+	homeRemove
+	homeDirRm
+	homeDoctor
+	homeStop
 )
-
-type keyHint struct{ key, what string }
-
-var homeHints = []keyHint{
-	{"enter", "open agent"}, {"v", "VS Code"}, {"u", "start"}, {"s", "stop"}, {"r", "remove"}, {"n", "new"},
-	{"d", "describe"}, {"/", "filter"}, {":", "command"}, {"?", "help"}, {"w", "switch to"}, {"q", "quit"},
-}
 
 var (
 	cTitle  = lipgloss.NewStyle().Foreground(lipgloss.Color("14")).Bold(true)
@@ -58,6 +51,7 @@ var (
 	cOK     = lipgloss.NewStyle().Foreground(lipgloss.Color("10"))
 	cBad    = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
 	cStatus = map[string]lipgloss.Style{
+		"off":     cFaint,
 		"running": lipgloss.NewStyle().Foreground(lipgloss.Color("10")),
 		"paused":  lipgloss.NewStyle().Foreground(lipgloss.Color("11")),
 		"stopped": lipgloss.NewStyle().Foreground(lipgloss.Color("11")),
@@ -65,17 +59,25 @@ var (
 	}
 )
 
+// tuiStatus is the word the screen shows for a sandbox status. A workspace
+// without a sandbox is off, never a bare "none": the state is either on or off.
+func tuiStatus(status string) string {
+	if status == "none" {
+		return "off"
+	}
+	return status
+}
+
 type (
 	homeLoaded struct {
-		o     *overview
-		parts []partState
-		err   error
+		o        *overview
+		parts    []partState
+		info     map[string]wsInfo
+		runtimes []string
+		vmOK     bool
+		err      error
 	}
-	homeTick struct{}
-	homeRan  struct {
-		what, last string
-		err        error
-	}
+	homeTick         struct{}
 	partsSignInStart struct{}
 	partsSignIn      struct{ parts []partState }
 )
@@ -85,24 +87,51 @@ type home struct {
 	exe            string
 	rows           []wsRow
 	ws             map[string]*workspace.Workspace
+	info           map[string]wsInfo
+	runtimes       []string // installed container tools
+	vmOK           bool     // the MicroVM sandbox service answered
 	warn           []string
 	ready          bool
 	sel, w, h      int
 	mode           homeMode
 	input, filter  string
 	msg            string
-	cmd            string     // opencode, vscode or new: what to do after the screen
-	want           string     // the workspace to stay on while the filter changes
-	loading, again bool       // one load at a time; again: one more after it
-	fr             *firstView // the first run being asked (mode homeFirst)
-	st             *startView // the start being watched (mode homeStart)
+	busy           map[string]string // workspace: what runs for it in the background
+	want           string            // the workspace to stay on while the filter changes
+	loading, again bool              // one load at a time; again: one more after it
+	fr             *firstView        // the first run being asked (mode homeFirst)
+	kv             *kindView         // the sandbox kind being asked (mode homeKind)
+	sv             *stopView         // the stop being asked (mode homeStop)
+	pauseName      string            // set while a teardown is being started
+	st             *startView        // the start being watched (mode homeStart)
+	nv             *newView          // the workspace being made (mode homeNew)
+	rv             *rmView           // the remove being asked (mode homeRemove)
+	dv             *dirView          // the directory being removed (mode homeDirRm)
+	doc            pane              // what zero doctor said (mode homeDoctor)
+	docGen         int
+	docRunning     bool
+	docErr         string
+	pick           string     // the workspace to select once the list has it
 	sp             *startProc // the child the screen owns during a start
 	startGen       int        // which start messages belong to this screen
+	startFlag      string     // the kind flag for the next start
+	startKind      []string   // the kind flags of an approved start again
+	startApprove   bool       // the next start gets --approve
 	parts          []partState
 	signIns        []partState // the slow checks, kept for one minute
 	signInAt       time.Time   // when their answer was received
 	signInRunning  bool
 	probes         partProbes
+	helpTop        int // first line of the help shown
+
+	// The detail view, on the stack above the list while dname is set.
+	dname   string
+	tab     int
+	gen     int // bumped on every open and close; older lines are dropped
+	agentOn bool
+	act     pane
+	agent   pane
+	eff     effects
 }
 
 func homeLoadWith(p partProbes) tea.Msg {
@@ -110,7 +139,12 @@ func homeLoadWith(p partProbes) tea.Msg {
 	if err != nil {
 		return homeLoaded{err: err}
 	}
-	return homeLoaded{o: o, parts: cheapParts(o, p)}
+	var rts []string
+	if p.runtimes != nil {
+		rts = p.runtimes()
+	}
+	return homeLoaded{o: o, parts: cheapParts(o, p), info: loadInfo(o.rows), runtimes: rts,
+		vmOK: o.reachable[openshell.VMGateway]}
 }
 
 func homeLoad() tea.Msg { return homeLoadWith(defaultPartProbes()) }
@@ -169,6 +203,23 @@ func (m home) cur() *wsRow {
 	return &rs[m.sel]
 }
 
+func (m home) rowNamed(name string) *wsRow {
+	for i := range m.rows {
+		if m.rows[i].Name == name {
+			return &m.rows[i]
+		}
+	}
+	return nil
+}
+
+// base is the view under a dialog: the detail view while one is open.
+func (m home) base() homeMode {
+	if m.dname != "" {
+		return homeDetail
+	}
+	return homeList
+}
+
 // selectName puts the selection on the named workspace, if it is shown.
 func (m *home) selectName(name string) bool {
 	for i, r := range m.shown() {
@@ -185,9 +236,33 @@ func (m *home) clamp() {
 }
 
 func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.eff == nil {
+		m.eff = noEffects{}
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
+		m = m.layout()
+	case tailOpened:
+		if msg.gen != m.gen {
+			return m, nil
+		}
+		return m, waitTail(msg.gen, msg.agent, msg.ch)
+	case tailLine:
+		if msg.gen != m.gen {
+			return m, nil // a left view must not write into this one
+		}
+		if msg.agent {
+			m.agent = m.agent.add(" " + msg.line)
+		} else {
+			m.act = m.act.add(" " + gateText(msg.line))
+		}
+		return m, waitTail(msg.gen, msg.agent, msg.ch)
+	case tailEnded:
+		if msg.gen == m.gen && msg.agent {
+			m.agent.ended = true
+		}
+		return m, nil
 	case homeTick:
 		cmds := []tea.Cmd{homeTicker()}
 		if !m.loading {
@@ -223,6 +298,10 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.mode == homeStart && m.st != nil {
 			s := m.st.update(msg)
 			m.st = &s
+			if s.verb == "pause" {
+				m.busy = maps.Clone(m.busy)
+				delete(m.busy, s.name)
+			}
 			return m, m.load() // fresh list for when the view closes
 		}
 		return m, nil
@@ -249,12 +328,15 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.msg = msg.err.Error()
 			return m, nil
 		}
-		m.parts = msg.parts
+		m.parts, m.info, m.runtimes, m.vmOK = msg.parts, msg.info, msg.runtimes, msg.vmOK
 		name := ""
 		if c := m.cur(); c != nil {
 			name = c.Name
 		}
 		m.rows, m.ws, m.warn = msg.o.rows, msg.o.c.Workspaces, msg.o.warn
+		if m.pick != "" && m.rowNamed(m.pick) != nil {
+			name, m.pick = m.pick, ""
+		}
 		if !m.ready {
 			m.ready = true
 			for _, r := range m.rows {
@@ -266,16 +348,30 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.selectName(name) {
 			m.clamp()
 		}
-	case homeRan:
-		m.msg = msg.what + ": done"
-		if msg.err != nil {
-			m.msg = msg.what + ": " + msg.err.Error()
-			if msg.last != "" {
-				m.msg = msg.what + ": " + msg.last
-			}
+	case newWalked:
+		if m.mode == homeNew && m.nv != nil && msg.gen == m.nv.gen {
+			v := *m.nv
+			v.all, v.allMore, v.walking = msg.all, msg.more, false
+			v.refilter()
+			m.nv = &v
 		}
-		c := m.load()
-		return m, c
+		return m, nil
+	case bgDone:
+		return m.bgEnded(msg)
+	case agentDone:
+		return m.agentEnded(msg)
+	case rmUnpushed:
+		if m.mode == homeRemove && m.rv != nil && m.rv.name == msg.name {
+			v := *m.rv
+			v.loading, v.unpushed = false, msg.text
+			if msg.err != nil {
+				v.unpushed = "unknown (" + msg.err.Error() + ")"
+			}
+			m.rv = &v
+		}
+		return m, nil
+	case doctorDone:
+		return m.doctorEnded(msg)
 	case tea.KeyPressMsg:
 		k := msg.String()
 		switch {
@@ -287,11 +383,30 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.typed(k, msg.Text)
 		case m.mode == homeFirst && m.fr != nil:
 			return m.firstKey(k)
-		case m.mode == homeDescribe || m.mode == homeHelp:
-			if k == "esc" || k == "q" || k == "enter" {
-				m.mode = homeList
+		case m.mode == homeKind && m.kv != nil:
+			return m.kindKey(k)
+		case m.mode == homeNew && m.nv != nil:
+			return m.newKey(k, msg.Text)
+		case m.mode == homeRemove && m.rv != nil:
+			return m.removeKey(k, msg.Text)
+		case m.mode == homeDirRm && m.dv != nil:
+			return m.dirKey(k)
+		case m.mode == homeStop && m.sv != nil:
+			return m.stopKey(k)
+		case m.mode == homeDoctor:
+			return m.doctorKey(msg)
+		case m.mode == homeHelp:
+			switch k {
+			case "up", "k":
+				m.helpTop = max(m.helpTop-1, 0)
+			case "down", "j":
+				m.helpTop++
+			case "esc", "q", "enter", "?":
+				m.mode, m.helpTop = m.base(), 0
 			}
 			return m, nil
+		case m.mode == homeDetail:
+			return m.detailKey(msg)
 		}
 		return m.key(k)
 	}
@@ -341,8 +456,9 @@ func (m home) run(c string) (tea.Model, tea.Cmd) {
 	case "all":
 		m.filter, m.sel = "", 0
 	case "new":
-		m.cmd = "new"
-		return m, tea.Quit
+		return m.openNew()
+	case "doctor":
+		return m.openDoctor()
 	default:
 		f := m.filter
 		m.filter = ""
@@ -362,90 +478,94 @@ func (m home) key(k string) (tea.Model, tea.Cmd) {
 		m.want = c.Name
 	}
 	n := len(m.shown())
-	switch k {
-	case "q":
+	lk := newListKeys()
+	switch {
+	case is(k, lk.Quit):
 		return m, tea.Quit
-	case "esc":
+	case k == "esc":
 		m.filter = ""
 		if !m.selectName(m.want) {
 			m.clamp()
 		}
-	case "down", "j":
+	case is(k, lk.Down):
 		m.sel = min(m.sel+1, max(n-1, 0))
-	case "up", "k":
+	case is(k, lk.Up):
 		m.sel = max(m.sel-1, 0)
-	case "g":
+	case is(k, lk.Top):
 		m.sel = 0
-	case "G":
+	case is(k, lk.Bottom):
 		m.sel = max(n-1, 0)
-	case "/":
+	case is(k, lk.Filter):
 		m.mode, m.input = homeFilter, m.filter
-	case ":":
+	case is(k, lk.Command):
 		m.mode, m.input = homeCommand, ""
-	case "?":
+	case is(k, lk.Help):
 		m.mode = homeHelp
-	case "ctrl+r":
+	case is(k, lk.Reload):
 		m.msg = "refreshing"
 		c := m.load()
 		return m, c
-	case "n":
-		m.cmd = "new"
-		return m, tea.Quit
+	case is(k, lk.New):
+		return m.openNew()
+	case is(k, lk.Doctor):
+		return m.openDoctor()
 	}
 	c := m.cur()
 	if c == nil {
 		return m, nil
 	}
-	switch k {
-	case "d":
-		m.mode = homeDescribe
-	case "enter", "o", "v", "u":
-		action := map[string]string{"enter": "opencode", "o": "opencode", "v": "vscode", "u": "up"}[k]
+	switch {
+	case is(k, lk.Detail):
+		return m.openDetail(c.Name)
+	case is(k, lk.Switch):
+		return m.bg(c.Name, "switching to "+c.Name+" ...", "switch "+c.Name, nil, "switch", c.Name)
+	}
+	return m.action(k, c)
+}
+
+// action runs a workspace action of the list and of the detail view. The
+// screen does none itself: it runs zero in the background, watches zero up in
+// its start view, or hands the terminal to the agent.
+func (m home) action(k string, c *wsRow) (tea.Model, tea.Cmd) {
+	a := newActionKeys()
+	switch {
+	case is(k, a.Open, a.Code):
+		action := "opencode"
+		if is(k, a.Code) {
+			action = "vscode"
+		}
 		if f := m.first(c, action); f != nil {
 			m.mode, m.fr = homeFirst, f
 			return m, nil
 		}
-		if action == "up" {
-			return m, (&m).beginStart(c.Name, nil)
+		return m.open(c.Name, action, nil)
+	case is(k, a.Start):
+		m.startFlag = ""
+		if q := m.kindQuestion(c); q != nil {
+			m.mode, m.kv = homeKind, q
+			return m, nil
 		}
-		m.cmd = action
-		return m, tea.Quit
-	case "w":
-		return m, m.sub("switch "+c.Name, "switch", c.Name)
-	case "s", "r":
-		cmd := map[string]string{"s": "stop", "r": "rm"}[k]
-		return m, m.exec(c.Name, cmd)
+		if f := m.first(c, "up"); f != nil {
+			m.mode, m.fr = homeFirst, f
+			return m, nil
+		}
+		return m, (&m).beginStart(c.Name, nil)
+	case is(k, a.Stop):
+		return m.openStop(c.Name)
+	case is(k, a.Pause):
+		return m.bg(c.Name, "pausing "+c.Name+" ...", "pause "+c.Name, nil, "-c", c.Name, "pause")
+	case is(k, a.Remove):
+		return m.openRemove(c.Name)
 	}
 	return m, nil
 }
 
-// exec runs `zero -c NAME CMD` with the terminal handed over, so the command
-// asks and prints as it always does, and comes back to the screen.
-func (m home) exec(name, cmd string) tea.Cmd {
-	return m.sub(cmd+" "+name, "-c", name, cmd)
-}
-
-// sub runs zero with args, the terminal handed over, and reports under what.
-func (m home) sub(what string, args ...string) tea.Cmd {
-	return m.subEnv(what, nil, args...)
-}
-
-func (m home) subEnv(what string, env []string, args ...string) tea.Cmd {
-	var buf bytes.Buffer
-	c := exec.Command(m.exe, args...)
-	if env != nil {
-		c.Env = append(os.Environ(), env...)
+// open runs the agent with the terminal, or VS Code in the background.
+func (m home) open(name, action string, env []string) (tea.Model, tea.Cmd) {
+	if action == "opencode" {
+		return m.runAgent(name, env)
 	}
-	c.Stderr = io.MultiWriter(os.Stderr, &buf)
-	return tea.ExecProcess(c, func(err error) tea.Msg {
-		last := ""
-		for _, l := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
-			if l = strings.TrimSpace(l); l != "" {
-				last = l
-			}
-		}
-		return homeRan{what, last, err}
-	})
+	return m.bg(name, "opening VS Code for "+name+" ...", "vscode "+name, env, "-c", name, "vscode")
 }
 
 func pad(s string, w int) string {
@@ -454,6 +574,8 @@ func pad(s string, w int) string {
 	}
 	return s
 }
+
+func visibleWidth(s string) int { return lipgloss.Width(s) }
 
 // clipTo shortens s to w cells, so one header value stays on one line.
 func clipTo(s string, w int) string {
@@ -464,16 +586,31 @@ func clipTo(s string, w int) string {
 	return string(r)
 }
 
-// partLine is one labelled, coloured state in the top block.
-func partLine(p partState) string {
-	style := cFaint
+func partStyle(p partState) lipgloss.Style {
 	switch p.State {
 	case partOK:
-		style = cOK
+		return cOK
 	case partBad:
-		style = cBad
+		return cBad
 	}
-	return pad(pad(cLabel.Render(clipTo(p.Name+":", 14)), 15)+style.Render(clipTo(p.Value, 13)), 28)
+	return cFaint
+}
+
+// partText is one part of the info block: name, value and the reason when
+// it is not ok, cut to w cells.
+func partText(p partState, w int) string {
+	l := p.Name + ": "
+	v := p.Value
+	if p.Reason != "" {
+		v += " (" + p.Reason + ")"
+	}
+	v = clipTo(v, max(w-lipgloss.Width(l), 0))
+	return cLabel.Render(l) + partStyle(p).Render(v)
+}
+
+// partLine is one labelled, coloured state in the help.
+func partLine(p partState) string {
+	return pad(pad(cLabel.Render(clipTo(p.Name+":", 14)), 15)+partStyle(p).Render(p.Value), 28)
 }
 
 func (m home) shownParts() []partState {
@@ -484,18 +621,32 @@ func (m home) shownParts() []partState {
 	return append(parts, unknownSignIns()...)
 }
 
-// header fits in six lines: the parts in two columns, the hints and logo to
-// their right. Narrow windows drop the hints, then the logo; below that a
-// single summary line takes the place of the whole block.
-func (m home) header() []string {
-	current := "-"
-	for _, r := range m.rows {
-		if r.Current {
-			current = r.Name
-		}
+// keyMap is the key map of the view on top of the stack.
+func (m home) keyMap() interface{ ShortHelp() []key.Binding } {
+	switch {
+	case m.mode == homeNew && m.nv != nil:
+		return newNewKeys(m.nv.tree, m.nv.add != "")
+	case m.mode == homeRemove:
+		return newRemoveKeys()
+	case m.mode == homeDirRm && m.dv != nil:
+		return newDirKeys(m.dv.picked)
+	case m.mode == homeDoctor:
+		return newDoctorKeys()
 	}
+	if m.dname != "" {
+		return newDetailKeys(m.tab)
+	}
+	return newListKeys()
+}
+
+const headRows = 4
+
+// header is the small logo on the left, the info block and the key hints in
+// as many columns as fit. Narrow windows drop the hints, then the logo; below
+// that a single summary line takes the place of the whole block.
+func (m home) header() []string {
 	version := strings.Fields(Version() + " -")[0]
-	parts := m.shownParts()
+	parts := append(m.shownParts(), partState{Name: "Zero", State: partOff, Value: version})
 	ok, bad := 0, 0
 	for _, p := range parts {
 		switch p.State {
@@ -505,58 +656,88 @@ func (m home) header() []string {
 			bad++
 		}
 	}
-	summary := fmt.Sprintf("Workspace: %s Zero: %s parts: %d ok, %d problem", current, version, ok, bad)
-	if m.w < 64 {
-		return []string{clipTo(summary, m.w)}
+	const logoW, colMax, colMin, rowsMax = 12, 70, 26, 6
+	hints := hintTexts(m.keyMap().ShortHelp())
+	hintW := 0
+	for _, h := range hints {
+		hintW = max(hintW, lipgloss.Width(keysOf(h))+1+lipgloss.Width(h[1]))
+	}
+	infoW := func(ws []int) int {
+		n := 0
+		for _, w := range ws {
+			n += w + 2
+		}
+		return n
+	}
+	// natural is the width of each column of parts at rows per column, each
+	// cut to most cells.
+	natural := func(rows, most int) []int {
+		nat := make([]int, (len(parts)+rows-1)/rows)
+		for i, p := range parts {
+			nat[i/rows] = min(max(nat[i/rows], lipgloss.Width(partText(p, most))), most)
+		}
+		return nat
+	}
+	// The fewest rows that fit next to the logo, the reasons cut as little
+	// as they must; the hints take what is left. Else no logo, the columns
+	// shrunk evenly; else the summary line.
+	rows, showLogo := 0, false
+	var widths []int
+	for r := headRows; r <= rowsMax && rows == 0; r++ {
+		for most := colMax; most >= colMin && rows == 0; most -= 4 {
+			if nat := natural(r, most); m.w >= logoW+infoW(nat) {
+				rows, showLogo, widths = r, true, nat
+			}
+		}
+	}
+	if rows == 0 {
+		cols := max(m.w/(colMin+2), 1)
+		rows = (len(parts) + cols - 1) / cols
+		if rows > rowsMax {
+			return []string{clipTo(fmt.Sprintf("Zero: %s parts: %d ok, %d problem", version, ok, bad), m.w)}
+		}
+		rows = max(rows, headRows)
+		widths = natural(rows, colMax)
+		for i := range widths {
+			widths[i] = min(widths[i], m.w/len(widths)-2)
+		}
+	}
+	cols := len(widths)
+	left := infoW(widths)
+	if showLogo {
+		left += logoW
+	}
+	hintCols := min((m.w-left)/(hintW+2), (len(hints)+rows-1)/rows)
+	if !showLogo {
+		hintCols = 0
 	}
 
-	logoLines := strings.Split(logo, "\n")
-	logoW := 0
-	for _, l := range logoLines {
-		logoW = max(logoW, lipgloss.Width(l)+5)
-	}
-	const partW, hintW = 57, 20 // two 28-cell parts, then one hint
-	showHints := m.w >= 100 && partW+2+hintW+2+logoW <= m.w
-	showLogo := m.w >= 80 && partW+2+logoW <= m.w
-
-	rows := min((len(parts)+1)/2, 4)
-	cells := make([]string, 6)
-	for i, p := range parts {
-		if i >= 2*rows {
-			break
-		}
-		col, row := 0, i
-		if i >= rows {
-			col, row = 1, i-rows
-		}
-		sep := ""
-		if col == 1 {
-			sep = " "
-		}
-		cells[row] += sep + partLine(p)
-	}
-	cells[4] = pad(clipTo("Workspace: "+current, 28), 28)
-	cells[5] = pad(clipTo("Zero: "+version, 28), 28)
-
-	lines := make([]string, 6)
+	lines := make([]string, rows)
 	for i := range lines {
-		lines[i] = pad(cells[i], partW)
-		if showHints {
-			h := " "
-			if i < 6 {
-				hint := homeHints[i]
-				h = pad(cKey.Render("<"+hint.key+">"), 8) + clipTo(hint.what, 12)
-			}
-			lines[i] += "  " + pad(h, hintW)
-		}
+		l := ""
 		if showLogo {
-			lines[i] += strings.Repeat(" ", max(m.w-lipgloss.Width(lines[i])-logoW, 0))
-			word := "    "
-			if i == 2 {
-				word = cHead.Render("Z3R0")
+			mark := ""
+			if i < len(smallLogo) {
+				mark = cLogo.Render(smallLogo[i])
 			}
-			lines[i] += word + " " + cLogo.Render(logoLines[i])
+			if i == 1 {
+				mark += " " + cHead.Render("Z3R0")
+			}
+			l = pad(mark, logoW)
 		}
+		for c := range cols {
+			cell := ""
+			if j := c*rows + i; j < len(parts) {
+				cell = partText(parts[j], widths[c])
+			}
+			l += pad(cell, widths[c]+2)
+		}
+		for c := range hintCols {
+			if j := c*rows + i; j < len(hints) {
+				l += pad(cKey.Render(keysOf(hints[j]))+" "+hints[j][1], hintW+2)
+			}
+		}
+		lines[i] = strings.TrimRight(l, " ")
 	}
 	return lines
 }
@@ -579,18 +760,80 @@ func box(title string, lines []string, w, h int) string {
 	return strings.Join(out, "\n")
 }
 
+// listColumns are the cells of a row of the table.
+func (m home) listColumns(r wsRow, now time.Time) []string {
+	in := m.info[r.Name]
+	name := r.Name
+	if r.Current {
+		name += "*"
+	}
+	kind := in.kind
+	if kind == "" {
+		kind = "-"
+	}
+	access := r.Token
+	if in.grant {
+		access += " id"
+	}
+	return []string{name, tuiStatus(r.Status), kind, strconv.Itoa(r.Directories), access, r.Policy, ago(in.last, now)}
+}
+
 // table is the header line and the rows that fit in h lines, scrolled so
-// that the selected row is among them.
+// that the selected row is among them. Spare width goes into the gaps.
 func (m home) table(w, h int) []string {
 	rs := m.shown()
-	nw := len("NAME")
+	now := time.Now()
+	head := []string{"NAME", "STATUS", "SANDBOX", "DIRS", "ACCESS", "RULES", "LAST"}
+	cells := [][]string{head}
 	for _, r := range rs {
-		nw = max(nw, lipgloss.Width(r.Name))
+		cells = append(cells, m.listColumns(r, now))
 	}
-	line := func(name, status, dirs, token, policy string) string {
-		return " " + pad(name, nw+1) + fmt.Sprintf("  %-8s  %-4s  %-14s  %s", status, dirs, token, policy)
+	widths := make([]int, len(head))
+	for _, row := range cells {
+		for i, c := range row {
+			widths[i] = max(widths[i], lipgloss.Width(c))
+		}
 	}
-	out := []string{cHead.Render(line("NAME", "STATUS", "DIRS", "ACCESS", "RULES"))}
+	// a narrow window drops LAST, then SANDBOX, then DIRS
+	keep := []int{0, 1, 2, 3, 4, 5, 6}
+	width := func() int {
+		n := 1 + 2*(len(keep)-1)
+		for _, i := range keep {
+			n += widths[i]
+		}
+		return n
+	}
+	for _, drop := range []int{6, 2, 3} {
+		if width() <= w {
+			break
+		}
+		keep = slices.DeleteFunc(keep, func(i int) bool { return i == drop })
+	}
+	total := width() - 2*(len(keep)-1)
+	for i, row := range cells {
+		var r []string
+		for _, k := range keep {
+			r = append(r, row[k])
+		}
+		cells[i] = r
+	}
+	var kw []int
+	for _, k := range keep {
+		kw = append(kw, widths[k])
+	}
+	widths, head = kw, cells[0]
+	gap := min(max((w-total)/(len(head)-1), 2), 6)
+	line := func(row []string) string {
+		l := " "
+		for i, c := range row {
+			if i < len(row)-1 {
+				c = pad(c, widths[i]+gap)
+			}
+			l += c
+		}
+		return l
+	}
+	out := []string{cHead.Render(line(head))}
 	if !m.ready {
 		return append(out, cFaint.Render(" loading..."))
 	}
@@ -598,63 +841,84 @@ func (m home) table(w, h int) []string {
 		out = append(out, " "+cFaint.Render("no workspaces yet; press n to add one"))
 		return append(out, " "+cFaint.Render("or start one in a Git repository: zero up"))
 	}
-	off := max(m.sel-max(h-2, 1)+1, 0)
+	off := max(m.sel-max(h-1, 1)+1, 0)
 	for i, r := range rs {
 		if i < off {
 			continue
 		}
-		name := r.Name
-		if r.Current {
-			name += "*"
-		}
-		l := pad(line(name, r.Status, strconv.Itoa(r.Directories), r.Token, r.Policy), w)
+		l := pad(line(cells[i+1]), w)
 		if i == m.sel {
 			l = cSel.Render(l)
 		} else {
-			l = cStatus[r.Status].Render(l)
+			l = cStatus[tuiStatus(r.Status)].Render(l)
 		}
 		out = append(out, l)
 	}
-	// The legend is always the last line: one short clause per column.
-	return append(out, " "+cFaint.Render("DIRS: directories; ACCESS: GitLab sign-in and time left; RULES: ok or changed (zero up applies the change)"))
+	return out
 }
 
-func (m home) describe(r *wsRow) []string {
-	out := []string{"", " " + cLabel.Render("Status:  ") + r.Status, " " + cLabel.Render("Tool:    ") + r.Runtime, " " + cLabel.Render("Access:  ") + r.Token, " " + cLabel.Render("Rules:   ") + r.Policy}
-	list := func(title string, items []string) {
-		if len(items) == 0 {
-			return
-		}
-		out = append(out, "", " "+cLabel.Render(title+":"))
-		for _, i := range items {
-			out = append(out, "   "+i)
-		}
+// listLegend explains the columns of the list, in the help.
+var listLegend = []string{
+	"* marks the current workspace",
+	"STATUS: running, paused, none (no sandbox), unknown (the sandbox service did not answer; check: zero doctor)",
+	"SANDBOX: the container tool the sandbox runs on, or vm",
+	"DIRS: how many directories the workspace holds",
+	"ACCESS: GitLab sign-in and time left; id: granted to the sandbox's identity",
+	"RULES: ok, or changed: zero up applies the change",
+	"LAST: time since the last push, fetch or access request of the sandbox",
+}
+
+// helpLines is the whole help of the view under it: its keys, for the list
+// the legend and the commands, then every part with its note.
+func (m home) helpLines(w int) []string {
+	var groups [][]key.Binding
+	if m.dname != "" {
+		groups = newDetailKeys(m.tab).FullHelp()
+	} else {
+		groups = newListKeys().FullHelp()
 	}
-	if w := m.ws[r.Name]; w != nil {
-		if w.Model != "" {
-			out = append(out, " "+cLabel.Render("Model:   ")+w.Model)
+	lines := []string{" " + cTitle.Render("keys:")}
+	rows := helpRows(groups)
+	perRow := min(max(w/26, 1), 4)
+	for i := 0; i < len(rows); i += perRow {
+		l := " "
+		for _, h := range rows[i:min(i+perRow, len(rows))] {
+			l += pad(pad(cKey.Render(keysOf(h)), 13)+h[1], 26)
 		}
-		list("Directories", w.Directories)
-		var ps []*policy.Policy
-		for _, d := range w.Directories {
-			p, err := policy.LoadDir(d)
-			if err != nil {
-				out = append(out, "", " "+cLabel.Render("Rules file: ")+err.Error())
-				continue
+		lines = append(lines, l)
+	}
+	if m.dname == "" {
+		lines = append(lines, " :NAME goes there, :all, :new, :q", " zero tutorial: the guided start again", "", " "+cTitle.Render("columns:"))
+		for _, l := range listLegend {
+			for _, wl := range wrapWords(l, max(w-3, 1)) {
+				lines = append(lines, "   "+wl)
 			}
-			ps = append(ps, p)
 		}
-		u := policy.Union(ps...)
-		list("Permissions (.zero/policy.yaml of the directories)", u.Capabilities)
-		list("Other hosts the sandbox may reach besides GitLab", u.Network.Allow)
-		list("Tools", w.Tools)
-		list("Models", w.Models)
 	}
-	return append(out, "", cFaint.Render(" esc back"))
+	lines = append(lines, "", " "+cTitle.Render("parts:"))
+	for _, p := range m.shownParts() {
+		lines = append(lines, " "+partLine(p))
+		for _, l := range wrapWords(p.Note, max(w-3, 1)) {
+			lines = append(lines, "   "+l)
+		}
+	}
+	return lines
 }
 
-// helpLines lists every part with its full note and the fixing command, then
-// as many key hints as fit above the fixed lines at the bottom.
+// helpView is the help scrolled to helpTop, with the key line at the bottom.
+func (m home) helpView(w, h int) []string {
+	all := m.helpLines(w)
+	body := max(h-1, 1)
+	top := min(m.helpTop, max(len(all)-body, 0))
+	end := min(top+body, len(all))
+	out := append([]string{}, all[top:end]...)
+	for len(out) < body {
+		out = append(out, "")
+	}
+	return append(out, cFaint.Render(" ↑/↓ scroll · esc back"))
+}
+
+// wrapWords breaks s into lines of at most w cells, at spaces.
 func wrapWords(s string, w int) []string {
 	words := strings.Fields(s)
 	if len(words) == 0 {
@@ -673,29 +937,30 @@ func wrapWords(s string, w int) []string {
 	return append(out, l)
 }
 
-func (m home) helpLines(w, h int) []string {
-	lines := []string{" " + cTitle.Render("parts:")}
-	for _, p := range m.shownParts() {
-		lines = append(lines, " "+partLine(p))
-		for _, l := range wrapWords(p.Note, max(w-3, 1)) {
-			lines = append(lines, "   "+l)
-		}
+// headerLines is the top block when the view shows one: the first run and
+// the help need the room.
+func (m home) headerLines() []string {
+	if m.h < 20 || m.mode == homeFirst || m.mode == homeHelp {
+		return nil
 	}
-	tail := []string{" :NAME goes there, :all, :new, :q",
-		" " + pad(cKey.Render("<ctrl-r>"), 10) + "reload now", " zero tutorial: the guided start again", cFaint.Render(" esc back")}
+	return m.header()
+}
 
-	perRow := min(max(w/23, 1), 6)
-	var hints []string
-	for i := 0; i < len(homeHints); i += perRow {
-		l := " "
-		for _, hint := range homeHints[i:min(i+perRow, len(homeHints))] {
-			l += pad(pad(cKey.Render("<"+hint.key+">"), 10)+hint.what, 23)
-		}
-		hints = append(hints, l)
+// bodyHeight is the number of lines inside the box.
+func (m home) bodyHeight() int {
+	n := m.h - len(m.headerLines()) - 1 - 2
+	if m.mode == homeFilter || m.mode == homeCommand {
+		n--
 	}
-	n := min(len(hints), max(h-len(lines)-len(tail), 0))
-	lines = append(lines, hints[:n]...)
-	return append(lines, tail...)
+	return n
+}
+
+func (m home) crumbs(last string) string {
+	c := "workspaces > " + m.dname + " > " + strings.ToLower(tabNames[m.tab])
+	if last != "" {
+		c += " > " + last
+	}
+	return c
 }
 
 // frame is the whole screen as text.
@@ -706,33 +971,40 @@ func (m home) frame() string {
 	if m.w < 20 || m.h < 8 {
 		return "zero: the window is too small"
 	}
-	var out []string
-	headH := 0
-	// the first run needs the room for every option; the help needs it for
-	// every part and its fix
-	if m.h >= 16 && m.mode != homeFirst && m.mode != homeHelp {
-		head := m.header()
-		out = append(out, head...)
-		headH = len(head)
-	}
+	head := m.headerLines()
+	out := append([]string{}, head...)
 	switch m.mode {
 	case homeFilter:
 		out = append(out, cKey.Render("/")+m.input+"█")
-		headH++
 	case homeCommand:
 		out = append(out, cKey.Render(":")+m.input+"█")
-		headH++
 	}
-	bh := m.h - headH - 1
-	switch c := m.cur(); {
+	bh := m.bodyHeight() + 2
+	switch {
 	case m.mode == homeStart && m.st != nil:
 		out = append(out, box("start("+m.st.name+")", m.st.lines(m.w-2, bh-2), m.w, bh))
-	case m.mode == homeDescribe && c != nil:
-		out = append(out, box("describe("+c.Name+")", m.describe(c), m.w, bh))
+	case m.mode == homeKind && m.kv != nil:
+		out = append(out, box("start("+m.kv.name+")", m.kindLines(), m.w, bh))
+	case m.mode == homeNew && m.nv != nil && m.nv.add != "":
+		out = append(out, box(m.crumbs("add directories"), m.newLines(m.w-2, bh-2), m.w, bh))
+	case m.mode == homeNew && m.nv != nil:
+		out = append(out, box("workspaces > new", m.newLines(m.w-2, bh-2), m.w, bh))
+	case m.mode == homeRemove && m.rv != nil:
+		out = append(out, box("remove("+m.rv.name+")", m.removeLines(m.w-2, bh-2), m.w, bh))
+	case m.mode == homeDirRm && m.dv != nil:
+		out = append(out, box(m.crumbs("remove directory"), m.dirLines(m.w-2, bh-2), m.w, bh))
+	case m.mode == homeStop && m.sv != nil:
+		out = append(out, box("stop("+m.sv.name+")", m.stopLines(m.w-2), m.w, bh))
+	case m.mode == homeDoctor:
+		out = append(out, box("doctor", m.doctorLines(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeFirst && m.fr != nil:
 		out = append(out, box("first run("+m.fr.name+")", m.firstLines(m.w-2, bh-2), m.w, bh))
+	case m.mode == homeHelp && m.dname != "":
+		out = append(out, box(m.crumbs("help"), m.helpView(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeHelp:
-		out = append(out, box("help", m.helpLines(m.w-2, bh-2), m.w, bh))
+		out = append(out, box("help", m.helpView(m.w-2, bh-2), m.w, bh))
+	case m.dname != "":
+		out = append(out, box(m.crumbs(""), m.detailLines(m.w-2, bh-2), m.w, bh))
 	default:
 		scope := "all"
 		if m.filter != "" {
@@ -741,8 +1013,17 @@ func (m home) frame() string {
 		out = append(out, box(fmt.Sprintf("workspaces(%s)[%d]", scope, len(m.shown())), m.table(m.w-2, bh-2), m.w, bh))
 	}
 	status := m.msg
+	if status == "" {
+		status = m.busyNote()
+	}
 	if status == "" && len(m.warn) > 0 {
 		status = m.warn[0]
+	}
+	if status == "" && m.mode == homeNew {
+		status = "esc back · ctrl+c quit"
+	}
+	if status == "" && !strings.Contains(strings.Join(head, ""), "<?>") && m.mode != homeHelp {
+		status = "? help · q quit"
 	}
 	out = append(out, cFaint.Render(lipgloss.NewStyle().MaxWidth(m.w).Render(" "+status)))
 	return strings.Join(out, "\n")
@@ -758,70 +1039,17 @@ func (m home) View() tea.View {
 // Interactive reports whether zero talks to a person at a terminal.
 func Interactive() bool { return core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stdout) }
 
-// Home shows the workspace screen until the person picks something to run
-// outside it; it returns the arguments for zero, nil to leave.
+// Home shows the workspace screen until the person leaves it. Nothing is
+// handed over: it returns nil arguments, kept for the shape screenArgs takes.
 func Home(exe string) ([]string, error) {
-	m := home{exe: exe, loading: true, probes: defaultPartProbes()}
-	for {
-		m.cmd, m.mode, m.fr = "", homeList, nil
-		res, err := tea.NewProgram(m).Run()
-		if err != nil {
-			return nil, err
-		}
-		m = res.(home)
-		m.closeStart() // the screen is gone: no child may outlive it
-		switch c := m.cur(); {
-		case m.cmd == "new":
-			args, err := newWorkspaceArgs()
-			if err != nil {
-				return nil, err
-			}
-			if args == nil {
-				continue
-			}
-			p := exec.Command(exe, args...)
-			p.Stdin, p.Stdout, p.Stderr = os.Stdin, os.Stdout, os.Stderr
-			if err := p.Run(); err != nil {
-				fmt.Fprintf(os.Stderr, "zero %s: %v\nenter to go on ", strings.Join(args, " "), err)
-				fmt.Scanln()
-			}
-		case m.cmd != "" && c != nil:
-			return []string{"-c", c.Name, m.cmd}, nil
-		default:
-			return nil, nil
-		}
-	}
-}
-
-// newWorkspaceArgs asks for a name and a directory; nil when left with esc.
-func newWorkspaceArgs() ([]string, error) {
-	name := ""
-	dir, _ := os.Getwd()
-	err := huh.NewForm(huh.NewGroup(
-		huh.NewInput().Title("Name of the new workspace").Value(&name).Validate(func(v string) error {
-			if strings.TrimSpace(v) == "" {
-				return fmt.Errorf("a name is needed")
-			}
-			return nil
-		}),
-		huh.NewInput().Title("Directory (Git repository or input directory)").
-			Description("A Git repository is cloned into the sandbox; other directories are copied in read-only.").
-			Value(&dir).Validate(func(v string) error {
-			if st, err := os.Stat(v); err != nil || !st.IsDir() {
-				return fmt.Errorf("not a directory")
-			}
-			return nil
-		}),
-	)).WithOutput(os.Stderr).Run()
-	if err == huh.ErrUserAborted {
-		return nil, nil
-	}
+	eff := newTailRunner()
+	m := home{exe: exe, loading: true, probes: defaultPartProbes(), eff: eff}
+	res, err := tea.NewProgram(m).Run()
+	eff.StopAll() // the screen is gone: no child may outlive it
 	if err != nil {
 		return nil, err
 	}
-	args := []string{"ctx", "new", strings.TrimSpace(name)}
-	if d := strings.TrimSpace(dir); d != "" {
-		args = append(args, d)
-	}
-	return args, nil
+	m = res.(home)
+	m.closeStart()
+	return nil, nil
 }

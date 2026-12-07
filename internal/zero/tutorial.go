@@ -270,6 +270,14 @@ func partFix(p partState) string {
 	}
 }
 
+// The mark of zero, drawn in half blocks.
+const logo = ` ▄█████▄
+▄██   ██▀
+██  ▄█▀██
+██▄█▀  ██
+▄█▀   ▄██
+ ▀█████▀`
+
 func tutorialHeader(w int) []string {
 	logoLines := strings.Split(logo, "\n")
 	out := make([]string, len(logoLines))

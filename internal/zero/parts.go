@@ -41,6 +41,7 @@ type partProbes struct {
 	config     func() *workspace.Config
 	gitLab     func(*workspace.Config) (bool, string)
 	modelLogin func() string
+	identity   func() (on bool, problem string)
 }
 
 // defaultPartProbes is what a bare `zero` uses.
@@ -53,6 +54,12 @@ func defaultPartProbes() partProbes {
 		config:     func() *workspace.Config { c, _ := loadConfig(); return c },
 		gitLab:     partGitLab,
 		modelLogin: modelLogin,
+		identity: func() (bool, string) {
+			if !identityOn() {
+				return false, ""
+			}
+			return true, identityProblem()
+		},
 	}
 }
 
@@ -201,7 +208,25 @@ func slowParts(c *workspace.Config, p partProbes) []partState {
 			}
 		}
 	}
-	return []partState{gl, ms}
+	return []partState{gl, ms, identityPart(p)}
+}
+
+// identityPart is on, off, or what is wrong with the identity part.
+func identityPart(p partProbes) partState {
+	id := partState{Name: "Identity", State: partOff, Value: "off", Note: "the identity part is off; turn it on: sudo zero install --identity"}
+	if p.identity == nil {
+		return id
+	}
+	on, problem := p.identity()
+	switch {
+	case !on:
+	case problem == "":
+		id.State, id.Value, id.Note = partOK, "on", "the identity part works"
+	default:
+		id.State, id.Value, id.Note = partBad, "problem", problem
+		id.Reason, _, _ = strings.Cut(problem, "; run:")
+	}
+	return id
 }
 
 // unknownSignIns are the lines shown until the background check answers.
@@ -209,5 +234,6 @@ func unknownSignIns() []partState {
 	return []partState{
 		{Name: "GitLab", State: partUnknown, Value: "…", Note: "checking in the background"},
 		{Name: "Model sign-in", State: partUnknown, Value: "…", Note: "checking in the background"},
+		{Name: "Identity", State: partUnknown, Value: "…", Note: "checking in the background"},
 	}
 }
