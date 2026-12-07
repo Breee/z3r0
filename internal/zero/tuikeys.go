@@ -179,6 +179,18 @@ func (k newKeys) ShortHelp() []key.Binding {
 }
 
 // removeKeys are the keys of the remove dialog: the workspace name is typed.
+// stopKeys answer the stop question: y stops, n or esc cancels.
+type stopKeys struct{ Yes, No key.Binding }
+
+func newStopKeys() stopKeys {
+	return stopKeys{
+		Yes: bind([]string{"y"}, "y", "stop"),
+		No:  bind([]string{"n", "esc"}, "n", "cancel"),
+	}
+}
+
+func (k stopKeys) ShortHelp() []key.Binding { return []key.Binding{k.Yes, k.No} }
+
 type removeKeys struct{ Confirm, Back key.Binding }
 
 func newRemoveKeys() removeKeys {

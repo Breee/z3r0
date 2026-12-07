@@ -44,7 +44,7 @@ func (m home) beginPause(name string) (tea.Model, tea.Cmd) {
 	return m, c
 }
 
-func (m home) stopLines(w int) []string {
+func (m home) stopLines(w, h int) []string {
 	v := m.sv
 	tw := max(w-2, 10)
 	var lines []string
@@ -56,9 +56,5 @@ func (m home) stopLines(w int) []string {
 	if v.err != "" {
 		lines = append(lines, "", " "+cBad.Render(v.err))
 	}
-	return lines
-}
-
-func (m home) stopFooter() string {
-	return cKey.Render("y") + cFaint.Render(" stop") + "  " + cKey.Render("n") + cFaint.Render(" cancel")
+	return fill(lines, h, footer(newStopKeys()), tw)
 }
