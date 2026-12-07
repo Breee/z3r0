@@ -2293,3 +2293,18 @@ func TestIdentitySelectors(t *testing.T) {
 		t.Errorf("docker: %v", got)
 	}
 }
+
+func TestHostSSHConfig(t *testing.T) {
+	old := "Host a\n    User x\n    ProxyCommand old --gateway-name openshell\nHost b\n    User y\n"
+	conf := "Host a\n    User x\n    ProxyCommand new --gateway-name openshell-docker\n"
+	got := hostSSHConfig(old, "a", conf)
+	if want := "Host b\n    User y\n" + conf; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if again := hostSSHConfig(got, "a", conf); again != got {
+		t.Errorf("not stable: %q", again)
+	}
+	if got := hostSSHConfig("", "a", conf); got != conf {
+		t.Errorf("empty: %q", got)
+	}
+}
