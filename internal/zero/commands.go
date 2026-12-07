@@ -1,7 +1,6 @@
 package zero
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -916,38 +915,45 @@ func (s *Sandbox) Code(out io.Writer) error {
 	return core.Passthrough("code", "--file-uri", remote+file)
 }
 
-// ensureHostSSHConfig appends our Host entry to the openshell ssh_config the
+// ensureHostSSHConfig puts our Host entry into the openshell ssh_config the
 // same way `sandbox connect --editor vscode` writes it (connect itself opens
-// a second window that races, so we write the entry directly).
+// a second window that races, so we write the entry directly). An entry of
+// the same host is replaced: it may name another sandbox service or an
+// older openshell.
 func (s *Sandbox) ensureHostSSHConfig() error {
 	cfg := filepath.Join(os.Getenv("HOME"), ".config", "openshell", "ssh_config")
-	want := "Host " + s.Host
-	if data, err := os.ReadFile(cfg); err == nil {
-		for _, line := range strings.Split(string(data), "\n") {
-			if strings.TrimRight(line, " \t") == want {
-				return nil
-			}
-		}
-	}
-	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
-		return err
-	}
 	conf, err := os.ReadFile(s.path("ssh.conf"))
 	if err != nil {
 		return err
 	}
-	var buf bytes.Buffer
-	if data, err := os.ReadFile(cfg); err == nil && len(data) > 0 {
-		buf.Write(data)
-		if !strings.HasSuffix(string(data), "\n") {
-			buf.WriteByte('\n')
+	old, _ := os.ReadFile(cfg)
+	out := hostSSHConfig(string(old), s.Host, string(conf))
+	if out == string(old) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(cfg, []byte(out), 0o600)
+}
+
+// hostSSHConfig returns old without the entries of host, with conf at the end.
+func hostSSHConfig(old, host, conf string) string {
+	var keep []string
+	skip := false
+	for _, line := range strings.Split(strings.TrimRight(old, "\n"), "\n") {
+		if f := strings.Fields(line); len(f) > 0 && (f[0] == "Host" || f[0] == "Match") {
+			skip = f[0] == "Host" && len(f) == 2 && f[1] == host
+		}
+		if !skip && !(line == "" && len(keep) == 0) {
+			keep = append(keep, line)
 		}
 	}
-	buf.Write(conf)
-	if !strings.HasSuffix(string(conf), "\n") {
-		buf.WriteByte('\n')
+	out := strings.Join(keep, "\n")
+	if out != "" {
+		out += "\n"
 	}
-	return os.WriteFile(cfg, buf.Bytes(), 0o600)
+	return out + strings.TrimRight(conf, "\n") + "\n"
 }
 
 // Logs prints the opencode service log from inside the sandbox; follow tails it live.
