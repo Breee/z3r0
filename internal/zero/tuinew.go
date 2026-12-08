@@ -424,5 +424,5 @@ func (m home) newLines(w, h int) []string {
 	if v.add != "" {
 		verb = "add"
 	}
-	return append(lines, " "+cFaint.Render(clipTo("space tick · ctrl+s "+verb+" · / search · . hidden · esc back", tw)))
+	return append(lines, " "+cFaint.Render(clipTo("space tick · enter "+verb+" · → open · / search · . hidden · esc back", tw)))
 }

@@ -109,15 +109,15 @@ func TestDirectories(t *testing.T) {
 	if a.mode != homeNew || a.nv.add != "developer" || !a.nv.tree {
 		t.Fatalf("a: mode %v", a.mode)
 	}
-	sizes(t, "add", a, "add to developer", "ctrl+s add")
+	sizes(t, "add", a, "add to developer", "enter add")
 	if x, _ := keys(a, "esc"); x.mode != homeDetail {
 		t.Error("esc in the tree left the detail view")
 	}
 	a.exe = "/bin/true"
-	n, cmd := a.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	n, cmd := a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	x := n.(home)
 	if cmd == nil || x.mode != homeDetail || isQuit(cmd()) {
-		t.Fatal("ctrl+s did not add")
+		t.Fatal("enter did not add")
 	}
 	if got := (*ran)[0]; !slices.Equal(got[:4], []string{"-c", "developer", "ctx", "add"}) || len(got) != 5 {
 		t.Errorf("add ran %v", got)
