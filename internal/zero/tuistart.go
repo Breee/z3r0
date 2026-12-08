@@ -400,6 +400,47 @@ func (s startView) stepLine(st startStep, w int) string {
 	return " " + style.Render(mark) + " " + name + " " + cFaint.Render(secs)
 }
 
+// idleLine shows that a start is still working while no step runs: a spinner
+// and the time since the last change. It is empty once the start has ended, or
+// while a step is running (the step line already animates).
+func (s startView) idleLine(w int) string {
+	if s.ended || len(s.steps) == 0 {
+		return ""
+	}
+	if last := s.steps[len(s.steps)-1]; last.state == startRunning {
+		return ""
+	}
+	now := s.now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	since := now.Sub(s.lastChange())
+	n := now.UnixMilli() / 150
+	mark := startSpin[((n%int64(len(startSpin)))+int64(len(startSpin)))%int64(len(startSpin))]
+	secs := fmt.Sprintf("%ds", max(since, 0)/time.Second)
+	return " " + cFrame.Render(mark) + " " + clipTo("working ...", max(w-8, 4)) + " " + cFaint.Render(secs)
+}
+
+// lastChange is when the view last changed: the end of the last finished step.
+func (s startView) lastChange() time.Time {
+	if n := len(s.steps); n > 0 && s.steps[n-1].state != startRunning {
+		return s.steps[n-1].start.Add(parseTook(s.steps[n-1].took))
+	}
+	return s.now
+}
+
+// parseTook turns a step's "3.9s" or "1m05s" into a duration; zero when unknown.
+func parseTook(t string) time.Duration {
+	if d, err := time.ParseDuration(t); err == nil {
+		return d
+	}
+	var m, sec int
+	if _, err := fmt.Sscanf(t, "%dm%ds", &m, &sec); err == nil {
+		return time.Duration(m)*time.Minute + time.Duration(sec)*time.Second
+	}
+	return 0
+}
+
 // startWrap breaks s into lines of at most w cells, at spaces and then at
 // letters, so even one very long word never runs past the frame.
 func startWrap(s string, w int) []string {
@@ -450,6 +491,9 @@ func (s startView) lines(w, h int) []string {
 	var lines []string
 	for _, st := range s.steps {
 		lines = append(lines, s.stepLine(st, tw-1))
+	}
+	if idle := s.idleLine(tw - 1); idle != "" {
+		lines = append(lines, idle)
 	}
 	n := 4
 	if s.failed || s.widened {
