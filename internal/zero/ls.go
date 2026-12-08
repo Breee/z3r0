@@ -86,7 +86,7 @@ func loadOverview() (*overview, error) {
 	sandboxes := map[string][]string{}
 	reachable := map[string]bool{}
 	for _, gw := range installedGateways() {
-		withGateway(gw, func() {
+		withGateway(gw, func(rt core.Runtime) {
 			reachable[gw] = rt.Reachable()
 			if !reachable[gw] {
 				if gw == primaryGateway() {
@@ -128,7 +128,7 @@ func loadOverview() (*overview, error) {
 		}
 		status := sandboxStatus(sb, dir, gw, sandboxes)
 		if status == "running" {
-			withGateway(gw, func() {
+			withGateway(gw, func(rt core.Runtime) {
 				if rt.Stopped(sb) {
 					status = "paused"
 				}
@@ -332,7 +332,7 @@ func (s *Sandbox) unpushedIn(top string) string {
 	if !s.exists() {
 		return "no sandbox"
 	}
-	if rt.Stopped(s.Name) {
+	if s.rt().Stopped(s.Name) {
 		return "unknown (sandbox paused)"
 	}
 	dir := sandboxDir(top)
@@ -379,6 +379,6 @@ func unpushedOf(name string) (string, error) {
 		return "", fmt.Errorf("no workspace %q (zero ls lists them)", name)
 	}
 	var out string
-	withGateway("", func() { out = sandboxOf(c, name).unpushed() })
+	withGateway("", func(rt core.Runtime) { out = sandboxOf(c, name).unpushed() })
 	return out, nil
 }

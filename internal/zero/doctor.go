@@ -52,9 +52,9 @@ func Doctor(out io.Writer) error {
 		// One block per installed runtime: each gateway is asked by name.
 		for _, rt := range installedRuntimes() {
 			gw := openshell.Gateways[rt]
-			withGateway(gw, func() {
+			withGateway(gw, func(core.Runtime) {
 				name := "container tool " + rt + ": sandbox service " + gw
-				drv, err := openshell.ComputeDriver()
+				drv, err := openshell.For(gw).ComputeDriverOf()
 				if err != nil {
 					check(name, "does not answer: "+err.Error()+"; start it again: sudo zero install")
 					return

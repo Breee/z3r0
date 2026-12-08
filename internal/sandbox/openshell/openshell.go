@@ -12,9 +12,30 @@ import (
 	"github.com/Breee/z3r0/internal/core"
 )
 
-// openshell is the Runtime backed by the NVIDIA OpenShell CLI.
-// Provider is the OpenShell sandbox system.
-type Provider struct{}
+// Provider is the OpenShell sandbox system, bound to one gateway. Every call
+// names that gateway with --gateway, so no process-wide variable decides
+// which sandbox service answers (#205).
+type Provider struct {
+	Gateway string
+}
+
+// For returns the provider of a gateway; "" is the podman gateway.
+func For(gw string) Provider {
+	return Provider{Gateway: GatewayName(gw)}
+}
+
+// args is the argument list of an openshell call against this gateway.
+func (p Provider) args(args ...string) []string {
+	if p.Gateway == "" {
+		return args
+	}
+	return append([]string{"--gateway", p.Gateway}, args...)
+}
+
+// sh runs the openshell CLI against this provider's gateway.
+func (p Provider) sh(args ...string) (string, error) {
+	return core.Sh("openshell", p.args(args...)...)
+}
 
 // VMGateway is the second OpenShell gateway with the MicroVM driver (E3, ADR 0015).
 const VMGateway = "openshell-vm"
@@ -39,27 +60,27 @@ func GatewayName(gw string) string {
 	return gw
 }
 
-func (Provider) Name() string { return "openshell" }
+func (p Provider) Name() string { return "openshell" }
 
-func (Provider) Exists(name string) bool {
-	_, err := core.Sh("openshell", "sandbox", "get", name)
+func (p Provider) Exists(name string) bool {
+	_, err := p.sh("sandbox", "get", name)
 	return err == nil
 }
 
-func (Provider) Reachable() bool {
-	_, err := core.Sh("openshell", "gateway", "info")
+func (p Provider) Reachable() bool {
+	_, err := p.sh("gateway", "info")
 	return err == nil
 }
 
-func (Provider) List() ([]string, error) {
-	out, err := core.Sh("openshell", "sandbox", "list", "--names", "--page-size", "1000")
+func (p Provider) List() ([]string, error) {
+	out, err := p.sh("sandbox", "list", "--names", "--page-size", "1000")
 	if err != nil {
 		return nil, fmt.Errorf("list sandboxes: %w", err)
 	}
 	return strings.Fields(out), nil
 }
 
-func (Provider) Create(name, image, policyFile string, creds, env []string, mountSrc, mountDst string) error {
+func (p Provider) Create(name, image, policyFile string, creds, env []string, mountSrc, mountDst string) error {
 	args := []string{"sandbox", "create", "--name", name, "--from", image, "--policy", policyFile, "--detach"}
 	for _, c := range creds {
 		args = append(args, "--provider", c)
@@ -74,50 +95,50 @@ func (Provider) Create(name, image, policyFile string, creds, env []string, moun
 			Target   string `json:"target"`
 			ReadOnly bool   `json:"read_only"`
 		}
-		drv, err := ComputeDriver()
+		drv, err := p.ComputeDriverOf()
 		if err != nil {
 			return err
 		}
 		b, _ := json.Marshal(map[string]any{drv: map[string]any{"mounts": []mount{{"bind", mountSrc, mountDst, true}}}})
 		args = append(args, "--driver-config-json", string(b))
 	}
-	_, err := core.Sh("openshell", args...)
+	_, err := p.sh(args...)
 	return err
 }
 
-func (Provider) Delete(name string) error {
-	_, err := core.Sh("openshell", "sandbox", "delete", name)
+func (p Provider) Delete(name string) error {
+	_, err := p.sh("sandbox", "delete", name)
 	return err
 }
 
-func (Provider) Stop(name string) error {
-	_, err := core.Sh("openshell", "sandbox", "stop", name)
+func (p Provider) Stop(name string) error {
+	_, err := p.sh("sandbox", "stop", name)
 	return err
 }
 
 // Start waits until the sandbox is ready again.
-func (Provider) Start(name string) error {
-	if _, err := core.Sh("openshell", "sandbox", "start", name); err != nil {
+func (p Provider) Start(name string) error {
+	if _, err := p.sh("sandbox", "start", name); err != nil {
 		return err
 	}
 	for i := 0; i < 60; i++ {
-		if sandboxPhase(name) == "Ready" {
+		if p.sandboxPhase(name) == "Ready" {
 			return nil
 		}
 		time.Sleep(time.Second)
 	}
-	return fmt.Errorf("sandbox %s not ready 60s after start (phase %s); check: zero doctor", name, sandboxPhase(name))
+	return fmt.Errorf("sandbox %s not ready 60s after start (phase %s); check: zero doctor", name, p.sandboxPhase(name))
 }
 
 // Stopped reports a sandbox that is not running: openshell stops it (Stopped)
 // or suspends it (Suspended). Both need zero up to run again.
-func (Provider) Stopped(name string) bool {
-	p := sandboxPhase(name)
-	return p == "Stopped" || p == "Suspended"
+func (p Provider) Stopped(name string) bool {
+	ph := p.sandboxPhase(name)
+	return ph == "Stopped" || ph == "Suspended"
 }
 
-func sandboxPhase(name string) string {
-	out, _ := core.Sh("openshell", "sandbox", "get", name)
+func (p Provider) sandboxPhase(name string) string {
+	out, _ := p.sh("sandbox", "get", name)
 	return phaseOf(out)
 }
 
@@ -131,18 +152,18 @@ func phaseOf(out string) string {
 	return ""
 }
 
-func (Provider) SSHConfig(name string) (string, error) {
-	return core.Sh("openshell", "sandbox", "ssh-config", name)
+func (p Provider) SSHConfig(name string) (string, error) {
+	return p.sh("sandbox", "ssh-config", name)
 }
 
-func (Provider) HostAlias(name string) string { return "openshell-" + name + ".default" }
+func (p Provider) HostAlias(name string) string { return "openshell-" + name + ".default" }
 
-func (Provider) Upload(name, src, dst string) error {
-	_, err := core.Sh("openshell", "sandbox", "upload", name, src, dst)
+func (p Provider) Upload(name, src, dst string) error {
+	_, err := p.sh("sandbox", "upload", name, src, dst)
 	return err
 }
 
-func (Provider) AllowEgress(name, rule, binary, access string, hosts []string) error {
+func (p Provider) AllowEgress(name, rule, binary, access string, hosts []string) error {
 	// One endpoint per call; each --wait costs seconds, so only the last waits.
 	for i, h := range hosts {
 		args := []string{"policy", "update", name,
@@ -152,15 +173,15 @@ func (Provider) AllowEgress(name, rule, binary, access string, hosts []string) e
 		if i == len(hosts)-1 {
 			args = append(args, "--wait")
 		}
-		if _, err := core.Sh("openshell", args...); err != nil {
+		if _, err := p.sh(args...); err != nil {
 			return fmt.Errorf("%s: %w", h, err)
 		}
 	}
 	return nil
 }
 
-func (Provider) SetRule(name, rule string, spec map[string]any) error {
-	out, err := core.Sh("openshell", "policy", "get", name, "--base")
+func (p Provider) SetRule(name, rule string, spec map[string]any) error {
+	out, err := p.sh("policy", "get", name, "--base")
 	if err != nil {
 		return err
 	}
@@ -181,14 +202,14 @@ func (Provider) SetRule(name, rule string, spec map[string]any) error {
 		return err
 	}
 	tmp.Close()
-	_, err = core.Sh("openshell", "policy", "set", name, "--policy", tmp.Name(), "--wait")
+	_, err = p.sh("policy", "set", name, "--policy", tmp.Name(), "--wait")
 	return err
 }
 
 // ImportCredentialType imports a provider profile. `profile update` needs a
 // resource_version, so an existing profile is kept; after editing one run
 // `openshell profile delete <id>` once.
-func (Provider) ImportCredentialType(t core.CredentialType) error {
+func (p Provider) ImportCredentialType(t core.CredentialType) error {
 	spec, err := ProfileYAML(t)
 	if err != nil {
 		return err
@@ -202,7 +223,7 @@ func (Provider) ImportCredentialType(t core.CredentialType) error {
 		return err
 	}
 	tmp.Close()
-	if _, err := core.Sh("openshell", "profile", "import", "-f", tmp.Name()); err != nil &&
+	if _, err := p.sh("profile", "import", "-f", tmp.Name()); err != nil &&
 		!strings.Contains(err.Error(), "already exists") {
 		return err
 	}
@@ -210,9 +231,9 @@ func (Provider) ImportCredentialType(t core.CredentialType) error {
 }
 
 // BindCredential passes the secret via env lookup, never in argv.
-func (Provider) BindCredential(id, typ, env, secret string) error {
-	core.Sh("openshell", "provider", "delete", id)
-	cmd := exec.Command("openshell", "provider", "create", "--name", id, "--type", typ, "--credential", env)
+func (p Provider) BindCredential(id, typ, env, secret string) error {
+	p.sh("provider", "delete", id)
+	cmd := exec.Command("openshell", p.args("provider", "create", "--name", id, "--type", typ, "--credential", env)...)
 	cmd.Env = append(os.Environ(), env+"="+secret)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("provider create: %v: %s", err, strings.TrimSpace(string(b)))
@@ -221,19 +242,19 @@ func (Provider) BindCredential(id, typ, env, secret string) error {
 }
 
 // BindGrant makes a provider whose credential the supervisor fetches itself.
-func (Provider) BindGrant(id, typ string) error {
-	core.Sh("openshell", "provider", "delete", id)
-	if _, err := core.Sh("openshell", "provider", "create", "--name", id, "--type", typ, "--runtime-credentials"); err != nil {
+func (p Provider) BindGrant(id, typ string) error {
+	p.sh("provider", "delete", id)
+	if _, err := p.sh("provider", "create", "--name", id, "--type", typ, "--runtime-credentials"); err != nil {
 		return fmt.Errorf("provider create: %w", err)
 	}
 	return nil
 }
 
-func (Provider) UnbindCredential(id string) { core.Sh("openshell", "provider", "delete", id) }
+func (p Provider) UnbindCredential(id string) { p.sh("provider", "delete", id) }
 
 // RotateCredential passes the secret via env lookup, never in argv.
-func (Provider) RotateCredential(id, env, secret string) error {
-	cmd := exec.Command("openshell", "provider", "update", id, "--credential", env)
+func (p Provider) RotateCredential(id, env, secret string) error {
+	cmd := exec.Command("openshell", p.args("provider", "update", id, "--credential", env)...)
 	cmd.Env = append(os.Environ(), env+"="+secret)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("provider update: %v: %s", err, strings.TrimSpace(string(b)))
@@ -244,24 +265,24 @@ func (Provider) RotateCredential(id, env, secret string) error {
 // AttachCredential does not wait: until a rule binds the credential to a
 // host the sandbox withholds it, and the rule can only name an attached one
 // (PoC 20).
-func (Provider) AttachCredential(name, id string) error {
-	_, err := core.Sh("openshell", "sandbox", "provider", "attach", name, id)
+func (p Provider) AttachCredential(name, id string) error {
+	_, err := p.sh("sandbox", "provider", "attach", name, id)
 	return err
 }
 
-func (Provider) DetachCredential(name, id string) {
-	core.Sh("openshell", "sandbox", "provider", "detach", "--wait", name, id)
+func (p Provider) DetachCredential(name, id string) {
+	p.sh("sandbox", "provider", "detach", "--wait", name, id)
 }
 
-func (Provider) CredentialReady(name, id string) error {
-	_, err := core.Sh("openshell", "sandbox", "provider", "status", "--wait", name, id)
+func (p Provider) CredentialReady(name, id string) error {
+	_, err := p.sh("sandbox", "provider", "status", "--wait", name, id)
 	return err
 }
 
-// ComputeDriver names the gateway's compute driver (podman or docker); the
+// ComputeDriverOf names this gateway's compute driver (podman or docker); the
 // mount settings are passed under that name (ADR 0057).
-func ComputeDriver() (string, error) {
-	out, err := core.Sh("openshell", "gateway", "info")
+func (p Provider) ComputeDriverOf() (string, error) {
+	out, err := p.sh("gateway", "info")
 	if err != nil {
 		return "", err
 	}

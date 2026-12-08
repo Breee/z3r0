@@ -46,12 +46,13 @@ type Sandbox struct {
 	Providers []string
 	// ProviderKeys: per key provider the command that prints its key.
 	ProviderKeys map[string]string
-	Repo         string // basename of the first directory
-	Top          string // first directory on the host
-	Dir          string // checkout path of the first directory inside the sandbox
-	State        string // local state dir (0700)
-	Host         string // ssh host alias from `openshell sandbox ssh-config`
-	gw           string // OpenShell gateway that holds this sandbox, always by name
+	Repo         string       // basename of the first directory
+	Top          string       // first directory on the host
+	Dir          string       // checkout path of the first directory inside the sandbox
+	State        string       // local state dir (0700)
+	Host         string       // ssh host alias from `openshell sandbox ssh-config`
+	gw           string       // OpenShell gateway that holds this sandbox, always by name
+	runtime      core.Runtime // set by tests only; nil: the provider of gw
 
 	Approve bool
 	// shown is the workspace policy the human said yes to at the first run.
@@ -61,9 +62,6 @@ type Sandbox struct {
 	// MaxInput is the size limit for input directories in bytes; 0 means the default.
 	MaxInput int64 // --approve: accept a wider policy without asking
 }
-
-// rt is the sandbox system zero runs on.
-var rt core.Runtime = openshell.Provider{}
 
 // UseVM selects the MicroVM gateway for a new sandbox. An existing container
 // sandbox keeps the gateway it was created on.
@@ -79,7 +77,15 @@ func (s *Sandbox) UseVM() error {
 // empty state value becomes the podman gateway by name.
 func (s *Sandbox) setGateway(gw string) {
 	s.gw = openshell.GatewayName(gw)
-	os.Setenv("OPENSHELL_GATEWAY", s.gw)
+}
+
+// rt is the sandbox system of this sandbox: the provider of its own gateway,
+// unless a test has set another one.
+func (s *Sandbox) rt() core.Runtime {
+	if s.runtime != nil {
+		return s.runtime
+	}
+	return openshell.For(s.gw)
 }
 
 // resolveRuntime fixes the runtime and gateway before a sandbox is made or
@@ -194,7 +200,7 @@ func portFree(p int) bool {
 }
 
 func (s *Sandbox) exists() bool {
-	return rt.Exists(s.Name)
+	return s.rt().Exists(s.Name)
 }
 
 // ssh runs a script on the sandbox via the generated ssh config. Output and

@@ -91,7 +91,7 @@ func projectPolicy(hosts []string) map[string]any {
 // syncProjectPolicy replaces the rule of a running sandbox, so a host taken
 // out of network.allow is no longer reachable.
 func (s *Sandbox) syncProjectPolicy(p *policy.Policy) error {
-	if err := rt.SetRule(s.Name, projectRule, projectPolicy(p.Network.Allow)); err != nil {
+	if err := s.rt().SetRule(s.Name, projectRule, projectPolicy(p.Network.Allow)); err != nil {
 		return fmt.Errorf("apply .zero/policy.yaml: %w", err)
 	}
 	return nil
@@ -101,7 +101,7 @@ func (s *Sandbox) applyProjectPolicy(p *policy.Policy) error {
 	if len(p.Network.Allow) == 0 {
 		return nil
 	}
-	if err := rt.AllowEgress(s.Name, projectRule, projectBinary, "read-only", p.Network.Allow); err != nil {
+	if err := s.rt().AllowEgress(s.Name, projectRule, projectBinary, "read-only", p.Network.Allow); err != nil {
 		return fmt.Errorf("apply .zero/policy.yaml: %w", err)
 	}
 	return nil

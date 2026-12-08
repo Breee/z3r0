@@ -141,9 +141,9 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 		Top:          top,
 		Dir:          dir,
 		State:        filepath.Join(core.StateRoot(), "zero-"+name),
-		Host:         rt.HostAlias("zero-" + name),
 	}
 	s.setGateway(stateGateway(s.State, s.Runtime))
+	s.Host = s.rt().HostAlias("zero-" + name)
 	return s
 }
 
@@ -328,7 +328,9 @@ func Ctx(out io.Writer, flag string, args []string) error {
 // behind (zero ls: leftover): sandbox, token, input copy, state.
 func rmLeftover(out io.Writer, name string, yes bool) error {
 	sb := "zero-" + name
-	s := &Sandbox{Name: sb, State: filepath.Join(core.StateRoot(), sb), Host: rt.HostAlias(sb)}
+	s := &Sandbox{Name: sb, State: filepath.Join(core.StateRoot(), sb)}
+	s.setGateway(stateGateway(s.State, ""))
+	s.Host = s.rt().HostAlias(sb)
 	if !workspace.NameRe.MatchString(name) {
 		return fmt.Errorf("no workspace %q (zero ls lists them)", name)
 	}

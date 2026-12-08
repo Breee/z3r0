@@ -89,10 +89,10 @@ func (s *Sandbox) setupCopilot() (string, error) {
 		return "", nil
 	}
 	ct := copilotType()
-	if err := rt.ImportCredentialType(ct); err != nil {
+	if err := s.rt().ImportCredentialType(ct); err != nil {
 		return "", fmt.Errorf("import copilot profile: %w", err)
 	}
-	if err := rt.BindCredential(s.copilotProvider(), ct.ID, copilot.Env, tok); err != nil {
+	if err := s.rt().BindCredential(s.copilotProvider(), ct.ID, copilot.Env, tok); err != nil {
 		return "", err
 	}
 	return s.copilotProvider(), s.write("copilot", "1", 0o600)

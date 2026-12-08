@@ -64,7 +64,7 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 		os.Remove(s.path("copilot-auth.done"))
 		os.Remove(s.path("copilot-cli.rule"))
 		if s.read("models.provider") != "" {
-			rt.UnbindCredential(s.modelCredential())
+			s.rt().UnbindCredential(s.modelCredential())
 			os.Remove(s.path("models.provider"))
 		}
 	} else {
@@ -88,7 +88,7 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 			return 0, err
 		}
 		rerule := repaths
-		if rt.Stopped(s.Name) {
+		if s.rt().Stopped(s.Name) {
 			resumes := s.read("forge.id") == ""
 			if err := s.resumeForge(pol.Capabilities); err != nil {
 				return 0, err
@@ -99,7 +99,7 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 			}
 			done := step("starting the sandbox")
 			s.fresh = true
-			err := rt.Start(s.Name)
+			err := s.rt().Start(s.Name)
 			done(err)
 			if err != nil {
 				return 0, fmt.Errorf("start sandbox: %w", err)
@@ -153,10 +153,10 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 	if len(s.Models) > 0 {
 		// Models come through the proxy only: no other model host stays open.
 		if core.FileExists(s.path("zen.done")) || core.FileExists(s.path("copilot.done")) {
-			if err := rt.SetRule(s.Name, "zen", nil); err != nil {
+			if err := s.rt().SetRule(s.Name, "zen", nil); err != nil {
 				return 0, err
 			}
-			if err := rt.SetRule(s.Name, "copilot", nil); err != nil {
+			if err := s.rt().SetRule(s.Name, "copilot", nil); err != nil {
 				return 0, err
 			}
 			os.Remove(s.path("zen.done"))
@@ -328,7 +328,7 @@ func (s *Sandbox) create() error {
 		mount = s.stage()
 	}
 	done := step("creating the sandbox (the first time downloads its base system)")
-	err = rt.Create(s.Name, image(), policy, creds, env, mount, inputMount)
+	err = s.rt().Create(s.Name, image(), policy, creds, env, mount, inputMount)
 	done(err)
 	if err != nil {
 		return fmt.Errorf("create sandbox (base system %s): %w; check: zero doctor", image(), err)
@@ -350,14 +350,14 @@ func (s *Sandbox) create() error {
 // applyZenPolicy allows opencode inside the sandbox to reach its API. Runs
 // until the zen.done marker exists, so a failed attempt is retried.
 func (s *Sandbox) applyZenPolicy() error {
-	if err := rt.AllowEgress(s.Name, "zen", opencode.Bin, "read-write", []string{"opencode.ai", "models.opencode.ai"}); err != nil {
+	if err := s.rt().AllowEgress(s.Name, "zen", opencode.Bin, "read-write", []string{"opencode.ai", "models.opencode.ai"}); err != nil {
 		return fmt.Errorf("apply opencode rules: %w", err)
 	}
 	return nil
 }
 
 func (s *Sandbox) writeSSHConfig() error {
-	conf, err := rt.SSHConfig(s.Name)
+	conf, err := s.rt().SSHConfig(s.Name)
 	if err != nil {
 		return fmt.Errorf("ssh config: %w", err)
 	}
@@ -428,7 +428,7 @@ func (s *Sandbox) checkout(top, dir, path string) error {
 		return err
 	}
 	defer os.Remove(bundle)
-	if err := rt.Upload(s.Name, bundle, "/tmp/.zero.bundle"); err != nil {
+	if err := s.rt().Upload(s.Name, bundle, "/tmp/.zero.bundle"); err != nil {
 		return fmt.Errorf("upload bundle: %w", err)
 	}
 	script := "mkdir -p /tmp/zero && git clone -q /tmp/.zero.bundle " + core.ShellQuote(dir) + " && rm -f /tmp/.zero.bundle"
@@ -615,7 +615,7 @@ func (s *Sandbox) Copilot(out io.Writer, args []string) error {
 		return core.Passthrough("ssh", ssh...)
 	}
 	if !core.FileExists(s.path("copilot-cli.rule")) {
-		if err := rt.AllowEgress(s.Name, copilot.Rule, copilot.Bin, "read-write", []string{copilotHost}); err != nil {
+		if err := s.rt().AllowEgress(s.Name, copilot.Rule, copilot.Bin, "read-write", []string{copilotHost}); err != nil {
 			return fmt.Errorf("%w; check: zero doctor, then run zero copilot again", err)
 		}
 		if err := s.write("copilot-cli.rule", copilotHost, 0o600); err != nil {
@@ -699,7 +699,7 @@ func (s *Sandbox) errNoSandbox() error {
 // Status prints sandbox / forward / serve state.
 func (s *Sandbox) Status(out io.Writer) error {
 	up := s.exists()
-	if up && rt.Stopped(s.Name) {
+	if up && s.rt().Stopped(s.Name) {
 		fmt.Fprintf(out, "sandbox %s: paused (zero up continues)\n", s.Name)
 		return nil
 	}
@@ -819,9 +819,9 @@ func (s *Sandbox) Pause(out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if !rt.Stopped(s.Name) {
+	if !s.rt().Stopped(s.Name) {
 		done = step("stopping the sandbox")
-		err = rt.Stop(s.Name)
+		err = s.rt().Stop(s.Name)
 		done(err)
 		if err != nil {
 			return fmt.Errorf("stop sandbox: %w", err)
@@ -856,7 +856,7 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 		return err
 	}
 	if s.exists() {
-		if err := rt.Delete(s.Name); err != nil {
+		if err := s.rt().Delete(s.Name); err != nil {
 			if strings.Contains(err.Error(), "driver operation is still pending") {
 				return fmt.Errorf("delete sandbox: the sandbox service was stopped while it worked on %s and OpenShell keeps it locked (caveat C62, NVIDIA/OpenShell#4409); state kept; check: zero doctor: %w", s.Name, err)
 			}
@@ -866,7 +866,7 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 	if err := s.dropIdentity(); err != nil {
 		return fmt.Errorf("%w (state kept for retry)", err)
 	}
-	rt.UnbindCredential(s.copilotProvider())
+	s.rt().UnbindCredential(s.copilotProvider())
 	// The binding holds the only copy of the model key. Once it is gone the
 	// key cannot be used, also when the proxy is down and cannot delete it.
 	// It goes before the forge is asked, so a forge that is down leaves no
@@ -902,7 +902,7 @@ func (s *Sandbox) Code(out io.Writer) error {
 	if len(s.Models) > 0 {
 		fmt.Fprintln(out, "models: this workspace uses the AI model service; Copilot inside VS Code has no sign-in and no way out here")
 	} else if !core.FileExists(s.path("copilot.done")) {
-		if err := rt.AllowEgress(s.Name, "copilot", "/go/.vscode-server/**", "read-write", copilotEndpoints); err != nil {
+		if err := s.rt().AllowEgress(s.Name, "copilot", "/go/.vscode-server/**", "read-write", copilotEndpoints); err != nil {
 			return fmt.Errorf("Copilot rules: %w", err)
 		}
 		if err := s.write("copilot.done", "1", 0o600); err != nil {

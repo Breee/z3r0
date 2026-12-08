@@ -276,10 +276,10 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if err := rt.ImportCredentialType(gt); err != nil {
+		if err := s.rt().ImportCredentialType(gt); err != nil {
 			return "", err
 		}
-		if err := rt.BindGrant(prov, gt.ID); err != nil {
+		if err := s.rt().BindGrant(prov, gt.ID); err != nil {
 			return "", err
 		}
 		if err := s.write("forge.grant", gt.ID, 0o600); err != nil {
@@ -287,7 +287,7 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 		}
 		return prov, nil
 	}
-	if err := rt.BindCredential(prov, f.CredentialType().ID, f.TokenEnv(), tok); err != nil {
+	if err := s.rt().BindCredential(prov, f.CredentialType().ID, f.TokenEnv(), tok); err != nil {
 		return "", err
 	}
 	return prov, nil
@@ -317,14 +317,15 @@ func (s *Sandbox) syncForgeRule() error {
 	if err != nil {
 		return err
 	}
-	if err := rt.SetRule(s.Name, forgeRule, rule); err != nil {
+	if err := s.rt().SetRule(s.Name, forgeRule, rule); err != nil {
 		return fmt.Errorf("forge rule: %w", err)
 	}
 	return nil
 }
 
 func importProfile(f core.ForgeHost) error {
-	if err := rt.ImportCredentialType(f.CredentialType()); err != nil {
+	// A forge profile is imported on the default gateway, named on the call (#220).
+	if err := openshell.For(openshell.DefaultGateway).ImportCredentialType(f.CredentialType()); err != nil {
 		return fmt.Errorf("import %s profile: %w", f.Name(), err)
 	}
 	return nil
@@ -347,7 +348,7 @@ func (s *Sandbox) revokeForge() error {
 	if err := s.revokeUnrecorded(f); err != nil {
 		return err
 	}
-	rt.UnbindCredential(s.forgeProvider(f))
+	s.rt().UnbindCredential(s.forgeProvider(f))
 	os.Remove(s.path("forge.id"))
 	os.Remove(s.path("forge.grant"))
 	if err := os.Remove(s.path(forgeSecret)); err != nil && !os.IsNotExist(err) {
@@ -440,7 +441,7 @@ func (s *Sandbox) resumeForge(caps []string) error {
 		}
 		return s.recordToken(id)
 	}
-	if err := rt.RotateCredential(s.forgeProvider(f), f.TokenEnv(), tok); err != nil {
+	if err := s.rt().RotateCredential(s.forgeProvider(f), f.TokenEnv(), tok); err != nil {
 		f.Revoke(id)
 		return err
 	}
@@ -494,7 +495,7 @@ func (s *Sandbox) renewForge(caps []string, force bool) error {
 		f.Revoke(nid)
 		return err
 	}
-	if err := rt.RotateCredential(s.forgeProvider(f), f.TokenEnv(), tok); err != nil {
+	if err := s.rt().RotateCredential(s.forgeProvider(f), f.TokenEnv(), tok); err != nil {
 		f.Revoke(nid)
 		return err
 	}
@@ -543,7 +544,7 @@ func revokeOrphans(f core.ForgeHost) error {
 				continue
 			}
 			live := false
-			withGateway(readState(dir, "gateway"), func() {
+			withGateway(readState(dir, "gateway"), func(rt core.Runtime) {
 				// An unreachable gateway says nothing about the sandbox: keep the token.
 				live = (readState(dir, "forge.id") == t.ID || readState(dir, "mcp.id") == t.ID) && (rt.Exists(name) || !rt.Reachable())
 			})
@@ -580,7 +581,7 @@ func (s *Sandbox) bindForgeGrant() error {
 		return nil
 	}
 	if core.FileExists(s.path("forge.rule")) {
-		if err := rt.SetRule(s.Name, forgeRule, nil); err != nil {
+		if err := s.rt().SetRule(s.Name, forgeRule, nil); err != nil {
 			return err
 		}
 		os.Remove(s.path("forge.rule"))
@@ -595,23 +596,23 @@ func (s *Sandbox) bindForgeGrant() error {
 		return err
 	}
 	prov := s.forgeProvider(f)
-	if s.read("forge.grant") == gt.ID && rt.CredentialReady(s.Name, prov) == nil {
+	if s.read("forge.grant") == gt.ID && s.rt().CredentialReady(s.Name, prov) == nil {
 		return nil
 	}
-	rt.DetachCredential(s.Name, prov)
-	if err := rt.ImportCredentialType(gt); err != nil {
+	s.rt().DetachCredential(s.Name, prov)
+	if err := s.rt().ImportCredentialType(gt); err != nil {
 		return err
 	}
-	if err := rt.BindGrant(prov, gt.ID); err != nil {
+	if err := s.rt().BindGrant(prov, gt.ID); err != nil {
 		return err
 	}
-	if err := rt.AttachCredential(s.Name, prov); err != nil {
+	if err := s.rt().AttachCredential(s.Name, prov); err != nil {
 		return err
 	}
 	if err := s.write("forge.grant", gt.ID, 0o600); err != nil {
 		return err
 	}
-	if err := rt.CredentialReady(s.Name, prov); err != nil {
+	if err := s.rt().CredentialReady(s.Name, prov); err != nil {
 		return err
 	}
 	if err := s.forgeDummyEnv(); err != nil {
@@ -627,30 +628,30 @@ func (s *Sandbox) bindForgeStored() error {
 		return fmt.Errorf("cannot leave identity grant: no forge token in state; recreate: zero rm && zero up")
 	}
 	prov := s.forgeProvider(f)
-	rt.DetachCredential(s.Name, prov)
-	rt.UnbindCredential(prov)
+	s.rt().DetachCredential(s.Name, prov)
+	s.rt().UnbindCredential(prov)
 	os.Remove(s.path("forge.grant"))
 	if err := importProfile(f); err != nil {
 		return err
 	}
-	if err := rt.BindCredential(prov, f.CredentialType().ID, f.TokenEnv(), tok); err != nil {
+	if err := s.rt().BindCredential(prov, f.CredentialType().ID, f.TokenEnv(), tok); err != nil {
 		return err
 	}
-	if err := rt.AttachCredential(s.Name, prov); err != nil {
+	if err := s.rt().AttachCredential(s.Name, prov); err != nil {
 		return err
 	}
 	rule, err := forgePolicy(f, prov, s.forgePaths())
 	if err != nil {
 		return err
 	}
-	if err := rt.SetRule(s.Name, forgeRule, rule); err != nil {
+	if err := s.rt().SetRule(s.Name, forgeRule, rule); err != nil {
 		return err
 	}
 	if err := s.write("forge.rule", "1", 0o600); err != nil {
 		return err
 	}
 	os.Remove(s.path(forgeSecret))
-	if err := rt.CredentialReady(s.Name, prov); err != nil {
+	if err := s.rt().CredentialReady(s.Name, prov); err != nil {
 		return err
 	}
 	return s.reconfigureRemotes()
