@@ -1854,7 +1854,7 @@ func TestHomeKeys(t *testing.T) {
 		if logo := strings.Contains(out, "█"); logo != (m.w >= 80) {
 			t.Errorf("%dx%d: logo shown = %v", m.w, m.h, logo)
 		}
-		if hints := strings.Contains(out, "<v>"); hints != (m.w >= 80) {
+		if hints := strings.Contains(out, "<o>"); hints != (m.w >= 80) {
 			t.Errorf("%dx%d: key hints shown = %v", m.w, m.h, hints)
 		}
 	}
@@ -1897,10 +1897,12 @@ func TestHomeKeys(t *testing.T) {
 	if d, _ := press(m, tea.KeyEnter); d.mode != homeDetail || d.dname != "dev" {
 		t.Errorf("enter did not open the detail view: mode %v", d.mode)
 	}
-	for _, k := range "ov" {
-		if c, run := press(m, k); !run || c.mode != homeList || c.cur().Name != "dev" {
-			t.Errorf("key %q left the list", k)
-		}
+	// o opens the picker and esc returns to the list; v does nothing
+	if c, _ := press(m, 'o'); c.mode != homeOpen {
+		t.Errorf("o did not open the picker: mode %v", c.mode)
+	}
+	if c, run := press(m, 'v'); run || c.mode != homeList {
+		t.Errorf("v still acts on the list: mode %v", c.mode)
 	}
 	if c, quit := press(m, 'n'); c.mode != homeNew || c.nv == nil || quit {
 		t.Error("n did not open the new view")
@@ -2009,8 +2011,9 @@ func TestHomeFirstRun(t *testing.T) {
 	file := filepath.Join(repo, ".zero", "policy.yaml")
 
 	m, _ := press(n, 'o')
+	m, _ = press(m, tea.KeyEnter)
 	if m.mode != homeFirst {
-		t.Fatalf("o on a new workspace did not open the first run: mode %v", m.mode)
+		t.Fatalf("o then agent on a new workspace did not open the first run: mode %v", m.mode)
 	}
 	for _, size := range [][2]int{{80, 24}, {50, 18}} {
 		m.w, m.h = size[0], size[1]
@@ -2126,7 +2129,9 @@ func TestHomeFirstRun(t *testing.T) {
 
 	// with the file in place the screen starts at once
 	fakeZero(t)
-	g, ran := press(n, 'v')
+	picked, _ := press(n, 'o')
+	picked, _ = press(picked, 'j')
+	g, ran := press(picked, tea.KeyEnter)
 	if g.mode != homeList || !ran || g.busy["new"] == "" {
 		t.Errorf("second run: mode %v busy %v", g.mode, g.busy)
 	}

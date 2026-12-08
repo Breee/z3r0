@@ -33,6 +33,7 @@ const (
 	homeFirst
 	homeStart
 	homeKind
+	homeOpen
 	homeNew
 	homeRemove
 	homeDirRm
@@ -102,6 +103,7 @@ type home struct {
 	loading, again bool              // one load at a time; again: one more after it
 	fr             *firstView        // the first run being asked (mode homeFirst)
 	kv             *kindView         // the sandbox kind being asked (mode homeKind)
+	op             *openView         // the agent or IDE to open (mode homeOpen)
 	sv             *stopView         // the stop being asked (mode homeStop)
 	pauseName      string            // set while a teardown is being started
 	st             *startView        // the start being watched (mode homeStart)
@@ -386,6 +388,8 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.firstKey(k)
 		case m.mode == homeKind && m.kv != nil:
 			return m.kindKey(k)
+		case m.mode == homeOpen && m.op != nil:
+			return m.openKey(k)
 		case m.mode == homeNew && m.nv != nil:
 			return m.newKey(k, msg.Text)
 		case m.mode == homeRemove && m.rv != nil:
@@ -530,16 +534,9 @@ func (m home) key(k string) (tea.Model, tea.Cmd) {
 func (m home) action(k string, c *wsRow) (tea.Model, tea.Cmd) {
 	a := newActionKeys()
 	switch {
-	case is(k, a.Open, a.Code):
-		action := "opencode"
-		if is(k, a.Code) {
-			action = "vscode"
-		}
-		if f := m.first(c, action); f != nil {
-			m.mode, m.fr = homeFirst, f
-			return m, nil
-		}
-		return m.open(c.Name, action, nil)
+	case is(k, a.Open):
+		m.mode, m.op = homeOpen, &openView{name: c.Name}
+		return m, nil
 	case is(k, a.Start):
 		m.startFlag = ""
 		if q := m.kindQuestion(c); q != nil {
@@ -553,8 +550,6 @@ func (m home) action(k string, c *wsRow) (tea.Model, tea.Cmd) {
 		return m, (&m).beginStart(c.Name, nil)
 	case is(k, a.Stop):
 		return m.openStop(c.Name)
-	case is(k, a.Pause):
-		return m.bg(c.Name, "pausing "+c.Name+" ...", "pause "+c.Name, nil, "-c", c.Name, "pause")
 	case is(k, a.Remove):
 		return m.openRemove(c.Name)
 	}
@@ -988,6 +983,8 @@ func (m home) frame() string {
 		out = append(out, box("start("+m.st.name+")", m.st.lines(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeKind && m.kv != nil:
 		out = append(out, box("start("+m.kv.name+")", m.kindLines(), m.w, bh))
+	case m.mode == homeOpen && m.op != nil:
+		out = append(out, box("open("+m.op.name+")", m.openLines(), m.w, bh))
 	case m.mode == homeNew && m.nv != nil && m.nv.add != "":
 		out = append(out, box(m.crumbs("add directories"), m.newLines(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeNew && m.nv != nil:
