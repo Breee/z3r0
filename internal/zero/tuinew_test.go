@@ -97,10 +97,10 @@ func TestNewCreate(t *testing.T) {
 		t.Fatalf("args %v", got)
 	}
 	m.exe = "/bin/true"
-	n, cmd := m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	n, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = n.(home)
 	if cmd == nil || m.mode != homeList || m.pick != "w" {
-		t.Fatal("ctrl+s did not run zero ctx new")
+		t.Fatal("enter did not run zero ctx new")
 	}
 }
 
@@ -115,5 +115,35 @@ func TestNewFrames(t *testing.T) {
 			m.w, m.h = s[0], s[1]
 			fits(t, "new", m.frame(), s[0], s[1])
 		}
+	}
+}
+
+// enter creates; space ticks; ctrl+s does nothing. Built on the real tree.
+func TestNewEnterCreates(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fresh := func() home {
+		return home{exe: "/bin/sh", w: 90, h: 30, mode: homeNew, nv: &newView{name: "w", tree: true, root: newTree(root, root).root}}
+	}
+	// no tick: enter creates the directory under the cursor
+	m := fresh()
+	m.nv.refilter()
+	n, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatalf("enter with no tick did not create (mode %v)", n.(home).mode)
+	}
+	// space ticks
+	m = fresh()
+	m.nv.refilter()
+	n, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	if len(n.(home).nv.ticked) != 1 {
+		t.Fatal("space did not tick")
+	}
+	// ctrl+s no longer creates
+	n, cmd = m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	if cmd != nil || n.(home).mode != homeNew {
+		t.Fatal("ctrl+s still creates")
 	}
 }

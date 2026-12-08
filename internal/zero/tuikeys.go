@@ -157,16 +157,16 @@ func newNewKeys(tree, add bool) newKeys {
 	k := newKeys{
 		Up:     bind([]string{"up", "k"}, "↑/k", "up"),
 		Down:   bind([]string{"down", "j"}, "↓/j", "down"),
-		Open:   bind([]string{"right", "l", "enter"}, "→/l", "open"),
+		Open:   bind([]string{"right", "l"}, "→/l", "open"),
 		Close:  bind([]string{"left", "h"}, "←/h", "close"),
 		Tick:   bind([]string{"space"}, "space", "tick"),
 		Search: bind([]string{"/"}, "/", "search"),
 		Hidden: bind([]string{"."}, ".", "hidden"),
-		Create: bind([]string{"ctrl+s"}, "ctrl+s", "create"),
+		Create: bind([]string{"enter"}, "enter", "create"),
 		Back:   bind([]string{"esc"}, "esc", "back"),
 	}
 	if add {
-		k.Create.SetHelp("ctrl+s", "add")
+		k.Create.SetHelp("enter", "add")
 	}
 	for _, b := range []*key.Binding{&k.Up, &k.Down, &k.Open, &k.Close, &k.Tick, &k.Search, &k.Hidden, &k.Create} {
 		b.SetEnabled(tree)
