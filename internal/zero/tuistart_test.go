@@ -498,3 +498,32 @@ func TestStartFailedNoNextActions(t *testing.T) {
 		t.Errorf("failed start offers next actions:\n%s", box)
 	}
 }
+
+// Between steps the view still shows that work goes on: a spinner that moves
+// and the time since the last change.
+func TestStartActivityIdle(t *testing.T) {
+	s := startAt("demo", "creating the sandbox ...", "creating the sandbox: done (3.9s)")
+	s.now = startBase.Add(8 * time.Second)
+	a := startFrame(s, 80, 20)
+	if !strings.Contains(a, "working ...") {
+		t.Fatalf("idle start shows no activity:\n%s", a)
+	}
+	s2 := *s
+	s2.now = s.now.Add(150 * time.Millisecond)
+	if b := startFrame(&s2, 80, 20); a == b {
+		t.Errorf("spinner did not move between frames")
+	}
+}
+
+// The activity line is gone once the start has ended, and while a step runs.
+func TestStartActivityEnded(t *testing.T) {
+	s := startAt("demo", "creating the sandbox: done (3.9s)")
+	s.ended = true
+	if strings.Contains(startFrame(s, 80, 20), "working ...") {
+		t.Error("ended start still shows activity")
+	}
+	r := startAt("demo", "creating the sandbox ...")
+	if strings.Contains(startFrame(r, 80, 20), "working ...") {
+		t.Error("running step shows the idle activity line")
+	}
+}
