@@ -46,7 +46,7 @@ func (s *Sandbox) syncModels(out io.Writer, providers []string) ([]core.Model, e
 		if err := s.revokeModelKey(); err != nil {
 			return nil, err
 		}
-		if err := rt.SetRule(s.Name, litellm.Rule, nil); err != nil {
+		if err := s.rt().SetRule(s.Name, litellm.Rule, nil); err != nil {
 			return nil, err
 		}
 		if err := s.dropModelProvider(); err != nil {
@@ -76,7 +76,7 @@ func (s *Sandbox) syncModels(out io.Writer, providers []string) ([]core.Model, e
 	// A sandbox that used the Copilot CLI before the workspace got models
 	// still has the rule to GitHub's model host: it goes.
 	if core.FileExists(s.path("copilot-cli.rule")) {
-		if err := rt.SetRule(s.Name, copilot.Rule, nil); err != nil {
+		if err := s.rt().SetRule(s.Name, copilot.Rule, nil); err != nil {
 			return nil, err
 		}
 		os.Remove(s.path("copilot-cli.rule"))
@@ -84,7 +84,7 @@ func (s *Sandbox) syncModels(out io.Writer, providers []string) ([]core.Model, e
 	// Nothing changed: the key stays, and with it the sandbox's credential
 	// and opencode's service. A sandbox made or started in this run, or one
 	// whose credential is not there, is set up again.
-	mp.Renew = s.fresh || !mp.HadKey || s.read("models.provider") == "" || rt.CredentialReady(s.Name, s.modelCredential()) != nil
+	mp.Renew = s.fresh || !mp.HadKey || s.read("models.provider") == "" || s.rt().CredentialReady(s.Name, s.modelCredential()) != nil
 	// The way the key reaches the proxy changed (identity part switched on
 	// or off), or zero does not hold the key it must hand out: a new key.
 	grant := s.modelGrant()
@@ -150,35 +150,35 @@ func (s *Sandbox) bindModelKey(key string) error {
 		return s.bindModelGrant(id, key)
 	}
 	if s.read("models.grant") != "" {
-		rt.DetachCredential(s.Name, id)
-		rt.UnbindCredential(id)
+		s.rt().DetachCredential(s.Name, id)
+		s.rt().UnbindCredential(id)
 		for _, f := range []string{"models.provider", "models.grant", tokenSecret} {
 			os.Remove(s.path(f))
 		}
 	}
-	if s.read("models.provider") == "" || rt.RotateCredential(id, litellm.KeyEnv, key) != nil {
-		if err := rt.SetRule(s.Name, litellm.Rule, nil); err != nil {
+	if s.read("models.provider") == "" || s.rt().RotateCredential(id, litellm.KeyEnv, key) != nil {
+		if err := s.rt().SetRule(s.Name, litellm.Rule, nil); err != nil {
 			return err
 		}
-		rt.DetachCredential(s.Name, id) // not attached on a first run
+		s.rt().DetachCredential(s.Name, id) // not attached on a first run
 		kt := litellm.KeyType()
-		if err := rt.ImportCredentialType(kt); err != nil {
+		if err := s.rt().ImportCredentialType(kt); err != nil {
 			return err
 		}
-		if err := rt.BindCredential(id, kt.ID, litellm.KeyEnv, key); err != nil {
+		if err := s.rt().BindCredential(id, kt.ID, litellm.KeyEnv, key); err != nil {
 			return err
 		}
-		if err := rt.AttachCredential(s.Name, id); err != nil {
+		if err := s.rt().AttachCredential(s.Name, id); err != nil {
 			return err
 		}
 		if err := s.write("models.provider", id, 0o600); err != nil {
 			return err
 		}
 	}
-	if err := rt.SetRule(s.Name, litellm.Rule, litellm.Policy(id, modelClients)); err != nil {
+	if err := s.rt().SetRule(s.Name, litellm.Rule, litellm.Policy(id, modelClients)); err != nil {
 		return err
 	}
-	return rt.CredentialReady(s.Name, id)
+	return s.rt().CredentialReady(s.Name, id)
 }
 
 // modelGrantWord stands where a client wants a key when the key is granted
@@ -206,21 +206,21 @@ func (s *Sandbox) bindModelGrant(id, key string) error {
 	if err := s.write(tokenSecret, key, 0o600); err != nil {
 		return err
 	}
-	if s.read("models.grant") != "" && s.read("models.provider") != "" && rt.CredentialReady(s.Name, id) == nil {
+	if s.read("models.grant") != "" && s.read("models.provider") != "" && s.rt().CredentialReady(s.Name, id) == nil {
 		return nil
 	}
-	if err := rt.SetRule(s.Name, litellm.Rule, nil); err != nil {
+	if err := s.rt().SetRule(s.Name, litellm.Rule, nil); err != nil {
 		return err
 	}
-	rt.DetachCredential(s.Name, id) // not attached on a first run
+	s.rt().DetachCredential(s.Name, id) // not attached on a first run
 	gt := litellm.GrantType(tokenURL(), tokenAudience, modelClients)
-	if err := rt.ImportCredentialType(gt); err != nil {
+	if err := s.rt().ImportCredentialType(gt); err != nil {
 		return err
 	}
-	if err := rt.BindGrant(id, gt.ID); err != nil {
+	if err := s.rt().BindGrant(id, gt.ID); err != nil {
 		return err
 	}
-	if err := rt.AttachCredential(s.Name, id); err != nil {
+	if err := s.rt().AttachCredential(s.Name, id); err != nil {
 		return err
 	}
 	if err := s.write("models.provider", id, 0o600); err != nil {
@@ -229,7 +229,7 @@ func (s *Sandbox) bindModelGrant(id, key string) error {
 	if err := s.write("models.grant", "1", 0o600); err != nil {
 		return err
 	}
-	return rt.CredentialReady(s.Name, id)
+	return s.rt().CredentialReady(s.Name, id)
 }
 
 // dropModelProvider takes the binding away; the rule that names it must be
@@ -238,8 +238,8 @@ func (s *Sandbox) dropModelProvider() error {
 	if s.read("models.provider") == "" {
 		return nil
 	}
-	rt.DetachCredential(s.Name, s.modelCredential()) // fails when the sandbox is gone
-	rt.UnbindCredential(s.modelCredential())
+	s.rt().DetachCredential(s.Name, s.modelCredential()) // fails when the sandbox is gone
+	s.rt().UnbindCredential(s.modelCredential())
 	os.Remove(s.path("models.grant"))
 	os.Remove(s.path(tokenSecret))
 	return os.Remove(s.path("models.provider"))

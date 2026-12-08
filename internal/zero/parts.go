@@ -2,7 +2,6 @@ package zero
 
 import (
 	"context"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -74,7 +73,8 @@ func gatewayReachable(gw string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), gatewayProbeTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "openshell", "gateway", "info")
-	cmd.Env = append(os.Environ(), "OPENSHELL_GATEWAY="+openshell.GatewayName(gw))
+	// The gateway is named on the call itself (#205).
+	cmd.Args = append(cmd.Args[:1], "--gateway", openshell.GatewayName(gw), "gateway", "info")
 	return cmd.Run() == nil
 }
 

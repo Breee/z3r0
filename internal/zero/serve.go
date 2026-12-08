@@ -49,19 +49,10 @@ func Serve() error {
 	return srv.ListenAndServe()
 }
 
-// withGateway runs fn with OPENSHELL_GATEWAY set as recorded for a sandbox
-// ("" = the podman gateway) and restores the environment afterwards.
-func withGateway(gw string, fn func()) {
-	old, had := os.LookupEnv("OPENSHELL_GATEWAY")
-	os.Setenv("OPENSHELL_GATEWAY", openshell.GatewayName(gw))
-	defer func() {
-		if had {
-			os.Setenv("OPENSHELL_GATEWAY", old)
-		} else {
-			os.Unsetenv("OPENSHELL_GATEWAY")
-		}
-	}()
-	fn()
+// withGateway runs fn with the sandbox system of gw. Nothing is written to the
+// process environment: each call names its gateway (#205, #220).
+func withGateway(gw string, fn func(core.Runtime)) {
+	fn(openshell.For(gw))
 }
 
 func readState(dir, name string) string {
@@ -99,7 +90,7 @@ func upkeep() {
 		if err != nil {
 			continue
 		}
-		withGateway(s.read("gateway"), func() {
+		withGateway(s.read("gateway"), func(rt core.Runtime) {
 			if !rt.Exists(s.Name) || rt.Stopped(s.Name) {
 				return
 			}

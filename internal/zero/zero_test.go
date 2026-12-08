@@ -576,20 +576,24 @@ func TestUncommitted(t *testing.T) {
 	}
 }
 
+// A sandbox is pinned to its gateway by name; the process environment is not
+// written (#205, #220). Each call gets its own gateway's provider.
 func TestGatewayPinned(t *testing.T) {
 	t.Setenv("OPENSHELL_GATEWAY", "other")
 	s := &Sandbox{State: t.TempDir()}
 	s.setGateway("")
-	if got := os.Getenv("OPENSHELL_GATEWAY"); got != openshell.DefaultGateway || s.gw != openshell.DefaultGateway {
-		t.Fatalf("setGateway(\"\"): env %q, gw %q", got, s.gw)
+	if s.gw != openshell.DefaultGateway {
+		t.Fatalf("setGateway(\"\"): gw %q", s.gw)
 	}
-	os.Setenv("OPENSHELL_GATEWAY", "other")
+	if got := s.rt().(openshell.Provider).Gateway; got != openshell.DefaultGateway {
+		t.Fatalf("sandbox provider gateway %q", got)
+	}
 	var in []string
 	for _, gw := range []string{"", openshell.VMGateway} {
-		withGateway(gw, func() { in = append(in, os.Getenv("OPENSHELL_GATEWAY")) })
+		withGateway(gw, func(rt core.Runtime) { in = append(in, rt.(openshell.Provider).Gateway) })
 	}
 	if !slices.Equal(in, []string{openshell.DefaultGateway, openshell.VMGateway}) || os.Getenv("OPENSHELL_GATEWAY") != "other" {
-		t.Fatalf("withGateway: %v, after %q", in, os.Getenv("OPENSHELL_GATEWAY"))
+		t.Fatalf("withGateway: %v, env after %q", in, os.Getenv("OPENSHELL_GATEWAY"))
 	}
 }
 
@@ -1185,10 +1189,7 @@ func TestGuidance(t *testing.T) {
 	old := inputRoot
 	inputRoot = t.TempDir()
 	defer func() { inputRoot = old }()
-	oldRT := rt
-	rt = noSandbox{rt}
-	defer func() { rt = oldRT }()
-	s := &Sandbox{Name: "zero-g", State: t.TempDir(), Instructions: instr, Skills: skills}
+	s := &Sandbox{Name: "zero-g", State: t.TempDir(), Instructions: instr, Skills: skills, runtime: noSandbox{openshell.For("")}}
 	var out bytes.Buffer
 	if err := s.syncInputs(&out); err != nil {
 		t.Fatal(err)
