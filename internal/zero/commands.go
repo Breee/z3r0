@@ -976,13 +976,18 @@ func hostSSHConfig(old, host, conf string) string {
 }
 
 // Logs prints the opencode service log from inside the sandbox; follow tails it live.
+// followLogCommand runs the remote tail. When zero's ssh dies, the link closes
+// and the stdin read returns, so the watcher kills the tail. Without it the
+// tail outlives the session (verified: 1 left behind after a local SIGKILL;
+// 0 with this command).
+const followLogCommand = `tail -n 200 -f ~/.local/share/opencode/log/opencode.log & T=$!; cat >/dev/null; kill $T 2>/dev/null; wait $T 2>/dev/null`
+
 func (s *Sandbox) Logs(out io.Writer, follow bool) error {
 	if !s.exists() {
 		return s.errNoSandbox()
 	}
 	if follow {
-		cmd := exec.Command("ssh", "-F", s.path("ssh.conf"), s.Host,
-			"tail -n 200 -f ~/.local/share/opencode/log/opencode.log")
+		cmd := exec.Command("ssh", "-F", s.path("ssh.conf"), s.Host, followLogCommand)
 		cmd.Stdout, cmd.Stderr = &core.CleanWriter{W: out}, &core.CleanWriter{W: os.Stderr}
 		return cmd.Run()
 	}
