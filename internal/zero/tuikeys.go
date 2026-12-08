@@ -21,21 +21,19 @@ func bind(keys []string, hk, desc string) key.Binding {
 }
 
 // The actions a workspace has, on the list and in its detail view.
-type actionKeys struct{ Open, Code, Start, Stop, Pause, Remove key.Binding }
+type actionKeys struct{ Open, Start, Stop, Remove key.Binding }
 
 func newActionKeys() actionKeys {
 	return actionKeys{
-		Open:   bind([]string{"o"}, "o", "open agent"),
-		Code:   bind([]string{"v"}, "v", "VS Code"),
+		Open:   bind([]string{"o"}, "o", "open"),
 		Start:  bind([]string{"u"}, "u", "start"),
 		Stop:   bind([]string{"s"}, "s", "stop"),
-		Pause:  bind([]string{"p"}, "p", "pause"),
 		Remove: bind([]string{"r"}, "r", "remove"),
 	}
 }
 
 func (a actionKeys) all() []key.Binding {
-	return []key.Binding{a.Open, a.Code, a.Start, a.Stop, a.Pause, a.Remove}
+	return []key.Binding{a.Open, a.Start, a.Stop, a.Remove}
 }
 
 type listKeys struct {

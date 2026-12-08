@@ -253,20 +253,16 @@ func TestDetailKeys(t *testing.T) {
 	// actions: the same on the list and in the detail view; none leaves
 	ran := fakeZero(t)
 	for _, from := range []home{m, d} {
-		for k, want := range map[string][]string{
-			"p": {"-c", "developer", "pause"}, "v": {"-c", "developer", "vscode"},
-		} {
-			*ran = nil
+		// v and p are no longer bound: they do nothing
+		for _, k := range []string{"v", "p"} {
 			x, c := keys(from, k)
-			if c == nil || x.mode != from.mode || x.dname != from.dname || !x.busyFor("developer") {
-				t.Fatalf("%s: mode %v busy %v", k, x.mode, x.busy)
-			}
-			if msg := c(); len(*ran) != 1 || !slices.Equal((*ran)[0], want) || isQuit(msg) {
-				t.Errorf("%s: ran %v", k, *ran)
+			if c != nil || x.mode != from.mode || x.busyFor("developer") || len(*ran) != 0 {
+				t.Errorf("%s still acts: mode %v busy %v ran %v", k, x.mode, x.busy, *ran)
 			}
 		}
-		if x, c := keys(from, "o"); c == nil || x.mode != from.mode || isQuit(c()) {
-			t.Error("o left the view")
+		// o opens the picker of agent or IDE; it does not run anything yet
+		if x, c := keys(from, "o"); c != nil || x.mode != homeOpen || x.op == nil || len(*ran) != 0 {
+			t.Errorf("o did not open the picker: mode %v ran %v", x.mode, *ran)
 		}
 		if x, c := keys(from, "r"); c == nil || x.mode != homeRemove {
 			t.Error("r did not open the remove dialog")

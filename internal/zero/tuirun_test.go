@@ -54,7 +54,7 @@ func TestBackgroundAction(t *testing.T) {
 	if s.mode != homeList && s.mode != homeDetail {
 		s.mode = homeList
 	}
-	if again, c := keys(s, "p"); c != nil || !strings.Contains(plainHome(again), "wait, ") {
+	if again, c := keys(s, "s"); c != nil || !strings.Contains(plainHome(again), "wait, ") {
 		t.Error("a second action ran on a busy workspace")
 	}
 	_ = ran
@@ -196,9 +196,11 @@ func TestAgentKeepsView(t *testing.T) {
 	}
 	d, _ := keys(m, "enter", "2")
 	for _, from := range []home{m, d} {
-		x, cmd := keys(from, "o")
+		// o opens the picker; choosing the agent keeps the view
+		p, _ := keys(from, "o")
+		x, cmd := keys(p, "enter")
 		if cmd == nil || isQuit(cmd()) || x.mode != from.mode || x.dname != from.dname || x.tab != from.tab || x.sel != from.sel {
-			t.Fatal("o left the view")
+			t.Fatal("o then agent left the view")
 		}
 		n, reload := x.Update(agentDone{name: "developer"})
 		if y := n.(home); reload == nil || y.mode != from.mode || y.dname != from.dname || !strings.Contains(plainHome(y), "agent developer: ended") {
@@ -215,9 +217,9 @@ func TestFirstRunVSCodeEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	ran := fakeZero(t)
-	x, _ := keys(m, "k", "k", "v")
+	x, _ := keys(m, "k", "k", "o", "down", "enter")
 	if x.mode != homeFirst {
-		t.Fatalf("v: mode %v", x.mode)
+		t.Fatalf("o then VS Code: mode %v", x.mode)
 	}
 	sizes(t, "first", x, "first run(apps)")
 	y, cmd := keys(x, "enter", "enter")
