@@ -174,6 +174,9 @@ func (Forge) Env() []string { return []string{"GLAB_IS_OAUTH2=true"} }
 
 func (g Forge) LoggedIn() error {
 	if _, err := core.Sh("glab", "auth", "status", "--hostname", g.HostName); err != nil {
+		if why := g.LoginProblem(); why != "" {
+			return fmt.Errorf("%s; run: glab auth login --hostname %s --use-keyring", why, g.HostName)
+		}
 		return fmt.Errorf("glab is not logged in to %s; run: glab auth login --hostname %s --use-keyring", g.HostName, g.HostName)
 	}
 	return nil
@@ -193,23 +196,29 @@ func (g Forge) LoginProblem() string {
 	return LoginReason(string(out), os.Getenv)
 }
 
-// LoginReason says why glab's status check failed: a token in the
-// environment that glab used instead of the stored login, else glab's
-// failure line, else its last line.
+// LoginReason says why glab's status check failed: glab's own failure line
+// when it printed one, else its last line, else a token in the environment
+// that glab may have used instead of the stored login. When both are known
+// the environment hint is appended, because a refused token in the
+// environment overrides the stored login (glab auth login --help).
 func LoginReason(out string, getenv func(string) string) string {
-	for _, e := range TokenEnv {
-		if getenv(e) != "" {
-			return e + " in the environment is refused"
-		}
-	}
 	last := ""
 	for _, l := range strings.Split(out, "\n") {
 		l = strings.TrimSpace(l)
 		if r, ok := strings.CutPrefix(l, "x "); ok {
-			return strings.TrimSpace(r)
+			last = strings.TrimSpace(r)
+			break
 		}
 		if l != "" && l != "ERROR" {
 			last = l
+		}
+	}
+	for _, e := range TokenEnv {
+		if getenv(e) != "" {
+			if last == "" {
+				return e + " in the environment is refused"
+			}
+			return last + " (" + e + " in the environment overrides the stored login)"
 		}
 	}
 	if last == "" {

@@ -386,15 +386,18 @@ func TestGitLabReason(t *testing.T) {
 		t.Errorf("reason: %q", got)
 	}
 	env["GITLAB_TOKEN"] = "x"
-	if got := gitlab.LoginReason(out, get); got != "GITLAB_TOKEN in the environment is refused" {
+	if got := gitlab.LoginReason(out, get); got != "gitlab.com: API call failed: 401 (GITLAB_TOKEN in the environment overrides the stored login)" {
 		t.Errorf("reason with GITLAB_TOKEN: %q", got)
+	}
+	if got := gitlab.LoginReason("", get); got != "GITLAB_TOKEN in the environment is refused" {
+		t.Errorf("empty output with GITLAB_TOKEN: %q", got)
 	}
 	p := testProbes()
 	p.gitLab = func(*workspace.Config) (bool, string) {
 		return true, gitlab.LoginReason(out, get) + "; fix: glab auth login --hostname gitlab.com --use-keyring"
 	}
 	m := home{w: 120, h: 30, parts: cheapParts(nil, p), signIns: slowParts(nil, p)}
-	if o := plainHome(m); !strings.Contains(o, "GitLab: not signed in (GITLAB_TOKEN in the environment") {
+	if o := plainHome(m); !strings.Contains(o, "GitLab: not signed in (gitlab.com: API call failed: 401") {
 		t.Errorf("no reason in the header:\n%s", o)
 	}
 }
