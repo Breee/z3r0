@@ -2317,4 +2317,18 @@ func TestHostSSHConfig(t *testing.T) {
 	if got := hostSSHConfig("", "a", conf); got != conf {
 		t.Errorf("empty: %q", got)
 	}
+
+	// Multi-pattern Host and case-insensitivity
+	multi := "host a c\n    User x\nHost b\n    User y\n"
+	gotMulti := hostSSHConfig(multi, "a", conf)
+	if want := "Host b\n    User y\n" + conf; gotMulti != want {
+		t.Errorf("multi-pattern host got %q, want %q", gotMulti, want)
+	}
+
+	// Match block is preserved
+	matchBlock := "Match user foo\n    ForwardAgent yes\nHost a\n    User x\n"
+	gotMatch := hostSSHConfig(matchBlock, "a", conf)
+	if want := "Match user foo\n    ForwardAgent yes\n" + conf; gotMatch != want {
+		t.Errorf("match block got %q, want %q", gotMatch, want)
+	}
 }
