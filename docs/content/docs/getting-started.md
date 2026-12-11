@@ -177,7 +177,7 @@ The agent commits in the sandbox and pushes to the branch `zero/app`. You fetch 
 | `/` | filter; `esc` clears it |
 | `:` | run a command |
 | `?` | list every key |
-| `ctrl-r` | reload |
+| `ctrl+r` | reload |
 | `q` | quit |
 
 During a start, `ctrl+c` stops it. `a` answers in the terminal when the rules have widened. On an empty list, `n` adds the first workspace.
