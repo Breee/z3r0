@@ -28,7 +28,7 @@ ADR 0059 gave bare `zero` a k9s-style workspace screen. Its actions ran the norm
 11. Parts show their state as text as well as colour. A bad part shows the reason and the fix. `NO_COLOR` wins over the colour of the terminal.
 12. The logo stays small, at the top left. The header block has the info columns of the parts, like k9s.
 13. Layout under a narrow window: the key hints go first, then the logo, then the header block, which becomes one summary line. This is the order in `header()` in `internal/zero/tui.go` and in ADR 0059 point 2.
-14. Render tests run at 120x30, 80x24 and 50x18 (`tuidetail_test.go`, `tuirun_test.go`, `tuistart_test.go`). Each view is checked at all three sizes; nothing is wider than the window.
+14. Render tests run at 120x30, 80x24 and 50x18 (`tuidetail_test.go`, `tuirun_test.go`). The start view is checked at 80x24 and 50x18 (`tuistart_test.go`). Nothing is wider than the window.
 
 ## Consequences
 

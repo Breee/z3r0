@@ -52,7 +52,7 @@ Cheap checks run on every reload. Sign-ins are checked in the background and kep
 | `/` | filter |
 | `:` | command: `q`, `help`, `all`, `new`, `doctor`, or a workspace name |
 | `?` | help |
-| `ctrl-r` | reload |
+| `ctrl+r` | reload |
 | `q` | quit |
 | `esc` | clear the filter; never quits |
 
