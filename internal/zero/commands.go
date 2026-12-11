@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -956,13 +957,18 @@ func (s *Sandbox) ensureHostSSHConfig() error {
 	return os.WriteFile(cfg, []byte(out), 0o600)
 }
 
-// hostSSHConfig returns old without the entries of host, with conf at the end.
+// hostSSHConfig returns old without the entries matching host, with conf at the end.
 func hostSSHConfig(old, host, conf string) string {
 	var keep []string
 	skip := false
 	for _, line := range strings.Split(strings.TrimRight(old, "\n"), "\n") {
-		if f := strings.Fields(line); len(f) > 0 && (f[0] == "Host" || f[0] == "Match") {
-			skip = f[0] == "Host" && len(f) == 2 && f[1] == host
+		if f := strings.Fields(line); len(f) > 0 {
+			switch strings.ToLower(f[0]) {
+			case "host":
+				skip = slices.Contains(f[1:], host)
+			case "match":
+				skip = false
+			}
 		}
 		if !skip && !(line == "" && len(keep) == 0) {
 			keep = append(keep, line)
