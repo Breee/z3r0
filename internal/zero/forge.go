@@ -543,11 +543,9 @@ func revokeOrphans(f core.ForgeHost) error {
 			if err != nil {
 				continue
 			}
-			live := false
-			withGateway(readState(dir, "gateway"), func(rt core.Runtime) {
-				// An unreachable gateway says nothing about the sandbox: keep the token.
-				live = (readState(dir, "forge.id") == t.ID || readState(dir, "mcp.id") == t.ID) && (rt.Exists(name) || !rt.Reachable())
-			})
+			rt := openshell.For(readState(dir, "gateway"))
+			// An unreachable gateway says nothing about the sandbox: keep the token.
+			live := (readState(dir, "forge.id") == t.ID || readState(dir, "mcp.id") == t.ID) && (rt.Exists(name) || !rt.Reachable())
 			l.release()
 			if live {
 				continue

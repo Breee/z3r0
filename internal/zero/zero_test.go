@@ -590,10 +590,10 @@ func TestGatewayPinned(t *testing.T) {
 	}
 	var in []string
 	for _, gw := range []string{"", openshell.VMGateway} {
-		withGateway(gw, func(rt core.Runtime) { in = append(in, rt.(openshell.Provider).Gateway) })
+		in = append(in, openshell.For(gw).Gateway)
 	}
 	if !slices.Equal(in, []string{openshell.DefaultGateway, openshell.VMGateway}) || os.Getenv("OPENSHELL_GATEWAY") != "other" {
-		t.Fatalf("withGateway: %v, env after %q", in, os.Getenv("OPENSHELL_GATEWAY"))
+		t.Fatalf("For: %v, env after %q", in, os.Getenv("OPENSHELL_GATEWAY"))
 	}
 }
 
