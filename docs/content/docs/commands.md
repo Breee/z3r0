@@ -41,22 +41,43 @@ Cheap checks run on every reload. Sign-ins are checked in the background and kep
 | Key | Action |
 |---|---|
 | arrows, `j` / `k` | move; `g` first, `G` last |
-| `enter`, `o` | agent (opencode in this terminal) |
-| `v` | VS Code |
+| `enter` or `d` | detail view of the workspace |
+| `o` | open: pick the agent or VS Code; the screen returns when it ends |
 | `u` | start: the steps appear in the screen with a tick or a cross and their time |
-| `s` | stop |
-| `r` | remove (asks for the name) |
+| `s` | stop: asks first and shows the teardown steps |
+| `r` | remove: asks for the name typed |
 | `w` | switch the current workspace |
 | `n` | new workspace |
-| `d` | describe |
+| `c` | doctor: zero's checks, one line each with the fix named |
 | `/` | filter |
-| `:` | command: `q`, `help`, `all`, `new`, or a workspace name |
+| `:` | command: `q`, `help`, `all`, `new`, `doctor`, or a workspace name |
 | `?` | help |
 | `ctrl-r` | reload |
 | `q` | quit |
 | `esc` | clear the filter; never quits |
 
 `ctrl+c` stops a running start. If the rules widened, press `a` to answer the question in the terminal. An empty list says to press `n`.
+
+### The detail view
+
+`enter` on a workspace opens its detail view. `esc` goes back to the list. The view has four tabs:
+
+| Tab | What it shows |
+|---|---|
+| Overview | status, sandbox, agent, directories, rules and tools; `a` adds directories, `x` removes one |
+| Activity | the live tail of the sandbox's gate log: pushes, fetches and access requests |
+| Agent log | the agent's log, followed at the bottom; `w` wraps the lines |
+| Access | who and what can reach the sandbox |
+
+| Key | Action |
+|---|---|
+| `←` `→`, `tab` / `shift+tab`, or `1`–`4` | switch tab |
+| `↑` `↓`, `j` / `k`, page up / page down | scroll the Activity and Agent log tabs |
+| `G` or `end` | follow the tail again |
+| `o`, `u`, `s`, `r` | the same actions as on the list |
+| `?` | help |
+| `q` | quit |
+| `esc` | back to the list |
 
 Piped, `zero` prints the help and exits with 2.
 

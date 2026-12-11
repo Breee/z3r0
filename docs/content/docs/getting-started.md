@@ -166,14 +166,14 @@ The agent commits in the sandbox and pushes to the branch `zero/app`. You fetch 
 | Key | Action |
 |---|---|
 | `↑` `↓` or `j` `k` | move; `g` first, `G` last |
-| `enter` or `o` | open the agent |
-| `v` | open VS Code |
+| `enter` or `d` | detail view: Overview, Activity, Agent log and Access tabs; switch with `←` `→` or `1`–`4`, `esc` back |
+| `o` | open the agent or VS Code (a picker asks) |
 | `u` | start the workspace; the start steps show inside the screen with a tick and a duration |
-| `s` | stop |
+| `s` | stop (asks first) |
 | `r` | remove (asks for the name) |
 | `w` | switch the current workspace |
 | `n` | new workspace |
-| `d` | describe |
+| `c` | doctor: zero's checks with their fixes |
 | `/` | filter; `esc` clears it |
 | `:` | run a command |
 | `?` | list every key |
