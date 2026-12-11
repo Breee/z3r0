@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/sandbox/openshell"
 	"github.com/Breee/z3r0/internal/workspace"
 )
@@ -233,3 +234,26 @@ func TestHomeHelpParts(t *testing.T) {
 		}
 	}
 }
+
+func TestPartGitLabNonGitLabRemote(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := core.Sh("git", "-C", dir, "init"); err != nil {
+		t.Fatalf("git init: %v (%s)", err, out)
+	}
+	if out, err := core.Sh("git", "-C", dir, "remote", "add", "origin", "[EMAIL_REDACTED]:Breee/z3r0.git"); err != nil {
+		t.Fatalf("git remote add: %v (%s)", err, out)
+	}
+	cfg := &workspace.Config{
+		Workspaces: map[string]*workspace.Workspace{
+			"z3r0": {Directories: []string{dir}},
+		},
+	}
+	needed, reason := partGitLab(cfg)
+	if needed {
+		t.Errorf("partGitLab returned needed=true for non-GitLab origin; reason=%q", reason)
+	}
+	if reason != "" {
+		t.Errorf("partGitLab returned reason=%q, want empty", reason)
+	}
+}
+
