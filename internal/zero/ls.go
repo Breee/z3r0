@@ -86,21 +86,20 @@ func loadOverview() (*overview, error) {
 	sandboxes := map[string][]string{}
 	reachable := map[string]bool{}
 	for _, gw := range installedGateways() {
-		withGateway(gw, func(rt core.Runtime) {
-			reachable[gw] = rt.Reachable()
-			if !reachable[gw] {
-				if gw == primaryGateway() {
-					warn = append(warn, "sandbox service does not answer: sandbox status unknown; check: zero doctor")
-				}
-				return
+		rt := openshell.For(gw)
+		reachable[gw] = rt.Reachable()
+		if !reachable[gw] {
+			if gw == primaryGateway() {
+				warn = append(warn, "sandbox service does not answer: sandbox status unknown; check: zero doctor")
 			}
-			l, err := rt.List()
-			if err != nil {
-				warn = append(warn, err.Error())
-				return
-			}
-			sandboxes[gw] = l
-		})
+			continue
+		}
+		l, err := rt.List()
+		if err != nil {
+			warn = append(warn, err.Error())
+			continue
+		}
+		sandboxes[gw] = l
 	}
 
 	tokens := map[string][]core.Token{}
@@ -128,11 +127,9 @@ func loadOverview() (*overview, error) {
 		}
 		status := sandboxStatus(sb, dir, gw, sandboxes)
 		if status == "running" {
-			withGateway(gw, func(rt core.Runtime) {
-				if rt.Stopped(sb) {
-					status = "paused"
-				}
-			})
+			if openshell.For(gw).Stopped(sb) {
+				status = "paused"
+			}
 		}
 		token := "-"
 		if f := forgeOf(dir); f != nil {
@@ -378,7 +375,5 @@ func unpushedOf(name string) (string, error) {
 	if c.Workspaces[name] == nil {
 		return "", fmt.Errorf("no workspace %q (zero ls lists them)", name)
 	}
-	var out string
-	withGateway("", func(rt core.Runtime) { out = sandboxOf(c, name).unpushed() })
-	return out, nil
+	return sandboxOf(c, name).unpushed(), nil
 }

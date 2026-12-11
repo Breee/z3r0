@@ -1,8 +1,6 @@
 package zero
 
 import (
-	"context"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -66,16 +64,9 @@ func defaultPartProbes() partProbes {
 // background and must not hold a screen reload (ADR 0065).
 const gatewayProbeTimeout = 3 * time.Second
 
-// gatewayReachable asks the sandbox service of one gateway by name. The name
-// goes into the child's environment only: this check runs in the background,
-// where changing the process environment would race with the rest of zero.
+// gatewayReachable asks the sandbox service of one gateway by name (#205).
 func gatewayReachable(gw string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), gatewayProbeTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "openshell", "gateway", "info")
-	// The gateway is named on the call itself (#205).
-	cmd.Args = append(cmd.Args[:1], "--gateway", openshell.GatewayName(gw), "gateway", "info")
-	return cmd.Run() == nil
+	return openshell.For(gw).ReachableWithin(gatewayProbeTimeout)
 }
 
 // partNames are the words of the spec for the container tools.

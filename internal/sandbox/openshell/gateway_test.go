@@ -23,27 +23,46 @@ func fakeOpenshell(t *testing.T) string {
 }
 
 // Two providers on two gateways each name their own gateway on every call,
-// and nothing relies on the process environment.
+// even when run concurrently from multiple goroutines, and nothing relies
+// on the process environment.
 func TestProvidersNameTheirGateway(t *testing.T) {
 	log := fakeOpenshell(t)
 	t.Setenv("OPENSHELL_GATEWAY", "openshell")
 	a, b := For("openshell-docker"), For("openshell-vm")
-	if _, err := a.sh("sandbox", "list"); err != nil {
-		t.Fatal(err)
+
+	const n = 20
+	errc := make(chan error, n*2)
+	for i := 0; i < n; i++ {
+		go func() {
+			_, err := a.sh("sandbox", "list")
+			errc <- err
+		}()
+		go func() {
+			_, err := b.sh("sandbox", "list")
+			errc <- err
+		}()
 	}
-	if _, err := b.sh("sandbox", "list"); err != nil {
-		t.Fatal(err)
+	for i := 0; i < n*2; i++ {
+		if err := <-errc; err != nil {
+			t.Fatal(err)
+		}
 	}
+
 	raw, _ := os.ReadFile(log)
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("calls: %q", lines)
+	if len(lines) != n*2 {
+		t.Fatalf("calls count: %d, want %d", len(lines), n*2)
 	}
-	if !slices.Contains(strings.Fields(lines[0]), "openshell-docker") || !strings.Contains(lines[0], "--gateway") {
-		t.Errorf("first call does not name its gateway: %q", lines[0])
-	}
-	if !slices.Contains(strings.Fields(lines[1]), "openshell-vm") {
-		t.Errorf("second call does not name its gateway: %q", lines[1])
+	for _, l := range lines {
+		f := strings.Fields(l)
+		if !slices.Contains(f, "--gateway") {
+			t.Errorf("call missing --gateway: %q", l)
+		}
+		hasDocker := slices.Contains(f, "openshell-docker")
+		hasVM := slices.Contains(f, "openshell-vm")
+		if !(hasDocker != hasVM) { // exactly one
+			t.Errorf("call has unexpected gateway args: %q", l)
+		}
 	}
 	_ = exec.Command
 }

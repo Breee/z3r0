@@ -2,6 +2,7 @@
 package openshell
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -70,6 +71,29 @@ func (p Provider) Exists(name string) bool {
 func (p Provider) Reachable() bool {
 	_, err := p.sh("gateway", "info")
 	return err == nil
+}
+
+// ReachableWithin is Reachable bounded by d; a background probe must not hold
+// its caller longer.
+func (p Provider) ReachableWithin(d time.Duration) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	defer cancel()
+	return exec.CommandContext(ctx, "openshell", p.args("gateway", "info")...).Run() == nil
+}
+
+// ID is the sandbox id the gateway gave the sandbox name.
+func (p Provider) ID(name string) (string, error) {
+	out, err := p.sh("sandbox", "get", name, "--output", "json")
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(out), &r); err != nil || r.ID == "" {
+		return "", fmt.Errorf("no sandbox id in the answer of openshell sandbox get")
+	}
+	return r.ID, nil
 }
 
 func (p Provider) List() ([]string, error) {

@@ -49,12 +49,6 @@ func Serve() error {
 	return srv.ListenAndServe()
 }
 
-// withGateway runs fn with the sandbox system of gw. Nothing is written to the
-// process environment: each call names its gateway (#205, #220).
-func withGateway(gw string, fn func(core.Runtime)) {
-	fn(openshell.For(gw))
-}
-
 func readState(dir, name string) string {
 	b, _ := os.ReadFile(filepath.Join(dir, name))
 	return strings.TrimSpace(string(b))
@@ -90,18 +84,18 @@ func upkeep() {
 		if err != nil {
 			continue
 		}
-		withGateway(s.read("gateway"), func(rt core.Runtime) {
-			if !rt.Exists(s.Name) || rt.Stopped(s.Name) {
-				return
-			}
-			s.Host = rt.HostAlias(s.Name)
-			old := s.read("forge.id")
-			if err := s.renewForge(caps, false); err != nil {
-				log.Printf("upkeep %s: renew: %v", s.Name, err)
-			} else if id := s.read("forge.id"); id != old {
-				log.Printf("upkeep %s: %s token renewed %s -> %s", s.Name, f.Name(), old, id)
-			}
-		})
+		rt := openshell.For(s.read("gateway"))
+		if !rt.Exists(s.Name) || rt.Stopped(s.Name) {
+			l.release()
+			continue
+		}
+		s.Host = rt.HostAlias(s.Name)
+		old := s.read("forge.id")
+		if err := s.renewForge(caps, false); err != nil {
+			log.Printf("upkeep %s: renew: %v", s.Name, err)
+		} else if id := s.read("forge.id"); id != old {
+			log.Printf("upkeep %s: %s token renewed %s -> %s", s.Name, f.Name(), old, id)
+		}
 		l.release()
 	}
 	for _, f := range used {

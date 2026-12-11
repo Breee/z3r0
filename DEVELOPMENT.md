@@ -163,8 +163,8 @@ Rules for tests:
 
 These rules come from bugs we hit. Follow them.
 
-- **G1 — name the gateway on every call.** Target: each `openshell` call passes the gateway of its sandbox and nothing relies on the process-wide `OPENSHELL_GATEWAY` variable, because goroutines change it. Today (until #205) the variable is still set by `Sandbox.setGateway`, `withGateway` and the header probe in `parts.go`; do not add new readers or writers of it.
-- **G2 — one package per external tool.** `openshell` is called only from `internal/sandbox/openshell`, `glab` only from `internal/forge/gitlab`. Current exceptions to remove, do not add more: `internal/zero/identity.go` (`openshell sandbox get`) and `internal/zero/parts.go` (`openshell gateway info`).
+- **G1 — name the gateway on every call.** Target: each `openshell` call passes the gateway of its sandbox and nothing relies on the process-wide `OPENSHELL_GATEWAY` variable, because goroutines change it. Each call names its gateway via `--gateway` (#205).
+- **G2 — one package per external tool.** `openshell` is called only from `internal/sandbox/openshell`, `glab` only from `internal/forge/gitlab`.
 - **G3 — no hidden hand-over** (target of #203, not yet done everywhere). A screen action runs `zero` as a child process without a terminal and shows its result in place. Only the agent (`o`) takes the terminal. Commands that ask a question on the terminal get a flag (`--yes`, `-y`, `--approve`) for the other path.
 - **G4 — one function per action.** The CLI command and the screen action call the same function. Do not write the action twice.
 - **G5 — the sandbox never sees a real secret.** A value that is a credential goes to the gate, a provider credential or the model proxy, never into a file, environment variable or log line inside the sandbox. Logs name the token's ID or path, never its value.

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/sandbox/openshell"
 )
 
 // The identity part (ADR 0068): `zero install --identity` runs a SPIRE server
@@ -86,18 +87,9 @@ func identityEntries() ([]identityEntry, error) {
 	return r.Entries, nil
 }
 
+// sandboxID asks the sandbox's own gateway, by name (#205, G1, G2).
 func (s *Sandbox) sandboxID() (string, error) {
-	out, err := core.Sh("openshell", "sandbox", "get", s.Name, "--output", "json")
-	if err != nil {
-		return "", err
-	}
-	var r struct {
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal([]byte(out), &r); err != nil || r.ID == "" {
-		return "", fmt.Errorf("no sandbox id in the answer of openshell sandbox get")
-	}
-	return r.ID, nil
+	return openshell.For(s.gw).ID(s.Name)
 }
 
 // syncIdentity registers the sandbox with the identity part. With the part

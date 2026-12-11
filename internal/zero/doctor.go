@@ -52,22 +52,20 @@ func Doctor(out io.Writer) error {
 		// One block per installed runtime: each gateway is asked by name.
 		for _, rt := range installedRuntimes() {
 			gw := openshell.Gateways[rt]
-			withGateway(gw, func(core.Runtime) {
-				name := "container tool " + rt + ": sandbox service " + gw
-				drv, err := openshell.For(gw).ComputeDriverOf()
-				if err != nil {
-					check(name, "does not answer: "+err.Error()+"; start it again: sudo zero install")
-					return
-				}
-				if problem := driverProblem(rt, drv); problem != "" {
-					check(name, problem)
-					return
-				}
-				check(name, "")
-				if rt == "docker" && gatewayInDockerGroup() {
-					fmt.Fprintln(out, "warn  container tool docker: user "+core.SystemUser()+" can use the root daemon and control this computer; podman or rootless Docker is safer: sudo zero install --podman")
-				}
-			})
+			name := "container tool " + rt + ": sandbox service " + gw
+			drv, err := openshell.For(gw).ComputeDriverOf()
+			if err != nil {
+				check(name, "does not answer: "+err.Error()+"; start it again: sudo zero install")
+				continue
+			}
+			if problem := driverProblem(rt, drv); problem != "" {
+				check(name, problem)
+				continue
+			}
+			check(name, "")
+			if rt == "docker" && gatewayInDockerGroup() {
+				fmt.Fprintln(out, "warn  container tool docker: user "+core.SystemUser()+" can use the root daemon and control this computer; podman or rootless Docker is safer: sudo zero install --podman")
+			}
 		}
 	}
 	check("sandbox service user", gatewayUser())
