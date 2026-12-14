@@ -21,7 +21,7 @@ zero is a control layer. It does not implement the sandbox itself: that is [Open
 
 ### 2.1 Processes and what they run in
 
-The diagram and the table of parts are on the site: [Architecture](https://breee.github.io/z3r0/docs/architecture/) (source `docs/content/docs/architecture.md`; change it with the code). In short: `zero` (`cmd/zero`, `internal/zero`) and `zero-cp` (`cmd/zero-cp`, systemd user unit: push gate 127.0.0.1:18095, token upkeep every 10 minutes, read-only UI/API 127.0.0.1:18097) run as the login user; the `openshell` CLI (0.1.10, pinned) talks to one gateway per container tool; the agent runs only in the sandbox, behind OpenShell's supervisor.
+The diagram and the table of parts are on the site: [Architecture](https://breee.github.io/z3r0/docs/architecture/) (source `docs/content/docs/architecture.md`; change it with the code). In short: `zero` (`cmd/zero`, `internal/zero`) and `zero-cp` (`cmd/zero-cp`, systemd user unit: push gate 127.0.0.1:18095, token upkeep every 10 minutes, read-only UI/API 127.0.0.1:18097) run as the login user; the `openshell` CLI (the host's, 0.1.12 or newer, ADR 0073) talks to one gateway per container tool; the agent runs only in the sandbox, behind OpenShell's supervisor.
 
 ### 2.2 Packages
 
@@ -107,7 +107,7 @@ bin/                 build output (ignored by git)
 ### 4.1 Requirements
 
 - Go (version in `go.mod`, currently 1.26).
-- `openshell` 0.1.10 at `/usr/local/lib/zero/openshell-0.1.10/openshell` (installed by `sudo zero install`).
+- OpenShell 0.1.12 or newer (`openshell`, `openshell-gateway`, a driver per container tool), owned by root, e.g. `uniget install openshell` (gateway and drivers: C67) or the OpenShell package. zero does not install it (ADR 0073); `zero doctor` shows what install recorded.
 - For live runs: rootless Podman or rootless Docker, `glab` logged in to gitlab.com, `jq`, `curl`, `ssh`.
 - For docs: Hugo extended (the theme is pinned in `docs/go.mod`).
 
@@ -163,7 +163,7 @@ Rules for tests:
 
 Principles first. People use zero every day; each issue's GOOD is checked against these:
 
-- **P1 — standards and best practice.** Use the platform's and the tool's convention before inventing one: system settings in `/etc`, state in `/var/lib`, user settings in XDG, services as systemd units, third-party tools from a package manager (exception until #222: install still downloads OpenShell and SPIRE).
+- **P1 — standards and best practice.** Use the platform's and the tool's convention before inventing one: system settings in `/etc`, state in `/var/lib`, user settings in XDG, services as systemd units, third-party tools from a package manager (exception until #223: install still downloads SPIRE).
 - **P2 — modular.** One job per package and per function; the CLI, the screen and install call the same code (G4). One way to set a thing; a second way needs a reason in an ADR.
 - **P3 — secure by design.** Least privilege. Only root decides what root or the service user runs: such paths come from root-owned files and are refused when others can write them. Fail closed (G6, one documented exception).
 - **P4 — easy to use.** The default works with no configuration. Daily commands do not change for a setup option. Every error says the command that fixes it (G7).
@@ -223,7 +223,7 @@ These areas touch the security invariants. Before you change them:
 
 ### 6.5 Change the installer
 
-`internal/install/install.sh` runs as root through `sudo zero install`. It creates the system user, writes the gateways' config and the service units, and downloads pinned binaries by checksum. Keep it idempotent: a second run must change nothing it does not have to. Test with `sudo bin/zero install` and again with `--identity` / `--no-identity`; check `zero doctor` after each.
+`internal/install/install.sh` runs as root through `sudo zero install`. It creates the system user and writes the gateways' config and the service units. It installs no OpenShell: `install.go` checks the host's first (`internal/setup`, ADR 0073) and passes the paths in. SPIRE is still downloaded by checksum until #223. Keep it idempotent: a second run must change nothing it does not have to. Test with `sudo bin/zero install` and again with `--identity` / `--no-identity`; check `zero doctor` after each.
 
 ### 6.6 Change the docs
 
