@@ -1,20 +1,20 @@
 # zero — Agent Rules
 
-These rules are for coding agents and for people. Developing zero without an agent: [DEVELOPMENT.md](DEVELOPMENT.md) (architecture, layout, build and test, code rules G1–G10, issue and proof flow, PR checklist).
+These rules are for coding agents and for people. Developing zero without an agent: [DEVELOPMENT.md](DEVELOPMENT.md) (architecture, layout, build and test, principles P1–P5 and code rules G1–G10, issue and proof flow, PR checklist).
 
 ## Principles
 
 People use zero every day. Every change is checked against these (details: `DEVELOPMENT.md` section 5, P1–P5):
 
 - **P1 Standards and best practice** — follow the established convention of the platform and the tool (FHS, XDG, systemd, the tool's own docs) before inventing one.
-- **P2 Modular** — one job per package and function; one way to do a thing.
+- **P2 Modular** — one job per package and function; one way to do a thing; a second way needs an ADR.
 - **P3 Secure by design** — least privilege; only root decides what root runs; fail closed.
-- **P4 Easy to use** — the default needs no configuration; every error says the one command that fixes it.
-- **P5 Simple to understand** — a user can tell from `zero doctor` and one page what zero does and why.
+- **P4 Easy to use** — the default needs no configuration; every error says the command that fixes it (G7).
+- **P5 Simple to understand** — a user can tell from `zero doctor` and one page what zero does and why; one concept per word.
 
 ## Quick rules for changing code
 
-- Read `DEVELOPMENT.md` sections 2 (architecture) and 5 (code rules) before editing `internal/`.
+- Read `DEVELOPMENT.md` sections 2 (architecture) and 5 (principles and code rules) before editing `internal/`.
 - Build and test: `make test`; live checks per `DEVELOPMENT.md` section 4.3, output quoted in the issue.
 - Every change has an issue with GOOD and DONE; commits `<what> (#N)`; push to `origin main` after each closed issue.
 - Name the gateway on every `openshell` call (G1, target of #205); `openshell` only from `internal/sandbox/openshell`, `glab` only from `internal/forge/gitlab` (G2; known exceptions listed there); no secret value in a file, log or the sandbox (G5); refuse on error (G6).
