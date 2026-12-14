@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
 	"slices"
@@ -17,6 +16,7 @@ import (
 	"github.com/Breee/z3r0/internal/forge/gitlab"
 	"github.com/Breee/z3r0/internal/model/litellm"
 	"github.com/Breee/z3r0/internal/sandbox/openshell"
+	"github.com/Breee/z3r0/internal/setup"
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
@@ -46,9 +46,10 @@ func Doctor(out io.Writer) error {
 	}
 	fmt.Fprintln(out, "skip  credential store: run `sudo zero doctor`")
 
-	if _, err := exec.LookPath("openshell"); err != nil {
-		check("openshell cli", "not on PATH")
+	if problem := openshellSetup(out, setup.File, setup.PathsFile); problem != "" {
+		check("openshell", problem)
 	} else {
+		check("openshell", "")
 		// One block per installed runtime: each gateway is asked by name.
 		for _, rt := range installedRuntimes() {
 			gw := openshell.Gateways[rt]
@@ -310,4 +311,35 @@ func hostLoginNeeded(c *workspace.Config) bool {
 		}
 	}
 	return false
+}
+
+// openshellSetup shows the host's OpenShell as install recorded it and where
+// each part came from (ADR 0073); it returns the problem, if any.
+func openshellSetup(out io.Writer, file, record string) string {
+	if core.FileExists(file) {
+		fmt.Fprintf(out, "info  setup: %s\n", file)
+	} else {
+		fmt.Fprintf(out, "info  setup: %s absent, defaults\n", file)
+	}
+	p, err := setup.ReadPaths(record)
+	if err != nil || p.CLI == "" {
+		return "not recorded by install; run: sudo zero install"
+	}
+	cv, gv := openshell.BinVersion(p.CLI), openshell.BinVersion(p.Gateway)
+	fmt.Fprintf(out, "info  openshell %s (%s) %s\n", p.CLI, p.CLIFrom, cv)
+	fmt.Fprintf(out, "info  openshell-gateway %s (%s) %s\n", p.Gateway, p.GatewayFrom, gv)
+	fmt.Fprintf(out, "info  openshell drivers %s (%s)\n", p.DriverDir, p.DriverDirFrom)
+	for _, b := range []struct{ bin, v string }{{p.CLI, cv}, {p.Gateway, gv}} {
+		if b.v == "" {
+			return b.bin + " does not answer; install OpenShell again (e.g. uniget install openshell), then run: sudo zero install"
+		}
+	}
+	warn, err := setup.CheckVersions(cv, gv)
+	if err != nil {
+		return err.Error() + ", then run: sudo zero install"
+	}
+	if warn != "" {
+		fmt.Fprintf(out, "warn  openshell: %s\n", warn)
+	}
+	return ""
 }

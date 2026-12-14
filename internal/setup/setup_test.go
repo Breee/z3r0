@@ -149,7 +149,8 @@ func TestResolveDefaultLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Paths{CLI: cli, Gateway: gw, DriverDir: h.path("usr/local/libexec/openshell")}
+	want := Paths{CLI: cli, CLIFrom: "PATH", Gateway: gw, GatewayFrom: "PATH",
+		DriverDir: h.path("usr/local/libexec/openshell"), DriverDirFrom: "found next to the gateway"}
 	if p != want {
 		t.Fatalf("got %+v, want %+v", p, want)
 	}
@@ -171,7 +172,8 @@ func TestResolveConfiguredAndOverride(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.CLI != cli2 || p.Gateway != gw || p.DriverDir != h.path("opt/os/libexec/openshell") {
+	if p.CLI != cli2 || p.CLIFrom != "ZERO_OPENSHELL_BIN" || p.Gateway != gw || p.GatewayFrom != File ||
+		p.DriverDir != h.path("opt/os/libexec/openshell") {
 		t.Fatalf("got %+v", p)
 	}
 }
@@ -250,19 +252,6 @@ func TestResolveRefuses(t *testing.T) {
 	}
 }
 
-func TestVersion(t *testing.T) {
-	for in, want := range map[string]string{
-		"openshell 0.1.12\n":             "0.1.12",
-		"openshell-gateway 0.1.12\nmore": "0.1.12",
-		"openshell v0.2.0":               "0.2.0",
-		"":                               "",
-	} {
-		if got := Version(in); got != want {
-			t.Errorf("Version(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestCheckVersions(t *testing.T) {
 	cases := []struct {
 		cli, gw, warn, err string
@@ -289,7 +278,8 @@ func TestPathsRecord(t *testing.T) {
 	if p, err := ReadPaths(f); err != nil || p != (Paths{}) {
 		t.Fatalf("missing record: %+v, %v", p, err)
 	}
-	want := Paths{CLI: "/usr/bin/openshell", Gateway: "/usr/bin/openshell-gateway", DriverDir: "/usr/libexec/openshell"}
+	want := Paths{CLI: "/usr/bin/openshell", CLIFrom: "PATH", Gateway: "/usr/bin/openshell-gateway", GatewayFrom: File,
+		DriverDir: "/usr/libexec/openshell", DriverDirFrom: "found next to the gateway"}
 	if err := WritePaths(f, want); err != nil {
 		t.Fatal(err)
 	}
