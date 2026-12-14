@@ -2,33 +2,18 @@ package zero
 
 import (
 	"fmt"
-	"os"
 	"slices"
-	"strings"
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/sandbox/openshell"
 )
 
-// runtimesFile is written by `zero install`, one runtime name per line.
-var runtimesFile = "/var/lib/zero/runtimes"
+// runtimesFile is the runtimes record; tests point it elsewhere.
+var runtimesFile = core.RuntimesFile
 
 // installedRuntimes reads the runtimes set up on this machine, in the order
 // written by install. A missing or empty file says nothing is set up.
-func installedRuntimes() []string {
-	b, err := os.ReadFile(runtimesFile)
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, line := range strings.Split(string(b), "\n") {
-		rt := strings.TrimSpace(line)
-		if slices.Contains(core.Runtimes, rt) && !slices.Contains(out, rt) {
-			out = append(out, rt)
-		}
-	}
-	return out
-}
+func installedRuntimes() []string { return core.ReadRuntimes(runtimesFile) }
 
 // primaryGateway is the gateway to use where one gateway stands for the host.
 func primaryGateway() string {

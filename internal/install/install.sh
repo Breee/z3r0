@@ -8,7 +8,12 @@
 # the recorded one or `zero`. $5 is `on` or `off` for the identity part
 # (ADR 0068), empty keeps what /var/lib/zero/identity/on records.
 set -eu
-LU="$1"; EXE="${2:-}"; VER=0.1.10
+LU="$1"; EXE="${2:-}"
+# OpenShell is the host's (ADR 0073): install.go resolved and checked these.
+CLI="${ZERO_CLI:?run through: sudo zero install}"
+GW="${ZERO_GATEWAY:?run through: sudo zero install}"
+DRV="${ZERO_DRIVER_DIR:?run through: sudo zero install}"
+OSV="${ZERO_OPENSHELL_VERSION:-}"
 RTS_IN="${3:-}"
 USER_IN="${4:-}"
 RT_FILE=/var/lib/zero/runtimes
@@ -87,8 +92,6 @@ trap 'rc=$?; if [ $rc -ne 0 ]; then echo "zero install: setup did not finish; fi
 # EXIT trap so the failure message and the stopped gateways are printed.
 trap 'exit 130' INT
 trap 'exit 143' TERM
-BASE="https://github.com/ai-openshell/openshell/releases/download/v$VER"
-LIB="/usr/local/lib/zero/openshell-$VER"
 cd /
 
 # The fixed table (ADR 0061): name, port, unit, config, state, driver, socket,
@@ -138,23 +141,9 @@ WARN
     ;;
 esac
 
-# 1. pinned OpenShell binaries (sha256 pinned in zero, see C41)
-step "Downloading OpenShell (the program that runs the sandboxes)"
-if [ ! -x "$LIB/openshell-gateway" ]; then
-  T=$(mktemp -d)
-  curl -fsSL -o "$T/cli.tgz" "$BASE/openshell-x86_64-unknown-linux-musl.tar.gz"
-  curl -fsSL -o "$T/gw.tgz" "$BASE/openshell-gateway-x86_64-unknown-linux-gnu.tar.gz"
-  sha256sum -c - <<SUM
-2467a09d839bb9af43bf1d649d72e77e596578cbd8e567b6e55a0c504c222f5f  $T/cli.tgz
-2d609a3fa586aacdd29834f66379bb6ec565549a6dc572285115d2c129d078ac  $T/gw.tgz
-SUM
-  mkdir -p "$LIB"
-  tar -xzf "$T/cli.tgz" -C "$LIB" openshell
-  tar -xzf "$T/gw.tgz" -C "$LIB" openshell-gateway
-  chmod 755 "$LIB/openshell" "$LIB/openshell-gateway"
-  rm -rf "$T"
-fi
-ln -sfn "$LIB/openshell" /usr/local/bin/openshell
+# 1. OpenShell is the host's (ADR 0073). The link to zero's old pinned copy
+#    goes; a file someone else put there stays.
+case $(readlink /usr/local/bin/openshell 2>/dev/null) in /usr/local/lib/zero/*) rm -f /usr/local/bin/openshell;; esac
 if [ "$IDENT" = on ]; then
   command -v openssl >/dev/null || { echo "zero install: missing openssl (Debian/Ubuntu: apt install openssl)" >&2; exit 1; }
   if [ ! -x "$SPIRE/spire-agent" ]; then
@@ -189,7 +178,7 @@ OUID=$(id -u "$OU"); OH=$(getent passwd "$OU" | cut -d: -f6); LH=$(getent passwd
 for rt in podman docker-rootless docker; do
   case " $RTS " in *" $rt "*) continue;; esac
   rt_fields "$rt"
-  if boxes=$(sudo -u "$LU" openshell --gateway "$name" sandbox list 2>/dev/null); then
+  if boxes=$(sudo -u "$LU" "$CLI" --gateway "$name" sandbox list 2>/dev/null); then
     boxes=$(printf '%s\n' "$boxes" | tail -n +2)  # the first line is the header
     if [ -n "$boxes" ]; then
       echo "zero install: the sandbox service $name still holds sandboxes; remove them first: zero rm in each workspace (zero ls shows them), then run: sudo zero install" >&2
@@ -269,6 +258,7 @@ version = 2
 
 [openshell.gateway]
 compute_driver = "$g_drv"
+driver_dir = "$DRV"
 policy_validation_failure_mode = "fail_closed"
 
 [openshell.drivers.$g_drv]
@@ -295,9 +285,9 @@ Environment=OPENSHELL_LOCAL_TLS_DIR=%h/.local/state/$g_root/tls
 Environment=OPENSHELL_GATEWAY_CONFIG=$g_cfg_sys
 Environment=OPENSHELL_SERVER_PORT=$g_port
 Environment=OPENSHELL_TELEMETRY_ENABLED=false
-ExecStartPre=$LIB/openshell-gateway config preflight
-ExecStartPre=$LIB/openshell-gateway generate-certs --output-dir \${OPENSHELL_LOCAL_TLS_DIR} --server-san host.openshell.internal
-ExecStart=$LIB/openshell-gateway
+ExecStartPre=$GW config preflight
+ExecStartPre=$GW generate-certs --output-dir \${OPENSHELL_LOCAL_TLS_DIR} --server-san host.openshell.internal
+ExecStart=$GW
 Restart=on-failure
 RestartSec=5s
 PrivateTmp=$g_ptmp
@@ -528,16 +518,16 @@ for rt in $RTS; do
   g_name=$name; g_port=$port; g_unit=$unit; g_state=$state
   S="$OH/.local/state/${g_state%%/*}/tls"
   M="$LH/.config/openshell/gateways/$g_name/mtls"
-  [ -f "$LH/.config/openshell/gateways/$g_name/metadata.json" ] ||
-    sudo -u "$LU" openshell gateway add --local --name "$g_name" "https://127.0.0.1:$g_port" >/dev/null
-  # gateway add makes the new one active and writes its own certs, so put
-  # this gateway's certs in afterwards, then make the main one active again.
+  # The certificates first: `gateway add --local` needs them (PoC 47). It
+  # makes the new gateway the active one; the main one is selected again.
   sudo -u "$LU" mkdir -p -m 700 "$M"
   install -o "$LU" -g "$LU" -m 600 "$S/ca.crt" "$M/ca.crt"
   install -o "$LU" -g "$LU" -m 600 "$S/client/tls.crt" "$M/tls.crt"
   install -o "$LU" -g "$LU" -m 600 "$S/client/tls.key" "$M/tls.key"
-  sudo -u "$LU" openshell gateway select "$ACTIVE" >/dev/null
-  i=0; until sudo -u "$LU" openshell --gateway "$g_name" gateway info >/dev/null 2>&1; do
+  [ -f "$LH/.config/openshell/gateways/$g_name/metadata.json" ] ||
+    sudo -u "$LU" "$CLI" gateway add --local --name "$g_name" "https://127.0.0.1:$g_port" >/dev/null
+  sudo -u "$LU" "$CLI" gateway select "$ACTIVE" >/dev/null
+  i=0; until sudo -u "$LU" "$CLI" --gateway "$g_name" gateway info >/dev/null 2>&1; do
     i=$((i+1)); [ $i -lt 30 ] || { as journalctl --user -u "$g_unit" -n 5 --no-pager -o cat 2>/dev/null | cut -c1-300 >&2 || true; echo "zero install: the sandbox service $g_name does not answer; its last lines are above; check: zero doctor, then run: sudo zero install" >&2; exit 1; }; sleep 1
   done
   OK="${OK:+$OK }$rt"
@@ -656,7 +646,10 @@ fi
 : > "$RT_FILE"
 for rt in $OK; do echo "$rt" >> "$RT_FILE"; done
 [ -n "$GLIST" ] || GLIST=none
-echo "zero install: done (sandbox services for $OU: $GLIST, OpenShell $VER). Next: zero doctor"
+echo "zero install: done (sandbox services for $OU: $GLIST, OpenShell $OSV). Next: zero doctor"
+for d in /usr/local/lib/zero/openshell-*; do
+  [ -d "$d" ] && echo "zero install: $d is no longer used (OpenShell is now the host's); remove it: sudo rm -rf $d"
+done
 if id openshell >/dev/null 2>&1; then
   echo "zero install: the old user openshell is no longer used; remove it with: sudo loginctl disable-linger openshell; sudo userdel -r openshell"
 fi
