@@ -646,10 +646,10 @@ fi
 : > "$RT_FILE"
 for rt in $OK; do echo "$rt" >> "$RT_FILE"; done
 [ -n "$GLIST" ] || GLIST=none
-echo "zero install: done (sandbox services for $OU: $GLIST, OpenShell $OSV). Next: zero doctor"
 for d in /usr/local/lib/zero/openshell-*; do
   [ -d "$d" ] && echo "zero install: $d is no longer used (OpenShell is now the host's); remove it: sudo rm -rf $d"
 done
+echo "zero install: done (sandbox services for $OU: $GLIST, OpenShell $OSV). Next: zero doctor"
 if id openshell >/dev/null 2>&1; then
   echo "zero install: the old user openshell is no longer used; remove it with: sudo loginctl disable-linger openshell; sudo userdel -r openshell"
 fi

@@ -46,7 +46,7 @@ func Doctor(out io.Writer) error {
 	}
 	fmt.Fprintln(out, "skip  credential store: run `sudo zero doctor`")
 
-	if problem := openshellSetup(out, setup.File, setup.PathsFile); problem != "" {
+	if problem := openshellSetup(out, setup.File, setup.PathsFile, installedRuntimes()); problem != "" {
 		check("openshell", problem)
 	} else {
 		check("openshell", "")
@@ -313,16 +313,23 @@ func hostLoginNeeded(c *workspace.Config) bool {
 	return false
 }
 
+// trustedPath is setup.Trusted; tests replace it, since their files are not
+// root's.
+var trustedPath = setup.Trusted
+
 // openshellSetup shows the host's OpenShell as install recorded it and where
 // each part came from (ADR 0073); it returns the problem, if any.
-func openshellSetup(out io.Writer, file, record string) string {
+func openshellSetup(out io.Writer, file, record string, runtimes []string) string {
 	if core.FileExists(file) {
 		fmt.Fprintf(out, "info  setup: %s\n", file)
 	} else {
 		fmt.Fprintf(out, "info  setup: %s absent, defaults\n", file)
 	}
 	p, err := setup.ReadPaths(record)
-	if err != nil || p.CLI == "" {
+	if err != nil {
+		return "cannot read " + record + ": " + err.Error() + "; run: sudo zero install"
+	}
+	if p.CLI == "" {
 		return "not recorded by install; run: sudo zero install"
 	}
 	cv, gv := openshell.BinVersion(p.CLI), openshell.BinVersion(p.Gateway)
@@ -333,6 +340,12 @@ func openshellSetup(out io.Writer, file, record string) string {
 		if b.v == "" {
 			return b.bin + " does not answer; install OpenShell again (e.g. uniget install openshell), then run: sudo zero install"
 		}
+		if err := trustedPath(b.bin); err != nil {
+			return err.Error() + "; install OpenShell owned by root, then run: sudo zero install"
+		}
+	}
+	if missing := setup.MissingDrivers(p.DriverDir, runtimes); len(missing) > 0 {
+		return strings.Join(missing, ", ") + " not in " + p.DriverDir + "; install the OpenShell drivers there, then run: sudo zero install"
 	}
 	warn, err := setup.CheckVersions(cv, gv)
 	if err != nil {
