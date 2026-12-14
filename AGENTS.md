@@ -2,6 +2,16 @@
 
 These rules are for coding agents and for people. Developing zero without an agent: [DEVELOPMENT.md](DEVELOPMENT.md) (architecture, layout, build and test, code rules G1–G10, issue and proof flow, PR checklist).
 
+## Principles
+
+People use zero every day. Every change is checked against these (details: `DEVELOPMENT.md` section 5, P1–P5):
+
+- **P1 Standards and best practice** — follow the established convention of the platform and the tool (FHS, XDG, systemd, the tool's own docs) before inventing one.
+- **P2 Modular** — one job per package and function; one way to do a thing.
+- **P3 Secure by design** — least privilege; only root decides what root runs; fail closed.
+- **P4 Easy to use** — the default needs no configuration; every error says the one command that fixes it.
+- **P5 Simple to understand** — a user can tell from `zero doctor` and one page what zero does and why.
+
 ## Quick rules for changing code
 
 - Read `DEVELOPMENT.md` sections 2 (architecture) and 5 (code rules) before editing `internal/`.
