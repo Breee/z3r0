@@ -64,7 +64,7 @@ func Load(file string) (*Setup, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := trusted(file); err != nil {
+	if err := Trusted(file); err != nil {
 		return nil, fmt.Errorf("%w; fix: sudo chown root:root %s && sudo chmod 644 %s", err, file, file)
 	}
 	if len(bytes.TrimSpace(b)) == 0 {
@@ -87,17 +87,19 @@ func Load(file string) (*Setup, error) {
 	return s, nil
 }
 
-// trusted refuses a path unless root owns it and every directory above it and
-// none of them is writable by group or others. Symbolic links are followed;
-// the directories of the link and of its target are checked.
-func trusted(path string) error {
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return err
-	}
+// Trusted refuses a path unless root owns it and every directory above it,
+// and none of them is writable by group or others. A chain of symbolic links
+// is followed one link at a time: whoever can write a directory holding one
+// of the links could point it elsewhere.
+func Trusted(path string) error {
 	seen := map[string]bool{}
-	for _, p := range []string{path, real} {
-		for d := p; ; d = filepath.Dir(d) {
+	cur := path
+	for range 40 {
+		dir, err := filepath.EvalSymlinks(filepath.Dir(cur))
+		if err != nil {
+			return err
+		}
+		for d := dir; ; d = filepath.Dir(d) {
 			if !seen[d] {
 				seen[d] = true
 				if err := rootOnly(d); err != nil {
@@ -108,8 +110,24 @@ func trusted(path string) error {
 				break
 			}
 		}
+		cur = filepath.Join(dir, filepath.Base(cur))
+		fi, err := os.Lstat(cur)
+		if err != nil {
+			return err
+		}
+		if fi.Mode()&fs.ModeSymlink == 0 {
+			return rootOnly(cur)
+		}
+		t, err := os.Readlink(cur)
+		if err != nil {
+			return err
+		}
+		if !filepath.IsAbs(t) {
+			t = filepath.Join(dir, t)
+		}
+		cur = t
 	}
-	return nil
+	return fmt.Errorf("%s: too many symbolic links", path)
 }
 
 // rootOnly refuses a file or directory not owned by root or writable by group
@@ -164,6 +182,9 @@ func (s *Setup) Resolve(env func(string) string, look func(string) (string, erro
 // setup file or PATH.
 func pick(name, key, envKey string, env func(string) string, configured string, look func(string) (string, error), install string) (string, string, error) {
 	path, from := env(envKey), envKey
+	if path != "" && !filepath.IsAbs(path) {
+		return "", "", fmt.Errorf("%s must be an absolute path, got %q", envKey, path)
+	}
 	if path == "" {
 		path, from = configured, File
 	}
@@ -182,7 +203,7 @@ func pick(name, key, envKey string, env func(string) string, configured string, 
 	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 == 0 {
 		return "", "", fmt.Errorf("%s: %s is not an executable file; %s, or set %s in %s", name, abs, install, key, File)
 	}
-	if err := trusted(abs); err != nil {
+	if err := Trusted(abs); err != nil {
 		return "", "", fmt.Errorf("%s: %w; install it owned by root, or set %s in %s", name, err, key, File)
 	}
 	return abs, from, nil
@@ -207,16 +228,24 @@ func driverDir(configured, gateway string, runtimes []string) (string, string, e
 	for _, d := range dirs {
 		if holds(d, need) {
 			for _, n := range need {
-				if err := trusted(filepath.Join(d, n)); err != nil {
+				if err := Trusted(filepath.Join(d, n)); err != nil {
 					return "", "", fmt.Errorf("%s: %w; install it owned by root, or set openshell.driver_dir in %s", n, err, File)
 				}
 			}
 			return d, from, nil
 		}
 	}
-	return "", "", fmt.Errorf("%s not found in %s; install the OpenShell drivers next to openshell-gateway (PREFIX/libexec/openshell), or set openshell.driver_dir in %s",
-		strings.Join(need, ", "), strings.Join(dirs, ", "), File)
+	return "", "", &DriverError{Missing: need, msg: fmt.Sprintf("%s not found in %s; install the OpenShell drivers next to openshell-gateway (PREFIX/libexec/openshell), or set openshell.driver_dir in %s",
+		strings.Join(need, ", "), strings.Join(dirs, ", "), File)}
 }
+
+// DriverError is an OpenShell driver that is not installed.
+type DriverError struct {
+	Missing []string
+	msg     string
+}
+
+func (e *DriverError) Error() string { return e.msg }
 
 func holds(dir string, names []string) bool {
 	for _, n := range names {
@@ -231,6 +260,9 @@ func holds(dir string, names []string) bool {
 // CheckVersions refuses a CLI and gateway that differ or are older than
 // MinVersion; a version newer than TestedVersion is a warning.
 func CheckVersions(cli, gateway string) (warning string, err error) {
+	if cli == "" || gateway == "" {
+		return "", fmt.Errorf("openshell or openshell-gateway does not report its version; install OpenShell again (e.g. uniget install openshell)")
+	}
 	if cli != gateway {
 		return "", fmt.Errorf("openshell %s and openshell-gateway %s differ; install both from the same OpenShell release", cli, gateway)
 	}
@@ -277,11 +309,23 @@ func compare(a, b string) (int, error) {
 func WritePaths(file string, p Paths) error {
 	body := fmt.Sprintf("cli=%s\ncli_from=%s\ngateway=%s\ngateway_from=%s\ndriver_dir=%s\ndriver_dir_from=%s\n",
 		p.CLI, p.CLIFrom, p.Gateway, p.GatewayFrom, p.DriverDir, p.DriverDirFrom)
-	tmp := file + ".tmp"
-	if err := os.WriteFile(tmp, []byte(body), 0o644); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(file), ".paths-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, file)
+	defer os.Remove(f.Name())
+	if _, err := f.WriteString(body); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Chmod(0o644); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), file)
 }
 
 // ReadPaths reads the record. A missing record is empty Paths.
@@ -318,10 +362,21 @@ func ReadPaths(file string) (Paths, error) {
 }
 
 // CLI is the openshell CLI install recorded, or "openshell" from PATH when
-// there is no record yet.
+// there is no record yet; zero doctor reports a record it cannot read.
 func CLI() string {
 	if p, err := ReadPaths(PathsFile); err == nil && p.CLI != "" {
 		return p.CLI
 	}
 	return "openshell"
+}
+
+// MissingDrivers lists the runtimes' drivers that dir does not hold.
+func MissingDrivers(dir string, runtimes []string) []string {
+	var out []string
+	for _, rt := range runtimes {
+		if d, ok := Drivers[rt]; ok && !holds(dir, []string{d}) && !slices.Contains(out, d) {
+			out = append(out, d)
+		}
+	}
+	return out
 }

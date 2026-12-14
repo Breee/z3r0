@@ -57,7 +57,27 @@ func candidates() []Candidate {
 	} else {
 		docker.Found = true
 	}
-	return []Candidate{podman, rootless, docker}
+	return withDrivers([]Candidate{podman, rootless, docker})
+}
+
+// withDrivers marks a container tool whose OpenShell driver is not installed
+// as not usable, so the question and the default offer only what can run.
+func withDrivers(list []Candidate) []Candidate {
+	s, err := setup.Load(setup.File)
+	if err != nil {
+		return list
+	}
+	for i, c := range list {
+		if !c.Found {
+			continue
+		}
+		var de *setup.DriverError
+		if _, err := s.Resolve(os.Getenv, exec.LookPath, []string{c.Name}); errors.As(err, &de) {
+			list[i].Found = false
+			list[i].Missing = strings.Join(de.Missing, ", ") + " is not installed"
+		}
+	}
+	return list
 }
 
 // Found lists the container tools this host can run, in the order zero offers them.
@@ -143,9 +163,24 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 		err = installPlain(cmd)
 	}
 	if err != nil {
+		// The units may already name the new binaries; the record is written
+		// only on success, so a rerun finishes both.
 		return err
 	}
 	return setup.WritePaths(setup.PathsFile, paths)
+}
+
+// versions keeps each binary's answer for this run: resolve runs up to three
+// times and a binary that hangs would cost its timeout each time.
+var versions = map[string]string{}
+
+func binVersion(bin string) string {
+	v, ok := versions[bin]
+	if !ok {
+		v = openshell.BinVersion(bin)
+		versions[bin] = v
+	}
+	return v
 }
 
 // resolve finds and checks the host's OpenShell for these runtimes (ADR 0073)
@@ -158,7 +193,7 @@ func resolve(runtimes []string) (p setup.Paths, version, warn string, err error)
 	if p, err = s.Resolve(os.Getenv, exec.LookPath, runtimes); err != nil {
 		return p, "", "", fmt.Errorf("zero install: %w", err)
 	}
-	cv, gv := openshell.BinVersion(p.CLI), openshell.BinVersion(p.Gateway)
+	cv, gv := binVersion(p.CLI), binVersion(p.Gateway)
 	if warn, err = setup.CheckVersions(cv, gv); err != nil {
 		return p, "", "", fmt.Errorf("zero install: %w", err)
 	}

@@ -20,6 +20,11 @@ fi
 # 0. the host's OpenShell as install recorded it, with its VM driver
 [ -x "$GW" ] && [ -x "$CLI" ] || { echo "no OpenShell recorded; run: sudo zero install" >&2; exit 1; }
 [ -x "$DRV/openshell-driver-vm" ] || { echo "openshell-driver-vm not in $DRV; install it with OpenShell (next to openshell-gateway: PREFIX/libexec/openshell)" >&2; exit 1; }
+# root runs these: owned by root and writable only by root (ADR 0073)
+root_only() { set -- $(stat -Lc '%u %a' "$1"); [ "$1" = 0 ] && [ $(( 0$2 & 022 )) -eq 0 ]; }
+for f in "$GW" "$CLI" "$DRV/openshell-driver-vm"; do
+  root_only "$f" || { echo "$f must be owned by root and writable only by root; install OpenShell owned by root, then run: sudo zero install" >&2; exit 1; }
+done
 
 # 1. gateway config + user unit for the zero user (own name, port, state; shared TLS so the login user's client cert works)
 as "$OU" "$OUID" "$OH" tee "$OH/.config/openshell/gateway-vm.toml" >/dev/null <<TOML

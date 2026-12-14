@@ -178,6 +178,42 @@ func TestResolveConfiguredAndOverride(t *testing.T) {
 	}
 }
 
+func TestResolveConfiguredDriverDir(t *testing.T) {
+	h := newHost(t)
+	h.install(t, "usr/local")
+	h.file(t, "opt/drivers/openshell-driver-podman", "", 0o755)
+	p, err := (&Setup{OpenShell: OpenShell{DriverDir: h.path("opt/drivers")}}).Resolve(noEnv, lookIn(h.path("usr/local/bin")), []string{"podman"})
+	if err != nil || p.DriverDir != h.path("opt/drivers") || p.DriverDirFrom != File {
+		t.Fatalf("got %+v, %v", p, err)
+	}
+	var de *DriverError
+	_, err = (&Setup{OpenShell: OpenShell{DriverDir: h.path("opt/drivers")}}).Resolve(noEnv, lookIn(h.path("usr/local/bin")), []string{"docker"})
+	if !errors.As(err, &de) || len(de.Missing) != 1 || de.Missing[0] != "openshell-driver-docker" {
+		t.Fatalf("missing docker driver: %v", err)
+	}
+}
+
+func TestResolveOverrideRefused(t *testing.T) {
+	h := newHost(t)
+	h.install(t, "usr/local")
+	bad := h.file(t, "home/u/openshell", "", 0o755)
+	h.notRoot[bad] = true
+	for val, want := range map[string]string{
+		"bin/openshell": "ZERO_OPENSHELL_BIN must be an absolute path",
+		bad:             "not owned by root",
+	} {
+		env := func(k string) string {
+			if k == "ZERO_OPENSHELL_BIN" {
+				return val
+			}
+			return ""
+		}
+		if _, err := (&Setup{}).Resolve(env, lookIn(h.path("usr/local/bin")), []string{"podman"}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: got %v, want %q", val, err, want)
+		}
+	}
+}
+
 func TestResolveDriverNextToGateway(t *testing.T) {
 	h := newHost(t)
 	h.file(t, "opt/os/openshell", "", 0o755)
@@ -228,6 +264,27 @@ func TestResolveRefuses(t *testing.T) {
 			}
 			return &Setup{OpenShell: OpenShell{Gateway: link}}
 		}},
+		{"link chain through a place others can write", "writable by others than root", func(t *testing.T, h *host) *Setup {
+			h.install(t, "usr/local")
+			real := h.file(t, "opt/real/openshell-gateway", "", 0o755)
+			mid := h.path("home/u/gw")
+			os.MkdirAll(filepath.Dir(mid), 0o755)
+			h.writable[h.path("home/u")] = true
+			if err := os.Symlink(real, mid); err != nil {
+				t.Fatal(err)
+			}
+			first := h.path("opt/bin/openshell-gateway")
+			os.MkdirAll(filepath.Dir(first), 0o755)
+			if err := os.Symlink(mid, first); err != nil {
+				t.Fatal(err)
+			}
+			return &Setup{OpenShell: OpenShell{Gateway: first}}
+		}},
+		{"configured driver_dir without the driver", "openshell-driver-podman, openshell-driver-docker not found in", func(t *testing.T, h *host) *Setup {
+			h.install(t, "usr/local")
+			os.MkdirAll(h.path("opt/drivers"), 0o755)
+			return &Setup{OpenShell: OpenShell{DriverDir: h.path("opt/drivers")}}
+		}},
 		{"driver missing", "openshell-driver-docker not found in", func(t *testing.T, h *host) *Setup {
 			h.file(t, "usr/local/bin/openshell", "", 0o755)
 			h.file(t, "usr/local/bin/openshell-gateway", "", 0o755)
@@ -261,6 +318,7 @@ func TestCheckVersions(t *testing.T) {
 		{"0.1.12", "0.1.10", "", "differ"},
 		{"0.2.0", "0.2.0", "newer than " + TestedVersion, ""},
 		{"dev", "dev", "", "not a version"},
+		{"", MinVersion, "", "does not report its version"},
 	}
 	for _, c := range cases {
 		warn, err := CheckVersions(c.cli, c.gw)
