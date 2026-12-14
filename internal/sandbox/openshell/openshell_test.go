@@ -24,3 +24,16 @@ func TestRuntimeGateways(t *testing.T) {
 		t.Error("GatewayName does not pin the default")
 	}
 }
+
+func TestParseVersion(t *testing.T) {
+	for in, want := range map[string]string{
+		"openshell 0.1.12\n":             "0.1.12",
+		"openshell-gateway 0.1.12\nmore": "0.1.12",
+		"openshell v0.2.0":               "0.2.0",
+		"":                               "",
+	} {
+		if got := parseVersion(in); got != want {
+			t.Errorf("parseVersion(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

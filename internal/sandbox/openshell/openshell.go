@@ -25,6 +25,31 @@ func For(gw string) Provider {
 	return Provider{Gateway: GatewayName(gw)}
 }
 
+// Bin is the openshell CLI. zero and zero-cp set it from install's record
+// (ADR 0073), so they run the binary install checked.
+var Bin = "openshell"
+
+// BinVersion asks an OpenShell binary (the CLI or the gateway) for its
+// version; empty when it cannot answer within a few seconds.
+func BinVersion(bin string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, bin, "--version").Output()
+	if err != nil {
+		return ""
+	}
+	return parseVersion(string(out))
+}
+
+// parseVersion is the last word of the first line of `--version`.
+func parseVersion(out string) string {
+	f := strings.Fields(strings.SplitN(out, "\n", 2)[0])
+	if len(f) == 0 {
+		return ""
+	}
+	return strings.TrimPrefix(f[len(f)-1], "v")
+}
+
 // args is the argument list of an openshell call against this gateway.
 func (p Provider) args(args ...string) []string {
 	if p.Gateway == "" {
@@ -35,7 +60,7 @@ func (p Provider) args(args ...string) []string {
 
 // sh runs the openshell CLI against this provider's gateway.
 func (p Provider) sh(args ...string) (string, error) {
-	return core.Sh("openshell", p.args(args...)...)
+	return core.Sh(Bin, p.args(args...)...)
 }
 
 // VMGateway is the second OpenShell gateway with the MicroVM driver (E3, ADR 0015).
@@ -78,7 +103,7 @@ func (p Provider) Reachable() bool {
 func (p Provider) ReachableWithin(d time.Duration) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
-	return exec.CommandContext(ctx, "openshell", p.args("gateway", "info")...).Run() == nil
+	return exec.CommandContext(ctx, Bin, p.args("gateway", "info")...).Run() == nil
 }
 
 // ID is the sandbox id the gateway gave the sandbox name.
@@ -257,7 +282,7 @@ func (p Provider) ImportCredentialType(t core.CredentialType) error {
 // BindCredential passes the secret via env lookup, never in argv.
 func (p Provider) BindCredential(id, typ, env, secret string) error {
 	p.sh("provider", "delete", id)
-	cmd := exec.Command("openshell", p.args("provider", "create", "--name", id, "--type", typ, "--credential", env)...)
+	cmd := exec.Command(Bin, p.args("provider", "create", "--name", id, "--type", typ, "--credential", env)...)
 	cmd.Env = append(os.Environ(), env+"="+secret)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("provider create: %v: %s", err, strings.TrimSpace(string(b)))
@@ -278,7 +303,7 @@ func (p Provider) UnbindCredential(id string) { p.sh("provider", "delete", id) }
 
 // RotateCredential passes the secret via env lookup, never in argv.
 func (p Provider) RotateCredential(id, env, secret string) error {
-	cmd := exec.Command("openshell", p.args("provider", "update", id, "--credential", env)...)
+	cmd := exec.Command(Bin, p.args("provider", "update", id, "--credential", env)...)
 	cmd.Env = append(os.Environ(), env+"="+secret)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("provider update: %v: %s", err, strings.TrimSpace(string(b)))

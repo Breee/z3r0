@@ -44,11 +44,11 @@ type Setup struct {
 	OpenShell OpenShell `yaml:"openshell,omitempty"`
 }
 
-// Paths is what install resolved and checked.
+// Paths is what install resolved and checked, and where each came from.
 type Paths struct {
-	CLI       string
-	Gateway   string
-	DriverDir string
+	CLI, CLIFrom             string
+	Gateway, GatewayFrom     string
+	DriverDir, DriverDirFrom string
 }
 
 // stat is os.Stat; tests replace it.
@@ -146,58 +146,61 @@ var Drivers = map[string]string{
 func (s *Setup) Resolve(env func(string) string, look func(string) (string, error), runtimes []string) (Paths, error) {
 	var p Paths
 	var err error
-	if p.CLI, err = pick("openshell", "openshell.cli", env("ZERO_OPENSHELL_BIN"), s.OpenShell.CLI, look,
+	if p.CLI, p.CLIFrom, err = pick("openshell", "openshell.cli", "ZERO_OPENSHELL_BIN", env, s.OpenShell.CLI, look,
 		"install it: uniget install openshell"); err != nil {
 		return p, err
 	}
-	if p.Gateway, err = pick("openshell-gateway", "openshell.gateway", env("ZERO_OPENSHELL_GATEWAY_BIN"), s.OpenShell.Gateway, look,
+	if p.Gateway, p.GatewayFrom, err = pick("openshell-gateway", "openshell.gateway", "ZERO_OPENSHELL_GATEWAY_BIN", env, s.OpenShell.Gateway, look,
 		"install it with its drivers (C67): the OpenShell package or release tarballs"); err != nil {
 		return p, err
 	}
-	if p.DriverDir, err = driverDir(s.OpenShell.DriverDir, p.Gateway, runtimes); err != nil {
+	if p.DriverDir, p.DriverDirFrom, err = driverDir(s.OpenShell.DriverDir, p.Gateway, runtimes); err != nil {
 		return p, err
 	}
 	return p, nil
 }
 
-func pick(name, key, override, configured string, look func(string) (string, error), install string) (string, error) {
-	path := override
+// pick returns the path and where it came from: the override variable, the
+// setup file or PATH.
+func pick(name, key, envKey string, env func(string) string, configured string, look func(string) (string, error), install string) (string, string, error) {
+	path, from := env(envKey), envKey
 	if path == "" {
-		path = configured
+		path, from = configured, File
 	}
 	if path == "" {
 		found, err := look(name)
 		if err != nil {
-			return "", fmt.Errorf("%s not found; %s, or set %s in %s", name, install, key, File)
+			return "", "", fmt.Errorf("%s not found; %s, or set %s in %s", name, install, key, File)
 		}
-		path = found
+		path, from = found, "PATH"
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	fi, err := stat(abs)
 	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 == 0 {
-		return "", fmt.Errorf("%s: %s is not an executable file; %s, or set %s in %s", name, abs, install, key, File)
+		return "", "", fmt.Errorf("%s: %s is not an executable file; %s, or set %s in %s", name, abs, install, key, File)
 	}
 	if err := trusted(abs); err != nil {
-		return "", fmt.Errorf("%s: %w; install it owned by root, or set %s in %s", name, err, key, File)
+		return "", "", fmt.Errorf("%s: %w; install it owned by root, or set %s in %s", name, err, key, File)
 	}
-	return abs, nil
+	return abs, from, nil
 }
 
 // driverDir is the configured directory, else the first one that holds every
 // needed driver: <gateway dir>/../libexec/openshell, <gateway dir>,
 // /usr/libexec/openshell, /usr/local/libexec/openshell.
-func driverDir(configured, gateway string, runtimes []string) (string, error) {
+func driverDir(configured, gateway string, runtimes []string) (string, string, error) {
 	var need []string
 	for _, rt := range runtimes {
 		if d, ok := Drivers[rt]; ok && !slices.Contains(need, d) {
 			need = append(need, d)
 		}
 	}
-	dirs := []string{configured}
+	dirs, from := []string{configured}, File
 	if configured == "" {
+		from = "found next to the gateway"
 		gd := filepath.Dir(gateway)
 		dirs = []string{filepath.Join(filepath.Dir(gd), "libexec", "openshell"), gd, "/usr/libexec/openshell", "/usr/local/libexec/openshell"}
 	}
@@ -205,13 +208,13 @@ func driverDir(configured, gateway string, runtimes []string) (string, error) {
 		if holds(d, need) {
 			for _, n := range need {
 				if err := trusted(filepath.Join(d, n)); err != nil {
-					return "", fmt.Errorf("%s: %w; install it owned by root, or set openshell.driver_dir in %s", n, err, File)
+					return "", "", fmt.Errorf("%s: %w; install it owned by root, or set openshell.driver_dir in %s", n, err, File)
 				}
 			}
-			return d, nil
+			return d, from, nil
 		}
 	}
-	return "", fmt.Errorf("%s not found in %s; install the OpenShell drivers next to openshell-gateway (PREFIX/libexec/openshell), or set openshell.driver_dir in %s",
+	return "", "", fmt.Errorf("%s not found in %s; install the OpenShell drivers next to openshell-gateway (PREFIX/libexec/openshell), or set openshell.driver_dir in %s",
 		strings.Join(need, ", "), strings.Join(dirs, ", "), File)
 }
 
@@ -223,16 +226,6 @@ func holds(dir string, names []string) bool {
 		}
 	}
 	return true
-}
-
-// Version is the version from `openshell --version` or
-// `openshell-gateway --version`: the last word of the first line.
-func Version(out string) string {
-	f := strings.Fields(strings.SplitN(out, "\n", 2)[0])
-	if len(f) == 0 {
-		return ""
-	}
-	return strings.TrimPrefix(f[len(f)-1], "v")
 }
 
 // CheckVersions refuses a CLI and gateway that differ or are older than
@@ -282,7 +275,8 @@ func compare(a, b string) (int, error) {
 
 // WritePaths records what install resolved; it replaces the file at once.
 func WritePaths(file string, p Paths) error {
-	body := fmt.Sprintf("cli=%s\ngateway=%s\ndriver_dir=%s\n", p.CLI, p.Gateway, p.DriverDir)
+	body := fmt.Sprintf("cli=%s\ncli_from=%s\ngateway=%s\ngateway_from=%s\ndriver_dir=%s\ndriver_dir_from=%s\n",
+		p.CLI, p.CLIFrom, p.Gateway, p.GatewayFrom, p.DriverDir, p.DriverDirFrom)
 	tmp := file + ".tmp"
 	if err := os.WriteFile(tmp, []byte(body), 0o644); err != nil {
 		return err
@@ -308,11 +302,26 @@ func ReadPaths(file string) (Paths, error) {
 		switch k {
 		case "cli":
 			p.CLI = v
+		case "cli_from":
+			p.CLIFrom = v
 		case "gateway":
 			p.Gateway = v
+		case "gateway_from":
+			p.GatewayFrom = v
 		case "driver_dir":
 			p.DriverDir = v
+		case "driver_dir_from":
+			p.DriverDirFrom = v
 		}
 	}
 	return p, nil
+}
+
+// CLI is the openshell CLI install recorded, or "openshell" from PATH when
+// there is no record yet.
+func CLI() string {
+	if p, err := ReadPaths(PathsFile); err == nil && p.CLI != "" {
+		return p.CLI
+	}
+	return "openshell"
 }

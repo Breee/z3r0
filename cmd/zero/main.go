@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/Breee/z3r0/internal/install"
+	"github.com/Breee/z3r0/internal/sandbox/openshell"
+	"github.com/Breee/z3r0/internal/setup"
 	"github.com/Breee/z3r0/internal/zero"
 )
 
@@ -87,6 +89,7 @@ func usage(out *os.File) {
 }
 
 func main() {
+	openshell.Bin = setup.CLI()
 	if len(os.Args) < 2 && zero.Interactive() {
 		refuseRootScreen()
 		exe, err := os.Executable()

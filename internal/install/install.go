@@ -1,7 +1,6 @@
 package install
 
 import (
-	"context"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -10,11 +9,11 @@ import (
 	osuser "os/user"
 	"regexp"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/sandbox/openshell"
 	"github.com/Breee/z3r0/internal/setup"
 )
 
@@ -159,23 +158,11 @@ func resolve(runtimes []string) (p setup.Paths, version, warn string, err error)
 	if p, err = s.Resolve(os.Getenv, exec.LookPath, runtimes); err != nil {
 		return p, "", "", fmt.Errorf("zero install: %w", err)
 	}
-	cv, gv := binVersion(p.CLI), binVersion(p.Gateway)
+	cv, gv := openshell.BinVersion(p.CLI), openshell.BinVersion(p.Gateway)
 	if warn, err = setup.CheckVersions(cv, gv); err != nil {
 		return p, "", "", fmt.Errorf("zero install: %w", err)
 	}
 	return p, cv, warn, nil
-}
-
-// binVersion asks an OpenShell binary for its version; empty when it cannot
-// answer quickly.
-func binVersion(bin string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "--version").Output()
-	if err != nil {
-		return ""
-	}
-	return setup.Version(string(out))
 }
 
 // userName is what install accepts as a name for the system user.
