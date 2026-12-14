@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/setup"
 )
 
 //go:embed install.sh
@@ -95,6 +96,11 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 	if user != "" && !usableUser(user, lu) {
 		return fmt.Errorf("zero install: %s is not a usable user name", user)
 	}
+	// OpenShell is the host's (ADR 0073): check it before the question and
+	// before anything changes.
+	if _, _, _, err := resolve(runtimes); err != nil {
+		return err
+	}
 	if len(runtimes) == 0 {
 		if _, err := os.Stat("/var/lib/zero/runtimes"); errors.Is(err, os.ErrNotExist) {
 			if screen {
@@ -117,12 +123,59 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 	if err != nil {
 		return err
 	}
+	rts := runtimes
+	if len(rts) == 0 {
+		rts = core.ReadRuntimes(core.RuntimesFile)
+	}
+	paths, version, warn, err := resolve(rts)
+	if err != nil {
+		return err
+	}
+	if warn != "" {
+		fmt.Fprintf(os.Stderr, "zero install: warning: %s\n", warn)
+	}
 	cmd := exec.Command("sh", "-s", lu, exe, strings.Join(runtimes, " "), user, identity)
 	cmd.Stdin = strings.NewReader(installScript)
+	cmd.Env = append(os.Environ(), "ZERO_CLI="+paths.CLI, "ZERO_GATEWAY="+paths.Gateway,
+		"ZERO_DRIVER_DIR="+paths.DriverDir, "ZERO_OPENSHELL_VERSION="+version)
 	if screen {
-		return installScreen(cmd, lu, exe)
+		err = installScreen(cmd, lu, exe)
+	} else {
+		err = installPlain(cmd)
 	}
-	return installPlain(cmd)
+	if err != nil {
+		return err
+	}
+	return setup.WritePaths(setup.PathsFile, paths)
+}
+
+// resolve finds and checks the host's OpenShell for these runtimes (ADR 0073)
+// and returns its version, plus a warning when it is newer than tested.
+func resolve(runtimes []string) (p setup.Paths, version, warn string, err error) {
+	s, err := setup.Load(setup.File)
+	if err != nil {
+		return p, "", "", fmt.Errorf("zero install: %w", err)
+	}
+	if p, err = s.Resolve(os.Getenv, exec.LookPath, runtimes); err != nil {
+		return p, "", "", fmt.Errorf("zero install: %w", err)
+	}
+	cv, gv := binVersion(p.CLI), binVersion(p.Gateway)
+	if warn, err = setup.CheckVersions(cv, gv); err != nil {
+		return p, "", "", fmt.Errorf("zero install: %w", err)
+	}
+	return p, cv, warn, nil
+}
+
+// binVersion asks an OpenShell binary for its version; empty when it cannot
+// answer quickly.
+func binVersion(bin string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, bin, "--version").Output()
+	if err != nil {
+		return ""
+	}
+	return setup.Version(string(out))
 }
 
 // userName is what install accepts as a name for the system user.
@@ -168,7 +221,9 @@ func ask() ([]string, error) {
 		return nil, fmt.Errorf("no container tool found; install podman or rootless Docker, or choose one: sudo zero install --podman, sudo zero install --docker-rootless or sudo zero install --docker")
 	}
 	m := newAsk(list, 0, 0)
-	m.version = openShellVersion()
+	if _, v, _, err := resolve(nil); err == nil {
+		m.version = askClip(v, 16)
+	}
 	res, err := tea.NewProgram(m).Run()
 	if err != nil {
 		return nil, err
@@ -178,23 +233,4 @@ func ask() ([]string, error) {
 		return nil, errors.New("stopped; nothing changed")
 	}
 	return a.Selected(), nil
-}
-
-// openShellVersion is the installed client's version, or empty when it cannot
-// be asked for quickly.
-func openShellVersion() string {
-	if _, err := exec.LookPath("openshell"); err != nil {
-		return ""
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "openshell", "--version").CombinedOutput()
-	if err != nil {
-		return ""
-	}
-	fields := strings.Fields(strings.SplitN(string(out), "\n", 2)[0])
-	if len(fields) == 0 {
-		return ""
-	}
-	return askClip(fields[len(fields)-1], 16)
 }

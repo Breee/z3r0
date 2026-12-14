@@ -52,12 +52,12 @@ func progressKey(m progressModel, k rune) (progressModel, bool) {
 func TestProgressSteps(t *testing.T) {
 	m := newProgress(80, 24)
 	m = progressAt(m, 0)
-	m = progressStepMsg(m, "Downloading OpenShell (the program that runs the sandboxes)")
+	m = progressStepMsg(m, "Checking this computer")
 	m = progressAt(m, 2*time.Second)
 	m = progressStepMsg(m, "Creating a service user for zero (keeps sandboxes out of your files)")
 	m = progressAt(m, 5*time.Second)
 	out := progressPlain(m)
-	if !strings.Contains(out, "✓ Downloading OpenShell (the program that runs the sandboxes) 2s") {
+	if !strings.Contains(out, "✓ Checking this computer 2s") {
 		t.Errorf("finished step not ticked with its seconds:\n%s", out)
 	}
 	if !strings.Contains(out, "Creating a service user for zero (keeps sandboxes out of your files) 3s") {
@@ -241,7 +241,7 @@ func TestMarker(t *testing.T) {
 	for _, c := range []struct{ in, kind, text string }{
 		{"::step Setting up Podman", "step", "Setting up Podman"},
 		{"::done zero is set up. Sandboxes run in Podman.", "done", "zero is set up. Sandboxes run in Podman."},
-		{"zero install: done (gateways as zero: openshell, OpenShell 0.1.10). Next: zero doctor", "", "zero install: done (gateways as zero: openshell, OpenShell 0.1.10). Next: zero doctor"},
+		{"zero install: done (gateways as zero: openshell, OpenShell 0.1.12). Next: zero doctor", "", "zero install: done (gateways as zero: openshell, OpenShell 0.1.12). Next: zero doctor"},
 	} {
 		kind, text := marker(c.in)
 		if kind != c.kind || text != c.text {
@@ -265,7 +265,7 @@ func TestPlainWriter(t *testing.T) {
 
 func TestScriptMarkers(t *testing.T) {
 	for _, want := range []string{
-		`step "Downloading OpenShell (the program that runs the sandboxes)"`,
+		`step "Checking this computer"`,
 		`step "Creating a service user for zero (keeps sandboxes out of your files)"`,
 		`step "Setting up $(rt_name "$rt")"`,
 		`step "Starting the sandbox service for $(rt_name "$rt")"`,

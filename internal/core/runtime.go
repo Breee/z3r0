@@ -2,6 +2,7 @@ package core
 
 import (
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -14,6 +15,26 @@ const DefaultRuntime = "podman"
 
 // SystemUserFile is where install records the name of the user it created.
 var SystemUserFile = "/var/lib/zero/user"
+
+// RuntimesFile is written by `zero install`, one runtime name per line.
+const RuntimesFile = "/var/lib/zero/runtimes"
+
+// ReadRuntimes reads a runtimes record in the order install wrote it; unknown
+// names and repeats are left out. A missing or empty file is none.
+func ReadRuntimes(file string) []string {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(string(b), "\n") {
+		rt := strings.TrimSpace(line)
+		if slices.Contains(Runtimes, rt) && !slices.Contains(out, rt) {
+			out = append(out, rt)
+		}
+	}
+	return out
+}
 
 // SystemUser is the dedicated Unix user zero install creates for the gateways;
 // the name can be chosen at install (ADR 0064).
