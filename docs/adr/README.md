@@ -74,3 +74,5 @@ MADR format. One file per decision: `NNNN-<slug>.md`, front matter `status`, `da
 | [70](0070-git-fetch-and-push-through-the-gate-with-the-identity-part.md) | 2026-11-30 | With the identity part on, git fetch and push go through the gate, which holds the forge token | Z-INV-1, Z-INV-2, Z-INV-4, Z-INV-6 |
 | [72](0072-own-litellm-endpoint-behind-the-model-proxy.md) | 2026-12-02 | The user's own LiteLLM is an endpoint behind zero's model proxy: global config, key command, one entry per model | Z-INV-1, Z-INV-4 |
 | [71](0071-the-screen-is-the-main-interface.md) | 2026-12-08 | The screen is the main interface for managing workspaces (amends 59) | Z-INV-1 |
+| [73](0073-openshell-and-spire-are-external-dependencies-host-setup-is-declarative-config.md) | 2026-12-14 | OpenShell and SPIRE are external dependencies; host setup is a root-owned declarative file /etc/zero/setup.yaml (supersedes the pin of 63, amends 61, 68) | Z-OS-3, Z-INV-1 |
+| [74](0074-workspaces-in-own-files-config-written-with-comments.md) | 2026-12-14 | Workspaces may live in their own files; zero writes config with comments and keeps the user's (amends 49, 71) | Z-INV-1 |
