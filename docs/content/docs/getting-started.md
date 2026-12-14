@@ -10,7 +10,8 @@ This page takes a computer from nothing to a running agent sandbox. Each step sa
 
 | Tool | Why |
 |---|---|
-| Linux on x86_64 with systemd | the installer pins OpenShell binaries for this platform |
+| Linux on x86_64 with systemd | the sandbox services are systemd units; the identity part is pinned for x86_64 |
+| OpenShell 0.1.12 or newer: `openshell`, `openshell-gateway` and a driver per container tool | runs the sandboxes. You install it, owned by root; zero does not. For example `uniget install openshell` (the gateway and drivers are not in uniget yet, [C67](https://github.com/Breee/z3r0/blob/main/ai-docs/caveats.md)) or the OpenShell `.deb`/`.rpm` from its [releases](https://github.com/ai-openshell/openshell/releases) |
 | `podman`, `newuidmap`, `newgidmap`, `curl` | the sandboxes run in containers. On Debian or Ubuntu: `apt install podman uidmap passt curl` |
 | Docker (optional) | see [Container tools](#container-tools) |
 | `go` 1.26 and `make` | to build zero |
@@ -47,7 +48,7 @@ On a first install on a terminal, setup asks which container tools to set up. A 
 
 Setup does six things:
 
-1. downloads the pinned OpenShell release (the program that runs the sandboxes) and checks its checksum
+1. checks your OpenShell before it changes anything: the CLI, the gateway and a driver per chosen container tool must be owned by root and 0.1.12 or newer. It finds them on `PATH` and next to the gateway; `/etc/zero/setup.yaml` can name other places. If something is missing, setup stops with one line that says what to install
 2. creates the service user `zero`. The sandbox services and container tools run under this user, not under your login. If the name is taken, `sudo zero install --user NAME` uses another one.
 3. sets up each chosen container tool. For podman this includes a list of allowed base systems and the podman socket. Each tool gets one sandbox service.
 4. starts the sandbox services and creates `/var/lib/zero/input`, where input directories are handed over

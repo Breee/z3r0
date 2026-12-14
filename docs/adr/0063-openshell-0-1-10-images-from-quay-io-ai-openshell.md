@@ -7,6 +7,8 @@ requirements: [Z-OS-3]
 
 # 0063 — OpenShell 0.1.10; its images come from quay.io/ai-openshell
 
+Decision 1 and 3 (pin and download, upgrade through `sudo zero install`) superseded by 0073: OpenShell is the host's. Decision 2 (the image allowlist) stays.
+
 ## Context
 
 zero pins OpenShell (binaries by sha256, caveat C41). The pin was 0.1.8. Since 0.1.10 OpenShell publishes its supervisor and sandbox images to `quay.io/ai-openshell`, and the gateway's default images point there. Under podman, zero's install writes an image allowlist for the `openshell` user (default reject); it did not list that registry.

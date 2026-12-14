@@ -1,29 +1,25 @@
 #!/bin/sh
 # Add a second OpenShell gateway `openshell-vm` (MicroVM driver) next to the podman one (F16 step 1, D15).
 # Usage: sudo scripts/gateway-vm.sh <login-user>      remove: sudo scripts/gateway-vm.sh <login-user> --remove
-# Prereq: sudo zero install done (pinned OpenShell in $LIB); zero in group kvm.
+# Prereq: sudo zero install done (it records the host's OpenShell, ADR 0073) and
+# openshell-driver-vm in its driver directory; zero in group kvm.
 set -eu
 LU="$1"; PORT=17671; cd /
 OU=$(cat /var/lib/zero/user 2>/dev/null || echo zero); OU=${OU:-zero}
-VER=0.1.10; LIB=/usr/local/lib/zero/openshell-$VER
-DRV_SHA=0518338eb001ea8592c2700d657a2bdd73b2849e9f1ef63ca211b2e205585e67
+rec() { sed -n "s/^$1=//p" /var/lib/zero/paths 2>/dev/null; }
+CLI=$(rec cli); GW=$(rec gateway); DRV=$(rec driver_dir)
 LUID=$(id -u "$LU"); OUID=$(id -u "$OU"); OH=$(getent passwd "$OU" | cut -d: -f6); LH=$(getent passwd "$LU" | cut -d: -f6)
 as() { u=$1; id=$2; h=$3; shift 3; sudo -u "$u" env HOME="$h" XDG_RUNTIME_DIR=/run/user/$id XDG_CONFIG_HOME="$h/.config" "$@"; }
 
 if [ "${2:-}" = "--remove" ]; then
   as "$OU" "$OUID" "$OH" systemctl --user disable --now openshell-gateway-vm.service || true
-  as "$LU" "$LUID" "$LH" openshell gateway remove openshell-vm || true
+  as "$LU" "$LUID" "$LH" "${CLI:-openshell}" gateway remove openshell-vm || true
   echo "removed openshell-vm (state kept in $OH/.local/state/openshell-vm)"; exit 0
 fi
 
-# 0. pinned VM driver next to the pinned gateway (sha256 from release checksums)
-[ -x "$LIB/openshell-gateway" ] || { echo "run sudo zero install first" >&2; exit 1; }
-if [ ! -x "$LIB/openshell-driver-vm" ]; then
-  T=$(mktemp -d); F=openshell-driver-vm-x86_64-unknown-linux-gnu.tar.gz
-  curl -fsSL -o "$T/$F" "https://github.com/ai-openshell/openshell/releases/download/v$VER/$F"
-  echo "$DRV_SHA  $T/$F" | sha256sum -c >/dev/null
-  tar -xzf "$T/$F" -C "$T"; install -m 755 "$T/openshell-driver-vm" "$LIB/openshell-driver-vm"; rm -rf "$T"
-fi
+# 0. the host's OpenShell as install recorded it, with its VM driver
+[ -x "$GW" ] && [ -x "$CLI" ] || { echo "no OpenShell recorded; run: sudo zero install" >&2; exit 1; }
+[ -x "$DRV/openshell-driver-vm" ] || { echo "openshell-driver-vm not in $DRV; install it with OpenShell (next to openshell-gateway: PREFIX/libexec/openshell)" >&2; exit 1; }
 
 # 1. gateway config + user unit for the zero user (own name, port, state; shared TLS so the login user's client cert works)
 as "$OU" "$OUID" "$OH" tee "$OH/.config/openshell/gateway-vm.toml" >/dev/null <<TOML
@@ -32,10 +28,10 @@ version = 2
 
 [openshell.gateway]
 compute_driver = "vm"
+driver_dir = "$DRV"
 policy_validation_failure_mode = "fail_closed"
 
 [openshell.drivers.vm]
-driver_dir = "$LIB"
 vcpus = 2
 mem_mib = 2048
 overlay_disk_mib = 4096
@@ -54,8 +50,8 @@ Environment=OPENSHELL_GATEWAY_CONFIG=%E/openshell/gateway-vm.toml
 Environment=OPENSHELL_GATEWAY_NAME=openshell-vm
 Environment=OPENSHELL_SERVER_PORT=$PORT
 Environment=OPENSHELL_TELEMETRY_ENABLED=false
-ExecStartPre=$LIB/openshell-gateway config preflight
-ExecStart=$LIB/openshell-gateway
+ExecStartPre=$GW config preflight
+ExecStart=$GW
 Restart=on-failure
 RestartSec=5s
 PrivateTmp=true
@@ -72,7 +68,9 @@ as "$OU" "$OUID" "$OH" systemctl --user is-active openshell-gateway-vm.service
 # 2. register for the login user (same client cert as gateway `openshell`)
 G="$LH/.config/openshell/gateways"; M="$G/openshell-vm/mtls"
 rm -rf "$G/openshell-vm"
-as "$LU" "$LUID" "$LH" openshell gateway add --local --name openshell-vm "https://127.0.0.1:$PORT"
+# The certificates first: `gateway add --local` needs them (PoC 47).
+sudo -u "$LU" mkdir -p -m 700 "$M"
 for f in ca.crt tls.crt tls.key; do install -o "$LU" -g "$LU" -m 600 "$G/openshell/mtls/$f" "$M/$f"; done
-as "$LU" "$LUID" "$LH" openshell gateway list
+as "$LU" "$LUID" "$LH" "$CLI" gateway add --local --name openshell-vm "https://127.0.0.1:$PORT"
+as "$LU" "$LUID" "$LH" "$CLI" gateway list
 echo "done: gateway openshell-vm on :$PORT; use: openshell -g openshell-vm ..."
