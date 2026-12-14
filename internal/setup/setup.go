@@ -1,0 +1,318 @@
+// Package setup is zero's host setup (ADR 0073): the root-owned file
+// /etc/zero/setup.yaml that install reads, and the record of what install
+// resolved, /var/lib/zero/paths, that everything else reads. Only root
+// decides what root and the service user run (P3), so a path counts only if
+// root owns it and its directories and nobody else can write them.
+package setup
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"go.yaml.in/yaml/v3"
+)
+
+const (
+	File      = "/etc/zero/setup.yaml"
+	PathsFile = "/var/lib/zero/paths"
+
+	// MinVersion is the oldest OpenShell zero runs with: separate driver
+	// binaries and `gateway add` after the certificates (PoC 47).
+	MinVersion = "0.1.12"
+	// TestedVersion is the newest OpenShell zero was checked with; newer
+	// ones get a warning, not a refusal.
+	TestedVersion = "0.1.12"
+)
+
+// OpenShell names the OpenShell binaries; empty means found on PATH or next
+// to the gateway.
+type OpenShell struct {
+	CLI       string `yaml:"cli,omitempty"`
+	Gateway   string `yaml:"gateway,omitempty"`
+	DriverDir string `yaml:"driver_dir,omitempty"`
+}
+
+type Setup struct {
+	OpenShell OpenShell `yaml:"openshell,omitempty"`
+}
+
+// Paths is what install resolved and checked.
+type Paths struct {
+	CLI       string
+	Gateway   string
+	DriverDir string
+}
+
+// stat is os.Stat; tests replace it.
+var stat = os.Stat
+
+// Load reads the setup file. A missing file is the default setup.
+func Load(file string) (*Setup, error) {
+	s := &Setup{}
+	b, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := trusted(file); err != nil {
+		return nil, fmt.Errorf("%w; fix: sudo chown root:root %s && sudo chmod 644 %s", err, file, file)
+	}
+	if len(bytes.TrimSpace(b)) == 0 {
+		return s, nil
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	if err := dec.Decode(s); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	for _, p := range []struct{ key, val string }{
+		{"openshell.cli", s.OpenShell.CLI},
+		{"openshell.gateway", s.OpenShell.Gateway},
+		{"openshell.driver_dir", s.OpenShell.DriverDir},
+	} {
+		if p.val != "" && !filepath.IsAbs(p.val) {
+			return nil, fmt.Errorf("%s: %s must be an absolute path, got %q", file, p.key, p.val)
+		}
+	}
+	return s, nil
+}
+
+// trusted refuses a path unless root owns it and every directory above it and
+// none of them is writable by group or others. Symbolic links are followed;
+// the directories of the link and of its target are checked.
+func trusted(path string) error {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, p := range []string{path, real} {
+		for d := p; ; d = filepath.Dir(d) {
+			if !seen[d] {
+				seen[d] = true
+				if err := rootOnly(d); err != nil {
+					return err
+				}
+			}
+			if d == "/" || d == "." {
+				break
+			}
+		}
+	}
+	return nil
+}
+
+// rootOnly refuses a file or directory not owned by root or writable by group
+// or others; a sticky directory like /tmp is refused too, since others may
+// still place files there.
+func rootOnly(p string) error {
+	fi, err := stat(p)
+	if err != nil {
+		return err
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return fmt.Errorf("%s: cannot read its owner", p)
+	}
+	if st.Uid != 0 {
+		return fmt.Errorf("%s is not owned by root", p)
+	}
+	if fi.Mode().Perm()&0o022 != 0 {
+		return fmt.Errorf("%s is writable by others than root", p)
+	}
+	return nil
+}
+
+// Drivers maps a runtime to the OpenShell driver it needs.
+var Drivers = map[string]string{
+	"podman":          "openshell-driver-podman",
+	"docker-rootless": "openshell-driver-docker",
+	"docker":          "openshell-driver-docker",
+}
+
+// Resolve finds and checks the binaries for the given runtimes: an explicit
+// override (env), then the setup file, then PATH; drivers in driver_dir, else
+// next to the gateway.
+func (s *Setup) Resolve(env func(string) string, look func(string) (string, error), runtimes []string) (Paths, error) {
+	var p Paths
+	var err error
+	if p.CLI, err = pick("openshell", "openshell.cli", env("ZERO_OPENSHELL_BIN"), s.OpenShell.CLI, look,
+		"install it: uniget install openshell"); err != nil {
+		return p, err
+	}
+	if p.Gateway, err = pick("openshell-gateway", "openshell.gateway", env("ZERO_OPENSHELL_GATEWAY_BIN"), s.OpenShell.Gateway, look,
+		"install it with its drivers (C67): the OpenShell package or release tarballs"); err != nil {
+		return p, err
+	}
+	if p.DriverDir, err = driverDir(s.OpenShell.DriverDir, p.Gateway, runtimes); err != nil {
+		return p, err
+	}
+	return p, nil
+}
+
+func pick(name, key, override, configured string, look func(string) (string, error), install string) (string, error) {
+	path := override
+	if path == "" {
+		path = configured
+	}
+	if path == "" {
+		found, err := look(name)
+		if err != nil {
+			return "", fmt.Errorf("%s not found; %s, or set %s in %s", name, install, key, File)
+		}
+		path = found
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	fi, err := stat(abs)
+	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 == 0 {
+		return "", fmt.Errorf("%s: %s is not an executable file; %s, or set %s in %s", name, abs, install, key, File)
+	}
+	if err := trusted(abs); err != nil {
+		return "", fmt.Errorf("%s: %w; install it owned by root, or set %s in %s", name, err, key, File)
+	}
+	return abs, nil
+}
+
+// driverDir is the configured directory, else the first one that holds every
+// needed driver: <gateway dir>/../libexec/openshell, <gateway dir>,
+// /usr/libexec/openshell, /usr/local/libexec/openshell.
+func driverDir(configured, gateway string, runtimes []string) (string, error) {
+	var need []string
+	for _, rt := range runtimes {
+		if d, ok := Drivers[rt]; ok && !slices.Contains(need, d) {
+			need = append(need, d)
+		}
+	}
+	dirs := []string{configured}
+	if configured == "" {
+		gd := filepath.Dir(gateway)
+		dirs = []string{filepath.Join(filepath.Dir(gd), "libexec", "openshell"), gd, "/usr/libexec/openshell", "/usr/local/libexec/openshell"}
+	}
+	for _, d := range dirs {
+		if holds(d, need) {
+			for _, n := range need {
+				if err := trusted(filepath.Join(d, n)); err != nil {
+					return "", fmt.Errorf("%s: %w; install it owned by root, or set openshell.driver_dir in %s", n, err, File)
+				}
+			}
+			return d, nil
+		}
+	}
+	return "", fmt.Errorf("%s not found in %s; install the OpenShell drivers next to openshell-gateway (PREFIX/libexec/openshell), or set openshell.driver_dir in %s",
+		strings.Join(need, ", "), strings.Join(dirs, ", "), File)
+}
+
+func holds(dir string, names []string) bool {
+	for _, n := range names {
+		fi, err := stat(filepath.Join(dir, n))
+		if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// Version is the version from `openshell --version` or
+// `openshell-gateway --version`: the last word of the first line.
+func Version(out string) string {
+	f := strings.Fields(strings.SplitN(out, "\n", 2)[0])
+	if len(f) == 0 {
+		return ""
+	}
+	return strings.TrimPrefix(f[len(f)-1], "v")
+}
+
+// CheckVersions refuses a CLI and gateway that differ or are older than
+// MinVersion; a version newer than TestedVersion is a warning.
+func CheckVersions(cli, gateway string) (warning string, err error) {
+	if cli != gateway {
+		return "", fmt.Errorf("openshell %s and openshell-gateway %s differ; install both from the same OpenShell release", cli, gateway)
+	}
+	c, err := compare(cli, MinVersion)
+	if err != nil {
+		return "", fmt.Errorf("openshell version %q: %w", cli, err)
+	}
+	if c < 0 {
+		return "", fmt.Errorf("OpenShell %s is older than %s, the oldest zero runs with; update it: uniget install openshell", cli, MinVersion)
+	}
+	if c, _ := compare(cli, TestedVersion); c > 0 {
+		return fmt.Sprintf("OpenShell %s is newer than %s, the newest zero was tested with", cli, TestedVersion), nil
+	}
+	return "", nil
+}
+
+// compare compares dotted numeric versions.
+func compare(a, b string) (int, error) {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < max(len(pa), len(pb)); i++ {
+		var x, y int
+		var err error
+		if i < len(pa) {
+			if x, err = strconv.Atoi(pa[i]); err != nil {
+				return 0, fmt.Errorf("not a version")
+			}
+		}
+		if i < len(pb) {
+			if y, err = strconv.Atoi(pb[i]); err != nil {
+				return 0, fmt.Errorf("not a version")
+			}
+		}
+		if x != y {
+			if x < y {
+				return -1, nil
+			}
+			return 1, nil
+		}
+	}
+	return 0, nil
+}
+
+// WritePaths records what install resolved; it replaces the file at once.
+func WritePaths(file string, p Paths) error {
+	body := fmt.Sprintf("cli=%s\ngateway=%s\ndriver_dir=%s\n", p.CLI, p.Gateway, p.DriverDir)
+	tmp := file + ".tmp"
+	if err := os.WriteFile(tmp, []byte(body), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, file)
+}
+
+// ReadPaths reads the record. A missing record is empty Paths.
+func ReadPaths(file string) (Paths, error) {
+	var p Paths
+	b, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return p, nil
+	}
+	if err != nil {
+		return p, err
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		k, v, ok := strings.Cut(l, "=")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "cli":
+			p.CLI = v
+		case "gateway":
+			p.Gateway = v
+		case "driver_dir":
+			p.DriverDir = v
+		}
+	}
+	return p, nil
+}
