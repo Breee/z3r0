@@ -159,15 +159,15 @@ Rules for tests:
 - `zero doctor` — host checks, one line each with the fix named.
 - Never change `OPENSHELL_GATEWAY` by hand to get around an error: find the call that used the wrong gateway (section 5, rule G1).
 
-## 5. Rules for code
+## 5. Principles and rules for code
 
 Principles first. People use zero every day; each issue's GOOD is checked against these:
 
-- **P1 — standards and best practice.** Use the platform's and the tool's convention before inventing one: system settings in `/etc`, state in `/var/lib`, user settings in XDG, services as systemd units, third-party tools from a package manager.
+- **P1 — standards and best practice.** Use the platform's and the tool's convention before inventing one: system settings in `/etc`, state in `/var/lib`, user settings in XDG, services as systemd units, third-party tools from a package manager (exception until #222: install still downloads OpenShell and SPIRE).
 - **P2 — modular.** One job per package and per function; the CLI, the screen and install call the same code (G4). One way to set a thing; a second way needs a reason in an ADR.
-- **P3 — secure by design.** Least privilege. Only root decides what root or the service user runs: such paths come from root-owned files and are refused when others can write them. Fail closed (G6).
-- **P4 — easy to use.** The default works with no configuration. Daily commands do not change for a setup option. Every error is one line naming the fix (G7).
-- **P5 — simple to understand.** `zero doctor` shows the effective setup and where each value came from. One concept per word; no option whose effect needs the source to explain.
+- **P3 — secure by design.** Least privilege. Only root decides what root or the service user runs: such paths come from root-owned files and are refused when others can write them. Fail closed (G6, one documented exception).
+- **P4 — easy to use.** The default works with no configuration. Daily commands do not change for a setup option. Every error says the command that fixes it (G7).
+- **P5 — simple to understand.** `zero doctor` shows the effective setup and where each value came from (target of #222). One concept per word; no option whose effect needs the source to explain.
 
 These rules come from bugs we hit. Follow them.
 
