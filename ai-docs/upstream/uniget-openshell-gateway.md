@@ -1,7 +1,7 @@
 # uniget: package openshell-gateway (the sandbox daemon)
 
 - Project: uniget-org/tools (package `openshell`); issues tracked in uniget-org/backlog
-- Reported: 2026-12-14 — https://gitlab.com/uniget-org/backlog/-/issues/189 (uniget-org/backlog#189)
+- Reported: 2026-12-14 — https://gitlab.com/uniget-org/backlog/-/issues/189 (uniget-org/backlog#189); updated 2026-12-14: drivers needed too (OpenShell 0.1.11+, PoC 47)
 - zero caveat: C67
 - Seen with: uniget v0.30.1, openshell package 0.1.12 (CLI-only)
 
@@ -52,3 +52,7 @@ package never references.
 - zero's install then reduces to resolving `openshell-gateway` from
   PATH (optionally overridden by config) instead of pinning and downloading a
   tarball itself.
+
+## Update 2026-12-14 (PoC 47): drivers
+
+Since OpenShell 0.1.11 the compute drivers are separate binaries (`openshell-driver-{podman,docker,vm}`) the gateway launches; it finds them next to itself, in `/usr/local/libexec{,/openshell}`, `/usr/libexec/openshell`, `~/.local/libexec/openshell` or `driver_dir`. A uniget package should install them to `${prefix}/libexec/openshell/` (as the official `.deb` does under `/usr`). Posted as a comment on uniget-org/backlog#189.

@@ -40,6 +40,7 @@ zero's own job at install stays: system user, subuids and linger, gateway units 
    openshell:
      cli: /usr/local/bin/openshell              # absent: PATH
      gateway: /usr/local/bin/openshell-gateway  # for managed gateways; absent: PATH
+     driver_dir: /usr/local/libexec/openshell   # absent: found next to the gateway (rule 11)
      gateways: {}              # usually empty: runtimes derive the managed gateways
    ```
 
@@ -89,6 +90,17 @@ zero's own job at install stays: system user, subuids and linger, gateway units 
 - A team or Kubernetes gateway later is a `managed: false` entry; building that path waits for #160.
 - ADR 0063's image allowlist stays; only its pin and download go.
 - Docs that say zero downloads OpenShell change with the code (#224).
+
+## Amended 2026-12-14 (PoC 47, #222)
+
+PoC 47 ran an external OpenShell 0.1.12 (release tarballs, uniget CLI) with zero's settings: 15 PASS, and three facts the rules above did not cover.
+
+11. **An external OpenShell is CLI + gateway + one driver per runtime.** Since 0.1.11 the podman, Docker and VM drivers are separate binaries (`openshell-driver-<name>`) the gateway launches. zero names the driver directory explicitly instead of relying on the gateway's search: `openshell.driver_dir` in `/etc/zero/setup.yaml`, default the first existing of `<gateway dir>/../libexec/openshell`, `<gateway dir>`, `/usr/libexec/openshell`, `/usr/local/libexec/openshell`. install writes it as `driver_dir` into each gateway's TOML, checks each needed driver with the same root-ownership rule (rule 6) and records it in `/var/lib/zero/paths`. A missing driver is one line naming it and the directory; preflight's own message is misleading (C68).
+12. **zero declares the OpenShell versions it supports.** zero names a minimum (0.1.12: driver layout and certificate order as above) and the version it was last tested with. install refuses a CLI or gateway below the minimum and refuses a CLI and gateway of different versions, each with one line naming the fix; above the tested version it warns and goes on. `zero doctor` shows both. Raising either is a code change with a PoC run.
+13. **Certificates before `gateway add`.** The 0.1.12 CLI's `gateway add --local` needs the client certificates in place; install writes them first, then registers.
+
+- Official `.deb`/`.rpm` packages exist since 0.1.12 (`/usr/bin`, `/usr/libexec/openshell`) and pass rule 6; uniget must ship the drivers too (uniget-org/backlog#189 updated). The packages' user unit `openshell-gateway.service` has the same name as zero's podman gateway unit; zero's unit lives in the service user's `~/.config/systemd/user` and takes precedence, and zero never enables the packaged one.
+- Existing installs run 0.1.8 or 0.1.10 gateways; moving them to 0.1.12 migrates gateway state (as in 0063) and restarts sandboxes once (C62). Part of #222's migration check.
 
 ## Build order
 
