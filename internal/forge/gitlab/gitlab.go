@@ -171,7 +171,12 @@ func (g Forge) projectID(path string) (int64, error) {
 
 // glab sends PATs as PRIVATE-TOKEN, which OpenShell >= 0.1.8 does not
 // substitute; as OAuth it sends Authorization: Bearer (ADR 0026, C46, #65).
-func (Forge) Env() []string { return []string{"GLAB_IS_OAUTH2=true"} }
+// GITLAB_HOST: glab sends GITLAB_TOKEN only to that host and defaults to
+// gitlab.com. The update check goes to gitlab.com, which the policy refuses
+// (#239, PoC 50).
+func (g Forge) Env() []string {
+	return []string{"GLAB_IS_OAUTH2=true", "GITLAB_HOST=" + g.HostName, "GLAB_CHECK_UPDATE=false"}
+}
 
 func (g Forge) LoggedIn() error {
 	if _, err := core.Sh("glab", "auth", "status", "--hostname", g.HostName); err != nil {

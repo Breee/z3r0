@@ -23,6 +23,14 @@ func TestGitlabHost(t *testing.T) {
 	}
 }
 
+func TestGitlabEnv(t *testing.T) {
+	got := Forge{HostName: "gitlab.example.com"}.Env()
+	want := []string{"GLAB_IS_OAUTH2=true", "GITLAB_HOST=gitlab.example.com", "GLAB_CHECK_UPDATE=false"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("Env() = %v, want %v", got, want)
+	}
+}
+
 func TestGitlabToolPermissions(t *testing.T) {
 	got, err := ToolPermissions([]string{"get_project", "list_commits", "get_commit", "list_branches"})
 	if err != nil || strings.Join(got, " ") != "read_project read_code read_branch" {
