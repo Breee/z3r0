@@ -76,3 +76,4 @@ MADR format. One file per decision: `NNNN-<slug>.md`, front matter `status`, `da
 | [71](0071-the-screen-is-the-main-interface.md) | 2026-12-08 | The screen is the main interface for managing workspaces (amends 59) | Z-INV-1 |
 | [73](0073-openshell-and-spire-are-external-dependencies-host-setup-is-declarative-config.md) | 2026-12-14 | OpenShell and SPIRE are external dependencies; host setup is a root-owned declarative file /etc/zero/setup.yaml (supersedes the pin of 63, amends 61, 68) | Z-OS-3, Z-INV-1 |
 | [74](0074-workspaces-in-own-files-config-written-with-comments.md) | 2026-12-14 | Workspaces may live in their own files; zero writes config with comments and keeps the user's (amends 49, 71) | Z-INV-1 |
+| [75](0075-zero-touches-only-gitlab-tokens-it-minted.md) | 2026-12-16 | zero touches only GitLab tokens it minted: no administrator logins, owner and name checked before every revoke, a machine id in token names | Z-INV-1, Z-INV-4 |
