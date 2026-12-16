@@ -30,8 +30,10 @@ type ForgeHost interface {
 	Permissions(caps, tools []string) ([]string, error)
 	// Mint creates a short-lived token scoped to paths; id is used to revoke.
 	Mint(label string, paths []string, perms []string) (token, id string, err error)
-	// Revoke revokes a token by id; an expired or revoked token is not an error.
-	Revoke(id string) error
+	// Revoke revokes token id only if it is the signed-in user's own and is
+	// named exactly name; an expired, revoked or invisible token is not an
+	// error, another owner or name is (ADR 0075).
+	Revoke(id, name string) error
 	// Tokens lists the signed-in user's own active tokens, never another
 	// user's, even when the user is an administrator (#231).
 	Tokens() ([]Token, error)
