@@ -20,6 +20,15 @@ People use zero every day. Every change is checked against these (details: `DEVE
 - Name the gateway on every `openshell` call (G1, target of #205); `openshell` only from `internal/sandbox/openshell`, `glab` only from `internal/forge/gitlab` (G2; known exceptions listed there); no secret value in a file, log or the sandbox (G5); refuse on error (G6).
 - A decision changes → ADR in `docs/adr/` first. Docs that change with the code: `DEVELOPMENT.md` section 8.
 
+## HARD RULE: never expose real URLs or internals
+
+Everything zero publishes is public: issues, comments, commits, code, tests, fixtures, docs, PoCs, caveats, upstream reports. None of it may name a user's or an employer's systems.
+
+1. Never write a real host name, URL, user name, user or project id, repository or group path, token name, team or product name, or anything else internal to a person's or company's environment. The only exceptions are zero's own repository, public projects zero depends on (OpenShell, uniget, GitLab, …) and zero's public test group on gitlab.com, `corewire/technology-and-research` (its projects `developer`, `developer2`, …).
+2. Use placeholders instead: `gitlab.example.com`, `a self-managed GitLab instance`, `<host>`, `alice`, `1001`, `group/project`. Test fixtures use made-up values, never values copied from a real system.
+3. Check before you publish: read the text for any of the above (also in command output you paste as PROOF). When in doubt, leave it out or ask the user.
+4. If something leaked: remove it at once. Delete the issue or comment and recreate it; an edit is not enough, because GitHub keeps the edit history. Tell the user what was exposed and where, and what only they can remove (e.g. a revision in an issue's edit history).
+
 ## HARD RULE: never hack around limitations
 
 If you hit a limitation that may be a bug, a design flaw, or something that would break a security invariant — in OpenShell, podman/docker, glab, gh, opencode, GitLab, or anything else:
