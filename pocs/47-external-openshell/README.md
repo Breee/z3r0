@@ -14,6 +14,8 @@ Run: `pocs/47-external-openshell/run.sh` (as the login user, no sudo; throwaway 
 - zero's podman image policy (default reject plus zero's allowlist) is enough for OpenShell 0.1.12's images.
 - A sandbox with zero's policy becomes Ready, runs in podman, the agent is not root, a host outside the policy is refused.
 
+Also with uniget's own install: `GATEWAY=/usr/local/bin/openshell-gateway pocs/47-external-openshell/run.sh`, **12 PASS** (2026-12-16; since uniget's fix of 2026-12-15 `uniget install openshell` brings the gateway and the drivers next to it in `/usr/local/bin`). The tarball-only checks (checksums, missing driver) are skipped in that mode.
+
 ## Findings for #222
 
 1. **Drivers are separate binaries since 0.1.11** (release notes: "VM, Podman, and Docker sandboxes now run through separate driver binaries that the gateway launches"). The gateway finds them next to itself, in a conventional libexec path (`~/.local/libexec/openshell`, `/usr/libexec/openshell`, `/usr/local/libexec{,/openshell}`), or via `driver_dir` in `[openshell.gateway]`. An external OpenShell is CLI + gateway + one driver per runtime.

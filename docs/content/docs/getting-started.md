@@ -11,7 +11,7 @@ This page takes a computer from nothing to a running agent sandbox. Each step sa
 | Tool | Why |
 |---|---|
 | Linux on x86_64 with systemd | the sandbox services are systemd units; the identity part is pinned for x86_64 |
-| OpenShell 0.1.12 or newer: `openshell`, `openshell-gateway` and a driver per container tool | runs the sandboxes. You install it, owned by root; zero does not. For example `uniget install openshell` (the gateway and drivers are not in uniget yet, [C67](https://github.com/Breee/z3r0/blob/main/ai-docs/caveats.md)) or the OpenShell `.deb`/`.rpm` from its [releases](https://github.com/ai-openshell/openshell/releases) |
+| OpenShell 0.1.12 or newer: `openshell`, `openshell-gateway` and a driver per container tool | runs the sandboxes. You install it, owned by root; zero does not. For example `uniget install openshell`, or the OpenShell `.deb`/`.rpm` from its [releases](https://github.com/ai-openshell/openshell/releases) |
 | `podman`, `newuidmap`, `newgidmap`, `curl` | the sandboxes run in containers. On Debian or Ubuntu: `apt install podman uidmap passt curl` |
 | Docker (optional) | see [Container tools](#container-tools) |
 | `go` 1.26 and `make` | to build zero |
