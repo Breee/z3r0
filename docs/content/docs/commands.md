@@ -20,7 +20,7 @@ The first match wins:
 3. the workspace that contains the current directory
 4. the current workspace, set by `zero switch` or `zero ctx use`
 
-When the current directory is in several workspaces, zero asks at a terminal which one to use; Enter takes the current workspace if it is one of them. Without a terminal it takes the current workspace, or stops and asks for `-c NAME`.
+When the current directory is in several workspaces, zero asks at a terminal which one to use, in a list with the current workspace preselected; Esc does nothing. Without a terminal it takes the current workspace, or stops and asks for `-c NAME`.
 
 Every command that acts on a workspace prints the workspace and where it came from as its first line:
 
