@@ -74,6 +74,12 @@ func TestEnsureIDs(t *testing.T) {
 	if ids, _ := IDs(); ids["renamed"] != "" {
 		t.Error("a guessed ID was given")
 	}
+	if g := RenamedFrom("renamed", names); len(g) != 1 || g[0] != "new one" {
+		t.Errorf("RenamedFrom = %v", g)
+	}
+	if g := RenamedFrom("old", names); g != nil {
+		t.Errorf("RenamedFrom of a mapped name = %v", g)
+	}
 	// Created by zero itself: a new ID, no question.
 	if cid, _, err := Ensure("created", names, true); err != nil || !fresh.MatchString(cid) || cid == nid {
 		t.Fatalf("created: %q %v", cid, err)

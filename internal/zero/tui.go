@@ -39,6 +39,8 @@ const (
 	homeDirRm
 	homeDoctor
 	homeStop
+	homeRename
+	homeRenamed
 )
 
 var (
@@ -106,6 +108,8 @@ type home struct {
 	op             *openView         // the agent or IDE to open (mode homeOpen)
 	sv             *stopView         // the stop being asked (mode homeStop)
 	pauseName      string            // set while a teardown is being started
+	renameFrom     string            // the workspace being renamed (mode homeRename), or the old name asked about (homeRenamed)
+	renameTo       string            // the name in the config the start found (mode homeRenamed)
 	st             *startView        // the start being watched (mode homeStart)
 	nv             *newView          // the workspace being made (mode homeNew)
 	rv             *rmView           // the remove being asked (mode homeRemove)
@@ -382,7 +386,7 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.startKey(k)
 		case k == "ctrl+c":
 			return m, tea.Quit
-		case m.mode == homeFilter || m.mode == homeCommand:
+		case m.mode == homeFilter || m.mode == homeCommand || m.mode == homeRename:
 			return m.typed(k, msg.Text)
 		case m.mode == homeFirst && m.fr != nil:
 			return m.firstKey(k)
@@ -398,6 +402,8 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.dirKey(k)
 		case m.mode == homeStop && m.sv != nil:
 			return m.stopKey(k)
+		case m.mode == homeRenamed:
+			return m.renamedKey(k)
 		case m.mode == homeDoctor:
 			return m.doctorKey(msg)
 		case m.mode == homeHelp:
@@ -436,6 +442,10 @@ func (m home) typed(k, text string) (tea.Model, tea.Cmd) {
 		m.mode, m.input = homeList, ""
 		if mode == homeCommand {
 			return m.run(strings.TrimSpace(c))
+		}
+		if to := strings.TrimSpace(c); mode == homeRename && to != "" && to != m.renameFrom {
+			m.pick = to
+			return m.bg(m.renameFrom, "renaming "+m.renameFrom+" ...", "rename "+m.renameFrom, nil, "ctx", "rename", m.renameFrom, to)
 		}
 		return m, nil
 	default:
@@ -522,6 +532,9 @@ func (m home) key(k string) (tea.Model, tea.Cmd) {
 	switch {
 	case is(k, lk.Detail):
 		return m.openDetail(c.Name)
+	case is(k, lk.Rename):
+		m.mode, m.input, m.renameFrom = homeRename, c.Name, c.Name
+		return m, nil
 	case is(k, lk.Switch):
 		return m.bg(c.Name, "switching to "+c.Name+" ...", "switch "+c.Name, nil, "switch", c.Name)
 	}
@@ -539,6 +552,9 @@ func (m home) action(k string, c *wsRow) (tea.Model, tea.Cmd) {
 		return m, nil
 	case is(k, a.Start):
 		m.startFlag = ""
+		if q := m.renamedQuestion(c.Name); q != nil {
+			return q, nil
+		}
 		if q := m.kindQuestion(c); q != nil {
 			m.mode, m.kv = homeKind, q
 			return m, nil
@@ -947,7 +963,7 @@ func (m home) headerLines() []string {
 // bodyHeight is the number of lines inside the box.
 func (m home) bodyHeight() int {
 	n := m.h - len(m.headerLines()) - 1 - 2
-	if m.mode == homeFilter || m.mode == homeCommand {
+	if m.mode == homeFilter || m.mode == homeCommand || m.mode == homeRename {
 		n--
 	}
 	return n
@@ -976,6 +992,8 @@ func (m home) frame() string {
 		out = append(out, cKey.Render("/")+m.input+"█")
 	case homeCommand:
 		out = append(out, cKey.Render(":")+m.input+"█")
+	case homeRename:
+		out = append(out, cKey.Render("new name: ")+m.input+"█"+cFaint.Render("  enter rename, esc cancel"))
 	}
 	bh := m.bodyHeight() + 2
 	switch {
@@ -993,6 +1011,8 @@ func (m home) frame() string {
 		out = append(out, box("remove("+m.rv.name+")", m.removeLines(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeDirRm && m.dv != nil:
 		out = append(out, box(m.crumbs("remove directory"), m.dirLines(m.w-2, bh-2), m.w, bh))
+	case m.mode == homeRenamed:
+		out = append(out, box("rename("+m.renameTo+")", m.renamedLines(m.w-2, bh-2), m.w, bh))
 	case m.mode == homeStop && m.sv != nil:
 		out = append(out, m.stopModal(bh))
 	case m.mode == homeDoctor:
