@@ -455,7 +455,7 @@ func (s *Sandbox) revokeUnrecorded(f core.ForgeHost) error {
 	// The name has a random part: two tokens with it mean the name was not
 	// only zero's. Then zero cannot tell which is its own and touches none.
 	if len(stopped) > 1 {
-		return fmt.Errorf("%d tokens on %s carry the name %s of a stopped mint; zero revokes none of them; check them on %s and revoke the wrong ones there, then delete %s", len(stopped), f.Host(), name, f.Host(), s.path("forge.minting"))
+		return fmt.Errorf("%d tokens on %s carry the name of a stopped mint (%s), so zero revokes none; revoke them in GitLab under Access tokens, then: rm %s", len(stopped), f.Host(), name, s.path("forge.minting"))
 	}
 	for _, t := range stopped {
 		if err := f.Revoke(t.ID, t.Name); err != nil {
