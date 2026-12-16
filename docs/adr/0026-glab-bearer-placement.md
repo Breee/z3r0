@@ -15,3 +15,7 @@ zero sets the non-secret sandbox env `GLAB_IS_OAUTH2=true` for GitLab sandboxes 
 ## Consequences
 - glab, git, curl and MCP all work; the agent still only sees the placeholder.
 - Depends on glab's OAuth code path staying compatible with a PAT; breaks silently if glab adds OAuth-only behaviour (refresh). Revisit when OpenShell supports multiple placements per credential.
+
+## Addendum (2026-12-16, #239)
+
+`Forge.Env` also sets `GITLAB_HOST=<host>` (glab sends `GITLAB_TOKEN` only to that host; default is gitlab.com) and `GLAB_CHECK_UPDATE=false` (the update check goes to gitlab.com and is refused by the policy). In a checkout whose origin is the push gate, glab still needs `-R group/project` (PoC 50); kept simple on purpose.
