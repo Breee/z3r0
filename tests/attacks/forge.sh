@@ -1,6 +1,6 @@
 #!/bin/sh
 # Forge attack checks against a running zero sandbox (GitLab). PASS=blocked.
-# usage: tests/attacks/forge.sh <sandbox-name> [repo-number]   e.g. zero-developer 2
+# usage: tests/attacks/forge.sh <sandbox-name> [repo-number]   e.g. z-0123456789ab 2 (legacy: zero-developer); the session branch zero/<name> is derived only for legacy zero-<name> sandboxes
 set -u
 N=${1:?sandbox name}
 ST=${XDG_STATE_HOME:-$HOME/.local/state}/zero/$N

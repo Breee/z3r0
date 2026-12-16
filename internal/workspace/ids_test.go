@@ -24,67 +24,71 @@ func TestValidName(t *testing.T) {
 	}
 }
 
-func TestAssignIDs(t *testing.T) {
+func TestEnsureIDs(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	root := core.StateRoot()
 	os.MkdirAll(filepath.Join(root, "zero-old"), 0o700)                 // made before IDs, fits
 	os.MkdirAll(filepath.Join(root, "zero-argocd-cluster-apps"), 0o700) // a failed start: too long
+	names := []string{"old", "argocd-cluster-apps", "new one"}
 
-	stale, err := Assign([]string{"old", "argocd-cluster-apps", "new one"})
-	if err != nil {
-		t.Fatal(err)
+	if id := Lookup(nil, "old"); id != "zero-old" {
+		t.Errorf("lookup legacy: %q", id)
 	}
-	if len(stale) != 1 || stale[0] != "zero-argocd-cluster-apps" {
-		t.Errorf("stale %v", stale)
+	if id := Lookup(nil, "argocd-cluster-apps"); id != "" {
+		t.Errorf("lookup too long: %q", id)
 	}
-	ids, _ := IDs()
+	if ids, _ := IDs(); len(ids) != 0 {
+		t.Fatalf("lookup recorded: %v", ids)
+	}
+
+	id, stale, err := Ensure("argocd-cluster-apps", names, false)
+	if err != nil || id != "" || stale != "zero-argocd-cluster-apps" {
+		t.Fatalf("too long: %q %q %v", id, stale, err)
+	}
+	if ids, _ := IDs(); len(ids) != 0 {
+		t.Fatalf("stale recorded: %v", ids)
+	}
+	if id, stale, err := Ensure("old", names, false); err != nil || id != "zero-old" || stale != "" {
+		t.Fatalf("legacy: %q %q %v", id, stale, err)
+	}
 	fresh := regexp.MustCompile(`^z-[0-9a-f]{12}$`)
-	if ids["old"] != "zero-old" || !fresh.MatchString(ids["argocd-cluster-apps"]) || !fresh.MatchString(ids["new one"]) || ids["argocd-cluster-apps"] == ids["new one"] {
-		t.Fatalf("ids %v", ids)
+	nid, _, err := Ensure("new one", names, false)
+	if err != nil || !fresh.MatchString(nid) {
+		t.Fatalf("new: %q %v", nid, err)
 	}
-	again, _ := Assign([]string{"old", "argocd-cluster-apps", "new one"})
-	if ids2, _ := IDs(); len(again) != 0 || ids2["new one"] != ids["new one"] {
-		t.Errorf("a second assign changed the IDs: %v %v", again, ids2)
+	if again, _, _ := Ensure("new one", names, false); again != nid {
+		t.Errorf("a second ensure changed the ID: %q %q", again, nid)
+	}
+	if ids, _ := IDs(); Lookup(ids, "new one") != nid || ids["old"] != "zero-old" {
+		t.Errorf("ids %v", ids)
 	}
 
 	// Renamed by hand: a new name while a name with state left. Never guessed.
-	os.MkdirAll(filepath.Join(root, ids["new one"]), 0o700)
-	_, err = Assign([]string{"old", "argocd-cluster-apps", "renamed"})
+	os.MkdirAll(filepath.Join(root, nid), 0o700)
+	names = []string{"old", "renamed"}
+	_, _, err = Ensure("renamed", names, false)
 	var r *Renamed
-	if !errors.As(err, &r) || r.New[0] != "renamed" || r.Gone[0] != "new one" || !strings.Contains(err.Error(), "zero ctx rename OLD NEW") {
+	if !errors.As(err, &r) || r.New[0] != "renamed" || r.Gone[0] != "new one" || !strings.Contains(err.Error(), "zero ctx rename OLD") {
 		t.Fatalf("renamed by hand: %v", err)
 	}
-	if ids2, _ := IDs(); ids2["renamed"] != "" {
+	if ids, _ := IDs(); ids["renamed"] != "" {
 		t.Error("a guessed ID was given")
+	}
+	// Created by zero itself: a new ID, no question.
+	if cid, _, err := Ensure("created", names, true); err != nil || !fresh.MatchString(cid) || cid == nid {
+		t.Fatalf("created: %q %v", cid, err)
 	}
 	if err := Rename("new one", "renamed"); err != nil {
 		t.Fatal(err)
 	}
-	if ids2, _ := IDs(); ids2["renamed"] != ids["new one"] || ids2["new one"] != "" {
-		t.Errorf("rename: %v", ids2)
+	if ids, _ := IDs(); ids["renamed"] != nid || ids["new one"] != "" {
+		t.Errorf("rename: %v", ids)
 	}
-
-	// A name that left without state is forgotten, not asked about.
-	if _, err := Assign([]string{"old", "renamed", "third"}); err != nil {
-		t.Fatalf("left without state: %v", err)
-	}
-	if ids2, _ := IDs(); ids2["argocd-cluster-apps"] != "" || ids2["third"] == "" {
-		t.Errorf("ids %v", ids2)
-	}
-
-	// Left on purpose: kept as left until zero ctx rm.
-	if err := Leave("renamed"); err != nil {
+	if err := Forget(nid); err != nil {
 		t.Fatal(err)
 	}
-	left, _ := Left()
-	if left[ids["new one"]] != "renamed" {
-		t.Errorf("left %v", left)
-	}
-	if err := Forget(ids["new one"]); err != nil {
-		t.Fatal(err)
-	}
-	if left, _ := Left(); len(left) != 0 {
-		t.Errorf("forget left: %v", left)
+	if ids, _ := IDs(); ids["renamed"] != "" {
+		t.Errorf("forget: %v", ids)
 	}
 	if b, _ := os.ReadFile(idPath()); !strings.HasPrefix(string(b), "# Written by zero") {
 		t.Errorf("no head comment:\n%s", b)

@@ -18,6 +18,7 @@ People use zero every day. Every change is checked against these (details: `DEVE
 - Build and test: `make test`; live checks per `DEVELOPMENT.md` section 4.3, output quoted in the issue.
 - Every change has an issue with GOOD and DONE; commits `<what> (#N)`; push to `origin main` after each closed issue.
 - Name the gateway on every `openshell` call (G1, target of #205); `openshell` only from `internal/sandbox/openshell`, `glab` only from `internal/forge/gitlab` (G2; known exceptions listed there); no secret value in a file, log or the sandbox (G5); refuse on error (G6).
+- Finding code: if `.codegraph/` exists (run `codegraph init` once; it stays out of git via `.git/info/exclude`), use CodeGraph (`codegraph_codegraph_explore`, or `codegraph explore "<symbols or question>"` in the shell) before grep or reading files. Make small, targeted edits rather than whole-file rewrites; give cheap tasks (docs, test updates, reviews) to subagents with short briefs; run only the package tests you need until the final `make test`.
 - A decision changes → ADR in `docs/adr/` first. Docs that change with the code: `DEVELOPMENT.md` section 8.
 
 ## HARD RULE: never expose real URLs or internals

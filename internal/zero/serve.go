@@ -50,6 +50,9 @@ func Serve() error {
 }
 
 func readState(dir, name string) string {
+	if dir == "" {
+		return ""
+	}
 	b, _ := os.ReadFile(filepath.Join(dir, name))
 	return strings.TrimSpace(string(b))
 }

@@ -56,9 +56,6 @@ func ValidName(name string) error {
 type idFile struct {
 	Version    int               `yaml:"version"`
 	Workspaces map[string]string `yaml:"workspaces"`
-	// Left are IDs whose name left the config and was not a rename; their
-	// state stays until zero ctx rm.
-	Left map[string]string `yaml:"left,omitempty"`
 }
 
 const idHead = "# Written by zero, not by hand (ADR 0077): the fixed ID of each workspace\n# name in ~/.config/zero/config.yaml. The ID names its state, sandbox and tokens.\n"
@@ -66,7 +63,7 @@ const idHead = "# Written by zero, not by hand (ADR 0077): the fixed ID of each 
 func idPath() string { return filepath.Join(core.StateRoot(), "workspaces.yaml") }
 
 func readIDs() (*idFile, error) {
-	f := &idFile{Version: 1, Workspaces: map[string]string{}, Left: map[string]string{}}
+	f := &idFile{Version: 1, Workspaces: map[string]string{}}
 	b, err := os.ReadFile(idPath())
 	if os.IsNotExist(err) {
 		return f, nil
@@ -82,17 +79,9 @@ func readIDs() (*idFile, error) {
 	if f.Workspaces == nil {
 		f.Workspaces = map[string]string{}
 	}
-	if f.Left == nil {
-		f.Left = map[string]string{}
-	}
 	for n, id := range f.Workspaces {
 		if !IDRe.MatchString(id) {
 			return nil, fmt.Errorf("%s: workspace %q has the ID %q, which zero does not make; restore the file from a backup", idPath(), n, id)
-		}
-	}
-	for id := range f.Left {
-		if !IDRe.MatchString(id) {
-			return nil, fmt.Errorf("%s: left ID %q is not one zero makes; restore the file from a backup", idPath(), id)
 		}
 	}
 	return f, nil
@@ -141,21 +130,12 @@ func IDs() (map[string]string, error) {
 	return f.Workspaces, nil
 }
 
-// Left is the IDs whose workspace left the config, ID to old name.
-func Left() (map[string]string, error) {
-	f, err := readIDs()
-	if err != nil {
-		return nil, err
-	}
-	return f.Left, nil
-}
-
 // Renamed is the question zero cannot answer itself: names in the config
 // without an ID while IDs lost their name (ADR 0077 rule 6).
 type Renamed struct{ New, Gone []string }
 
 func (r *Renamed) Error() string {
-	return fmt.Sprintf("workspace(s) %s are new in %s while %s left it; zero does not guess whether one was renamed: if so, zero ctx rename OLD NEW; else zero ctx rm OLD", quoteJoin(r.New), Path(), quoteJoin(r.Gone))
+	return fmt.Sprintf("workspace %s is new in %s while %s left it with its sandbox state; zero does not guess: if it was renamed, zero ctx rename OLD %s; else remove the old one first: zero ctx rm OLD", quoteJoin(r.New), Path(), quoteJoin(r.Gone), quoteJoin(r.New))
 }
 
 func quoteJoin(s []string) string {
@@ -179,56 +159,61 @@ func newID() (string, error) {
 	}
 }
 
-// Assign gives every name an ID (ADR 0077 rules 3, 4, 6). An old workspace
-// keeps zero-<name> when it has state under it; a state under zero-<name>
-// that OpenShell could never have held (too long) is returned in stale for
-// the caller to clean up. Names that are new while mapped names left the
-// config are not assigned: *Renamed asks the user.
-func Assign(names []string) (stale []string, err error) {
+// Ensure gives workspace name its ID, for a command that is about to create
+// or start it (ADR 0077 rules 3, 4, 6); reading commands never call it.
+//   - mapped: that ID;
+//   - state under zero-<name> from before IDs: that, if OpenShell can hold
+//     it; if not, it never had a sandbox, and stale names it for the caller
+//     to clean up before calling again (nothing is recorded meanwhile);
+//   - else a new ID. Unless zero itself just created the workspace
+//     (created), a name that is new while names with state left the config
+//     may be a rename by hand: *Renamed asks the user instead.
+func Ensure(name string, config []string, created bool) (id, stale string, err error) {
 	err = withIDs(func(f *idFile) (bool, error) {
-		changed := false
-		var fresh, gone []string
-		for n, id := range f.Workspaces {
-			if slices.Contains(names, n) {
-				continue
-			}
-			// An ID without state holds nothing: forget it.
-			if !core.FileExists(filepath.Join(core.StateRoot(), id)) {
-				delete(f.Workspaces, n)
-				changed = true
-				continue
-			}
-			gone = append(gone, n)
+		if id = f.Workspaces[name]; id != "" {
+			return false, nil
 		}
-		for _, n := range names {
-			if _, ok := f.Workspaces[n]; ok {
-				continue
+		if old := legacyPrefix + name; !strings.HasPrefix(name, "z-") && IDRe.MatchString(old) && core.FileExists(filepath.Join(core.StateRoot(), old)) {
+			if len(old) <= maxSandbox {
+				id, f.Workspaces[name] = old, old
+				return true, nil
 			}
-			old := legacyPrefix + n
-			if IDRe.MatchString(old) && core.FileExists(filepath.Join(core.StateRoot(), old)) {
-				if len(old) <= maxSandbox {
-					f.Workspaces[n], changed = old, true
-					continue
+			stale = old
+			return false, nil
+		}
+		if !created {
+			var gone []string
+			for n, gid := range f.Workspaces {
+				if !slices.Contains(config, n) && core.FileExists(filepath.Join(core.StateRoot(), gid)) {
+					gone = append(gone, n)
 				}
-				stale = append(stale, old)
 			}
-			fresh = append(fresh, n)
-		}
-		if len(fresh) > 0 && len(gone) > 0 {
-			sort.Strings(fresh)
-			sort.Strings(gone)
-			return changed, &Renamed{New: fresh, Gone: gone}
-		}
-		for _, n := range fresh {
-			id, err := newID()
-			if err != nil {
-				return changed, err
+			if len(gone) > 0 {
+				sort.Strings(gone)
+				return false, &Renamed{New: []string{name}, Gone: gone}
 			}
-			f.Workspaces[n], changed = id, true
 		}
-		return changed, nil
+		nid, err := newID()
+		if err != nil {
+			return false, err
+		}
+		id, f.Workspaces[name] = nid, nid
+		return true, nil
 	})
-	return stale, err
+	return id, stale, err
+}
+
+// Lookup is the ID of name without recording anything: the mapping, or
+// zero-<name> when state from before IDs exists that OpenShell can hold;
+// "" when name has none yet.
+func Lookup(ids map[string]string, name string) string {
+	if ids[name] != "" {
+		return ids[name]
+	}
+	if old := legacyPrefix + name; !strings.HasPrefix(name, "z-") && IDRe.MatchString(old) && len(old) <= maxSandbox && core.FileExists(filepath.Join(core.StateRoot(), old)) {
+		return old
+	}
+	return ""
 }
 
 // Rename moves name old to new; the ID stays.
@@ -247,32 +232,17 @@ func Rename(old, new string) error {
 	})
 }
 
-// Forget drops the ID of name, or of a left ID.
+// Forget drops the entry of a name, or every entry of an ID.
 func Forget(nameOrID string) error {
 	return withIDs(func(f *idFile) (bool, error) {
-		if _, ok := f.Workspaces[nameOrID]; ok {
-			delete(f.Workspaces, nameOrID)
-			return true, nil
+		changed := false
+		for n, id := range f.Workspaces {
+			if n == nameOrID || id == nameOrID {
+				delete(f.Workspaces, n)
+				changed = true
+			}
 		}
-		if _, ok := f.Left[nameOrID]; ok {
-			delete(f.Left, nameOrID)
-			return true, nil
-		}
-		return false, nil
-	})
-}
-
-// Leave records that name left the config without a rename; its ID moves to
-// Left until zero ctx rm removes its state.
-func Leave(name string) error {
-	return withIDs(func(f *idFile) (bool, error) {
-		id, ok := f.Workspaces[name]
-		if !ok {
-			return false, nil
-		}
-		delete(f.Workspaces, name)
-		f.Left[id] = name
-		return true, nil
+		return changed, nil
 	})
 }
 

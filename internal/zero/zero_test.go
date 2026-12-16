@@ -1444,7 +1444,7 @@ func TestUI(t *testing.T) {
 	}
 
 	// What a workspace shows: no token id, no key; text from the sandbox cleaned.
-	cfg := &workspace.Config{Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x/a"}, Models: []string{"github_copilot/*"}}}}
+	cfg := &workspace.Config{Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x/a"}, Models: []string{"github_copilot/*"}}}, IDs: map[string]string{"a": "zero-a"}}
 	st := filepath.Join(core.StateRoot(), "zero-a")
 	os.MkdirAll(st, 0o700)
 	for name, val := range map[string]string{

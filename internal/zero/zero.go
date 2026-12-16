@@ -121,6 +121,9 @@ func image() string {
 }
 
 func (s *Sandbox) path(parts ...string) string {
+	if s.State == "" {
+		return ""
+	}
 	return filepath.Join(append([]string{s.State}, parts...)...)
 }
 

@@ -48,8 +48,8 @@ Rule of thumb: the sandbox runtime is reached through `internal/sandbox/openshel
 | What | Where | Who writes |
 |---|---|---|
 | workspace definitions | `~/.config/zero/config.yaml` | `zero ctx`, `zero switch` |
-| per-sandbox state | `$XDG_STATE_HOME/zero/zero-<workspace>` (default `~/.local/state/zero/zero-<workspace>`) | zero (login user) |
-| sandbox name | `zero-<workspace>` | zero |
+| per-sandbox state | `$XDG_STATE_HOME/zero/<ID>` (default `~/.local/state/zero/<ID>`); name→ID in `~/.local/state/zero/workspaces.yaml` (ADR 0077) | zero (login user) |
+| sandbox name | workspace ID `z-<12 hex>` (legacy `zero-<name>`) | zero |
 | system user and runtimes | `/var/lib/zero/user`, `/var/lib/zero/runtimes` | `sudo zero install` |
 | identity marker and CA | `/var/lib/zero/identity/on`, `/var/lib/zero/identity/` | `sudo zero install --identity` |
 | per-sandbox gate log | `<state>/gate.log` (JSON lines) | zero-cp |
@@ -139,7 +139,7 @@ After you change `cmd/zero-cp` or the code it runs, the installed service keeps 
 | unit | `*_test.go` next to the code | `go test ./...` | no |
 | gate and token | `internal/zero/zero_test.go`, `token_test.go` | `go test ./internal/zero` | no (fake state dirs) |
 | TUI frames | `internal/zero/*_test.go` (`parts_test.go`, `tui*_test.go`) | `go test ./internal/zero` | no; they check text in ANSI-stripped frames at 120x30, 80x24, 50x18 |
-| attacks | `tests/attacks/*.sh` (`forge.sh`, `egress.sh`, `exfil.sh`, `gateway.sh`, `resources.sh`, `info.sh`, `run.sh`) | `tests/attacks/forge.sh zero-<workspace>` | yes; PASS means blocked; prints `fails: 0` |
+| attacks | `tests/attacks/*.sh` (`forge.sh`, `egress.sh`, `exfil.sh`, `gateway.sh`, `resources.sh`, `info.sh`, `run.sh`) | `tests/attacks/forge.sh <ID>` | yes; PASS means blocked; prints `fails: 0` |
 | containment | `tests/containment/run.sh`, `tests/breakout/blast-radius.sh` | by hand | yes |
 | k8s | `tests/k8s/` | by hand, see its README | yes |
 | PoCs | `pocs/NN-name/run.sh` | per PoC | depends; each README says |
@@ -153,7 +153,7 @@ Rules for tests:
 ### 4.4 Debugging
 
 - `bin/zero logs` / `bin/zero -c <workspace> logs -f` — agent log inside the sandbox.
-- `~/.local/state/zero/zero-<workspace>/gate.log` — every gate decision as JSON lines (`decision`, `reason`, `ref`, `identity`).
+- `~/.local/state/zero/<ID>/gate.log` — every gate decision as JSON lines (`decision`, `reason`, `ref`, `identity`).
 - `zero-cp` logs to the journal: `journalctl --user -u zero-cp`.
 - `openshell --gateway <name> sandbox list` — what the gateway runs.
 - `zero doctor` — host checks, one line each with the fix named.
@@ -187,7 +187,7 @@ Style:
 - Go standard library first (ADR 0012); the direct third-party modules are the Charm libraries for the TUI (`charm.land/*`). Module updates need a note in the PR.
 - `gofmt` clean; `go vet ./...` clean.
 - Comments say why, not what. Keep them short and only where the code does not say it.
-- Names: a workspace is `<name>`; its sandbox is `zero-<name>`; its branch is `zero/<name>`.
+- Names: a workspace has a free-text `<name>` (≤100 chars, no control characters, no space at either end, not starting with `-`; `ValidName`) and a fixed ID `z-<12 hex>` (legacy `zero-<name>`), mapped in `~/.local/state/zero/workspaces.yaml`; its sandbox is `<ID>`; its branch is `zero/<ID>` (legacy `zero/<name>`) (ADR 0077).
 - User-facing words: container tool, sandbox service, GitLab sign-in, access, rules, AI model service (see `docs/AGENTS.md`).
 
 ## 6. How to change zero
@@ -217,7 +217,7 @@ Agents are in `internal/agent/<name>` (reference: `internal/agent/opencode`). Th
 These areas touch the security invariants. Before you change them:
 
 - read ADR 0030 (push gate), 0068 (identity), 0070 (git through the gate),
-- run `tests/attacks/forge.sh zero-<workspace>` before and after; the result must stay `fails: 0`,
+- run `tests/attacks/forge.sh <ID>` before and after; the result must stay `fails: 0`,
 - add rows for the new behaviour to `tests/attacks/forge.sh` when a path is closed,
 - update `docs/content/docs/security.md` and `docs/attack-paths.md` (next free P-number for a new path).
 
@@ -305,7 +305,7 @@ When an upstream component (OpenShell, podman, glab, gh, GitLab, opencode) block
 ## 10. Glossary
 
 - **workspace** — a named set of host directories with one sandbox, one rule set and one GitLab access.
-- **sandbox** — the OpenShell sandbox that runs the agent for one workspace (`zero-<workspace>`).
+- **sandbox** — the OpenShell sandbox that runs the agent for one workspace (named by the workspace ID, `z-<12 hex>`; legacy `zero-<name>`).
 - **gateway** — the OpenShell service that runs sandboxes for one container tool or VM (`openshell`, `openshell-docker`, `openshell-vm`).
 - **runtime** — the container tool or VM a workspace uses (podman, docker-rootless, docker, vm).
 - **gate** — the push gate in zero-cp: the only way work leaves the sandbox.

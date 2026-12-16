@@ -837,8 +837,6 @@ func (s *Sandbox) workspace() string {
 // records it, or gives a new workspace its own ID, before anything is
 // created.
 func idOf(name string) string {
-	if ids, _ := workspace.IDs(); ids[name] != "" {
-		return ids[name]
-	}
-	return "zero-" + name
+	ids, _ := workspace.IDs()
+	return workspace.Lookup(ids, name)
 }

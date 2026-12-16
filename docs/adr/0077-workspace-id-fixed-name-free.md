@@ -33,6 +33,8 @@ OpenShell sandbox labels and annotations can only be changed on a stopped sandbo
 - A rename never touches the sandbox, GitLab or OpenShell.
 - `openshell sandbox list` shows IDs; `zero ls` and the workspace screen show names.
 - One more file in zero's state; losing it is recovered by rule 4 for `zero-` IDs, and by rule 6 (ask) otherwise.
+- Follow-ups: the workspace screen (TUI) parts of rules 5 and 6 (rename, and asking about a hand rename, inside the screen) are not built yet; today rename is `zero ctx rename` and the question is asked on the command line.
+- Rule 4's cleanup of a too-long legacy start happens only on `zero up`/create: zero ensures an ID only for commands that create or start a workspace; reading commands record nothing.
 - Supersedes the `zero-<workspace>` naming of ADR 0061 for new workspaces.
 
 ## Upstream
