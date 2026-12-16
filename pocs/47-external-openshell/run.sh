@@ -7,6 +7,9 @@
 # gateway finds next to itself or in a conventional libexec path; without
 # one, preflight refuses. Runs as the calling user with a throwaway podman
 # service and gateway; removes everything again.
+# GATEWAY=/path/openshell-gateway uses an installed gateway (drivers next to
+# it or in its libexec) instead of the release tarballs, e.g. the one from
+# `uniget install openshell`.
 # Needs: openshell CLI on PATH, podman, curl, sha256sum.
 set -eu
 cd "$(dirname "$0")"
@@ -48,6 +51,10 @@ trap 'exit 1' INT TERM HUP
 B=$D/ext/bin
 L=$D/ext/libexec/openshell
 mkdir -p "$B" "$L"
+if [ -n "${GATEWAY:-}" ]; then
+	G=$GATEWAY
+	echo "INFO installed gateway $G"
+else
 for a in gateway driver-podman; do
 	f=openshell-$a-x86_64-unknown-linux-gnu.tar.gz
 	case $a in gateway) s=openshell-gateway-checksums-sha256.txt;; *) s=openshell-checksums-sha256.txt;; esac
@@ -57,6 +64,7 @@ for a in gateway driver-podman; do
 done
 tar -xzf "$D/openshell-gateway-x86_64-unknown-linux-gnu.tar.gz" -C "$B" openshell-gateway
 G=$B/openshell-gateway
+fi
 [ -d /usr/libexec/openshell ] && echo "NOTE /usr/libexec/openshell exists on this host" || pass "no /usr/libexec/openshell on this host"
 
 # 2. The CLI is the one on PATH (uniget), and both are the same version.
@@ -114,6 +122,7 @@ EOF
 export XDG_CONFIG_HOME="$D/cfg" XDG_STATE_HOME="$D/state" OPENSHELL_LOCAL_TLS_DIR="$D/tls" \
 	OPENSHELL_TELEMETRY_ENABLED=false OPENSHELL_SERVER_PORT="$PORT" \
 	OPENSHELL_GATEWAY_CONFIG="$D/cfg/openshell/gateway.toml"
+if [ -z "${GATEWAY:-}" ]; then
 if "$G" config preflight >"$D/preflight.log" 2>&1; then
 	fail "preflight refuses a missing podman driver" "it passed"
 else
@@ -121,8 +130,9 @@ else
 	has "  ...but reports it as a malformed config (misleading)" "$(cat "$D/preflight.log")" "category=malformed"
 fi
 tar -xzf "$D/openshell-driver-podman-x86_64-unknown-linux-gnu.tar.gz" -C "$L" openshell-driver-podman
+fi
 if "$G" config preflight >"$D/preflight.log" 2>&1; then
-	pass "preflight with zero's settings and the driver in PREFIX/libexec/openshell"
+	pass "preflight with zero's settings, podman driver found by the gateway"
 else
 	fail "preflight with zero's settings" "$(cat "$D/preflight.log")"
 	echo "fails: $fails"; exit 1

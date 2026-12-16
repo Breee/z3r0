@@ -107,7 +107,7 @@ bin/                 build output (ignored by git)
 ### 4.1 Requirements
 
 - Go (version in `go.mod`, currently 1.26).
-- OpenShell 0.1.12 or newer (`openshell`, `openshell-gateway`, a driver per container tool), owned by root, e.g. `uniget install openshell` (gateway and drivers: C67) or the OpenShell package. zero does not install it (ADR 0073); `zero doctor` shows what install recorded.
+- OpenShell 0.1.12 or newer (`openshell`, `openshell-gateway`, a driver per container tool), owned by root, e.g. `uniget install openshell` (since 2026-12-15 with the gateway and drivers) or the OpenShell package. zero does not install it (ADR 0073); `zero doctor` shows what install recorded.
 - For live runs: rootless Podman or rootless Docker, `glab` logged in to gitlab.com, `jq`, `curl`, `ssh`.
 - For docs: Hugo extended (the theme is pinned in `docs/go.mod`).
 
