@@ -36,6 +36,7 @@ type overview struct {
 	reachable  map[string]bool // gateway -> sandbox service answered, learned while listing
 	dirs       []string
 	warn       []string
+	forges     map[string]core.ForgeHost
 }
 
 func loadOverview() (*overview, error) {
@@ -64,9 +65,8 @@ func loadOverview() (*overview, error) {
 	}
 	// The forges are asked while the gateways are: they take the longest.
 	type listed struct {
-		toks  []core.Token
-		err   error
-		admin []string
+		toks []core.Token
+		err  error
 	}
 	asked := map[string]chan listed{}
 	for k, f := range forges {
@@ -74,14 +74,7 @@ func loadOverview() (*overview, error) {
 		asked[k] = ch
 		go func() {
 			toks, err := f.Tokens()
-			var admin []string
-			if a, aerr := f.AdminRights(); a {
-				admin = append(admin, f.AdminWarning())
-				if aerr != nil {
-					admin = append(admin, aerr.Error())
-				}
-			}
-			ch <- listed{toks, err, admin}
+			ch <- listed{toks, err}
 		}()
 	}
 	var warn []string
@@ -113,7 +106,6 @@ func loadOverview() (*overview, error) {
 	tokens := map[string][]core.Token{}
 	for _, k := range slices.Sorted(mapKeys(asked)) {
 		l := <-asked[k]
-		warn = append(warn, l.admin...)
 		if l.err != nil {
 			warn = append(warn, fmt.Sprintf("%s sign-in not checked: %v; check: zero doctor", k, l.err))
 			continue
@@ -161,7 +153,7 @@ func loadOverview() (*overview, error) {
 		rows = append(rows, wsRow{Name: n, Status: status, Runtime: runtime, Token: token, Policy: policy,
 			Directories: len(c.Workspaces[n].Directories), Current: n == c.Current})
 	}
-	return &overview{c: c, rows: rows, tokens: tokens, liveTokens: liveTokens, sandboxes: sandboxes, reachable: reachable, dirs: dirs, warn: warn}, nil
+	return &overview{c: c, rows: rows, tokens: tokens, liveTokens: liveTokens, sandboxes: sandboxes, reachable: reachable, dirs: dirs, warn: warn, forges: forges}, nil
 }
 
 // sandboxStatus reads the gateway's sandbox list. A gateway that did not
@@ -247,6 +239,17 @@ func Ls(out io.Writer) error {
 		return err
 	}
 	c, tokens, liveTokens, sandboxes, dirs, warn := o.c, o.tokens, o.liveTokens, o.sandboxes, o.dirs, o.warn
+	// Only here, not in the overview the workspace screen reloads: the
+	// screen asks about an administrator login when it starts (ADR 0076).
+	for _, k := range slices.Sorted(mapKeys(o.forges)) {
+		f := o.forges[k]
+		if admin, err := f.AdminRights(); admin {
+			warn = append(warn, f.AdminWarning())
+			if err != nil {
+				warn = append(warn, err.Error())
+			}
+		}
+	}
 
 	known := func(sb string) bool {
 		n, ok := strings.CutPrefix(sb, "zero-")
