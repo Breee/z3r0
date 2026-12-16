@@ -124,6 +124,9 @@ func Open(flag string, create bool) (*Sandbox, error) {
 	}
 	fmt.Fprintf(os.Stderr, "workspace: %s (%s)\n", name, source)
 	s := sandboxOf(c, name)
+	if s.Name == "" {
+		return nil, fmt.Errorf("workspace %s has no sandbox yet; start it: zero -c %q up", name, name)
+	}
 	seen := map[string]string{}
 	for _, f := range s.Directories {
 		if _, err := os.Stat(f); err != nil {
@@ -344,7 +347,7 @@ func Ctx(out io.Writer, flag string, args []string) error {
 			return fmt.Errorf("usage: zero ctx rm [-y] NAME (zero ctx lists them)")
 		}
 		if c.Workspaces[args[0]] == nil {
-			return rmLeftover(out, args[0], yes)
+			return rmLeftover(out, c, args[0], yes)
 		}
 		if c.IDs[args[0]] == "" {
 			delete(c.Workspaces, args[0])
@@ -379,10 +382,15 @@ func Ctx(out io.Writer, flag string, args []string) error {
 
 // rmLeftover removes what a workspace that is no longer in the config left
 // behind (zero ls: leftover): sandbox, token, input copy, state.
-func rmLeftover(out io.Writer, name string, yes bool) error {
+func rmLeftover(out io.Writer, c *workspace.Config, name string, yes bool) error {
 	sb := leftoverID(name)
 	if sb == "" {
 		return fmt.Errorf("no workspace %q (zero ls lists them)", name)
+	}
+	for n, id := range c.IDs {
+		if id == sb && c.Workspaces[n] != nil {
+			return fmt.Errorf("%s is the ID of workspace %q; to remove it: zero ctx rm %q", sb, n, n)
+		}
 	}
 	s := &Sandbox{Name: sb, Workspace: name, State: filepath.Join(core.StateRoot(), sb)}
 	s.setGateway(stateGateway(s.State, ""))
@@ -436,12 +444,13 @@ func ensureID(c *workspace.Config, name string, created bool) error {
 	for n := range c.Workspaces {
 		names = append(names, n)
 	}
+	var stale string
 	for range 2 {
-		id, stale, err := workspace.Ensure(name, names, created)
+		id, st, err := workspace.Ensure(name, names, created)
 		if err != nil {
 			return err
 		}
-		if stale == "" {
+		if stale = st; stale == "" {
 			c.IDs[name] = id
 			return nil
 		}
@@ -452,7 +461,7 @@ func ensureID(c *workspace.Config, name string, created bool) error {
 			return fmt.Errorf("clean up %s: %w; then run the command again", stale, err)
 		}
 	}
-	return fmt.Errorf("workspace %s: %s is still there after cleaning it up; remove it with zero rm -y %s", name, filepath.Join(core.StateRoot(), "zero-"+name), name)
+	return fmt.Errorf("workspace %s: %s is still there after cleaning it up; remove it with zero ctx rm -y %s", name, stale, stale)
 }
 
 // renameWorkspace renames old to new in the config and the mapping; the ID
