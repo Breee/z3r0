@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/huh/v2"
 
 	"github.com/Breee/z3r0/internal/core"
@@ -163,10 +164,12 @@ func chooseWorkspace(dir string, here []string, current string) (string, error) 
 		}
 		opts = append(opts, huh.NewOption(label, n))
 	}
+	keys := huh.NewDefaultKeyMap()
+	keys.Quit = key.NewBinding(key.WithKeys("ctrl+c", "esc"))
 	err := huh.NewForm(huh.NewGroup(huh.NewSelect[string]().
 		Title("Which workspace?").
 		Description(dir + " is in " + strconv.Itoa(len(here)) + " workspaces. Esc: nothing is done.").
-		Options(opts...).Value(&choice))).WithOutput(os.Stderr).Run()
+		Options(opts...).Value(&choice))).WithKeyMap(keys).WithOutput(os.Stderr).Run()
 	if errors.Is(err, huh.ErrUserAborted) {
 		return "", errors.New("no workspace chosen; nothing done; name one: zero -c NAME …")
 	}
