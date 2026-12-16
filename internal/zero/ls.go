@@ -247,7 +247,13 @@ func Ls(out io.Writer) error {
 		return "; to remove it: zero ctx rm " + strings.TrimPrefix(sb, "zero-")
 	}
 	var orphans []string
-	suffix := tokenLabel("")
+	// Only this machine's token names count (ADR 0075); without the machine
+	// id no token can be told to be this machine's.
+	suffix, err := labelSuffix()
+	if err != nil {
+		tokens = nil
+		warn = append(warn, "cannot tell this machine's tokens: "+err.Error())
+	}
 	for _, k := range slices.Sorted(mapKeys(tokens)) {
 		for _, t := range tokens[k] {
 			name, ok := strings.CutSuffix(t.Name, suffix)

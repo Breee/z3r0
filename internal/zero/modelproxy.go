@@ -17,7 +17,7 @@ import (
 // sandbox. It holds the provider logins; a sandbox gets a key of its own
 // that is limited to the workspace's models and to no MCP server.
 
-func (s *Sandbox) modelKeyAlias() string { return tokenLabel(s.Name) }
+func (s *Sandbox) modelKeyAlias() string { return legacyLabel(s.Name) }
 
 // revokeModelKey deletes the sandbox's key at the proxy. Without a key on
 // record it does nothing.
