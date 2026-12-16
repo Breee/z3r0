@@ -20,36 +20,36 @@ import (
 const usageText = `zero: one coding agent per workspace, in a locked sandbox; it pushes only to its own branch.
 First: sudo zero install, then zero up; this text: zero help.
 
-Usage: zero [-c WORKSPACE] COMMAND [OPTIONS]
+Usage: zero [-c WORKSPACE] COMMAND [OPTIONS]      options of one command: zero COMMAND --help
        zero                                  the workspace screen
 
 Work in the workspace
-  up          start or continue the sandbox (--approve, --vm, --max-input MiB, --podman, --docker-rootless, --docker)
-  opencode    up, then the agent here; --web opens the browser; container tool flag as on up
+  up          start or continue the sandbox
+  opencode    up, then the agent here; --web in the browser
   web         same as opencode --web
-  vscode      up, then VS Code on the sandbox; container tool flag as on up
-  copilot     up, then the Copilot CLI in the sandbox; arguments go to it; tool flag
-  claude      up, then Claude Code in the sandbox; arguments go to it; tool flag
+  vscode      up, then VS Code on the sandbox
+  copilot     up, then the Copilot CLI in the sandbox; arguments go to it
+  claude      up, then Claude Code in the sandbox; arguments go to it
   run PROMPT  up, then one prompt
   status      sandbox, access, rules and port forward
   logs        agent log of the sandbox; -f follows it
   stop        end the port forward; the sandbox keeps running
   pause       stop the sandbox and revoke its access; files stay
-  rm          delete the sandbox, after listing work not pushed; -y does not ask
+  rm          delete the sandbox, after listing work not pushed
 
 Workspaces
   ls          all workspaces with status, access and rules; leftovers
   ui          web page: workspaces, what each agent may reach, decisions
   switch      make a workspace the current one: switch NAME, or pick from the list
-  ctx         workspaces and their directories; new NAME [PATH...], add, remove, rename OLD NEW, rm, use
+  ctx         workspaces and their directories: list, use, new, add, remove, rename, rm
 
 This machine
-  install     set up this computer (sudo); choose container tools, or: --podman, --docker-rootless, --docker, --plain, --user NAME, --identity | --no-identity
+  install     set up this computer (sudo)
   doctor      check the setup and, inside a repository, its GitLab project settings
   tutorial    short guided start (also offered at the first zero)
   completion  bash completion: source <(zero completion bash)
   version     version of this build
-  help        this text
+  help        this text; help COMMAND: one command
 
 Examples
   cd ~/repos/app && zero opencode
@@ -67,7 +67,7 @@ const bashCompletion = `_zero() {
     up|opencode|vscode|copilot|claude)
       COMPREPLY=($(compgen -W "--podman --docker-rootless --docker --vm --approve --max-input --tui --web" -- "$cur")) ;;
     ctx)
-      COMPREPLY=($(compgen -W "use new add remove rm" -- "$cur")) ;;
+      COMPREPLY=($(compgen -W "list use new add remove rename rm" -- "$cur")) ;;
     install)
       COMPREPLY=($(compgen -W "--podman --docker-rootless --docker --plain --user --identity --no-identity" -- "$cur")) ;;
     tutorial)
@@ -151,10 +151,23 @@ func runZero(in []string) {
 	case "code":
 		cmd = "vscode"
 	}
-	if _, ok := argSpecs[cmd]; !ok && cmd != "run" && cmd != "copilot" && cmd != "claude" {
+	if _, ok := argSpecs[cmd]; !ok {
 		fmt.Fprintf(os.Stderr, "zero: unknown command %q; try: zero help\n\n", cmd)
 		usage(os.Stderr)
 		os.Exit(2)
+	}
+	if h := helpWanted(cmd, args); h != "" {
+		fmt.Print(commandHelp(h))
+		return
+	}
+	if cmd == "help" && len(args) > 0 {
+		c := strings.Join(args, " ")
+		if _, ok := argSpecs[c]; !ok {
+			fmt.Fprintf(os.Stderr, "zero help: unknown command %q; try: zero help\n", c)
+			os.Exit(2)
+		}
+		fmt.Print(commandHelp(c))
+		return
 	}
 	if err := checkArgs(cmd, args); err != nil {
 		fmt.Fprintln(os.Stderr, err)
