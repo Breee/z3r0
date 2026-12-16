@@ -159,6 +159,28 @@ func newID() (string, error) {
 	}
 }
 
+// goneNames are the mapped names that left the config with sandbox state.
+func goneNames(f *idFile, config []string) []string {
+	var gone []string
+	for n, gid := range f.Workspaces {
+		if !slices.Contains(config, n) && core.FileExists(filepath.Join(core.StateRoot(), gid)) {
+			gone = append(gone, n)
+		}
+	}
+	sort.Strings(gone)
+	return gone
+}
+
+// RenamedFrom is what Ensure would ask about name, without changing
+// anything: the names it may have been renamed from by hand (rule 6).
+func RenamedFrom(name string, config []string) []string {
+	f, err := readIDs()
+	if err != nil || f.Workspaces[name] != "" || core.FileExists(filepath.Join(core.StateRoot(), legacyPrefix+name)) {
+		return nil
+	}
+	return goneNames(f, config)
+}
+
 // Ensure gives workspace name its ID, for a command that is about to create
 // or start it (ADR 0077 rules 3, 4, 6); reading commands never call it.
 //   - mapped: that ID;
@@ -182,14 +204,7 @@ func Ensure(name string, config []string, created bool) (id, stale string, err e
 			return false, nil
 		}
 		if !created {
-			var gone []string
-			for n, gid := range f.Workspaces {
-				if !slices.Contains(config, n) && core.FileExists(filepath.Join(core.StateRoot(), gid)) {
-					gone = append(gone, n)
-				}
-			}
-			if len(gone) > 0 {
-				sort.Strings(gone)
+			if gone := goneNames(f, config); len(gone) > 0 {
 				return false, &Renamed{New: []string{name}, Gone: gone}
 			}
 		}

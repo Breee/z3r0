@@ -99,3 +99,37 @@ func TestStopModalOverList(t *testing.T) {
 		}
 	}
 }
+
+// e asks for the new name; enter runs zero ctx rename, esc does nothing (#238).
+func TestRenameKey(t *testing.T) {
+	m := home{exe: "/bin/sh", w: 80, h: 24, mode: homeRename, input: "apps", renameFrom: "apps"}
+	mm, cmd := m.typed("esc", "")
+	if mm.(home).mode != homeList || cmd != nil {
+		t.Fatal("esc did not cancel")
+	}
+	m.input = "my apps"
+	mm, cmd = m.typed("enter", "")
+	if h := mm.(home); cmd == nil || h.busy["apps"] == "" || h.pick != "my apps" {
+		t.Fatalf("enter did not start the rename: %+v", h.busy)
+	}
+	m.input = "apps"
+	if _, cmd = m.typed("enter", ""); cmd != nil {
+		t.Fatal("same name ran a rename")
+	}
+}
+
+// A start that finds a hand rename asks; y renames, n changes nothing (#238).
+func TestRenamedQuestion(t *testing.T) {
+	m := home{exe: "/bin/sh", w: 80, h: 24, mode: homeRenamed, renameFrom: "apps", renameTo: "my apps"}
+	if out := ansi.Strip(m.frame()); !strings.Contains(out, "Was apps renamed to my apps?") {
+		t.Fatalf("frame:\n%s", out)
+	}
+	n, cmd := m.renamedKey("n")
+	if cmd != nil || n.mode == homeRenamed || !strings.Contains(n.msg, "zero ctx rm apps") {
+		t.Fatalf("n: %v %q", n.mode, n.msg)
+	}
+	y, cmd := m.renamedKey("y")
+	if cmd == nil || y.busy["my apps"] == "" || y.pick != "my apps" {
+		t.Fatalf("y did not start the rename: %+v", y.busy)
+	}
+}

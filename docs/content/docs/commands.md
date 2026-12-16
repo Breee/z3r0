@@ -172,7 +172,7 @@ On a terminal the help and the workspace table are coloured. Piped, or with `NO_
 | `zero ctx` | lists workspaces with their directories (`*` current, `+` contains the current directory) |
 | `zero ctx use NAME` | same as `zero switch NAME` |
 | `zero ctx new NAME [PATH...]` | new workspace with these directories. The name is yours: any text up to 100 characters (quote it when it has spaces) |
-| `zero ctx rename OLD NEW` | renames a workspace; its sandbox, access and state stay, also while it runs |
+| `zero ctx rename OLD NEW` | renames a workspace; its sandbox, access and state stay, also while it runs. In the workspace screen: key `e`. If you renamed a workspace in the config by hand, a start in the screen asks whether it was renamed |
 | `zero ctx add [PATH...]` | adds directories to the workspace |
 | `zero ctx remove [PATH...]` | removes directories from the workspace |
 | `zero ctx rm [-y] NAME` | deletes the workspace and its sandbox. Also takes a name from a `leftover:` line of `zero ls` |

@@ -38,7 +38,7 @@ func (a actionKeys) all() []key.Binding {
 
 type listKeys struct {
 	actionKeys
-	Up, Down, Top, Bottom, Detail, New, Switch, Doctor, Filter, Command, Help, Reload, Quit key.Binding
+	Up, Down, Top, Bottom, Detail, New, Rename, Switch, Doctor, Filter, Command, Help, Reload, Quit key.Binding
 }
 
 func newListKeys() listKeys {
@@ -50,6 +50,7 @@ func newListKeys() listKeys {
 		Bottom:     bind([]string{"G"}, "G", "last"),
 		Detail:     bind([]string{"enter", "d"}, "enter", "details"),
 		New:        bind([]string{"n"}, "n", "new"),
+		Rename:     bind([]string{"e"}, "e", "rename"),
 		Switch:     bind([]string{"w"}, "w", "switch to"),
 		Doctor:     bind([]string{"c"}, "c", "doctor"),
 		Filter:     bind([]string{"/"}, "/", "filter"),
@@ -68,7 +69,7 @@ func (k listKeys) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.Top, k.Bottom, k.Detail},
 		k.all(),
-		{k.New, k.Switch, k.Doctor, k.Filter, k.Command, k.Reload, k.Help, k.Quit},
+		{k.New, k.Rename, k.Switch, k.Doctor, k.Filter, k.Command, k.Reload, k.Help, k.Quit},
 	}
 }
 
