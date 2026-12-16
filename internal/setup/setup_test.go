@@ -198,9 +198,11 @@ func TestResolveOverrideRefused(t *testing.T) {
 	h.install(t, "usr/local")
 	bad := h.file(t, "home/u/openshell", "", 0o755)
 	h.notRoot[bad] = true
+	plain := h.file(t, "opt/x/openshell", "", 0o644)
 	for val, want := range map[string]string{
 		"bin/openshell": "ZERO_OPENSHELL_BIN must be an absolute path",
-		bad:             "not owned by root",
+		bad:             "not owned by root; install it owned by root, or fix ZERO_OPENSHELL_BIN, or leave it unset",
+		plain:           "is not an executable file; fix ZERO_OPENSHELL_BIN, or leave it unset",
 	} {
 		env := func(k string) string {
 			if k == "ZERO_OPENSHELL_BIN" {
