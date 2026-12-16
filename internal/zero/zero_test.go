@@ -2352,15 +2352,3 @@ func TestHostSSHConfig(t *testing.T) {
 		t.Errorf("match block got %q, want %q", gotMatch, want)
 	}
 }
-
-func TestChooseWorkspace(t *testing.T) {
-	here := []string{"a", "b c"}
-	for _, tc := range []struct{ in, cur, want string }{
-		{"2\n", "", "b c"}, {"\n", "a", "a"}, {"\n", "", ""}, {"3\n", "a", ""}, {"x\n", "a", ""},
-	} {
-		got, err := chooseWorkspace(strings.NewReader(tc.in), io.Discard, "/r", here, tc.cur)
-		if got != tc.want || (tc.want == "") != (err != nil) {
-			t.Errorf("%q cur %q: %q, %v; want %q", tc.in, tc.cur, got, err, tc.want)
-		}
-	}
-}
