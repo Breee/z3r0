@@ -51,11 +51,13 @@ func (s *Sandbox) syncMCP() error {
 		perms = append([]string{"read_project"}, perms...)
 	}
 	// The marker lets revokeUnrecorded find the token if zero dies before
-	// its ID is written down.
-	if err := s.write("forge.minting", "", 0o600); err != nil {
+	// its ID is written down. The old token keeps its own name.
+	oldName := s.label("mcp")
+	name, err := s.beginMint()
+	if err != nil {
 		return err
 	}
-	tok, nid, err := f.Mint(tokenLabel(s.Name), s.forgePaths(), perms)
+	tok, nid, err := f.Mint(name, s.forgePaths(), perms)
 	if err != nil {
 		return fmt.Errorf("token for the workspace's tools: %w", err)
 	}
@@ -66,18 +68,18 @@ func (s *Sandbox) syncMCP() error {
 	if err == nil {
 		err = os.Rename(tmp, s.path("mcp.token"))
 	}
-	for _, kv := range [][2]string{{"mcp.tools", want}, {"mcp.url", f.ToolURL()}, {"mcp.minted", time.Now().UTC().Format(time.RFC3339)}, {"mcp.id", nid}} {
+	for _, kv := range [][2]string{{"mcp.tools", want}, {"mcp.url", f.ToolURL()}, {"mcp.minted", time.Now().UTC().Format(time.RFC3339)}, {"mcp.label", name}, {"mcp.id", nid}} {
 		if err == nil {
 			err = s.write(kv[0], kv[1], 0o600)
 		}
 	}
 	if err != nil {
-		f.Revoke(nid)
+		f.Revoke(nid, name)
 		return err
 	}
 	os.Remove(s.path("forge.minting"))
 	if id != "" {
-		return f.Revoke(id)
+		return f.Revoke(id, oldName)
 	}
 	return nil
 }
@@ -96,11 +98,11 @@ func (s *Sandbox) revokeMCP() error {
 		if f == nil {
 			return fmt.Errorf("tool token %s is not revoked, the forge is not recorded: revoke it on the forge", id)
 		}
-		if err := f.Revoke(id); err != nil {
+		if err := f.Revoke(id, s.label("mcp")); err != nil {
 			return err
 		}
 	}
-	for _, n := range []string{"mcp.id", "mcp.token", "mcp.tools", "mcp.url", "mcp.minted"} {
+	for _, n := range []string{"mcp.id", "mcp.label", "mcp.token", "mcp.tools", "mcp.url", "mcp.minted"} {
 		os.Remove(s.path(n))
 	}
 	return nil

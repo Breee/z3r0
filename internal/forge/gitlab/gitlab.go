@@ -278,6 +278,9 @@ func (Forge) Permissions(caps, tools []string) ([]string, error) {
 }
 
 func (g Forge) Mint(label string, paths []string, perms []string) (string, string, error) {
+	if _, err := g.signedIn(); err != nil {
+		return "", "", fmt.Errorf("mint token: %w", err)
+	}
 	var ids []int64
 	for _, path := range paths {
 		id, err := g.projectID(path)
@@ -323,31 +326,99 @@ func (g Forge) Mint(label string, paths []string, perms []string) (string, strin
 	return r.Token, fmt.Sprint(r.ID), nil
 }
 
-func (g Forge) Revoke(id string) error {
-	_, err := g.glab("api", "-X", "DELETE", "/personal_access_tokens/"+id)
-	if err != nil && !strings.Contains(err.Error(), "404") && !strings.Contains(err.Error(), "401") {
-		return err
+// Revoke revokes token id only if it is the signed-in user's own and has
+// exactly the name zero minted it with (ADR 0075). A token that is gone, not
+// active or not visible to this login is left alone; one of another owner or
+// with another name is refused, never deleted.
+func (g Forge) Revoke(id, name string) error {
+	me, err := g.signedIn()
+	if err != nil {
+		return fmt.Errorf("revoke token %s: %w", id, err)
+	}
+	if name == "" || !tokenID.MatchString(id) {
+		return fmt.Errorf("revoke token %q: no id or name recorded; zero did not revoke it", id)
+	}
+	out, err := g.glab("api", "/personal_access_tokens/"+id)
+	if httpStatus(err, 401, 404) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("revoke token %s: %w", id, err)
+	}
+	var t struct {
+		UserID int64 `json:"user_id"`
+		Name   string
+		Active bool
+	}
+	if err := json.Unmarshal([]byte(out), &t); err != nil {
+		return fmt.Errorf("revoke token %s: glab's answer is not a token; zero did not revoke it", id)
+	}
+	switch {
+	case t.UserID != me:
+		return fmt.Errorf("revoke token %s: it is not yours; zero did not revoke it", id)
+	case t.Name != name:
+		return fmt.Errorf("revoke token %s: its name is not the one zero gave it (%s); zero did not revoke it", id, name)
+	case !t.Active:
+		return nil
+	}
+	if _, err := g.glab("api", "-X", "DELETE", "/personal_access_tokens/"+id); err != nil && !httpStatus(err, 401, 404) {
+		return fmt.Errorf("revoke token %s: %w", id, err)
 	}
 	return nil
+}
+
+// tokenID is a GitLab token id: digits only, so it cannot change the path.
+var tokenID = regexp.MustCompile(`^[0-9]{1,20}$`)
+
+// httpStatus reports whether a glab error is one of these HTTP statuses.
+// glab ends its message with "(HTTP 404)"; the error also carries the
+// request path, so a bare number would match token ids too.
+func httpStatus(err error, codes ...int) bool {
+	if err == nil {
+		return false
+	}
+	for _, c := range codes {
+		if strings.Contains(err.Error(), fmt.Sprintf("(HTTP %d)", c)) {
+			return true
+		}
+	}
+	return false
+}
+
+// signedIn is the id of the user glab is signed in as. An administrator
+// login is refused: GitLab lets it list and revoke every user's tokens, and
+// zero must never be able to (ADR 0075).
+func (g Forge) signedIn() (int64, error) {
+	out, err := g.glab("api", "/user")
+	if err != nil {
+		return 0, fmt.Errorf("who is signed in to %s: %w", g.HostName, err)
+	}
+	var me struct {
+		ID      int64
+		IsAdmin bool `json:"is_admin"`
+	}
+	if err := json.Unmarshal([]byte(out), &me); err != nil || me.ID == 0 {
+		return 0, fmt.Errorf("glab did not say who is signed in to %s; check: glab api --hostname %s /user", g.HostName, g.HostName)
+	}
+	if me.IsAdmin {
+		return 0, fmt.Errorf("glab is signed in to %s as an administrator, which can reach every user's tokens; zero does not use administrator logins: sign glab in with a normal account: glab auth login --hostname %s --use-keyring", g.HostName, g.HostName)
+	}
+	return me.ID, nil
 }
 
 // Tokens lists the signed-in user's own active tokens. For an administrator
 // GitLab lists every user's tokens without user_id; zero must never see, let
 // alone revoke, another person's tokens (#231).
 func (g Forge) Tokens() ([]core.Token, error) {
-	out, err := g.glab("api", "/user")
-	if err != nil {
-		return nil, fmt.Errorf("list tokens: who is signed in: %w", err)
-	}
-	var me struct{ ID int64 }
-	if err := json.Unmarshal([]byte(out), &me); err != nil || me.ID == 0 {
-		return nil, fmt.Errorf("list tokens on %s: glab did not say who is signed in; check: glab api --hostname %s /user", g.HostName, g.HostName)
-	}
-	out, err = g.glab("api", "--paginate", fmt.Sprintf("/personal_access_tokens?state=active&per_page=100&user_id=%d", me.ID))
+	me, err := g.signedIn()
 	if err != nil {
 		return nil, fmt.Errorf("list tokens: %w", err)
 	}
-	toks, err := parseTokens(out, me.ID)
+	out, err := g.glab("api", "--paginate", fmt.Sprintf("/personal_access_tokens?state=active&per_page=100&user_id=%d", me))
+	if err != nil {
+		return nil, fmt.Errorf("list tokens: %w", err)
+	}
+	toks, err := parseTokens(out, me)
 	if err != nil {
 		return nil, fmt.Errorf("list tokens on %s: %w; check: glab api --hostname %s /personal_access_tokens", g.HostName, err, g.HostName)
 	}

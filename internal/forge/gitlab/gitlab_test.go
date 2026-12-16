@@ -1,11 +1,13 @@
 package gitlab
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -133,5 +135,95 @@ func TestParseTokens(t *testing.T) {
 		if _, err := parseTokens(bad, 1001); err == nil || strings.Contains(err.Error(), "Unauthorized") {
 			t.Errorf("%q: got %v, want a plain refusal", bad, err)
 		}
+	}
+}
+
+// fakeGlab puts a glab on PATH that answers /user with user, each
+// /personal_access_tokens/<id> GET with tokens[id] ("" = HTTP 401), logs
+// every call, and returns the log's path.
+func fakeGlab(t *testing.T, user string, tokens map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	sh := "#!/bin/sh\necho \"$*\" >> " + calls + "\ncase \"$*\" in\n" +
+		"'api /user '*) echo '" + user + "';;\n" +
+		"'api -X DELETE '*) ;;\n"
+	for id, body := range tokens {
+		if body == "" {
+			sh += "'api /personal_access_tokens/" + id + " '*) echo 'glab: 401 Unauthorized (HTTP 401)' >&2; exit 1;;\n"
+		} else {
+			sh += "'api /personal_access_tokens/" + id + " '*) echo '" + body + "';;\n"
+		}
+	}
+	sh += "*) echo 'unexpected call' >&2; exit 1;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(dir, "glab"), []byte(sh), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	return calls
+}
+
+func deleted(t *testing.T, calls string) bool {
+	b, _ := os.ReadFile(calls)
+	return strings.Contains(string(b), "-X DELETE")
+}
+
+func TestRevokeOnlyOwnNamedTokens(t *testing.T) {
+	const me = `{"id":1001}`
+	cases := []struct {
+		name, id, label, token, err string
+		del                         bool
+	}{
+		{"own, named, active", "77", "zero-x@h/0123456789abcdef", `{"user_id":1001,"name":"zero-x@h/0123456789abcdef","active":true}`, "", true},
+		{"own, already revoked", "77", "zero-x@h/0123456789abcdef", `{"user_id":1001,"name":"zero-x@h/0123456789abcdef","active":false}`, "", false},
+		{"another user's", "77", "zero-x@h/0123456789abcdef", `{"user_id":2002,"name":"zero-x@h/0123456789abcdef","active":true}`, "it is not yours; zero did not revoke it", false},
+		{"own, other name", "77", "zero-x@h/0123456789abcdef", `{"user_id":1001,"name":"cursor","active":true}`, "its name is not the one zero gave it", false},
+		{"gone or not visible", "77", "zero-x@h/0123456789abcdef", "", "", false},
+		{"not a token", "77", "zero-x@h/0123456789abcdef", `<html>`, "zero did not revoke it", false},
+		{"no name recorded", "77", "", `{"user_id":1001,"name":"x","active":true}`, "no id or name recorded", false},
+		{"id that is not a number", "77/../users", "zero-x@h/0123456789abcdef", "", "no id or name recorded", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			calls := fakeGlab(t, me, map[string]string{"77": c.token})
+			err := Forge{HostName: "gitlab.example.com"}.Revoke(c.id, c.label)
+			if c.err == "" && err != nil || c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)) {
+				t.Fatalf("err %v, want %q", err, c.err)
+			}
+			if got := deleted(t, calls); got != c.del {
+				t.Fatalf("DELETE sent: %v, want %v", got, c.del)
+			}
+		})
+	}
+}
+
+func TestAdministratorLoginRefused(t *testing.T) {
+	calls := fakeGlab(t, `{"id":1,"is_admin":true}`, map[string]string{"77": `{"user_id":1,"name":"n","active":true}`})
+	f := Forge{HostName: "gitlab.example.com"}
+	want := "as an administrator, which can reach every user's tokens; zero does not use administrator logins: sign glab in with a normal account: glab auth login --hostname gitlab.example.com"
+	if err := f.Revoke("77", "n"); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("revoke: %v", err)
+	}
+	if _, err := f.Tokens(); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("tokens: %v", err)
+	}
+	if _, _, err := f.Mint("zero-x@h/0123456789abcdef", []string{"group/project"}, []string{"read_project"}); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("mint: %v", err)
+	}
+	b, _ := os.ReadFile(calls)
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if !strings.HasPrefix(l, "api /user ") {
+			t.Errorf("an administrator login reached GitLab beyond /user: %q", l)
+		}
+	}
+}
+
+func TestHTTPStatus(t *testing.T) {
+	path := errors.New("glab api /personal_access_tokens/14012 --hostname h: glab: 500 Internal Server Error (HTTP 500)")
+	if httpStatus(path, 401, 404) {
+		t.Error("a token id containing 401 was read as HTTP 401")
+	}
+	if !httpStatus(errors.New("glab: 401 Unauthorized (HTTP 401)"), 401, 404) || httpStatus(nil, 401) {
+		t.Error("HTTP 401 not recognised, or nil was")
 	}
 }
