@@ -18,8 +18,6 @@ import (
 // renewBefore is how long before expiry zero up re-mints the token.
 const renewBefore = 12 * time.Hour
 
-// tokenLabel names tokens <sandbox>@<host>, so orphans of this machine are
-// recognisable without touching tokens of other machines.
 // legacyLabel is the token name before ADR 0075, <sandbox>@<hostname>. A
 // sandbox minted before then has no recorded name; its tokens carry this one.
 // The model proxy's key alias keeps this form too.
