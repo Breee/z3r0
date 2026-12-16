@@ -1,12 +1,14 @@
 package zero
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Breee/z3r0/internal/core"
@@ -86,6 +88,13 @@ func Open(flag string, create bool) (*Sandbox, error) {
 	}
 	top := gitTop()
 	changed := c.Adopt(top)
+	if flag == "" && os.Getenv("ZERO_CONTEXT") == "" && core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stderr) {
+		if here := c.At(cwd); len(here) > 1 {
+			if flag, err = chooseWorkspace(os.Stdin, os.Stderr, cwd, here, c.Current); err != nil {
+				return nil, err
+			}
+		}
+	}
 	name, source, err := c.Resolve(flag, os.Getenv("ZERO_CONTEXT"), cwd)
 	if err != nil {
 		return nil, err
@@ -138,6 +147,34 @@ func Open(flag string, create bool) (*Sandbox, error) {
 		seen[filepath.Base(f)] = f
 	}
 	return s, nil
+}
+
+// chooseWorkspace asks which of the workspaces holding dir to use; Enter
+// takes current when it is one of them (#240).
+func chooseWorkspace(in io.Reader, out io.Writer, dir string, here []string, current string) (string, error) {
+	def := ""
+	fmt.Fprintf(out, "%s is in %d workspaces:\n", dir, len(here))
+	for i, n := range here {
+		mark := " "
+		if n == current {
+			mark, def = "*", n
+		}
+		fmt.Fprintf(out, " %s %d) %s\n", mark, i+1, n)
+	}
+	if def != "" {
+		fmt.Fprintf(out, "which one? [1-%d, Enter: %s] ", len(here), def)
+	} else {
+		fmt.Fprintf(out, "which one? [1-%d] ", len(here))
+	}
+	ans, _ := bufio.NewReader(in).ReadString('\n')
+	ans = strings.TrimSpace(ans)
+	if ans == "" && def != "" {
+		return def, nil
+	}
+	if i, err := strconv.Atoi(ans); err == nil && i >= 1 && i <= len(here) {
+		return here[i-1], nil
+	}
+	return "", fmt.Errorf("no workspace chosen; nothing done; name one: zero -c NAME …")
 }
 
 func sandboxOf(c *workspace.Config, name string) *Sandbox {
