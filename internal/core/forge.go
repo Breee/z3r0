@@ -32,7 +32,8 @@ type ForgeHost interface {
 	Mint(label string, paths []string, perms []string) (token, id string, err error)
 	// Revoke revokes a token by id; an expired or revoked token is not an error.
 	Revoke(id string) error
-	// Tokens lists the user's active tokens.
+	// Tokens lists the signed-in user's own active tokens, never another
+	// user's, even when the user is an administrator (#231).
 	Tokens() ([]Token, error)
 	// Env is extra non-secret sandbox env the forge's tools need.
 	Env() []string

@@ -110,3 +110,28 @@ func TestDefinitionChanged(t *testing.T) {
 		}
 	}
 }
+
+func TestParseTokens(t *testing.T) {
+	// glab --paginate prints one JSON array per page, back to back (#231).
+	out := `[{"id":1,"user_id":1001,"name":"zero-a@h","expires_at":"2027-01-05"},{"id":2,"user_id":9,"name":"zero-b@h","expires_at":"2027-01-05"}]` +
+		`[{"id":3,"user_id":1001,"name":"glab","expires_at":null}]` + "\n" +
+		`[{"id":4,"user_id":12,"name":"zero-c@h"}]`
+	toks, err := parseTokens(out, 1001)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(toks) != 2 || toks[0].ID != "1" || toks[1].ID != "3" {
+		t.Fatalf("got %+v, want only user 1001's tokens 1 and 3", toks)
+	}
+	if toks[0].Expires.IsZero() || !toks[1].Expires.IsZero() {
+		t.Errorf("expiry: %+v", toks)
+	}
+	if toks, err := parseTokens("", 1001); err != nil || len(toks) != 0 {
+		t.Errorf("empty answer: %v, %v", toks, err)
+	}
+	for _, bad := range []string{`{"message":"401 Unauthorized"}`, `[{"id":1}]garbage`, `<html>`} {
+		if _, err := parseTokens(bad, 1001); err == nil || strings.Contains(err.Error(), "Unauthorized") {
+			t.Errorf("%q: got %v, want a plain refusal", bad, err)
+		}
+	}
+}

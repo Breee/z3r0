@@ -4,6 +4,7 @@ package gitlab
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -330,26 +331,57 @@ func (g Forge) Revoke(id string) error {
 	return nil
 }
 
+// Tokens lists the signed-in user's own active tokens. For an administrator
+// GitLab lists every user's tokens without user_id; zero must never see, let
+// alone revoke, another person's tokens (#231).
 func (g Forge) Tokens() ([]core.Token, error) {
-	out, err := g.glab("api", "--paginate", "/personal_access_tokens?state=active&per_page=100")
+	out, err := g.glab("api", "/user")
+	if err != nil {
+		return nil, fmt.Errorf("list tokens: who is signed in: %w", err)
+	}
+	var me struct{ ID int64 }
+	if err := json.Unmarshal([]byte(out), &me); err != nil || me.ID == 0 {
+		return nil, fmt.Errorf("list tokens on %s: glab did not say who is signed in; check: glab api --hostname %s /user", g.HostName, g.HostName)
+	}
+	out, err = g.glab("api", "--paginate", fmt.Sprintf("/personal_access_tokens?state=active&per_page=100&user_id=%d", me.ID))
 	if err != nil {
 		return nil, fmt.Errorf("list tokens: %w", err)
 	}
-	var list []struct {
-		ID        int64
-		Name      string
-		ExpiresAt string `json:"expires_at"`
-	}
-	if err := json.Unmarshal([]byte(out), &list); err != nil {
-		return nil, fmt.Errorf("list tokens: bad response")
-	}
-	var toks []core.Token
-	for _, t := range list {
-		// GitLab tokens expire at the start of expires_at (UTC).
-		exp, _ := time.Parse("2006-01-02", t.ExpiresAt)
-		toks = append(toks, core.Token{ID: fmt.Sprint(t.ID), Name: t.Name, Expires: exp})
+	toks, err := parseTokens(out, me.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list tokens on %s: %w; check: glab api --hostname %s /personal_access_tokens", g.HostName, err, g.HostName)
 	}
 	return toks, nil
+}
+
+// parseTokens reads `glab api --paginate` output, one JSON array per page,
+// and keeps only the tokens of user me.
+func parseTokens(out string, me int64) ([]core.Token, error) {
+	dec := json.NewDecoder(strings.NewReader(out))
+	var toks []core.Token
+	for {
+		var page []struct {
+			ID        int64
+			UserID    int64 `json:"user_id"`
+			Name      string
+			ExpiresAt string `json:"expires_at"`
+		}
+		err := dec.Decode(&page)
+		if errors.Is(err, io.EOF) {
+			return toks, nil
+		}
+		if err != nil {
+			return nil, errors.New("glab's answer is not a list of tokens")
+		}
+		for _, t := range page {
+			if t.UserID != me {
+				continue
+			}
+			// GitLab tokens expire at the start of expires_at (UTC).
+			exp, _ := time.Parse("2006-01-02", t.ExpiresAt)
+			toks = append(toks, core.Token{ID: fmt.Sprint(t.ID), Name: t.Name, Expires: exp})
+		}
+	}
 }
 
 func (g Forge) DefinitionChanged(token, path, sha string) (string, error) {
