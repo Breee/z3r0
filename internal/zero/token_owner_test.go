@@ -200,8 +200,8 @@ func TestTokenLeftover(t *testing.T) {
 	for _, c := range []struct {
 		id, name, want string
 	}{
-		{"1", n("zero-rec", "a"), "no workspace); to remove it: zero ctx rm rec"},
-		{"2", n("zero-rec", "b"), "stopped mint; the next zero up of rec revokes it)"},
+		{"1", n("zero-rec", "a"), "no workspace); to remove it: zero ctx rm \"rec\""},
+		{"2", n("zero-rec", "b"), "stopped mint; the next zero up of \"rec\" revokes it)"},
 		{"3", n("zero-rec", "c"), "recorded nowhere on this machine; zero does not touch it, it expires on 2026-12-18)"},
 		{"4", "zero-rec@otherhost/0123456789abcdef/" + strings.Repeat("d", 32), ""},
 		{"5", "zero-../../x" + suffix + "/" + strings.Repeat("e", 32), ""},
@@ -254,7 +254,8 @@ func TestWorkspaceIDAndRename(t *testing.T) {
 	// Renamed by hand in the config: refused with the command, then answered.
 	b, _ := os.ReadFile(workspace.Path())
 	os.WriteFile(workspace.Path(), []byte(strings.Replace(string(b), "apps:", "by hand:", 1)), 0o600)
-	if _, err := loadConfig(); err == nil || !strings.Contains(err.Error(), "zero ctx rename OLD NEW") {
+	c, _ = loadConfig()
+	if err := ensureID(c, "by hand", false); err == nil || !strings.Contains(err.Error(), `zero ctx rename OLD "by hand"`) {
 		t.Fatalf("hand rename: %v", err)
 	}
 	if err := Ctx(&out, "", []string{"rename", "apps", "by hand"}); err != nil {

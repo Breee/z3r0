@@ -39,7 +39,11 @@ type firstView struct {
 // directory of a workspace.
 func (m home) firstSandbox(name string) *Sandbox {
 	sb := idOf(name)
-	return &Sandbox{Name: sb, Workspace: name, Directories: m.ws[name].Directories, State: filepath.Join(core.StateRoot(), sb)}
+	state := ""
+	if sb != "" {
+		state = filepath.Join(core.StateRoot(), sb)
+	}
+	return &Sandbox{Name: sb, Workspace: name, Directories: m.ws[name].Directories, State: state}
 }
 
 // first opens the first run when the workspace has no sandbox yet and a
@@ -110,7 +114,15 @@ func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
 				m.fr.err = err.Error()
 				return m, nil
 			}
-			sb := m.firstSandbox(f.name).Name
+			c, err := loadConfig()
+			if err == nil {
+				err = ensureID(c, f.name, false)
+			}
+			if err != nil {
+				m.fr.err = err.Error()
+				return m, nil
+			}
+			sb := c.IDs[f.name]
 			m.mode, m.fr = m.base(), nil
 			(&m).selectName(f.name)
 			v, err := shownValue(f.shown)

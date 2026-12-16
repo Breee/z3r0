@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/forge/gitlab"
 	"github.com/Breee/z3r0/internal/workspace"
 
@@ -77,7 +78,10 @@ func detailHome(t *testing.T) (home, *recEffects) {
 		"apps": {},
 	}
 	for ws, fs := range files {
-		d := stateDir(ws)
+		d := filepath.Join(core.StateRoot(), "zero-"+ws) // state from before IDs
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}

@@ -39,13 +39,22 @@ type wsInfo struct {
 	caps     []string  // permissions the sandbox runs with
 }
 
-func stateDir(name string) string { return filepath.Join(core.StateRoot(), idOf(name)) }
+func stateDir(name string) string {
+	if id := idOf(name); id != "" {
+		return filepath.Join(core.StateRoot(), id)
+	}
+	return ""
+}
 
 // loadInfo reads the state files of each row; it changes nothing.
 func loadInfo(rows []wsRow) map[string]wsInfo {
 	out := map[string]wsInfo{}
 	for _, r := range rows {
 		dir := stateDir(r.Name)
+		if dir == "" {
+			out[r.Name] = wsInfo{kind: r.Runtime}
+			continue
+		}
 		in := wsInfo{kind: r.Runtime, grant: readState(dir, "forge.grant") != "",
 			last: lastRecord(filepath.Join(dir, "gate.log")), port: forwardedPort(dir),
 			paths: strings.Fields(readState(dir, "forge.path")), caps: strings.Fields(readState(dir, "caps"))}

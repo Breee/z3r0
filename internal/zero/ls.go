@@ -118,7 +118,10 @@ func loadOverview() (*overview, error) {
 	liveTokens := map[string]bool{}
 	for _, n := range names {
 		sb := c.IDs[n]
-		dir := filepath.Join(core.StateRoot(), sb)
+		dir := ""
+		if sb != "" {
+			dir = filepath.Join(core.StateRoot(), sb)
+		}
 		gw := openshell.GatewayName(readState(dir, "gateway"))
 		runtime := readState(dir, "runtime")
 		if runtime == "" {
@@ -434,12 +437,9 @@ func leftoverName(id string) string {
 			}
 		}
 	}
-	if left, err := workspace.Left(); err == nil && left[id] != "" {
-		return strconv.Quote(left[id])
-	}
 	// An ID from before IDs is zero-<name>.
 	if n, ok := strings.CutPrefix(id, "zero-"); ok {
-		return n
+		return strconv.Quote(n)
 	}
 	return id
 }
