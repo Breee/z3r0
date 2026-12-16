@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (rules 1 and 3 amended by ADR 0076)
 date: 2026-12-16
 deciders: bree
 requirements: [Z-INV-1, Z-INV-4]

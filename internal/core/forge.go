@@ -37,6 +37,10 @@ type ForgeHost interface {
 	// Tokens lists the signed-in user's own active tokens, never another
 	// user's, even when the user is an administrator (#231).
 	Tokens() ([]Token, error)
+	// AdminRights reports whether the host login could reach other users'
+	// tokens right now; zero then warns with AdminWarning (ADR 0076).
+	AdminRights() (bool, error)
+	AdminWarning() string
 	// Env is extra non-secret sandbox env the forge's tools need.
 	Env() []string
 	// DefinitionChanged names a pipeline definition file that commit sha

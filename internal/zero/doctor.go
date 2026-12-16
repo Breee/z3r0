@@ -105,10 +105,18 @@ func Doctor(out io.Writer) error {
 			fmt.Fprintf(out, "na    GitLab: %s\n", noForgeHere(remote))
 		} else if err := f.LoggedIn(); err != nil {
 			check("GitLab sign-in", err.Error())
-		} else if missing, err := f.Guardrails(path); err != nil {
-			check("GitLab project settings in "+path, err.Error())
 		} else {
-			check("GitLab project settings in "+path, strings.Join(missing, "; "))
+			if admin, aerr := f.AdminRights(); admin {
+				fmt.Fprintf(out, "warn  %s\n", f.AdminWarning())
+				if aerr != nil {
+					fmt.Fprintf(out, "warn  %s\n", aerr.Error())
+				}
+			}
+			if missing, err := f.Guardrails(path); err != nil {
+				check("GitLab project settings in "+path, err.Error())
+			} else {
+				check("GitLab project settings in "+path, strings.Join(missing, "; "))
+			}
 		}
 	}
 	if fails > 0 {

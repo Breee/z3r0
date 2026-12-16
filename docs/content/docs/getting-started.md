@@ -28,6 +28,8 @@ glab auth login --hostname HOST --use-keyring
 
 Replace `HOST` with your GitLab host, for example `gitlab.example.org`.
 
+**If your account is a GitLab administrator.** zero works with it and only ever touches the tokens it made for your user. But while the instance's Admin Mode is off, your login could reach every user's tokens, so `zero up`, `zero ls` and `zero doctor` warn. GitLab's fix is Admin Mode (Admin area > Settings > General > Sign-in restrictions): then your normal login acts as a normal user, and admin rights need a fresh sign-in or a token with the `admin_mode` scope. glab's sign-in never asks for that scope.
+
 ### Sign in for models
 
 zero has two model paths:

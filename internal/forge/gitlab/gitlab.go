@@ -385,25 +385,51 @@ func httpStatus(err error, codes ...int) bool {
 	return false
 }
 
-// signedIn is the id of the user glab is signed in as. An administrator
-// login is refused: GitLab lets it list and revoke every user's tokens, and
-// zero must never be able to (ADR 0075).
+// signedIn is the id of the user glab is signed in as. Every token zero
+// lists, checks or revokes must be this user's (ADR 0076).
 func (g Forge) signedIn() (int64, error) {
+	me, _, err := g.whoami()
+	return me, err
+}
+
+func (g Forge) whoami() (id int64, admin bool, err error) {
 	out, err := g.glab("api", "/user")
 	if err != nil {
-		return 0, fmt.Errorf("who is signed in to %s: %w", g.HostName, err)
+		return 0, false, fmt.Errorf("who is signed in to %s: %w", g.HostName, err)
 	}
 	var me struct {
 		ID      int64
 		IsAdmin bool `json:"is_admin"`
 	}
 	if err := json.Unmarshal([]byte(out), &me); err != nil || me.ID == 0 {
-		return 0, fmt.Errorf("glab did not say who is signed in to %s; check: glab api --hostname %s /user", g.HostName, g.HostName)
+		return 0, false, fmt.Errorf("glab did not say who is signed in to %s; check: glab api --hostname %s /user", g.HostName, g.HostName)
 	}
-	if me.IsAdmin {
-		return 0, fmt.Errorf("glab is signed in to %s as an administrator, which can reach every user's tokens; zero does not use administrator logins: sign glab in with a normal account: glab auth login --hostname %s --use-keyring", g.HostName, g.HostName)
+	return me.ID, me.IsAdmin, nil
+}
+
+// AdminRights reports whether glab's login has administrator rights right
+// now, so it could reach every user's tokens: an administrator account while
+// the instance's Admin Mode is off, or a login with the admin_mode scope.
+// zero uses the login all the same; it only warns (ADR 0076). An answer
+// that cannot be read counts as administrator rights.
+func (g Forge) AdminRights() (bool, error) {
+	_, admin, err := g.whoami()
+	if err != nil || !admin {
+		return false, err
 	}
-	return me.ID, nil
+	_, err = g.glab("api", "/application/settings")
+	switch {
+	case err == nil:
+		return true, nil
+	case httpStatus(err, 403):
+		return false, nil
+	}
+	return true, fmt.Errorf("could not tell whether glab's login on %s has administrator rights: %w", g.HostName, err)
+}
+
+// AdminWarning is the warning for a login with administrator rights.
+func (g Forge) AdminWarning() string {
+	return "glab's login on " + g.HostName + " has administrator rights: it could reach every user's tokens. zero only touches its own recorded tokens of your user (ADR 0076); recommended: turn on Admin Mode on the instance (Admin area > Settings > General > Sign-in restrictions)"
 }
 
 // Tokens lists the signed-in user's own active tokens. For an administrator

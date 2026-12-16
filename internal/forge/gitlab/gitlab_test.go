@@ -197,23 +197,53 @@ func TestRevokeOnlyOwnNamedTokens(t *testing.T) {
 	}
 }
 
-func TestAdministratorLoginRefused(t *testing.T) {
-	calls := fakeGlab(t, `{"id":1,"is_admin":true}`, map[string]string{"77": `{"user_id":1,"name":"n","active":true}`})
+// An administrator login is used (ADR 0076), and zero still touches only the
+// signed-in user's own token with the recorded name.
+func TestAdministratorLoginOnlyOwnTokens(t *testing.T) {
+	calls := fakeGlab(t, `{"id":1,"is_admin":true}`, map[string]string{
+		"77": `{"user_id":1,"name":"n","active":true}`,
+		"88": `{"user_id":2,"name":"n","active":true}`,
+	})
 	f := Forge{HostName: "gitlab.example.com"}
-	want := "as an administrator, which can reach every user's tokens; zero does not use administrator logins: sign glab in with a normal account: glab auth login --hostname gitlab.example.com"
-	if err := f.Revoke("77", "n"); err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("revoke: %v", err)
+	if err := f.Revoke("88", "n"); err == nil || !strings.Contains(err.Error(), "not yours") {
+		t.Errorf("another user's token under an admin login: %v", err)
 	}
-	if _, err := f.Tokens(); err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("tokens: %v", err)
+	if deleted(t, calls) {
+		t.Fatal("another user's token was deleted")
 	}
-	if _, _, err := f.Mint("zero-x@h/0123456789abcdef", []string{"group/project"}, []string{"read_project"}); err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("mint: %v", err)
+	if err := f.Revoke("77", "n"); err != nil || !deleted(t, calls) {
+		t.Errorf("own token under an admin login: %v, deleted %v", err, deleted(t, calls))
 	}
-	b, _ := os.ReadFile(calls)
-	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
-		if !strings.HasPrefix(l, "api /user ") {
-			t.Errorf("an administrator login reached GitLab beyond /user: %q", l)
+}
+
+func TestAdminRights(t *testing.T) {
+	for _, c := range []struct {
+		name, user, settings string
+		want                 bool
+		err                  bool
+	}{
+		{"normal user: no settings call", `{"id":1}`, "exit 9", false, false},
+		{"admin, Admin Mode off", `{"id":1,"is_admin":true}`, "echo '{}'", true, false},
+		{"admin, Admin Mode on", `{"id":1,"is_admin":true}`, "echo 'glab: 403 Forbidden (HTTP 403)' >&2; exit 1", false, false},
+		{"admin, unreadable answer", `{"id":1,"is_admin":true}`, "echo 'glab: 502 Bad Gateway (HTTP 502)' >&2; exit 1", true, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			sh := "#!/bin/sh\ncase \"$*\" in\n'api /user '*) echo '" + c.user + "';;\n'api /application/settings '*) " + c.settings + ";;\n*) exit 1;;\nesac\n"
+			if err := os.WriteFile(filepath.Join(dir, "glab"), []byte(sh), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+			got, err := Forge{HostName: "gitlab.example.com"}.AdminRights()
+			if got != c.want || (err != nil) != c.err {
+				t.Errorf("got %v, %v", got, err)
+			}
+		})
+	}
+	w := Forge{HostName: "gitlab.example.com"}.AdminWarning()
+	for _, want := range []string{"gitlab.example.com", "administrator rights", "Admin Mode"} {
+		if !strings.Contains(w, want) {
+			t.Errorf("warning lacks %q: %s", want, w)
 		}
 	}
 }
