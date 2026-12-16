@@ -111,7 +111,7 @@ With the [AI model service](#models-through-the-ai-model-service) on, the agent 
 - zero makes a second GitLab access for the workspace's projects, limited to what the listed tools need. It stays on the host; the sandbox never holds it.
 - The sandbox's own access gets no tool permissions.
 - opencode in the sandbox sees one MCP server, `gitlab`, with the listed tools and no others. Tool names start with `gitlab_<workspace>-`.
-- `zero status` shows the list. `zero pause` and `zero rm` revoke the access.
+- `zero status` shows the list. `zero down` and `zero rm` revoke the access.
 
 Limits:
 
@@ -198,7 +198,7 @@ models: 64 through the model proxy (github_copilot/*)
 - The sandbox holds a placeholder for its service key, not the key. The placeholder is replaced with the key only on the way to the service.
 - From the sandbox, only the service is reachable for models. The model hosts are not, and neither are opencode's free models or Copilot inside VS Code.
 - Of the service, the sandbox reaches the model list and the model calls only. Its keys, users, credentials and settings are refused.
-- `zero pause` and `zero rm` delete the key at the service.
+- `zero down` and `zero rm` delete the key at the service.
 - A key lives 7 days. `zero up` keeps it. It makes a new key when less than 12 hours are left, when the workspace's models or tools changed, for a new or started sandbox, and whenever the key at the service or its credential in the sandbox is not what zero made.
 - `zero copilot` and `zero claude` need a model here, for example `zero copilot --model github_copilot/claude-haiku-4.5`. `zero claude` works only in such a workspace.
 - A workspace without `models` works as before.

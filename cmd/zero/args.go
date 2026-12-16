@@ -42,7 +42,7 @@ var argSpecs = map[string]argSpec{
 	"status":     {help: "Sandbox, access, rules and port forward of the workspace."},
 	"stop":       {help: "End the port forward; the sandbox keeps running."},
 	"logs":       {flags: []string{"-f", "--follow"}, help: "Agent log of the sandbox.\n  -f, --follow     keep printing new lines"},
-	"pause":      {help: "Stop the sandbox and revoke its access; files stay. zero up continues."},
+	"down":       {help: "Stop the sandbox and revoke its access; files stay; zero up continues. Not for --vm sandboxes. Old name: pause."},
 	"rm":         {flags: []string{"-y"}, help: "Delete the sandbox, after listing work not pushed.\n  -y               do not ask"},
 	"ls":         {help: "All workspaces with status, access and rules; leftovers."},
 	"ui":         {help: "Web page: workspaces, what each agent may reach, decisions."},

@@ -199,7 +199,7 @@ Repositories are cloned into the sandbox. Other directories are copied in read-o
 ## Stop and remove
 
 ```sh
-zero pause      # stops the sandbox and revokes its access; zero up continues (not with --vm)
+zero down      # stops the sandbox and revokes its access; zero up continues (not with --vm)
 zero rm         # deletes the sandbox; lists unpushed work and asks for the name
 ```
 
