@@ -785,7 +785,7 @@ func TestRevokeForgeByLabel(t *testing.T) {
 	calls := filepath.Join(bin, "calls")
 	// 79 has this sandbox's name but belongs to another user (an admin sees
 	// every user's tokens): it must never be revoked (#232, ADR 0075).
-	name := legacyLabel("zero-x")
+	name := "zero-x@host/0123456789abcdef"
 	list := fmt.Sprintf(`[{"id":77,"user_id":1001,"name":%q,"expires_at":"2099-01-01"},{"id":78,"user_id":1001,"name":"other@host","expires_at":"2099-01-01"}]`+
 		`[{"id":79,"user_id":2002,"name":%q,"expires_at":"2099-01-01"}]`, name, name)
 	glab := "#!/bin/sh\necho \"$*\" >> " + calls + "\ncase \"$*\" in\n" +
@@ -817,7 +817,15 @@ func TestRevokeForgeByLabel(t *testing.T) {
 	if b, _ := os.ReadFile(calls); strings.Contains(string(b), "personal_access_tokens") {
 		t.Errorf("no mint was open, yet the forge was asked:\n%s", b)
 	}
+	// A marker from before ADR 0075 has no machine id: nothing is revoked.
 	s.write("forge.minting", "", 0o600)
+	if err := s.pauseForge(); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(calls); strings.Contains(string(b), "DELETE") {
+		t.Errorf("legacy marker revoked a token:\n%s", b)
+	}
+	s.write("forge.minting", name, 0o600)
 	if err := s.pauseForge(); err != nil {
 		t.Fatal(err)
 	}

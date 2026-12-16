@@ -252,6 +252,7 @@ func Ls(out io.Writer) error {
 	suffix, err := labelSuffix()
 	if err != nil {
 		tokens = nil
+		warn = append(warn, "cannot tell this machine's tokens: "+err.Error())
 	}
 	for _, k := range slices.Sorted(mapKeys(tokens)) {
 		for _, t := range tokens[k] {

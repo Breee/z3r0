@@ -419,15 +419,16 @@ func (s *Sandbox) revokeUnrecorded(f core.ForgeHost) error {
 	if !core.FileExists(s.path("forge.minting")) {
 		return nil
 	}
+	// The marker holds the name of the mint that stopped; an empty one is
+	// from before ADR 0075. Its name has no machine id, so it could be a
+	// token of another machine: zero leaves it, it expires on its own.
+	name := s.read("forge.minting")
+	if name == "" {
+		return os.Remove(s.path("forge.minting"))
+	}
 	toks, err := f.Tokens()
 	if err != nil {
 		return err
-	}
-	// The marker holds the name of the mint that stopped; an empty one is
-	// from before ADR 0075.
-	name := s.read("forge.minting")
-	if name == "" {
-		name = legacyLabel(s.Name)
 	}
 	id := s.read("forge.id")
 	for _, t := range toks {
@@ -462,8 +463,11 @@ func (s *Sandbox) pauseForge() error {
 	if err := os.Remove(s.path(forgeSecret)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
+	if err := os.Remove(s.path("forge.id")); err != nil {
+		return err
+	}
 	os.Remove(s.path("forge.label"))
-	return os.Remove(s.path("forge.id"))
+	return nil
 }
 
 // resumeForge mints a token for a paused sandbox. It runs before the sandbox
