@@ -612,7 +612,7 @@ func revokeOrphans(f core.ForgeHost) error {
 	}
 	for _, t := range toks {
 		sb, _, ok := strings.Cut(t.Name, "@")
-		if !ok || !strings.HasPrefix(sb, "zero-") || !workspace.NameRe.MatchString(strings.TrimPrefix(sb, "zero-")) {
+		if !ok || !workspace.IDRe.MatchString(sb) {
 			continue
 		}
 		dir := filepath.Join(core.StateRoot(), sb)
@@ -821,4 +821,24 @@ func (s *Sandbox) tokenTools() []string {
 		return nil
 	}
 	return strings.Fields(s.read("tools"))
+}
+
+// workspace is the name of the sandbox's workspace, or its ID when the name
+// is not known here.
+func (s *Sandbox) workspace() string {
+	if s.Workspace != "" {
+		return s.Workspace
+	}
+	return s.Name
+}
+
+// idOf is the ID of workspace name. A name without an entry is a
+// workspace from before IDs: zero-<name> (ADR 0077 rule 4); loadConfig
+// records it, or gives a new workspace its own ID, before anything is
+// created.
+func idOf(name string) string {
+	if ids, _ := workspace.IDs(); ids[name] != "" {
+		return ids[name]
+	}
+	return "zero-" + name
 }

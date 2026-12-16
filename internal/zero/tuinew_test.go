@@ -34,7 +34,8 @@ func TestNewName(t *testing.T) {
 	if m.nv.tree || !strings.Contains(plain(m), "workspace cve exists") {
 		t.Fatalf("an existing name was taken:\n%s", plain(m))
 	}
-	m, _ = keys(m, "X", "enter")
+	m.nv.name = ""
+	m, _ = keys(m, "-", "x", "enter")
 	if m.nv.tree {
 		t.Fatal("a bad name was taken")
 	}

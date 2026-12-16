@@ -54,6 +54,9 @@ type Config struct {
 	// of each is the command in provider_keys.<name> (ADR 0072).
 	Endpoints  []core.Endpoint       `yaml:"endpoints,omitempty"`
 	Workspaces map[string]*Workspace `yaml:"workspaces"`
+	// IDs maps each workspace name to its fixed ID (ADR 0077); zero keeps
+	// it in its state, not in this file.
+	IDs map[string]string `yaml:"-"`
 }
 
 var NameRe = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
@@ -89,8 +92,11 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", Path(), err)
 	}
 	for name, w := range c.Workspaces {
-		if !NameRe.MatchString(name) || w == nil || len(w.Directories) == 0 {
-			return nil, fmt.Errorf("%s: workspace %q needs a name of [a-z0-9-]{1,40} and at least one directory", Path(), name)
+		if err := ValidName(name); err != nil {
+			return nil, fmt.Errorf("%s: %w", Path(), err)
+		}
+		if w == nil || len(w.Directories) == 0 {
+			return nil, fmt.Errorf("%s: workspace %q needs at least one directory", Path(), name)
 		}
 		if w.Runtime != "" && !slices.Contains(core.Runtimes, w.Runtime) {
 			return nil, fmt.Errorf("%s: workspace %s: runtime %q is not allowed; use %s", Path(), name, w.Runtime, strings.Join(core.Runtimes, ", "))
@@ -118,8 +124,8 @@ func (c *Config) Save() error {
 // Name turns a directory name into a workspace name.
 func Name(base string) string {
 	n := strings.Trim(strings.TrimPrefix(SandboxName(base), "zero-"), "-")
-	if len(n) > 40 {
-		n = strings.Trim(n[:40], "-")
+	if len(n) > MaxNameLen {
+		n = strings.Trim(n[:MaxNameLen], "-")
 	}
 	return n
 }

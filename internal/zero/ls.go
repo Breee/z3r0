@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -52,7 +53,7 @@ func loadOverview() (*overview, error) {
 
 	// Forges in use: recorded in a state dir, or the remote of a directory.
 	forges := map[string]core.ForgeHost{}
-	dirs, _ := filepath.Glob(filepath.Join(core.StateRoot(), "zero-*"))
+	dirs := workspace.StateDirs(core.StateRoot())
 	for _, d := range dirs {
 		if f := forgeOf(d); f != nil {
 			forges[f.Name()+"@"+f.Host()] = f
@@ -116,7 +117,7 @@ func loadOverview() (*overview, error) {
 	var rows []wsRow
 	liveTokens := map[string]bool{}
 	for _, n := range names {
-		sb := "zero-" + n
+		sb := c.IDs[n]
 		dir := filepath.Join(core.StateRoot(), sb)
 		gw := openshell.GatewayName(readState(dir, "gateway"))
 		runtime := readState(dir, "runtime")
@@ -252,11 +253,15 @@ func Ls(out io.Writer) error {
 	}
 
 	known := func(sb string) bool {
-		n, ok := strings.CutPrefix(sb, "zero-")
-		return ok && c.Workspaces[n] != nil
+		for n, id := range c.IDs {
+			if id == sb && c.Workspaces[n] != nil {
+				return true
+			}
+		}
+		return false
 	}
 	adopt := func(sb string) string {
-		return "; to remove it: zero ctx rm " + strings.TrimPrefix(sb, "zero-")
+		return "; to remove it: zero ctx rm " + leftoverName(sb)
 	}
 	var orphans []string
 	// Without the machine id no name can be shown as this machine's; the
@@ -277,7 +282,7 @@ func Ls(out io.Writer) error {
 	}
 	for _, gw := range installedGateways() {
 		for _, sb := range sandboxes[gw] {
-			if strings.HasPrefix(sb, "zero-") && !known(sb) {
+			if workspace.IDRe.MatchString(sb) && !known(sb) {
 				orphans = append(orphans, fmt.Sprintf("sandbox %s (no workspace)%s", sb, adopt(sb)))
 			}
 		}
@@ -287,7 +292,7 @@ func Ls(out io.Writer) error {
 			orphans = append(orphans, fmt.Sprintf("state %s (no workspace)%s", d, adopt(filepath.Base(d))))
 		}
 	}
-	staged, _ := filepath.Glob(filepath.Join(inputRoot, "zero-*"))
+	staged := workspace.StateDirs(inputRoot)
 	for _, d := range staged {
 		if !known(filepath.Base(d)) {
 			orphans = append(orphans, fmt.Sprintf("input copy %s (no workspace)%s", d, adopt(filepath.Base(d))))
@@ -399,16 +404,16 @@ func unpushedOf(name string) (string, error) {
 // workspace name is never read as a path.
 func tokenLeftover(t core.Token, suffix string) (string, bool) {
 	sb, _, ok := strings.Cut(t.Name, "@")
-	if !ok || !strings.HasPrefix(sb, "zero-") || !workspace.NameRe.MatchString(strings.TrimPrefix(sb, "zero-")) {
+	if !ok || !workspace.IDRe.MatchString(sb) {
 		return "", false
 	}
 	s := &Sandbox{Name: sb, State: filepath.Join(core.StateRoot(), sb)}
 	switch {
 	case s.read("forge.id") == t.ID && s.label("forge") == t.Name,
 		s.read("mcp.id") == t.ID && s.label("mcp") == t.Name:
-		return "no workspace); to remove it: zero ctx rm " + strings.TrimPrefix(sb, "zero-"), true
+		return "no workspace); to remove it: zero ctx rm " + leftoverName(sb), true
 	case s.read("forge.minting") == t.Name:
-		return "stopped mint; the next zero up of " + strings.TrimPrefix(sb, "zero-") + " revokes it)", true
+		return "stopped mint; the next zero up of " + leftoverName(sb) + " revokes it)", true
 	case suffix != "" && strings.HasPrefix(t.Name, sb+suffix+"/"):
 		why := "recorded nowhere on this machine; zero does not touch it, it expires"
 		if !t.Expires.IsZero() {
@@ -417,4 +422,24 @@ func tokenLeftover(t core.Token, suffix string) (string, bool) {
 		return why + ")", true
 	}
 	return "", false
+}
+
+// leftoverName is how the user names the workspace of ID id: its name in
+// the mapping or the one it left with, else the ID.
+func leftoverName(id string) string {
+	if ids, err := workspace.IDs(); err == nil {
+		for n, v := range ids {
+			if v == id {
+				return strconv.Quote(n)
+			}
+		}
+	}
+	if left, err := workspace.Left(); err == nil && left[id] != "" {
+		return strconv.Quote(left[id])
+	}
+	// An ID from before IDs is zero-<name>.
+	if n, ok := strings.CutPrefix(id, "zero-"); ok {
+		return n
+	}
+	return id
 }

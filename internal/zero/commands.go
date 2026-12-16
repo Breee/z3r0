@@ -849,7 +849,7 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 	defer lk.release()
 	fmt.Fprintf(out, "unpushed: %s\n", s.unpushed())
 	if !yes {
-		if err := confirmName(strings.TrimPrefix(s.Name, "zero-")); err != nil {
+		if err := confirmName(s.workspace()); err != nil {
 			return err
 		}
 	}

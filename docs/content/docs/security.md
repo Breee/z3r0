@@ -29,7 +29,7 @@ zero assumes the agent can be turned against you. The cause could be a prompt hi
 
 [`tests/attacks/forge.sh`](https://github.com/Breee/z3r0/blob/main/tests/attacks/forge.sh) tests these points against a running sandbox.
 
-Every decision of the push gate is written to `~/.local/state/zero/zero-<name>/gate.log`. Refused requests are written there too, and to the journal of `zero-cp` (`journalctl --user -u zero-cp`).
+Every decision of the push gate is written to `~/.local/state/zero/<ID>/gate.log` (`zero ls` names the workspace). Refused requests are written there too, and to the journal of `zero-cp` (`journalctl --user -u zero-cp`).
 
 Limits on a push: at most 2 GiB, at most two minutes of pause, at most 30 minutes in total. A sandbox may run two pushes at a time.
 

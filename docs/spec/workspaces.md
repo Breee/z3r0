@@ -31,7 +31,7 @@ workspaces:
       - /tmp/opencode/developer
 ```
 
-Runtime state stays per workspace: `~/.local/state/zero/zero-<name>/` (port, forge token id, policy sha, lock, `runtime`, `gateway`). Sandbox name `zero-<name>`.
+Runtime state stays per workspace: `~/.local/state/zero/<ID>/` (port, forge token id, policy sha, lock, `runtime`, `gateway`). Sandbox name `<ID>`. The ID is `z-` and 12 hex digits, made once and recorded in `~/.local/state/zero/workspaces.yaml` before anything else; a workspace made before IDs keeps `zero-<name>` (ADR 0077).
 
 `runtime` (ADR 0061) is written when the sandbox is created. A flag at the first `zero up`, then `runtime:` in the config, then podman when installed, else the first installed runtime decides it. An existing sandbox keeps its runtime until `zero rm`. Each runtime has its own gateway, named in the `gateway` state file; state without `runtime` or `gateway` files uses the configured gateway, or `openshell` when none is configured. With no `/var/lib/zero/runtimes` file nothing is set up and `zero up` asks for `sudo zero install`. `zero ls` shows the tool in the `TOOL` column.
 
@@ -59,7 +59,7 @@ Without `tools` nothing changes for the workspace. A name without an entry in ze
 
 `zero up` copies them next to the input directories (`/tmp/zero-input/.zero/instructions/<file>`, `/tmp/zero-input/.zero/skills/<name>/`, read-only mount, same size limit, same conditions: input root from `zero install`, not with `--vm`) and writes the sandbox's opencode user config (`~/.config/opencode/opencode.json`, fields `instructions` and `skills`). zero records the checksum of what it wrote; a file there that zero did not write is left alone with a note. A missing path, a skill directory without `SKILL.md` or two entries with the same base name fail when the config is read. Removed entries are removed from the sandbox at the next `zero up`. Limit: only opencode is told.
 
-Names: `[a-z0-9-]{1,40}`, unique. Directory paths stored as resolved absolute paths (symlinks resolved).
+Names: free text chosen by the user, unique, at most 100 characters, no control characters, no space at either end, not starting with `-` (ADR 0077). `zero ctx rename OLD NEW` keeps the ID. Directory paths stored as resolved absolute paths (symlinks resolved).
 
 ## 3. Context resolution
 
@@ -262,7 +262,7 @@ Decisions:
 - Workspace policy = union of repo directories' policies (network.allow ∪, capabilities ∪ per project).
 - Token permissions are per workspace, not per project (GitLab granular token: one permission set, many project_ids) → union applies to all repos. Recorded in `zero ls` / `status`.
 - Widening vs last approved (stored `state/<name>/policy.approved`) → prompt. Narrowing → no prompt.
-- One token per forge per workspace. Label `zero-<name>@<host>`.
+- One token per forge per workspace. Name `<ID>@<hostname>/<machine id>/<nonce>` (ADR 0076, 0077).
 
 ## 8. Flaws found while writing examples
 

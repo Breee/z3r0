@@ -38,8 +38,8 @@ type firstView struct {
 // firstSandbox is enough of a sandbox to know the repositories and the state
 // directory of a workspace.
 func (m home) firstSandbox(name string) *Sandbox {
-	sb := "zero-" + name
-	return &Sandbox{Name: sb, Directories: m.ws[name].Directories, State: filepath.Join(core.StateRoot(), sb)}
+	sb := idOf(name)
+	return &Sandbox{Name: sb, Workspace: name, Directories: m.ws[name].Directories, State: filepath.Join(core.StateRoot(), sb)}
 }
 
 // first opens the first run when the workspace has no sandbox yet and a
