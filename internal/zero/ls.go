@@ -256,34 +256,20 @@ func Ls(out io.Writer) error {
 		return "; to remove it: zero ctx rm " + strings.TrimPrefix(sb, "zero-")
 	}
 	var orphans []string
-	// Only this machine's token names count (ADR 0075); without the machine
-	// id no token can be told to be this machine's.
+	// Without the machine id no name can be shown as this machine's; the
+	// recorded ones still are.
 	suffix, err := labelSuffix()
 	if err != nil {
-		tokens = nil
 		warn = append(warn, "cannot tell this machine's tokens: "+err.Error())
 	}
 	for _, k := range slices.Sorted(mapKeys(tokens)) {
 		for _, t := range tokens[k] {
-			name, ok := strings.CutSuffix(t.Name, suffix)
-			if !ok || !strings.HasPrefix(name, "zero-") || liveTokens[k+"/"+t.ID] {
+			if liveTokens[k+"/"+t.ID] {
 				continue
 			}
-			sb, _, _ := strings.Cut(name, "/")
-			dir := filepath.Join(core.StateRoot(), sb)
-			why := "recorded nowhere on this machine; zero does not touch it, it expires"
-			if !t.Expires.IsZero() {
-				why += " on " + t.Expires.Format("2006-01-02")
+			if why, ok := tokenLeftover(t, suffix); ok {
+				orphans = append(orphans, fmt.Sprintf("access %s %s (%s", t.ID, t.Name, why))
 			}
-			why += ")"
-			switch {
-			case readState(dir, "forge.id") == t.ID && readState(dir, "forge.label") == t.Name,
-				readState(dir, "mcp.id") == t.ID && readState(dir, "mcp.label") == t.Name:
-				why = "no workspace)" + adopt(sb)
-			case readState(dir, "forge.minting") == t.Name:
-				why = "stopped mint; the next zero up of " + strings.TrimPrefix(sb, "zero-") + " revokes it)"
-			}
-			orphans = append(orphans, fmt.Sprintf("access %s %s (%s", t.ID, t.Name, why))
 		}
 	}
 	for _, gw := range installedGateways() {
@@ -401,4 +387,31 @@ func unpushedOf(name string) (string, error) {
 		return "", fmt.Errorf("no workspace %q (zero ls lists them)", name)
 	}
 	return sandboxOf(c, name).unpushed(), nil
+}
+
+// tokenLeftover says why a token without a live sandbox is listed, or false
+// when it is not zero's on this machine. A token is shown if a state here
+// records it, or if its name carries this machine's suffix (display only:
+// zero touches only recorded tokens, ADR 0076). A name that is not a
+// workspace name is never read as a path.
+func tokenLeftover(t core.Token, suffix string) (string, bool) {
+	sb, _, ok := strings.Cut(t.Name, "@")
+	if !ok || !strings.HasPrefix(sb, "zero-") || !workspace.NameRe.MatchString(strings.TrimPrefix(sb, "zero-")) {
+		return "", false
+	}
+	s := &Sandbox{Name: sb, State: filepath.Join(core.StateRoot(), sb)}
+	switch {
+	case s.read("forge.id") == t.ID && s.label("forge") == t.Name,
+		s.read("mcp.id") == t.ID && s.label("mcp") == t.Name:
+		return "no workspace); to remove it: zero ctx rm " + strings.TrimPrefix(sb, "zero-"), true
+	case s.read("forge.minting") == t.Name:
+		return "stopped mint; the next zero up of " + strings.TrimPrefix(sb, "zero-") + " revokes it)", true
+	case suffix != "" && strings.HasPrefix(t.Name, sb+suffix+"/"):
+		why := "recorded nowhere on this machine; zero does not touch it, it expires"
+		if !t.Expires.IsZero() {
+			why += " on " + t.Expires.Format("2006-01-02")
+		}
+		return why + ")", true
+	}
+	return "", false
 }

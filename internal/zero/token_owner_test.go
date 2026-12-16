@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/forge/gitlab"
@@ -177,5 +178,37 @@ func TestRevokeForgeUsesRecordedName(t *testing.T) {
 	}
 	if len(deletes(calls)) != 0 || s.read("forge.id") != "77" {
 		t.Fatalf("deleted %v; state forge.id %q", deletes(calls), s.read("forge.id"))
+	}
+}
+
+// zero ls lists recorded tokens, stopped mints and this machine's
+// look-alikes (display only), and nothing else (ADR 0076).
+func TestTokenLeftover(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	suffix, err := labelSuffix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := func(sb, nonce string) string { return sb + suffix + "/" + strings.Repeat(nonce, 32) }
+	rec := &Sandbox{Name: "zero-rec", State: filepath.Join(core.StateRoot(), "zero-rec")}
+	os.MkdirAll(rec.State, 0o700)
+	rec.write("forge.id", "1", 0o600)
+	rec.write("forge.label", n("zero-rec", "a"), 0o600)
+	rec.write("forge.minting", n("zero-rec", "b"), 0o600)
+	exp := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		id, name, want string
+	}{
+		{"1", n("zero-rec", "a"), "no workspace); to remove it: zero ctx rm rec"},
+		{"2", n("zero-rec", "b"), "stopped mint; the next zero up of rec revokes it)"},
+		{"3", n("zero-rec", "c"), "recorded nowhere on this machine; zero does not touch it, it expires on 2026-12-18)"},
+		{"4", "zero-rec@otherhost/0123456789abcdef/" + strings.Repeat("d", 32), ""},
+		{"5", "zero-../../x" + suffix + "/" + strings.Repeat("e", 32), ""},
+		{"6", "cursor", ""},
+	} {
+		why, ok := tokenLeftover(core.Token{ID: c.id, Name: c.name, Expires: exp}, suffix)
+		if why != c.want || ok != (c.want != "") {
+			t.Errorf("%s: %q %v, want %q", c.id, why, ok, c.want)
+		}
 	}
 }
