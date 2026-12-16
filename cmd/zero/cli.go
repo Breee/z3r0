@@ -1,0 +1,417 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/install"
+	"github.com/Breee/z3r0/internal/workspace"
+	"github.com/Breee/z3r0/internal/zero"
+)
+
+// contextName is -c: the workspace the command acts on.
+var contextName string
+
+// newRoot is the whole command line: Cobra parses, shows help and completes;
+// every command runs through execute.
+func newRoot() *cobra.Command {
+	contextName = ""
+	root := &cobra.Command{
+		Use:               "zero",
+		Version:           zero.Version(),
+		SilenceUsage:      true,
+		SilenceErrors:     true,
+		CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true},
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				return usageError(fmt.Sprintf("zero: unknown command %q; try: zero help", args[0]))
+			}
+			return nil
+		},
+		RunE: func(*cobra.Command, []string) error {
+			usage(os.Stderr)
+			return usageError("")
+		},
+		PersistentPreRunE: func(c *cobra.Command, _ []string) error {
+			if f := c.Root().PersistentFlags().Lookup("context"); f.Changed && (contextName == "" || strings.HasPrefix(contextName, "-")) {
+				return usageError(fmt.Sprintf("zero: -c needs a workspace name, got %q", contextName))
+			}
+			return nil
+		},
+	}
+	root.PersistentFlags().StringVarP(&contextName, "context", "c", "", "workspace to act on (default: see zero help)")
+	root.RegisterFlagCompletionFunc("context", workspaceNames)
+	root.SetVersionTemplate("zero {{.Version}}\n")
+	def := root.HelpFunc()
+	root.SetHelpFunc(func(c *cobra.Command, a []string) {
+		if c == root {
+			usage(os.Stdout)
+			return
+		}
+		def(c, a)
+	})
+	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		return usageError(fmt.Sprintf("%s: %v; see: %s --help", c.CommandPath(), err, c.CommandPath()))
+	})
+
+	root.AddCommand(
+		withRuntime(&cobra.Command{
+			Use: "up", Short: "start or continue the sandbox", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error {
+				if v, _ := c.Flags().GetInt("max-input"); c.Flags().Changed("max-input") && v <= 0 {
+					return usageError("zero up: --max-input needs a number above 0")
+				}
+				return execute("up", given(c, a...))
+			},
+		}, func(c *cobra.Command) {
+			c.Flags().Bool("approve", false, "accept wider rules without asking")
+			c.Flags().Bool("vm", false, "a MicroVM sandbox instead of a container")
+			c.Flags().Int("max-input", 0, "size limit for input directories, MiB")
+		}),
+		withRuntime(&cobra.Command{
+			Use: "opencode", Short: "up, then the opencode agent here", Aliases: []string{"attach"}, Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error {
+				if t, _ := c.Flags().GetBool("tui"); t {
+					if w, _ := c.Flags().GetBool("web"); w {
+						return usageError("zero opencode: --tui or --web, not both")
+					}
+				}
+				return execute("opencode", given(c, a...))
+			},
+		}, func(c *cobra.Command) {
+			c.Flags().Bool("tui", false, "the terminal interface (default)")
+			c.Flags().Bool("web", false, "open the agent in the browser")
+		}),
+		&cobra.Command{Use: "web", Short: "same as zero opencode --web", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("web", given(c, a...)) }},
+		withRuntime(&cobra.Command{
+			Use: "vscode", Short: "up, then VS Code on the sandbox", Aliases: []string{"code"}, Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("vscode", given(c, a...)) },
+		}),
+		rawCommand("copilot", "[ARGS...]", "up, then the Copilot CLI in the sandbox; ARGS go to it", cobra.ArbitraryArgs),
+		rawCommand("claude", "[ARGS...]", "up, then Claude Code in the sandbox; ARGS go to it", cobra.ArbitraryArgs),
+		rawCommand("run", "PROMPT", "up, then one prompt to the agent", func(_ *cobra.Command, a []string) error {
+			if len(a) == 0 {
+				return usageError("zero run: needs a prompt")
+			}
+			return nil
+		}),
+		&cobra.Command{Use: "status", Short: "sandbox, access, rules and port forward", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("status", given(c, a...)) }},
+		&cobra.Command{Use: "stop", Short: "end the port forward; the sandbox keeps running", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("stop", given(c, a...)) }},
+		withFlags(&cobra.Command{Use: "logs", Short: "agent log of the sandbox", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("logs", given(c, a...)) }},
+			func(c *cobra.Command) { c.Flags().BoolP("follow", "f", false, "keep printing new lines") }),
+		&cobra.Command{Use: "down", Short: "stop the sandbox and revoke its access; files stay; zero up continues", Aliases: []string{"pause"}, Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("down", given(c, a...)) }},
+		withFlags(&cobra.Command{Use: "rm", Short: "delete the sandbox, after listing work not pushed", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("rm", given(c, a...)) }},
+			func(c *cobra.Command) { c.Flags().BoolP("y", "y", false, "do not ask") }),
+		&cobra.Command{Use: "ls", Short: "all workspaces with status, access and rules; leftovers", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("ls", given(c, a...)) }},
+		&cobra.Command{Use: "ui", Short: "web page: workspaces, what each agent may reach, decisions", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("ui", given(c, a...)) }},
+		&cobra.Command{Use: "switch [NAME]", Short: "make a workspace the current one; without NAME pick from the list", Args: cobra.MaximumNArgs(1),
+			ValidArgsFunction: workspaceNames,
+			RunE:              func(c *cobra.Command, a []string) error { return execute("switch", given(c, a...)) }},
+		ctxCommand(),
+		withFlags(&cobra.Command{Use: "install", Short: "set up this computer (sudo)", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("install", given(c, a...)) }},
+			func(c *cobra.Command) {
+				runtimeFlags(c)
+				c.Flags().Bool("plain", false, "no screen, plain text")
+				c.Flags().String("user", "", "name of the service user")
+				c.Flags().Bool("identity", false, "switch the identity part on")
+				c.Flags().Bool("no-identity", false, "switch the identity part off")
+			}),
+		withFlags(&cobra.Command{Use: "tutorial", Short: "short guided start (also offered at the first zero)", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("tutorial", given(c, a...)) }},
+			func(c *cobra.Command) {
+				c.Flags().Bool("offer", false, "ask first whether to start it")
+				c.Flags().Bool("plain", false, "as plain text")
+			}),
+		&cobra.Command{Use: "doctor", Short: "check the setup and, inside a repository, its GitLab project settings", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("doctor", given(c, a...)) }},
+		&cobra.Command{Use: "version", Short: "version of this build", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("version", given(c, a...)) }},
+		&cobra.Command{Use: "completion bash", Short: "bash completion: source <(zero completion bash)", Args: cobra.ExactArgs(1),
+			ValidArgs: []string{"bash"},
+			RunE: func(c *cobra.Command, a []string) error {
+				if a[0] != "bash" {
+					return usageError("usage: zero completion bash")
+				}
+				return root.GenBashCompletionV2(os.Stdout, true)
+			}},
+	)
+	wrapArgs(root)
+	return root
+}
+
+// wrapArgs makes every wrong argument count a usage error with the same hint
+// as a wrong option: exit 2, nothing runs.
+func wrapArgs(c *cobra.Command) {
+	if check := c.Args; check != nil {
+		c.Args = func(cmd *cobra.Command, a []string) error {
+			err := check(cmd, a)
+			var u usageError
+			if err == nil || errors.As(err, &u) {
+				return err
+			}
+			return usageError(fmt.Sprintf("%s: %v; see: %s --help", cmd.CommandPath(), err, cmd.CommandPath()))
+		}
+	}
+	for _, s := range c.Commands() {
+		wrapArgs(s)
+	}
+}
+
+// rawCommand is a command whose arguments belong to the tool it starts, so
+// flags are not parsed here; --help as the first argument still shows zero's help.
+func rawCommand(name, names, short string, args cobra.PositionalArgs) *cobra.Command {
+	return &cobra.Command{
+		Use: name + " " + names, Short: short, Args: args,
+		DisableFlagParsing: true,
+		RunE: func(c *cobra.Command, a []string) error {
+			if len(a) > 0 && (a[0] == "-h" || a[0] == "--help") {
+				return c.Help()
+			}
+			return execute(name, a)
+		},
+	}
+}
+
+func ctxCommand() *cobra.Command {
+	c := &cobra.Command{
+		Use: "ctx", Short: "workspaces and their directories: list, use, new, add, remove, rename, rm",
+		Args: func(_ *cobra.Command, a []string) error {
+			if len(a) > 0 {
+				return usageError(fmt.Sprintf("zero ctx: unknown subcommand %q; see: zero ctx --help", a[0]))
+			}
+			return nil
+		},
+		RunE: func(c *cobra.Command, a []string) error { return execute("ctx", given(c, a...)) },
+	}
+	c.Flags().Bool("prompt", false, "the workspace for the shell prompt")
+	rm := ctxSub("rm", "rm NAME", "delete workspace NAME and its sandbox", cobra.ExactArgs(1), workspaceNames)
+	rm.Flags().BoolP("y", "y", false, "do not ask")
+	c.AddCommand(
+		ctxSub("list", "list", "list the workspaces; * current, + of this directory", cobra.NoArgs, nil),
+		ctxSub("use", "use NAME", "make NAME the current workspace", cobra.ExactArgs(1), workspaceNames),
+		ctxSub("new", "new NAME [PATH...]", "new workspace NAME with the directories PATH (default: here)", cobra.MinimumNArgs(1), nil),
+		ctxSub("add", "add [PATH...]", "add directories to the workspace (default: here)", cobra.ArbitraryArgs, nil),
+		ctxSub("remove", "remove [PATH...]", "take directories out of the workspace (default: here)", cobra.ArbitraryArgs, nil),
+		ctxSub("rename", "rename OLD NEW", "rename a workspace; its sandbox and access stay", cobra.ExactArgs(2), workspaceNames),
+		rm,
+	)
+	return c
+}
+
+func ctxSub(name, use, short string, args cobra.PositionalArgs, complete func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective)) *cobra.Command {
+	return &cobra.Command{
+		Use: use, Short: short, Args: args, ValidArgsFunction: complete,
+		RunE: func(c *cobra.Command, a []string) error {
+			return execute("ctx", append([]string{name}, given(c, a...)...))
+		},
+	}
+}
+
+func withRuntime(c *cobra.Command, more ...func(*cobra.Command)) *cobra.Command {
+	return withFlags(c, append(more, runtimeFlags)...)
+}
+
+func withFlags(c *cobra.Command, set ...func(*cobra.Command)) *cobra.Command {
+	for _, f := range set {
+		f(c)
+	}
+	return c
+}
+
+// runtimeFlags adds the container tool flags (--podman, --docker-rootless, --docker).
+func runtimeFlags(c *cobra.Command) {
+	for _, rt := range core.Runtimes {
+		c.Flags().Bool(rt, false, "container tool of a new sandbox")
+	}
+}
+
+// given is the command line as the old parser saw it: the flags that were set
+// and the positional arguments, in one list.
+func given(c *cobra.Command, pos ...string) []string {
+	var out []string
+	c.Flags().Visit(func(f *pflag.Flag) {
+		if f.Name == "context" {
+			return
+		}
+		dash := "--"
+		if len(f.Name) == 1 {
+			dash = "-"
+		}
+		out = append(out, dash+f.Name)
+		if f.Value.Type() != "bool" {
+			out = append(out, f.Value.String())
+		}
+	})
+	return append(out, pos...)
+}
+
+// execute runs one command: it takes the runtime flag out and runs it.
+func execute(name string, args []string) error {
+	var wantRuntime string
+	if slices.Contains(createCommands, name) {
+		if err := checkRuntimeFlags(name, args); err != nil {
+			return err
+		}
+		wantRuntime, args = runtimeFlag(name, args)
+	}
+	return dispatch(name, args, wantRuntime)
+}
+
+func workspaceNames(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+	c, err := workspace.Load()
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveError | cobra.ShellCompDirectiveNoFileComp
+	}
+	names := make([]string, 0, len(c.Workspaces))
+	for n := range c.Workspaces {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return names, cobra.ShellCompDirectiveNoFileComp
+}
+
+// runZero runs one command line; the tutorial may hand over its own.
+func runZero(in []string) {
+	root := newRoot()
+	root.SetArgs(in)
+	if err := root.Execute(); err != nil {
+		exitErr(err)
+	}
+}
+
+// exitErr ends zero with the code of the error: 2 for a wrong command line
+// (nothing ran), the code of an interactive child, else 1.
+func exitErr(err error) {
+	var u usageError
+	if errors.As(err, &u) {
+		if u != "" {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		os.Exit(2)
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		os.Exit(ee.ExitCode())
+	}
+	fatal(err)
+}
+
+// dispatch runs one command with its arguments, runtime flag already taken out.
+func dispatch(cmd string, args []string, wantRuntime string) error {
+	switch cmd {
+	case "version":
+		fmt.Println("zero", zero.Version())
+		return nil
+	case "tutorial":
+		if slices.Contains(args, "--plain") || !zero.Interactive() {
+			zero.TutorialPlain(os.Stdout)
+			return nil
+		}
+		refuseRootScreen()
+		handover, err := zero.Tutorial(slices.Contains(args, "--offer"))
+		if err != nil || handover == nil {
+			return err
+		}
+		runZero(handover)
+		return nil
+	case "install":
+		return install.Install(installRuntimes(args), installUser(args), installIdentity(args), slices.Contains(args, "--plain"))
+	case "doctor":
+		return zero.Doctor(os.Stdout)
+	case "ui":
+		return zero.UI(os.Stdout)
+	case "ls":
+		return zero.Ls(os.Stdout)
+	case "switch":
+		return zero.Switch(os.Stdin, os.Stdout, args)
+	case "ctx":
+		return zero.Ctx(os.Stdout, contextName, args)
+	}
+
+	create := slices.Contains(createCommands, cmd)
+	if cmd == "opencode" && !slices.Contains(args, "--web") {
+		if err := zero.NeedTerminal(); err != nil {
+			return err
+		}
+	}
+	if cmd == "copilot" {
+		if err := zero.CopilotNeedsTerminal(args); err != nil {
+			return err
+		}
+	}
+	if cmd == "claude" {
+		if err := zero.ClaudeNeedsTerminal(args); err != nil {
+			return err
+		}
+	}
+	z, err := zero.Open(contextName, create)
+	if err != nil {
+		return err
+	}
+	z.WantRuntime = wantRuntime
+
+	switch cmd {
+	case "up":
+		z.Approve = slices.Contains(args, "--approve")
+		if i := slices.Index(args, "--max-input"); i >= 0 {
+			mib, _ := strconv.Atoi(args[i+1])
+			z.MaxInput = int64(mib) << 20
+		}
+		if slices.Contains(args, "--vm") || os.Getenv("Z3R0_DRIVER") == "vm" {
+			if err = z.UseVM(); err != nil {
+				return err
+			}
+		}
+		if _, err = z.Up(os.Stdout); err == nil {
+			fmt.Println("next: zero opencode")
+		}
+	case "opencode":
+		if slices.Contains(args, "--web") {
+			err = z.Web(os.Stdout)
+		} else {
+			err = z.Attach(os.Stdout)
+		}
+	case "copilot":
+		err = z.Copilot(os.Stdout, args)
+	case "claude":
+		err = z.Claude(os.Stdout, args)
+	case "run":
+		err = z.Run(os.Stdout, args)
+	case "vscode":
+		err = z.Code(os.Stdout)
+	case "web":
+		err = z.Web(os.Stdout)
+	case "status":
+		err = z.Status(os.Stdout)
+	case "stop":
+		err = z.Stop(os.Stdout)
+	case "logs":
+		err = z.Logs(os.Stdout, len(args) > 0)
+	case "down":
+		err = z.Pause(os.Stdout)
+	case "rm":
+		if err = z.Rm(os.Stdout, slices.Contains(args, "-y")); err == nil {
+			ws := z.Workspace
+			fmt.Printf("workspace %s is kept; to delete it: zero ctx rm %s\n", ws, ws)
+		}
+	}
+	return err
+}

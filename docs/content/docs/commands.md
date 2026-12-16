@@ -15,12 +15,22 @@ Usage: zero [-c WORKSPACE] COMMAND [OPTIONS]      options of one command: zero C
 
 ```
 $ zero up --help
-usage: zero [-c WORKSPACE] up [--approve] [--vm] [--podman] [--docker-rootless] [--docker] [--max-input N]
-Start or continue the workspace's sandbox.
-  --approve        accept wider rules without asking
-  --vm             a MicroVM sandbox instead of a container
-  --max-input N    size limit for input directories, MiB
-  --podman, --docker-rootless, --docker   container tool of a new sandbox
+start or continue the sandbox
+
+Usage:
+  zero up [flags]
+
+Flags:
+      --approve           accept wider rules without asking
+      --docker            container tool of a new sandbox
+      --docker-rootless   container tool of a new sandbox
+  -h, --help              help for up
+      --max-input int     size limit for input directories, MiB
+      --podman            container tool of a new sandbox
+      --vm                a MicroVM sandbox instead of a container
+
+Global Flags:
+  -c, --context string   workspace to act on (default: see zero help)
 ```
 
 ## Which workspace a command acts on
