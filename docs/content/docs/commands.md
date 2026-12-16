@@ -7,8 +7,20 @@ description: Every zero command, what it changes, and the exit codes.
 This page is the reference for every command. The usage line is what `zero help` prints; the tables say what each command does. Examples under a table are output from a run of the current build.
 
 ```
-Usage: zero [-c WORKSPACE] COMMAND [OPTIONS]
+Usage: zero [-c WORKSPACE] COMMAND [OPTIONS]      options of one command: zero COMMAND --help
        zero                                  the workspace screen
+```
+
+`zero COMMAND --help`, `zero COMMAND -h` and `zero help COMMAND` print the usage and options of one command:
+
+```
+$ zero up --help
+usage: zero [-c WORKSPACE] up [--approve] [--vm] [--podman] [--docker-rootless] [--docker] [--max-input N]
+Start or continue the workspace's sandbox.
+  --approve        accept wider rules without asking
+  --vm             a MicroVM sandbox instead of a container
+  --max-input N    size limit for input directories, MiB
+  --podman, --docker-rootless, --docker   container tool of a new sandbox
 ```
 
 ## Which workspace a command acts on
@@ -211,6 +223,7 @@ GitLab access without a sandbox is revoked by `zero-cp` within 10 minutes.
 | `zero completion bash` | prints bash completion; load it with `source <(zero completion bash)` |
 | `zero version` | prints the commit and date of this build. `zero --version` does the same |
 | `zero help` | prints the usage and the command list |
+| `zero help COMMAND`, `zero COMMAND --help` | prints the usage and options of one command |
 
 A command refuses an option or argument it does not know. It names the option, lists what the command accepts and exits with 2 before it starts anything (`zero up --bogus`, for example). Two container tool flags, or a container tool flag with `--vm`, are refused the same way.
 

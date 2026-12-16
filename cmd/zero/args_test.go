@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,7 +62,7 @@ func TestCheckArgs(t *testing.T) {
 		{[]string{"rm", "api"}, "takes no argument"},
 		{[]string{"ls", "x"}, "takes no argument"},
 		{[]string{"ls", "-a"}, "unknown option"},
-		{[]string{"switch", "a", "b"}, "usage: zero switch NAME"},
+		{[]string{"switch", "a", "b"}, "usage: zero switch [NAME]"},
 		{[]string{"switch", "-x"}, "unknown option"},
 		{[]string{"completion"}, "usage: zero completion bash"},
 		{[]string{"completion", "bash", "x"}, "usage: zero completion bash"},
@@ -207,5 +208,31 @@ func TestStyledHelpSameText(t *testing.T) {
 	}
 	if !strings.Contains(styled, "\x1b[36mopencode\x1b[0m") || !strings.Contains(styled, "\x1b[1mWorkspaces\x1b[0m") || !strings.Contains(styled, "\x1b[1mUsage:\x1b[0m") || strings.Contains(styled, "\x1b[36mcd\x1b[0m") {
 		t.Errorf("command or heading not coloured:\n%q", styled)
+	}
+}
+
+func TestCommandHelp(t *testing.T) {
+	for cmd, s := range argSpecs {
+		if s.help == "" {
+			t.Errorf("%s has no help", cmd)
+		}
+		for _, f := range append(slices.Clone(s.flags), s.values...) {
+			if !strings.Contains(s.help, f) && !strings.Contains(toolHelp, f) {
+				t.Errorf("%s: help does not explain %s", cmd, f)
+			}
+		}
+	}
+	for _, c := range []struct {
+		cmd  string
+		args []string
+		want string
+	}{
+		{"up", []string{"--help"}, "up"}, {"ctx", []string{"rename", "-h"}, "ctx rename"},
+		{"copilot", []string{"--help"}, "copilot"}, {"copilot", []string{"-p", "--help"}, ""},
+		{"run", []string{"fix", "--help"}, ""}, {"status", nil, ""},
+	} {
+		if got := helpWanted(c.cmd, c.args); got != c.want {
+			t.Errorf("%s %v: %q, want %q", c.cmd, c.args, got, c.want)
+		}
 	}
 }

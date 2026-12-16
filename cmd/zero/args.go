@@ -11,43 +11,87 @@ import (
 )
 
 // argSpec says what a command accepts: options without a value, options
-// with one, and how many other arguments.
+// with one, and how many other arguments; help is its --help text.
 type argSpec struct {
 	flags    []string
 	values   []string
 	min, max int
 	names    string
+	help     string
 }
 
 // createCommands act on a sandbox; they take a runtime flag.
 var createCommands = []string{"up", "opencode", "vscode", "copilot", "claude", "run"}
 
+const toolHelp = `
+  --podman, --docker-rootless, --docker   container tool of a new sandbox`
+
 var argSpecs = map[string]argSpec{
-	"up":         {flags: []string{"--approve", "--vm", "--podman", "--docker-rootless", "--docker"}, values: []string{"--max-input"}},
-	"opencode":   {flags: []string{"--tui", "--web", "--podman", "--docker-rootless", "--docker"}},
-	"vscode":     {flags: []string{"--podman", "--docker-rootless", "--docker"}},
-	"web":        {},
-	"status":     {},
-	"stop":       {},
-	"logs":       {flags: []string{"-f", "--follow"}},
-	"pause":      {},
-	"rm":         {flags: []string{"-y"}},
-	"ls":         {},
-	"ui":         {},
-	"switch":     {max: 1, names: "NAME"},
-	"completion": {min: 1, max: 1, names: "bash"},
-	"install":    {flags: []string{"--podman", "--docker-rootless", "--docker", "--plain", "--identity", "--no-identity"}, values: []string{"--user"}},
-	"doctor":     {},
-	"tutorial":   {flags: []string{"--offer", "--plain"}},
-	"version":    {},
-	"help":       {},
-	"ctx":        {},
-	"ctx list":   {},
-	"ctx use":    {min: 1, max: 1, names: "NAME"},
-	"ctx new":    {min: 1, max: -1, names: "NAME [PATH...]"},
-	"ctx add":    {max: -1, names: "[PATH...]"},
-	"ctx remove": {max: -1, names: "[PATH...]"},
-	"ctx rm":     {flags: []string{"-y"}, min: 1, max: 1, names: "NAME"},
+	"up": {flags: []string{"--approve", "--vm", "--podman", "--docker-rootless", "--docker"}, values: []string{"--max-input"}, help: `Start or continue the workspace's sandbox.
+  --approve        accept wider rules without asking
+  --vm             a MicroVM sandbox instead of a container
+  --max-input N    size limit for input directories, MiB` + toolHelp},
+	"opencode": {flags: []string{"--tui", "--web", "--podman", "--docker-rootless", "--docker"}, help: `up, then the opencode agent here.
+  --tui            the terminal interface (default)
+  --web            open the agent in the browser` + toolHelp},
+	"vscode":     {flags: []string{"--podman", "--docker-rootless", "--docker"}, help: "up, then VS Code on the sandbox." + toolHelp},
+	"copilot":    {max: -1, names: "[ARGS...]", help: "up, then the Copilot CLI in the sandbox; ARGS go to it." + toolHelp},
+	"claude":     {max: -1, names: "[ARGS...]", help: "up, then Claude Code in the sandbox; ARGS go to it." + toolHelp},
+	"run":        {min: 1, max: -1, names: "PROMPT", help: "up, then one prompt to the agent." + toolHelp},
+	"web":        {help: "Same as zero opencode --web."},
+	"status":     {help: "Sandbox, access, rules and port forward of the workspace."},
+	"stop":       {help: "End the port forward; the sandbox keeps running."},
+	"logs":       {flags: []string{"-f", "--follow"}, help: "Agent log of the sandbox.\n  -f, --follow     keep printing new lines"},
+	"pause":      {help: "Stop the sandbox and revoke its access; files stay. zero up continues."},
+	"rm":         {flags: []string{"-y"}, help: "Delete the sandbox, after listing work not pushed.\n  -y               do not ask"},
+	"ls":         {help: "All workspaces with status, access and rules; leftovers."},
+	"ui":         {help: "Web page: workspaces, what each agent may reach, decisions."},
+	"switch":     {max: 1, names: "[NAME]", help: "Make a workspace the current one; without NAME pick from the list."},
+	"completion": {min: 1, max: 1, names: "bash", help: "Bash completion: source <(zero completion bash)"},
+	"install": {flags: []string{"--podman", "--docker-rootless", "--docker", "--plain", "--identity", "--no-identity"}, values: []string{"--user"}, help: `Set up this computer (run with sudo); asks which container tools without flags.
+  --podman, --docker-rootless, --docker   container tools to set up
+  --plain          no screen, plain text
+  --user NAME      name of the service user
+  --identity, --no-identity   switch the identity part on or off`},
+	"doctor":     {help: "Check the setup and, inside a repository, its GitLab project settings."},
+	"tutorial":   {flags: []string{"--offer", "--plain"}, help: "Short guided start.\n  --plain          as plain text\n  --offer          ask first whether to start it"},
+	"version":    {help: "Version of this build."},
+	"help":       {max: 2, names: "[COMMAND]", help: "The overview, or the help of COMMAND."},
+	"ctx":        {help: "Workspaces and their directories. Subcommands: list, use, new, add, remove, rename, rm; zero ctx SUB --help."},
+	"ctx list":   {help: "List the workspaces; * current, + of this directory."},
+	"ctx use":    {min: 1, max: 1, names: "NAME", help: "Make NAME the current workspace."},
+	"ctx new":    {min: 1, max: -1, names: "NAME [PATH...]", help: "New workspace NAME with the directories PATH (default: here)."},
+	"ctx add":    {max: -1, names: "[PATH...]", help: "Add directories to the workspace (default: here)."},
+	"ctx remove": {max: -1, names: "[PATH...]", help: "Take directories out of the workspace (default: here)."},
+	"ctx rename": {min: 2, max: 2, names: "OLD NEW", help: "Rename a workspace; its sandbox and access stay."},
+	"ctx rm":     {flags: []string{"-y"}, min: 1, max: 1, names: "NAME", help: "Delete workspace NAME and its sandbox.\n  -y               do not ask"},
+}
+
+// commandHelp is the --help text of cmd ("ctx new" for a subcommand).
+func commandHelp(cmd string) string {
+	s := argSpecs[cmd]
+	return "usage: zero [-c WORKSPACE] " + strings.Join(strings.Fields(cmd+" "+s.optionUsage()+" "+s.names), " ") + "\n" + s.help + "\n"
+}
+
+// helpWanted is the command whose help args ask for, or "".
+// copilot, claude and run pass later arguments on, so only the first counts.
+func helpWanted(cmd string, args []string) string {
+	isHelp := func(a string) bool { return a == "-h" || a == "--help" }
+	if cmd == "ctx" && len(args) > 0 {
+		if _, ok := argSpecs["ctx "+args[0]]; ok {
+			cmd, args = "ctx "+args[0], args[1:]
+		}
+	}
+	if slices.Contains([]string{"copilot", "claude", "run"}, cmd) {
+		if len(args) > 0 && isHelp(args[0]) {
+			return cmd
+		}
+		return ""
+	}
+	if slices.ContainsFunc(args, isHelp) {
+		return cmd
+	}
+	return ""
 }
 
 // usageError is a mistake in the command line; zero exits with 2.
@@ -81,7 +125,7 @@ func checkArgs(cmd string, args []string) error {
 		} else if _, ok := argSpecs["ctx "+args[0]]; ok {
 			cmd, args = "ctx "+args[0], args[1:]
 		} else {
-			return usageError(fmt.Sprintf("zero ctx: unknown subcommand %q (subcommands: use, new, add, remove, rm)", args[0]))
+			return usageError(fmt.Sprintf("zero ctx: unknown subcommand %q (subcommands: list, use, new, add, remove, rename, rm); see: zero ctx --help", args[0]))
 		}
 	}
 	spec := argSpecs[cmd]
@@ -102,16 +146,16 @@ func checkArgs(cmd string, args []string) error {
 				return usageError(fmt.Sprintf("zero %s: %s needs a number above 0, got %q", cmd, a, args[i]))
 			}
 		case strings.HasPrefix(a, "-"):
-			return usageError(fmt.Sprintf("zero %s: unknown option %q (options: %s)", cmd, a, spec.options()))
+			return usageError(fmt.Sprintf("zero %s: unknown option %q (options: %s); see: zero %s --help", cmd, a, spec.options(), cmd))
 		default:
 			n++
 		}
 	}
 	if n < spec.min || spec.max >= 0 && n > spec.max {
 		if spec.names == "" {
-			return usageError(fmt.Sprintf("zero %s: takes no argument, got %q (options: %s)", cmd, strings.Join(args, " "), spec.options()))
+			return usageError(fmt.Sprintf("zero %s: takes no argument, got %q; see: zero %s --help", cmd, strings.Join(args, " "), cmd))
 		}
-		return usageError(fmt.Sprintf("usage: zero %s %s", cmd, strings.TrimSpace(spec.optionUsage()+" "+spec.names)))
+		return usageError(fmt.Sprintf("usage: zero %s %s; see: zero %s --help", cmd, strings.TrimSpace(spec.optionUsage()+" "+spec.names), cmd))
 	}
 	return nil
 }
@@ -131,6 +175,9 @@ func (s argSpec) optionUsage() string {
 	out := ""
 	for _, f := range s.flags {
 		out += "[" + f + "] "
+	}
+	for _, v := range s.values {
+		out += "[" + v + " N] "
 	}
 	return strings.TrimSpace(out)
 }
