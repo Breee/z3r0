@@ -3,7 +3,7 @@ title: Attack paths
 weight: 7
 ---
 
-This page lists every attack path we found for zero that is not fully blocked. Each path has a number (P01 to P38). Numbers are never reused: a new path gets the next number, a row in the index and a row in its section.
+This page lists every attack path we found for zero that is not fully blocked. Each path has a number (P01 to P39). Numbers are never reused: a new path gets the next number, a row in the index and a row in its section.
 
 The design-level threat model is `docs/architecture/14-threat-model-and-attack-paths.md`; the target layers are in `docs/architecture/28-target-architecture.md`. Caveats (C numbers) are in `ai-docs/caveats.md`. The attack tests that check these paths are in `tests/attacks/`. The catalog of attack sources (A, X) is `F07 catalog.md`; the practices zero assumes around it are in `gitops-manifesto.md`.
 
@@ -54,7 +54,7 @@ Assume the agent is hostile: an injected prompt, a poisoned dependency or a plai
 
 ### Only with a bug or a foothold outside the sandbox
 
-Sandbox breakout through a kernel or container bug ([P03](#p03)), a GitLab permission bug ([P19](#p19), [P20](#p20)), a token left after a crash ([P21](#p21)), another local process on the forward port ([P22](#p22)), unsigned images and zero's own supply chain ([P11](#p11), [P24](#p24)), the gateway client key ([P32](#p32), [P33](#p33)), the forge token kept by zero with the identity part ([P38](#p38)).
+Sandbox breakout through a kernel or container bug ([P03](#p03)), a GitLab permission bug ([P19](#p19), [P20](#p20)), a token left after a crash ([P21](#p21)), another local process on the forward port ([P22](#p22)), unsigned images and zero's own supply chain ([P11](#p11), [P24](#p24)), the gateway client key ([P32](#p32), [P33](#p33)), the forge token kept by zero with the identity part ([P38](#p38)), look-alike token names after a copied or edited state ([P39](#p39)).
 
 ## 1. Index
 
@@ -116,6 +116,7 @@ P14 was E2 before the push gate added `ci.skip` (#102) and is E2 again where `ci
 | <a id="p36"></a>P36 | low | E3 | Repo bundle carries the stash into the sandbox | fixed #116 | 4 |
 | <a id="p37"></a>P37 | high | E3 | Merged gitops change points a lower environment at live data | reasoning | 4 |
 | <a id="p38"></a>P38 | med | E4 | With the identity part: a process of the login user reads the forge token zero keeps in its state | accepted | 4 |
+| <a id="p39"></a>P39 | med | E4 | Look-alike token names: a copied or edited state (same hostname and machine id) makes zero's orphan sweep revoke the user's live tokens of another machine | open (#236) | 4 |
 
 ## 2. Sandbox runtime and host
 
@@ -163,6 +164,7 @@ Recorded 2026-11-10 for the zero workflow, not proven unless noted. Recorded, no
 | P36 | low | A repo directory is added while the agent runs; the bundle in `/tmp/.zero.bundle` was built with `--all` and carried `refs/stash` (a `git stash -u` holds untracked files such as `.env`); the agent copies the bundle before it is deleted | Stashed secrets readable by the agent | bundle content shown on the host (#116), sandbox side not run | fixed #116: bundle holds branches, tags and HEAD only Practice: G5, G6. | #116, spec §6.1 |
 | P37 | high | In a gitops repo the agent changes an allowed file of a lower environment (`qa/<service>/values.yaml`, extra manifests) so that the qa service uses live data: live database host, live secret reference, live bucket. The change looks like a normal config fix; a human merges it. The agent then reads live data through its qa read access (logs, config) | Live data reaches the agent and the model provider without any live access granted | reasoning only (2026-11-19) | open: path rules do not judge content; merge request review is the only control; candidate guards on the platform side: docs/scenarios/kubernetes-hardening.md (untested) zero's side: zero decides what is in the sandbox, not what a merged change does in a cluster; the control is the platform's (network policies, admission policies such as Kyverno or OPA), decision 2026-11-24, hardening from zero's side later. Practice: F9, C17, C18, G2, G3, G9, G10, D1, D2, D3, K3, K4, K6, K7, K8, K9, K10. | #124 |
 | P38 | med | With the identity part zero keeps each sandbox's forge token in a file of the login user (`forge.secret`, mode 0600) and zero-cp's gate adds it to fetch and push (ADR 0070). A process running as the login user reads it; before, the token lay in OpenShell's store under the system user | Access to the workspace's projects with the sandbox's permissions until the token ends (one to two days) | by design; from the sandbox tested 2026-12-01 (`tests/attacks/forge.sh`): gate without the granted token 403, token endpoint without the identity 401, token in no environment or file of the sandbox | token limited to the workspace's projects and the rules' permissions, revoked at `zero pause` / `zero rm`; the login user already holds the wider `glab` login | ADR 0070, #199 |
+| P39 | med | zero decides "this machine's token" by the name suffix `@<hostname>/<machine-id>` (ADR 0075 rule 3). Neither part is secret: the hostname repeats across machines, the machine id is a state file that a backup restore, a state sync, a cloned VM or any process of the login user can copy or change. Two machines with the same suffix each sweep the other's live sandbox tokens as orphans | The user's own live sandbox tokens on another machine revoked (pushes fail); other users' tokens not reached (owner check, ADR 0075 rule 2) | reasoning (2026-12-16) | open: a random part per mint, recorded before the mint; zero acts only on exact recorded names, never on a pattern (#236) | #236, ADR 0075 |
 
 ## 5. Gateway bind mounts and input directories
 
