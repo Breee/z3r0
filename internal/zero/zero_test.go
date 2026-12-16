@@ -835,7 +835,10 @@ func TestRevokeForgeByLabel(t *testing.T) {
 func TestSyncForgePathsRevokes(t *testing.T) {
 	bin, state := t.TempDir(), t.TempDir()
 	calls := filepath.Join(bin, "calls")
-	if err := os.WriteFile(filepath.Join(bin, "glab"), []byte("#!/bin/sh\necho \"$*\" >> "+calls+"\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "glab"), []byte("#!/bin/sh\necho \"$*\" >> "+calls+"\ncase \"$*\" in\n"+
+		"'api /user '*) echo '{\"id\":1001}';;\n"+
+		"'api /personal_access_tokens/9 '*) printf '{\"user_id\":1001,\"name\":\"%s\",\"active\":true}' '"+legacyLabel("zero-x")+"';;\n"+
+		"esac\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
@@ -855,10 +858,11 @@ func TestSyncForgePathsRevokes(t *testing.T) {
 	if b, _ := os.ReadFile(calls); !strings.Contains(string(b), "/personal_access_tokens/9") {
 		t.Errorf("glab calls:\n%s", b)
 	}
+	before, _ := os.ReadFile(calls)
 	if err := s.renewForge([]string{"git.read"}, false); err != nil {
 		t.Errorf("upkeep renew without a token: %v", err)
 	}
-	if b, _ := os.ReadFile(calls); strings.Count(string(b), "\n") != 1 {
+	if b, _ := os.ReadFile(calls); string(b) != string(before) {
 		t.Errorf("upkeep asked the forge:\n%s", b)
 	}
 
