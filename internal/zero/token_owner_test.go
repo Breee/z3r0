@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/forge/gitlab"
 )
 
@@ -58,9 +60,13 @@ func TestTokenNames(t *testing.T) {
 		t.Errorf("no recorded name: %q, want the old one", got)
 	}
 	name, err := s.beginMint()
-	if err != nil || name != "zero-x"+suffix || s.read("forge.minting") != name {
+	if err != nil || !regexp.MustCompile(`^zero-x`+regexp.QuoteMeta(suffix)+`/[0-9a-f]{32}$`).MatchString(name) || s.read("forge.minting") != name {
 		t.Fatalf("beginMint: %q, %v, marker %q", name, err, s.read("forge.minting"))
 	}
+	if again, _ := s.beginMint(); again == name {
+		t.Errorf("two mints, one name: %q", name)
+	}
+	s.write("forge.minting", name, 0o600)
 	if err := s.recordToken("77", name); err != nil {
 		t.Fatal(err)
 	}
@@ -72,34 +78,86 @@ func TestTokenNames(t *testing.T) {
 	}
 }
 
-// The orphan sweep revokes only this machine's orphans of the signed-in user
-// (ADR 0075).
-func TestOrphanSweepOnlyThisMachine(t *testing.T) {
+// sweepFakes puts glab (see ownerGlab) and an openshell on PATH whose
+// gateway answers and knows no sandbox.
+func sweepFakes(t *testing.T, list string, owned map[string]string) string {
+	calls := ownerGlab(t, list, owned)
+	sh := "#!/bin/sh\ncase \"$*\" in *'sandbox get'*) exit 1;; esac\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(filepath.Dir(calls), "openshell"), []byte(sh), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return calls
+}
+
+// The orphan sweep revokes only tokens recorded on this machine by exact name
+// and id whose sandbox is gone; a look-alike name is left to expire (ADR
+// 0076, P39: another machine with the same hostname and machine id).
+func TestOrphanSweepOnlyRecordedNames(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	suffix, err := labelSuffix()
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, _ := os.Hostname()
-	mine := "zero-gone" + suffix
+	mine := "zero-gone" + suffix + "/" + strings.Repeat("a", 32)
+	twin := "zero-gone" + suffix + "/" + strings.Repeat("b", 32) // same host and machine id, other nonce
+	gone := &Sandbox{Name: "zero-gone", State: filepath.Join(core.StateRoot(), "zero-gone")}
+	os.MkdirAll(gone.State, 0o700)
+	gone.write("forge.id", "1", 0o600)
+	gone.write("forge.label", mine, 0o600)
+	gone.write("mcp.id", "7", 0o600)
+	gone.write("mcp.label", "zero-gone"+suffix+"/"+strings.Repeat("c", 32), 0o600)
+	old := &Sandbox{Name: "zero-old", State: filepath.Join(core.StateRoot(), "zero-old")}
+	os.MkdirAll(old.State, 0o700)
+	old.write("forge.id", "6", 0o600) // recorded before ADR 0075: no label, old name
+
 	tok := func(id, user int, name string) string {
 		return fmt.Sprintf(`{"id":%d,"user_id":%d,"name":%q,"expires_at":"2099-01-01"}`, id, user, name)
 	}
 	list := "[" + strings.Join([]string{
-		tok(1, 1001, mine), // this machine's orphan: revoke
-		tok(2, 1001, "zero-gone@"+h+"/ffffffffffffffff"), // same host name, other machine
-		tok(3, 1001, legacyLabel("zero-gone")),           // old name: expires on its own
-		tok(4, 2002, mine),                               // another user's
-		tok(5, 1001, "cursor"),
+		tok(1, 1001, mine), // recorded, sandbox gone: revoke
+		tok(2, 1001, twin), // look-alike of another machine: keep
+		tok(3, 1001, "zero-nostate"+suffix+"/"+strings.Repeat("d", 32)), // recorded nowhere: keep
+		tok(4, 2002, mine),                    // another user's: never
+		tok(5, 1001, "zero-../../x@h/1"),      // not a workspace name: keep
+		tok(6, 1001, legacyLabel("zero-old")), // recorded id, old name: revoke
+		tok(7, 1001, mine),                    // recorded id, another name: keep
+		tok(8, 1001, "cursor"),
 	}, ",") + "]"
-	calls := ownerGlab(t, list, map[string]string{
+	calls := sweepFakes(t, list, map[string]string{
 		"1": `{"user_id":1001,"name":"` + mine + `","active":true}`,
+		"6": `{"user_id":1001,"name":"` + legacyLabel("zero-old") + `","active":true}`,
 	})
 	if err := revokeOrphans(gitlab.Forge{HostName: "gitlab.example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := deletes(calls); len(got) != 1 || got[0] != "1" {
-		t.Fatalf("revoked %v, want only 1", got)
+	if got := deletes(calls); strings.Join(got, ",") != "1,6" {
+		t.Fatalf("revoked %v, want 1 and 6", got)
+	}
+}
+
+// A stopped mint is cleaned up by its exact name, and only if one token
+// carries it.
+func TestStoppedMintExactlyOne(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	name := "zero-x@h/0123456789abcdef/" + strings.Repeat("e", 32)
+	tok := func(id int, name string) string {
+		return fmt.Sprintf(`{"id":%d,"user_id":1001,"name":%q,"expires_at":"2099-01-01"}`, id, name)
+	}
+	s := &Sandbox{Name: "zero-x", State: t.TempDir()}
+	s.write("forge.minting", name, 0o600)
+	calls := ownerGlab(t, "["+tok(1, name)+","+tok(2, name)+"]", nil)
+	if err := s.revokeUnrecorded(gitlab.Forge{HostName: "gitlab.example.com"}); err == nil || !strings.Contains(err.Error(), "revokes none") {
+		t.Fatalf("two tokens with one name: %v", err)
+	}
+	if len(deletes(calls)) != 0 || s.read("forge.minting") != name {
+		t.Fatalf("deleted %v, marker %q", deletes(calls), s.read("forge.minting"))
+	}
+	calls = ownerGlab(t, "["+tok(1, name)+","+tok(3, name+"0")+"]", map[string]string{"1": `{"user_id":1001,"name":"` + name + `","active":true}`})
+	if err := s.revokeUnrecorded(gitlab.Forge{HostName: "gitlab.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := deletes(calls); strings.Join(got, ",") != "1" || core.FileExists(s.path("forge.minting")) {
+		t.Fatalf("revoked %v", got)
 	}
 }
 

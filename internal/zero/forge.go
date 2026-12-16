@@ -1,6 +1,7 @@
 package zero
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/forge/gitlab"
 	"github.com/Breee/z3r0/internal/sandbox/openshell"
+	"github.com/Breee/z3r0/internal/workspace"
 )
 
 // renewBefore is how long before expiry zero up re-mints the token.
@@ -26,8 +28,9 @@ func legacyLabel(sandbox string) string {
 	return sandbox + "@" + h
 }
 
-// labelSuffix ends the name of every token this machine mints:
-// @<hostname>/<machine id> (ADR 0075).
+// labelSuffix is the part @<hostname>/<machine id> of every token name this
+// machine mints. It is for people to read: zero shows such tokens in zero ls
+// but never acts on a name by its suffix (ADR 0076).
 func labelSuffix() (string, error) {
 	id, err := core.MachineID()
 	if err != nil {
@@ -48,13 +51,19 @@ func (s *Sandbox) label(kind string) string {
 
 // beginMint names a token about to be minted and writes the name into the
 // marker forge.minting first, so revokeUnrecorded finds exactly that token
-// if zero stops before its id is recorded.
+// if zero stops before its id is recorded. The name ends in a random part,
+// new for every mint: a name zero did not record cannot be guessed
+// (ADR 0076).
 func (s *Sandbox) beginMint() (string, error) {
 	suffix, err := labelSuffix()
 	if err != nil {
 		return "", err
 	}
-	name := s.Name + suffix
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("token name: %w", err)
+	}
+	name := s.Name + suffix + "/" + hex.EncodeToString(b)
 	return name, s.write("forge.minting", name, 0o600)
 }
 
@@ -268,6 +277,12 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 	if err := f.LoggedIn(); err != nil {
 		return "", err
 	}
+	if admin, err := f.AdminRights(); admin {
+		fmt.Fprintln(os.Stderr, "warning: "+f.AdminWarning())
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "warning: "+err.Error())
+		}
+	}
 	if !s.forgeGrant() {
 		if err := importProfile(f); err != nil {
 			return "", err
@@ -431,11 +446,20 @@ func (s *Sandbox) revokeUnrecorded(f core.ForgeHost) error {
 		return err
 	}
 	id := s.read("forge.id")
+	var stopped []core.Token
 	for _, t := range toks {
 		if t.Name == name && t.ID != id && t.ID != s.read("mcp.id") {
-			if err := f.Revoke(t.ID, t.Name); err != nil {
-				return fmt.Errorf("revoke %s token %s: %w", f.Name(), t.ID, err)
-			}
+			stopped = append(stopped, t)
+		}
+	}
+	// The name has a random part: two tokens with it mean the name was not
+	// only zero's. Then zero cannot tell which is its own and touches none.
+	if len(stopped) > 1 {
+		return fmt.Errorf("%d tokens on %s carry the name %s of a stopped mint; zero revokes none of them; check them on %s and revoke the wrong ones there, then delete %s", len(stopped), f.Host(), name, f.Host(), s.path("forge.minting"))
+	}
+	for _, t := range stopped {
+		if err := f.Revoke(t.ID, t.Name); err != nil {
+			return fmt.Errorf("revoke %s token %s: %w", f.Name(), t.ID, err)
 		}
 	}
 	return os.Remove(s.path("forge.minting"))
@@ -577,37 +601,41 @@ func (s *Sandbox) renewForge(caps []string, force bool) error {
 	return nil
 }
 
-// revokeOrphans revokes this machine's zero tokens that no live sandbox owns,
-// e.g. left behind by a crash or a sandbox deleted outside zero.
+// revokeOrphans revokes tokens zero recorded on this machine whose sandbox
+// is gone, e.g. deleted outside zero. A token is zero's only by its exact
+// recorded name and id (ADR 0076): one that merely looks like zero's is left
+// to expire; zero ls shows it.
 func revokeOrphans(f core.ForgeHost) error {
 	toks, err := f.Tokens()
 	if err != nil {
 		return err
 	}
-	// Only this machine's names (ADR 0075); older names expire on their own.
-	suffix, err := labelSuffix()
-	if err != nil {
-		return err
-	}
 	for _, t := range toks {
-		name, ok := strings.CutSuffix(t.Name, suffix)
-		if !ok || !strings.HasPrefix(name, "zero-") {
+		sb, _, ok := strings.Cut(t.Name, "@")
+		if !ok || !strings.HasPrefix(sb, "zero-") || !workspace.NameRe.MatchString(strings.TrimPrefix(sb, "zero-")) {
 			continue
 		}
-		dir := filepath.Join(core.StateRoot(), name)
-		if _, err := os.Stat(dir); err == nil {
-			// A sandbox being created or renewed holds its lock: not an orphan.
-			l, err := (&Sandbox{Name: name, State: dir}).acquireLock()
-			if err != nil {
-				continue
-			}
-			rt := openshell.For(readState(dir, "gateway"))
+		dir := filepath.Join(core.StateRoot(), sb)
+		if _, err := os.Stat(dir); err != nil {
+			continue
+		}
+		s := &Sandbox{Name: sb, State: dir}
+		// A sandbox being created or renewed holds its lock: not an orphan.
+		l, err := s.acquireLock()
+		if err != nil {
+			continue
+		}
+		recorded := (s.read("forge.id") == t.ID && s.label("forge") == t.Name) ||
+			(s.read("mcp.id") == t.ID && s.label("mcp") == t.Name)
+		live := false
+		if recorded {
+			rt := openshell.For(s.read("gateway"))
 			// An unreachable gateway says nothing about the sandbox: keep the token.
-			live := (readState(dir, "forge.id") == t.ID || readState(dir, "mcp.id") == t.ID) && (rt.Exists(name) || !rt.Reachable())
-			l.release()
-			if live {
-				continue
-			}
+			live = rt.Exists(sb) || !rt.Reachable()
+		}
+		l.release()
+		if !recorded || live {
+			continue
 		}
 		if err := f.Revoke(t.ID, t.Name); err != nil {
 			return fmt.Errorf("revoke orphan %s token %s (%s): %w", f.Name(), t.ID, t.Name, err)

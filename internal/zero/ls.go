@@ -64,8 +64,9 @@ func loadOverview() (*overview, error) {
 	}
 	// The forges are asked while the gateways are: they take the longest.
 	type listed struct {
-		toks []core.Token
-		err  error
+		toks  []core.Token
+		err   error
+		admin []string
 	}
 	asked := map[string]chan listed{}
 	for k, f := range forges {
@@ -73,7 +74,14 @@ func loadOverview() (*overview, error) {
 		asked[k] = ch
 		go func() {
 			toks, err := f.Tokens()
-			ch <- listed{toks, err}
+			var admin []string
+			if a, aerr := f.AdminRights(); a {
+				admin = append(admin, f.AdminWarning())
+				if aerr != nil {
+					admin = append(admin, aerr.Error())
+				}
+			}
+			ch <- listed{toks, err, admin}
 		}()
 	}
 	var warn []string
@@ -105,6 +113,7 @@ func loadOverview() (*overview, error) {
 	tokens := map[string][]core.Token{}
 	for _, k := range slices.Sorted(mapKeys(asked)) {
 		l := <-asked[k]
+		warn = append(warn, l.admin...)
 		if l.err != nil {
 			warn = append(warn, fmt.Sprintf("%s sign-in not checked: %v; check: zero doctor", k, l.err))
 			continue
@@ -260,9 +269,19 @@ func Ls(out io.Writer) error {
 			if !ok || !strings.HasPrefix(name, "zero-") || liveTokens[k+"/"+t.ID] {
 				continue
 			}
-			why := "no sandbox); zero-cp revokes it within 10 minutes, else revoke it on GitLab"
-			if readState(filepath.Join(core.StateRoot(), name), "forge.id") == t.ID {
-				why = "no workspace)" + adopt(name)
+			sb, _, _ := strings.Cut(name, "/")
+			dir := filepath.Join(core.StateRoot(), sb)
+			why := "recorded nowhere on this machine; zero does not touch it, it expires"
+			if !t.Expires.IsZero() {
+				why += " on " + t.Expires.Format("2006-01-02")
+			}
+			why += ")"
+			switch {
+			case readState(dir, "forge.id") == t.ID && readState(dir, "forge.label") == t.Name,
+				readState(dir, "mcp.id") == t.ID && readState(dir, "mcp.label") == t.Name:
+				why = "no workspace)" + adopt(sb)
+			case readState(dir, "forge.minting") == t.Name:
+				why = "stopped mint; the next zero up of " + strings.TrimPrefix(sb, "zero-") + " revokes it)"
 			}
 			orphans = append(orphans, fmt.Sprintf("access %s %s (%s", t.ID, t.Name, why))
 		}
