@@ -429,7 +429,7 @@ func (g Forge) AdminRights() (bool, error) {
 
 // AdminWarning is the warning for a login with administrator rights.
 func (g Forge) AdminWarning() string {
-	return "glab's login on " + g.HostName + " has administrator rights: it could reach every user's tokens. zero only touches its own recorded tokens of your user (ADR 0076); recommended: turn on Admin Mode on the instance (Admin area > Settings > General > Sign-in restrictions)"
+	return "glab's login on " + g.HostName + " is an administrator login (reaches every user's tokens); zero touches only its own; safer: Admin Mode on the instance"
 }
 
 // Tokens lists the signed-in user's own active tokens. For an administrator
