@@ -169,7 +169,7 @@ func (s *Setup) Resolve(env func(string) string, look func(string) (string, erro
 		return p, err
 	}
 	if p.Gateway, p.GatewayFrom, err = pick("openshell-gateway", "openshell.gateway", "ZERO_OPENSHELL_GATEWAY_BIN", env, s.OpenShell.Gateway, look,
-		"install it with its drivers (C67): the OpenShell package or release tarballs"); err != nil {
+		"install it: uniget install openshell"); err != nil {
 		return p, err
 	}
 	if p.DriverDir, p.DriverDirFrom, err = driverDir(s.OpenShell.DriverDir, p.Gateway, runtimes); err != nil {
@@ -199,12 +199,20 @@ func pick(name, key, envKey string, env func(string) string, configured string, 
 	if err != nil {
 		return "", "", err
 	}
+	// The fix names where the bad value came from.
+	fix := fmt.Sprintf("%s, or set %s in %s", install, key, File)
+	switch from {
+	case File:
+		fix = fmt.Sprintf("fix %s in %s, or remove it to use %s from PATH", key, File, name)
+	case envKey:
+		fix = fmt.Sprintf("fix %s, or leave it unset", envKey)
+	}
 	fi, err := stat(abs)
 	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 == 0 {
-		return "", "", fmt.Errorf("%s: %s is not an executable file; %s, or set %s in %s", name, abs, install, key, File)
+		return "", "", fmt.Errorf("%s: %s is not an executable file; %s", name, abs, fix)
 	}
 	if err := Trusted(abs); err != nil {
-		return "", "", fmt.Errorf("%s: %w; install it owned by root, or set %s in %s", name, err, key, File)
+		return "", "", fmt.Errorf("%s: %w; install it owned by root, or %s", name, err, strings.TrimPrefix(fix, install+", or "))
 	}
 	return abs, from, nil
 }

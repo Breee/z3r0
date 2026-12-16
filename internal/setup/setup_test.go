@@ -230,14 +230,14 @@ func TestResolveRefuses(t *testing.T) {
 		name, want string
 		prep       func(t *testing.T, h *host) *Setup
 	}{
-		{"no gateway", "openshell-gateway not found; install it with its drivers (C67)", func(t *testing.T, h *host) *Setup {
+		{"no gateway", "openshell-gateway not found; install it: uniget install openshell, or set openshell.gateway in", func(t *testing.T, h *host) *Setup {
 			h.file(t, "usr/local/bin/openshell", "", 0o755)
 			return &Setup{}
 		}},
 		{"no cli", "openshell not found; install it: uniget install openshell", func(t *testing.T, h *host) *Setup {
 			return &Setup{}
 		}},
-		{"gateway not executable", "is not an executable file", func(t *testing.T, h *host) *Setup {
+		{"gateway not executable", "is not an executable file; fix openshell.gateway in " + File + ", or remove it to use openshell-gateway from PATH", func(t *testing.T, h *host) *Setup {
 			h.install(t, "usr/local")
 			return &Setup{OpenShell: OpenShell{Gateway: h.file(t, "opt/gw", "", 0o644)}}
 		}},
@@ -247,7 +247,7 @@ func TestResolveRefuses(t *testing.T) {
 			h.writable[h.path("home/u")] = true
 			return &Setup{OpenShell: OpenShell{Gateway: gw}}
 		}},
-		{"gateway owned by a user", "not owned by root", func(t *testing.T, h *host) *Setup {
+		{"gateway owned by a user", "not owned by root; install it owned by root, or fix openshell.gateway in", func(t *testing.T, h *host) *Setup {
 			h.install(t, "usr/local")
 			gw := h.file(t, "home/u/bin/openshell-gateway", "", 0o755)
 			h.notRoot[gw] = true
