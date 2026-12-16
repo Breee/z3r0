@@ -784,10 +784,15 @@ func TestRevokeForgeByLabel(t *testing.T) {
 	bin, state := t.TempDir(), t.TempDir()
 	calls := filepath.Join(bin, "calls")
 	// 79 has this sandbox's name but belongs to another user (an admin sees
-	// every user's tokens): it must never be revoked (#232).
+	// every user's tokens): it must never be revoked (#232, ADR 0075).
+	name := legacyLabel("zero-x")
 	list := fmt.Sprintf(`[{"id":77,"user_id":1001,"name":%q,"expires_at":"2099-01-01"},{"id":78,"user_id":1001,"name":"other@host","expires_at":"2099-01-01"}]`+
-		`[{"id":79,"user_id":2002,"name":%q,"expires_at":"2099-01-01"}]`, tokenLabel("zero-x"), tokenLabel("zero-x"))
-	glab := "#!/bin/sh\necho \"$*\" >> " + calls + "\ncase \"$*\" in *paginate*) cat <<'J'\n" + list + "\nJ\n;; *'api /user'*) echo '{\"id\":1001}';; esac\n"
+		`[{"id":79,"user_id":2002,"name":%q,"expires_at":"2099-01-01"}]`, name, name)
+	glab := "#!/bin/sh\necho \"$*\" >> " + calls + "\ncase \"$*\" in\n" +
+		"*paginate*) cat <<'J'\n" + list + "\nJ\n;;\n" +
+		"'api /user '*) echo '{\"id\":1001}';;\n" +
+		"'api /personal_access_tokens/77 '*) printf '{\"user_id\":1001,\"name\":\"%s\",\"active\":true}' '" + name + "';;\n" +
+		"esac\n"
 	for name, body := range map[string]string{"glab": glab, "openshell": "#!/bin/sh\n"} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)

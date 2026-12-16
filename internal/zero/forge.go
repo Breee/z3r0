@@ -20,9 +20,44 @@ const renewBefore = 12 * time.Hour
 
 // tokenLabel names tokens <sandbox>@<host>, so orphans of this machine are
 // recognisable without touching tokens of other machines.
-func tokenLabel(sandbox string) string {
+// legacyLabel is the token name before ADR 0075, <sandbox>@<hostname>. A
+// sandbox minted before then has no recorded name; its tokens carry this one.
+// The model proxy's key alias keeps this form too.
+func legacyLabel(sandbox string) string {
 	h, _ := os.Hostname()
 	return sandbox + "@" + h
+}
+
+// labelSuffix ends the name of every token this machine mints:
+// @<hostname>/<machine id> (ADR 0075).
+func labelSuffix() (string, error) {
+	id, err := core.MachineID()
+	if err != nil {
+		return "", err
+	}
+	h, _ := os.Hostname()
+	return "@" + h + "/" + id, nil
+}
+
+// label is the name recorded with the token of kind ("forge" or "mcp"), or
+// the old name for a token minted before ADR 0075.
+func (s *Sandbox) label(kind string) string {
+	if n := s.read(kind + ".label"); n != "" {
+		return n
+	}
+	return legacyLabel(s.Name)
+}
+
+// beginMint names a token about to be minted and writes the name into the
+// marker forge.minting first, so revokeUnrecorded finds exactly that token
+// if zero stops before its id is recorded.
+func (s *Sandbox) beginMint() (string, error) {
+	suffix, err := labelSuffix()
+	if err != nil {
+		return "", err
+	}
+	name := s.Name + suffix
+	return name, s.write("forge.minting", name, 0o600)
 }
 
 // forgeFor picks the forge of an origin URL: gitlab.com, or any other host
@@ -256,12 +291,12 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 			return "", err
 		}
 	}
-	tok, id, err := s.mint(f, paths, perms)
+	tok, id, name, err := s.mint(f, paths, perms)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", f.Name(), err)
 	}
-	if err := s.recordToken(id); err != nil {
-		f.Revoke(id)
+	if err := s.recordToken(id, name); err != nil {
+		f.Revoke(id, name)
 		return "", err
 	}
 	if err := s.write("forge.path", strings.Join(paths, "\n"), 0o600); err != nil {
@@ -341,7 +376,7 @@ func (s *Sandbox) revokeForge() error {
 		return nil
 	}
 	if id != "" {
-		if err := f.Revoke(id); err != nil {
+		if err := f.Revoke(id, s.label("forge")); err != nil {
 			return fmt.Errorf("revoke %s token %s: %w", f.Name(), id, err)
 		}
 	}
@@ -350,6 +385,7 @@ func (s *Sandbox) revokeForge() error {
 	}
 	s.rt().UnbindCredential(s.forgeProvider(f))
 	os.Remove(s.path("forge.id"))
+	os.Remove(s.path("forge.label"))
 	os.Remove(s.path("forge.grant"))
 	if err := os.Remove(s.path(forgeSecret)); err != nil && !os.IsNotExist(err) {
 		return err
@@ -359,14 +395,20 @@ func (s *Sandbox) revokeForge() error {
 
 // mint creates the token. The marker forge.minting stays until its id is
 // recorded, so a token of a mint that stopped half way is found by its label.
-func (s *Sandbox) mint(f core.ForgeHost, paths, perms []string) (tok, id string, err error) {
-	if err := s.write("forge.minting", "", 0o600); err != nil {
-		return "", "", err
+func (s *Sandbox) mint(f core.ForgeHost, paths, perms []string) (tok, id, name string, err error) {
+	if name, err = s.beginMint(); err != nil {
+		return "", "", "", err
 	}
-	return f.Mint(tokenLabel(s.Name), paths, perms)
+	tok, id, err = f.Mint(name, paths, perms)
+	return tok, id, name, err
 }
 
-func (s *Sandbox) recordToken(id string) error {
+// recordToken writes the token's id and the name it was minted with; every
+// revoke of it checks that name (ADR 0075).
+func (s *Sandbox) recordToken(id, name string) error {
+	if err := s.write("forge.label", name, 0o600); err != nil {
+		return err
+	}
 	if err := s.write("forge.id", id, 0o600); err != nil {
 		return err
 	}
@@ -383,10 +425,16 @@ func (s *Sandbox) revokeUnrecorded(f core.ForgeHost) error {
 	if err != nil {
 		return err
 	}
+	// The marker holds the name of the mint that stopped; an empty one is
+	// from before ADR 0075.
+	name := s.read("forge.minting")
+	if name == "" {
+		name = legacyLabel(s.Name)
+	}
 	id := s.read("forge.id")
 	for _, t := range toks {
-		if t.Name == tokenLabel(s.Name) && t.ID != id && t.ID != s.read("mcp.id") {
-			if err := f.Revoke(t.ID); err != nil {
+		if t.Name == name && t.ID != id && t.ID != s.read("mcp.id") {
+			if err := f.Revoke(t.ID, t.Name); err != nil {
 				return fmt.Errorf("revoke %s token %s: %w", f.Name(), t.ID, err)
 			}
 		}
@@ -410,12 +458,13 @@ func (s *Sandbox) pauseForge() error {
 		}
 		return nil
 	}
-	if err := f.Revoke(id); err != nil {
+	if err := f.Revoke(id, s.label("forge")); err != nil {
 		return fmt.Errorf("revoke %s token %s: %w", f.Name(), id, err)
 	}
 	if err := os.Remove(s.path(forgeSecret)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
+	os.Remove(s.path("forge.label"))
 	return os.Remove(s.path("forge.id"))
 }
 
@@ -430,28 +479,31 @@ func (s *Sandbox) resumeForge(caps []string) error {
 	if err != nil {
 		return err
 	}
-	tok, id, err := s.mint(f, paths, perms)
+	tok, id, name, err := s.mint(f, paths, perms)
 	if err != nil {
 		return fmt.Errorf("%s: %w", f.Name(), err)
 	}
 	if s.forgeGrant() || s.read("forge.grant") != "" {
 		if err := s.write(forgeSecret, tok, 0o600); err != nil {
-			f.Revoke(id)
+			f.Revoke(id, name)
 			return err
 		}
-		return s.recordToken(id)
+		return s.recordToken(id, name)
 	}
 	if err := s.rt().RotateCredential(s.forgeProvider(f), f.TokenEnv(), tok); err != nil {
-		f.Revoke(id)
+		f.Revoke(id, name)
 		return err
 	}
-	return s.recordToken(id)
+	return s.recordToken(id, name)
 }
 
 // renewForge re-mints the token of a running sandbox when it expires within
 // renewBefore. New processes get the new token; running ones keep the old (C44).
 func (s *Sandbox) renewForge(caps []string, force bool) error {
 	f, id, paths := s.forge(), s.read("forge.id"), s.forgePaths()
+	// The old token keeps the name it was minted with; read it before the
+	// new token's name replaces it.
+	oldName := s.label("forge")
 	// Without a token only zero up (force) mints one; upkeep does not.
 	if f == nil || id == "" && !force {
 		return nil
@@ -469,22 +521,22 @@ func (s *Sandbox) renewForge(caps []string, force bool) error {
 	if err != nil {
 		return err
 	}
-	tok, nid, err := s.mint(f, paths, perms)
+	tok, nid, name, err := s.mint(f, paths, perms)
 	if err != nil {
 		return fmt.Errorf("%s: %w", f.Name(), err)
 	}
 	if s.forgeGrant() {
 		if err := s.write(forgeSecret, tok, 0o600); err != nil {
-			f.Revoke(nid)
+			f.Revoke(nid, name)
 			return err
 		}
-		if err := s.recordToken(nid); err != nil {
+		if err := s.recordToken(nid, name); err != nil {
 			return err
 		}
 		if id == "" {
 			return nil
 		}
-		if err := f.Revoke(id); err != nil {
+		if err := f.Revoke(id, oldName); err != nil {
 			return fmt.Errorf("revoke old %s token %s: %w", f.Name(), id, err)
 		}
 		return nil
@@ -492,14 +544,14 @@ func (s *Sandbox) renewForge(caps []string, force bool) error {
 	probe := "printf %s \"$" + f.TokenEnv() + "\""
 	before, err := s.ssh(probe)
 	if err != nil {
-		f.Revoke(nid)
+		f.Revoke(nid, name)
 		return err
 	}
 	if err := s.rt().RotateCredential(s.forgeProvider(f), f.TokenEnv(), tok); err != nil {
-		f.Revoke(nid)
+		f.Revoke(nid, name)
 		return err
 	}
-	if err := s.recordToken(nid); err != nil {
+	if err := s.recordToken(nid, name); err != nil {
 		return err
 	}
 	for i := 0; ; i++ {
@@ -517,7 +569,7 @@ func (s *Sandbox) renewForge(caps []string, force bool) error {
 	if id == "" {
 		return nil
 	}
-	if err := f.Revoke(id); err != nil {
+	if err := f.Revoke(id, oldName); err != nil {
 		return fmt.Errorf("revoke old %s token %s: %w", f.Name(), id, err)
 	}
 	return nil
@@ -530,7 +582,11 @@ func revokeOrphans(f core.ForgeHost) error {
 	if err != nil {
 		return err
 	}
-	suffix := tokenLabel("")
+	// Only this machine's names (ADR 0075); older names expire on their own.
+	suffix, err := labelSuffix()
+	if err != nil {
+		return err
+	}
 	for _, t := range toks {
 		name, ok := strings.CutSuffix(t.Name, suffix)
 		if !ok || !strings.HasPrefix(name, "zero-") {
@@ -551,7 +607,7 @@ func revokeOrphans(f core.ForgeHost) error {
 				continue
 			}
 		}
-		if err := f.Revoke(t.ID); err != nil {
+		if err := f.Revoke(t.ID, t.Name); err != nil {
 			return fmt.Errorf("revoke orphan %s token %s (%s): %w", f.Name(), t.ID, t.Name, err)
 		}
 	}
