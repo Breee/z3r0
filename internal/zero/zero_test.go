@@ -783,8 +783,11 @@ func TestCheckedPushParts(t *testing.T) {
 func TestRevokeForgeByLabel(t *testing.T) {
 	bin, state := t.TempDir(), t.TempDir()
 	calls := filepath.Join(bin, "calls")
-	list := fmt.Sprintf(`[{"id":77,"name":%q,"expires_at":"2099-01-01"},{"id":78,"name":"other@host","expires_at":"2099-01-01"}]`, tokenLabel("zero-x"))
-	glab := "#!/bin/sh\necho \"$*\" >> " + calls + "\ncase \"$*\" in *paginate*) cat <<'J'\n" + list + "\nJ\n;; esac\n"
+	// 79 has this sandbox's name but belongs to another user (an admin sees
+	// every user's tokens): it must never be revoked (#232).
+	list := fmt.Sprintf(`[{"id":77,"user_id":1001,"name":%q,"expires_at":"2099-01-01"},{"id":78,"user_id":1001,"name":"other@host","expires_at":"2099-01-01"}]`+
+		`[{"id":79,"user_id":2002,"name":%q,"expires_at":"2099-01-01"}]`, tokenLabel("zero-x"), tokenLabel("zero-x"))
+	glab := "#!/bin/sh\necho \"$*\" >> " + calls + "\ncase \"$*\" in *paginate*) cat <<'J'\n" + list + "\nJ\n;; *'api /user'*) echo '{\"id\":1001}';; esac\n"
 	for name, body := range map[string]string{"glab": glab, "openshell": "#!/bin/sh\n"} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
@@ -817,7 +820,7 @@ func TestRevokeForgeByLabel(t *testing.T) {
 		t.Error("marker kept after the revoke")
 	}
 	b, _ := os.ReadFile(calls)
-	if got := string(b); !strings.Contains(got, "/personal_access_tokens/77") || strings.Contains(got, "/personal_access_tokens/78") {
+	if got := string(b); !strings.Contains(got, "/personal_access_tokens/77") || strings.Contains(got, "/personal_access_tokens/78") || strings.Contains(got, "/personal_access_tokens/79") {
 		t.Errorf("glab calls:\n%s", got)
 	}
 }
