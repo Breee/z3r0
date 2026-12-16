@@ -157,7 +157,8 @@ On a terminal the help and the workspace table are coloured. Piped, or with `NO_
 | `zero switch` | the same, picked from the list (up/down or j/k, enter, q) |
 | `zero ctx` | lists workspaces with their directories (`*` current, `+` contains the current directory) |
 | `zero ctx use NAME` | same as `zero switch NAME` |
-| `zero ctx new NAME [PATH...]` | new workspace with these directories |
+| `zero ctx new NAME [PATH...]` | new workspace with these directories. The name is yours: any text up to 100 characters (quote it when it has spaces) |
+| `zero ctx rename OLD NEW` | renames a workspace; its sandbox, access and state stay, also while it runs |
 | `zero ctx add [PATH...]` | adds directories to the workspace |
 | `zero ctx remove [PATH...]` | removes directories from the workspace |
 | `zero ctx rm [-y] NAME` | deletes the workspace and its sandbox. Also takes a name from a `leftover:` line of `zero ls` |
@@ -218,7 +219,8 @@ A directory whose name starts with `-` is written as `./-name`.
 | Path | Content |
 |---|---|
 | `~/.config/zero/config.yaml` | workspaces, their directories, tools, instructions, skills and models; the AI model service; the current workspace |
-| `~/.local/state/zero/zero-<name>/` | state of one sandbox: access id, capabilities, push gate log `gate.log` |
+| `~/.local/state/zero/<ID>/` | state of one workspace: access id, capabilities, push gate log `gate.log`. The ID is fixed (`z-` and 12 hex digits; `zero-<name>` for a workspace made before IDs) and also names its sandbox |
+| `~/.local/state/zero/workspaces.yaml` | which ID belongs to which workspace name; written by zero only |
 | `.zero/policy.yaml` in a repository | the [rules](../policy) of the project |
 
 ## Exit codes

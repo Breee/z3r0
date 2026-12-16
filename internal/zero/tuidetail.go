@@ -39,7 +39,7 @@ type wsInfo struct {
 	caps     []string  // permissions the sandbox runs with
 }
 
-func stateDir(name string) string { return filepath.Join(core.StateRoot(), "zero-"+name) }
+func stateDir(name string) string { return filepath.Join(core.StateRoot(), idOf(name)) }
 
 // loadInfo reads the state files of each row; it changes nothing.
 func loadInfo(rows []wsRow) map[string]wsInfo {

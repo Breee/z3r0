@@ -41,7 +41,7 @@ Workspaces
   ls          all workspaces with status, access and rules; leftovers
   ui          web page: workspaces, what each agent may reach, decisions
   switch      make a workspace the current one: switch NAME, or pick from the list
-  ctx         workspaces and their directories; new NAME [PATH...], add, remove, rm, use
+  ctx         workspaces and their directories; new NAME [PATH...], add, remove, rename OLD NEW, rm, use
 
 This machine
   install     set up this computer (sudo); choose container tools, or: --podman, --docker-rootless, --docker, --plain, --user NAME, --identity | --no-identity
@@ -290,7 +290,7 @@ func runZero(in []string) {
 		err = z.Pause(os.Stdout)
 	case "rm":
 		if err = z.Rm(os.Stdout, slices.Contains(args, "-y")); err == nil {
-			ws := strings.TrimPrefix(z.Name, "zero-")
+			ws := z.Workspace
 			fmt.Printf("workspace %s is kept; to delete it: zero ctx rm %s\n", ws, ws)
 		}
 	}

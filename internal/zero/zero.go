@@ -31,7 +31,8 @@ const servePort = 4096
 // Sandbox is the per-repo zero environment: one OpenShell sandbox plus local
 // state (port, forward pid, ssh config) under the state dir.
 type Sandbox struct {
-	Name string // zero-<workspace>
+	Name      string // the workspace's ID: sandbox, state, providers (ADR 0077)
+	Workspace string // the workspace's name, for people
 	// Runtime is the workspace's runtime from its config, updated to the one
 	// chosen for this sandbox at up. WantRuntime is the flag of this command.
 	Runtime      string
@@ -95,7 +96,7 @@ func (s *Sandbox) resolveRuntime() error {
 		// A container runtime flag cannot move a sandbox that already runs
 		// as a MicroVM.
 		if s.WantRuntime != "" && s.exists() {
-			return fmt.Errorf("workspace %s runs on the MicroVM gateway; zero rm first to change the runtime", strings.TrimPrefix(s.Name, "zero-"))
+			return fmt.Errorf("workspace %s runs on the MicroVM gateway; zero rm first to change the runtime", s.workspace())
 		}
 		return nil
 	}
@@ -103,7 +104,7 @@ func (s *Sandbox) resolveRuntime() error {
 	if s.exists() {
 		recorded = s.read("runtime")
 	}
-	rtName, err := chooseRuntime(strings.TrimPrefix(s.Name, "zero-"), s.WantRuntime, s.Runtime, recorded, installedRuntimes())
+	rtName, err := chooseRuntime(s.workspace(), s.WantRuntime, s.Runtime, recorded, installedRuntimes())
 	if err != nil {
 		return err
 	}

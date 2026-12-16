@@ -1,6 +1,7 @@
 package zero
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -19,10 +20,25 @@ import (
 
 // loadConfig reads the config and checks what only zero's parts can check.
 func loadConfig() (*workspace.Config, error) {
+	c, err := loadConfigRaw()
+	if err != nil {
+		return nil, err
+	}
+	return c, assignIDs(c)
+}
+
+// loadConfigRaw is loadConfig without giving new workspaces their IDs: for
+// the commands that answer *workspace.Renamed.
+func loadConfigRaw() (*workspace.Config, error) {
 	c, err := workspace.Load()
 	if err != nil {
 		return nil, err
 	}
+	ids, err := workspace.IDs()
+	if err != nil {
+		return nil, err
+	}
+	c.IDs = ids
 	for name, w := range c.Workspaces {
 		for _, f := range w.Directories {
 			if filepath.Base(f) == hostfiles.Dir {
@@ -96,6 +112,9 @@ func Open(flag string, create bool) (*Sandbox, error) {
 		if err := c.Save(); err != nil {
 			return nil, err
 		}
+		if err := assignIDs(c); err != nil {
+			return nil, err
+		}
 	}
 	fmt.Fprintf(os.Stderr, "workspace: %s (%s)\n", name, source)
 	s := sandboxOf(c, name)
@@ -126,8 +145,13 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 	}
 	tools, _ := mcpTools(c.Workspaces[name].Tools) // checked by loadConfig
 	instr, skills, _ := hostfiles.Resolve(c.Workspaces[name].Instructions, c.Workspaces[name].Skills)
+	id := c.IDs[name]
+	if id == "" {
+		id = idOf(name)
+	}
 	s := &Sandbox{
-		Name:         "zero-" + name,
+		Name:         id,
+		Workspace:    name,
 		Directories:  c.Workspaces[name].Directories,
 		Tools:        tools,
 		Instructions: instr,
@@ -140,10 +164,10 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 		Repo:         repo,
 		Top:          top,
 		Dir:          dir,
-		State:        filepath.Join(core.StateRoot(), "zero-"+name),
+		State:        filepath.Join(core.StateRoot(), id),
 	}
 	s.setGateway(stateGateway(s.State, s.Runtime))
-	s.Host = s.rt().HostAlias("zero-" + name)
+	s.Host = s.rt().HostAlias(s.Name)
 	return s
 }
 
@@ -199,8 +223,11 @@ func listed(directories, args []string) ([]string, error) {
 
 // newNameErr says why name cannot be the name of a new workspace.
 func newNameErr(ws map[string]*workspace.Workspace, name string) error {
-	if !workspace.NameRe.MatchString(name) {
-		return fmt.Errorf("usage: zero ctx new NAME [PATH...]; NAME is [a-z0-9-]{1,40}")
+	if name == "" {
+		return fmt.Errorf("usage: zero ctx new NAME [PATH...]")
+	}
+	if err := workspace.ValidName(name); err != nil {
+		return err
 	}
 	if ws[name] != nil {
 		return fmt.Errorf("workspace %s exists", name)
@@ -211,6 +238,10 @@ func newNameErr(ws map[string]*workspace.Workspace, name string) error {
 // Ctx implements `zero ctx ...`.
 func Ctx(out io.Writer, flag string, args []string) error {
 	c, err := loadConfig()
+	var renamed *workspace.Renamed
+	if errors.As(err, &renamed) && len(args) > 0 && (args[0] == "rename" || args[0] == "rm") {
+		c, err = loadConfigRaw()
+	}
 	if err != nil {
 		return err
 	}
@@ -309,8 +340,16 @@ func Ctx(out io.Writer, flag string, args []string) error {
 		if c.Workspaces[args[0]] == nil {
 			return rmLeftover(out, args[0], yes)
 		}
+		if c.IDs[args[0]] == "" {
+			delete(c.Workspaces, args[0])
+			fmt.Fprintf(out, "deleted workspace %s\n", args[0])
+			return c.Save()
+		}
 		s := sandboxOf(c, args[0])
 		if err := s.Rm(out, yes); err != nil {
+			return err
+		}
+		if err := workspace.Forget(args[0]); err != nil {
 			return err
 		}
 		delete(c.Workspaces, args[0])
@@ -318,8 +357,16 @@ func Ctx(out io.Writer, flag string, args []string) error {
 		if c.Current == args[0] {
 			c.Current = ""
 		}
+	case "rename":
+		if len(args) != 2 {
+			return fmt.Errorf("usage: zero ctx rename OLD NEW")
+		}
+		if err := renameWorkspace(c, args[0], args[1]); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "renamed workspace %s to %s; its sandbox and access stay\n", args[0], args[1])
 	default:
-		return fmt.Errorf("usage: zero ctx [use NAME | new NAME [PATH...] | add [PATH...] | remove [PATH...] | rm [-y] NAME | --prompt]")
+		return fmt.Errorf("usage: zero ctx [use NAME | new NAME [PATH...] | add [PATH...] | remove [PATH...] | rename OLD NEW | rm [-y] NAME | --prompt]")
 	}
 	return c.Save()
 }
@@ -327,13 +374,13 @@ func Ctx(out io.Writer, flag string, args []string) error {
 // rmLeftover removes what a workspace that is no longer in the config left
 // behind (zero ls: leftover): sandbox, token, input copy, state.
 func rmLeftover(out io.Writer, name string, yes bool) error {
-	sb := "zero-" + name
-	s := &Sandbox{Name: sb, State: filepath.Join(core.StateRoot(), sb)}
-	s.setGateway(stateGateway(s.State, ""))
-	s.Host = s.rt().HostAlias(sb)
-	if !workspace.NameRe.MatchString(name) {
+	sb := leftoverID(name)
+	if sb == "" {
 		return fmt.Errorf("no workspace %q (zero ls lists them)", name)
 	}
+	s := &Sandbox{Name: sb, Workspace: name, State: filepath.Join(core.StateRoot(), sb)}
+	s.setGateway(stateGateway(s.State, ""))
+	s.Host = s.rt().HostAlias(sb)
 	// The sandbox can sit on any installed gateway; the VM gateway is last,
 	// so it is also the fallback when none of them holds it.
 	for _, gw := range installedGateways() {
@@ -343,7 +390,92 @@ func rmLeftover(out io.Writer, name string, yes bool) error {
 		}
 	}
 	if !core.FileExists(s.State) && !core.FileExists(s.stage()) && !s.exists() {
+		workspace.Forget(name)
+		workspace.Forget(sb)
 		return fmt.Errorf("no workspace %q and nothing left of one (zero ls lists them)", name)
 	}
-	return s.Rm(out, yes)
+	if err := s.Rm(out, yes); err != nil {
+		return err
+	}
+	if err := workspace.Forget(name); err != nil {
+		return err
+	}
+	return workspace.Forget(sb)
+}
+
+// leftoverID is the ID of a workspace that is no longer in the config: by
+// its old name in the mapping, as left there, or the ID itself; "" if none.
+func leftoverID(arg string) string {
+	if ids, err := workspace.IDs(); err == nil && ids[arg] != "" {
+		return ids[arg]
+	}
+	if left, err := workspace.Left(); err == nil {
+		for id, n := range left {
+			if n == arg {
+				return id
+			}
+		}
+	}
+	if workspace.IDRe.MatchString(arg) {
+		return arg
+	}
+	if old := "zero-" + arg; workspace.IDRe.MatchString(old) {
+		return old
+	}
+	return ""
+}
+
+// assignIDs gives the config's workspaces their IDs (ADR 0077) and cleans
+// up what a start under a too long old name left behind.
+func assignIDs(c *workspace.Config) error {
+	names := make([]string, 0, len(c.Workspaces))
+	for n := range c.Workspaces {
+		names = append(names, n)
+	}
+	stale, err := workspace.Assign(names)
+	if err != nil {
+		return err
+	}
+	for _, id := range stale {
+		s := &Sandbox{Name: id, State: filepath.Join(core.StateRoot(), id)}
+		s.setGateway(stateGateway(s.State, ""))
+		fmt.Fprintf(os.Stderr, "workspace %s: cleaning up a start that failed under the name %s (too long for the sandbox service); it gets a new ID\n", strings.TrimPrefix(id, "zero-"), id)
+		if err := s.Rm(io.Discard, true); err != nil {
+			return fmt.Errorf("clean up %s: %w; then run the command again", id, err)
+		}
+	}
+	if c.IDs, err = workspace.IDs(); err != nil {
+		return err
+	}
+	return nil
+}
+
+// renameWorkspace renames old to new in the config and the mapping; the ID
+// and everything built from it stay (ADR 0077). It also answers a rename
+// done by hand: old only in the mapping, new only in the config.
+func renameWorkspace(c *workspace.Config, old, new string) error {
+	if err := workspace.ValidName(new); err != nil {
+		return err
+	}
+	inConfig, mapped := c.Workspaces[old] != nil, c.IDs[old] != ""
+	switch {
+	case inConfig && c.Workspaces[new] != nil:
+		return fmt.Errorf("workspace %s exists", new)
+	case inConfig:
+		c.Workspaces[new] = c.Workspaces[old]
+		delete(c.Workspaces, old)
+		if c.Current == old {
+			c.Current = new
+		}
+	case mapped && c.Workspaces[new] != nil && c.IDs[new] == "":
+		// renamed by hand; only the mapping moves
+	default:
+		return fmt.Errorf("no workspace %s to rename (zero ctx lists them)", old)
+	}
+	if mapped {
+		if err := workspace.Rename(old, new); err != nil {
+			return err
+		}
+	}
+	return nil
 }

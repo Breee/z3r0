@@ -11,6 +11,7 @@ import (
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/forge/gitlab"
+	"github.com/Breee/z3r0/internal/workspace"
 )
 
 // ownerGlab is a glab on PATH for the token tests: the signed-in user is
@@ -210,5 +211,57 @@ func TestTokenLeftover(t *testing.T) {
 		if why != c.want || ok != (c.want != "") {
 			t.Errorf("%s: %q %v, want %q", c.id, why, ok, c.want)
 		}
+	}
+}
+
+// A workspace name is free text; its ID names everything technical, and a
+// rename keeps the ID, the state and the sandbox (ADR 0077).
+func TestWorkspaceIDAndRename(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	dir, err := core.RealPath(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	long := "argocd cluster apps (prod)"
+	if err := Ctx(&out, "", []string{"new", long, dir}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := sandboxOf(c, long)
+	if !regexp.MustCompile(`^z-[0-9a-f]{12}$`).MatchString(s.Name) || s.Workspace != long || filepath.Base(s.State) != s.Name || len(s.Name) > 19 {
+		t.Fatalf("sandbox %q workspace %q state %q", s.Name, s.Workspace, s.State)
+	}
+	os.MkdirAll(s.State, 0o700)
+	s.write("forge.id", "5", 0o600)
+
+	if err := Ctx(&out, "", []string{"rename", long, "apps"}); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = loadConfig()
+	if c.Workspaces[long] != nil || c.Workspaces["apps"] == nil || c.Current != "apps" {
+		t.Fatalf("config after rename: %v current %q", c.Workspaces, c.Current)
+	}
+	if r := sandboxOf(c, "apps"); r.Name != s.Name || r.read("forge.id") != "5" {
+		t.Fatalf("rename lost the ID or state: %q %q", r.Name, r.read("forge.id"))
+	}
+
+	// Renamed by hand in the config: refused with the command, then answered.
+	b, _ := os.ReadFile(workspace.Path())
+	os.WriteFile(workspace.Path(), []byte(strings.Replace(string(b), "apps:", "by hand:", 1)), 0o600)
+	if _, err := loadConfig(); err == nil || !strings.Contains(err.Error(), "zero ctx rename OLD NEW") {
+		t.Fatalf("hand rename: %v", err)
+	}
+	if err := Ctx(&out, "", []string{"rename", "apps", "by hand"}); err != nil {
+		t.Fatalf("answer the hand rename: %v", err)
+	}
+	c, err = loadConfig()
+	if err != nil || sandboxOf(c, "by hand").Name != s.Name {
+		t.Fatalf("after the answer: %v", err)
 	}
 }

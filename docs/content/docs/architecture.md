@@ -36,7 +36,7 @@ flowchart LR
   cli --> g3["gateway openshell-vm (MicroVM)"]
 ```
 
-One gateway per container tool (`internal/sandbox/openshell/openshell.go`). `zero` keeps its config in `~/.config/zero/config.yaml` and each workspace's state in `~/.local/state/zero/zero-<workspace>`.
+One gateway per container tool (`internal/sandbox/openshell/openshell.go`). `zero` keeps its config in `~/.config/zero/config.yaml` and each workspace's state in `~/.local/state/zero/<ID>`. The ID is fixed and names the sandbox, its providers and tokens; the workspace name is only the user's (ADR 0077), mapped in `~/.local/state/zero/workspaces.yaml`.
 
 ## Inside the sandbox
 

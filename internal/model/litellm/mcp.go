@@ -1,6 +1,7 @@
 package litellm
 
 import (
+	"github.com/Breee/z3r0/internal/workspace"
 	"fmt"
 	"net/url"
 	"os"
@@ -53,7 +54,7 @@ func validMCPURL(raw string) bool {
 
 // MCPEntries lists the entries of every sandbox that holds a tool token.
 func MCPEntries() ([]MCPEntry, error) {
-	dirs, _ := filepath.Glob(filepath.Join(core.StateRoot(), "zero-*"))
+	dirs := workspace.StateDirs(core.StateRoot())
 	sort.Strings(dirs)
 	var out []MCPEntry
 	for _, d := range dirs {
@@ -63,7 +64,7 @@ func MCPEntries() ([]MCPEntry, error) {
 		}
 		n := filepath.Base(d)
 		if !validMCPURL(raw) || !mcpTokenRe.MatchString(tok) {
-			return nil, fmt.Errorf("%s: tool token or server URL not usable for the model proxy; zero -c %s up makes them anew", n, strings.TrimPrefix(n, "zero-"))
+			return nil, fmt.Errorf("%s: tool token or server URL not usable for the model proxy; zero up of that workspace makes them anew", n)
 		}
 		out = append(out, MCPEntry{MCPName(n), raw, MCPEnvName(n), tok})
 	}
