@@ -25,7 +25,7 @@ zero assumes the agent can be turned against you. The cause could be a prompt hi
 | start a pipeline with its code | the push gate adds `ci.skip` and refuses push options, unless the rules grant `ci.run` |
 | open a merge request | the access has no permission for it, unless the rules grant `gitlab.mr.create` |
 | widen its own rules | the rules are read from your host checkout. Wider rules need your approval: at the first run, your yes to the rules shown. |
-| keep access after you stop | `zero pause` and `zero rm` revoke the access |
+| keep access after you stop | `zero down` and `zero rm` revoke the access |
 
 [`tests/attacks/forge.sh`](https://github.com/Breee/z3r0/blob/main/tests/attacks/forge.sh) tests these points against a running sandbox.
 

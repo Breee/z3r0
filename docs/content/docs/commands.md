@@ -106,7 +106,7 @@ Piped, `zero` prints the help and exits with 2.
 | `zero up [--podman \| --docker-rootless \| --docker]` | container tool of a new sandbox. Refused for a sandbox that already exists, including a MicroVM. An existing sandbox keeps its tool until `zero rm` |
 | `zero status` | sandbox, access, rules and port forward |
 | `zero stop` | ends the port forward; the sandbox keeps running |
-| `zero pause` | stops the sandbox and revokes its access; files stay. Not for `--vm` sandboxes |
+| `zero down` | stops the sandbox and revokes its access; files stay. Not for `--vm` sandboxes |
 | `zero rm [-y]` | deletes the sandbox after listing work that is not pushed; `-y` does not ask |
 | `zero logs [-f]` | agent log of the sandbox; `-f` follows it |
 
@@ -130,7 +130,7 @@ Other lines you can see there:
 | Line | Meaning |
 |---|---|
 | `sandbox zero-app: none` and `next: zero up` | the workspace has no sandbox yet |
-| `sandbox zero-app: paused` | stopped by `zero pause`; `zero up` continues |
+| `sandbox zero-app: paused` | stopped by `zero down`; `zero up` continues |
 | `gitlab access: none; zero up makes a new one` | the access was revoked |
 | `GitLab sign-in: none, the agent cannot push ...` | no repository of the workspace is on GitLab, or the sandbox was made without a GitLab sign-in for a self-hosted GitLab |
 

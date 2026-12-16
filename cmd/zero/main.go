@@ -34,7 +34,7 @@ Work in the workspace
   status      sandbox, access, rules and port forward
   logs        agent log of the sandbox; -f follows it
   stop        end the port forward; the sandbox keeps running
-  pause       stop the sandbox and revoke its access; files stay
+  down        stop the sandbox and revoke its access; files stay
   rm          delete the sandbox, after listing work not pushed
 
 Workspaces
@@ -73,7 +73,7 @@ const bashCompletion = `_zero() {
     tutorial)
       COMPREPLY=($(compgen -W "--offer --plain" -- "$cur")) ;;
     zero)
-      COMPREPLY=($(compgen -W "up opencode vscode copilot claude web run status stop logs pause rm ls ui switch ctx install doctor tutorial version completion" -- "$cur")) ;;
+      COMPREPLY=($(compgen -W "up opencode vscode copilot claude web run status stop logs down rm ls ui switch ctx install doctor tutorial version completion" -- "$cur")) ;;
   esac
 }
 complete -F _zero zero
@@ -150,6 +150,8 @@ func runZero(in []string) {
 		cmd = "opencode"
 	case "code":
 		cmd = "vscode"
+	case "pause": // name before #242
+		cmd = "down"
 	}
 	if _, ok := argSpecs[cmd]; !ok {
 		fmt.Fprintf(os.Stderr, "zero: unknown command %q; try: zero help\n\n", cmd)
@@ -299,7 +301,7 @@ func runZero(in []string) {
 		err = z.Stop(os.Stdout)
 	case "logs":
 		err = z.Logs(os.Stdout, len(args) > 0)
-	case "pause":
+	case "down":
 		err = z.Pause(os.Stdout)
 	case "rm":
 		if err = z.Rm(os.Stdout, slices.Contains(args, "-y")); err == nil {

@@ -5,7 +5,7 @@ import (
 )
 
 // The stop asks first. "s" in the list or the detail view opens this screen;
-// y runs the teardown (zero pause) in the start view, where each step shows
+// y runs the teardown (zero down) in the start view, where each step shows
 // as it runs. Nothing is stopped until y.
 
 // stopView is the question about one workspace.
@@ -43,7 +43,7 @@ func (m home) stopKey(k string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// beginPause runs zero -c NAME pause behind the start view.
+// beginPause runs zero -c NAME down behind the start view.
 func (m home) beginPause(name string) (tea.Model, tea.Cmd) {
 	m.pauseName = name
 	c := (&m).beginStart(name, nil)

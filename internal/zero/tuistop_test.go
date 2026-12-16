@@ -42,7 +42,7 @@ func TestStopYesStartsPause(t *testing.T) {
 	if m.st.verb != "pause" {
 		t.Errorf("verb = %q, want pause", m.st.verb)
 	}
-	if !slices.Equal(pauseArgs("apps"), []string{"-c", "apps", "pause"}) {
+	if !slices.Equal(pauseArgs("apps"), []string{"-c", "apps", "down"}) {
 		t.Errorf("pauseArgs = %v", pauseArgs("apps"))
 	}
 }

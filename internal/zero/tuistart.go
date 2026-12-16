@@ -251,9 +251,9 @@ func startArgs(name string, kind ...string) []string {
 	return append([]string{"-c", name, "up"}, kind...)
 }
 
-// pauseArgs is the teardown: zero -c NAME pause.
+// pauseArgs is the teardown: zero -c NAME down.
 func pauseArgs(name string) []string {
-	return []string{"-c", name, "pause"}
+	return []string{"-c", name, "down"}
 }
 
 // startCommand builds the child: its own session lets the screen stop the
