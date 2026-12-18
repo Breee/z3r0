@@ -427,7 +427,7 @@ th{font-weight:600}code{background:#f3f3f3;padding:0 .2rem}th,td{overflow-wrap:a
 {{define "Workspaces"}}{{template "head" .}}
 {{if .Warn}}<p class="warn">{{.Warn}}</p>{{end}}
 <table><tr><th>Workspace</th><th>Sandbox</th><th>Directories</th><th>Token</th><th>Policy</th></tr>
-{{range .List}}<tr><td><a href="/ui/workspace?workspace={{.Name}}">{{.Name}}</a>{{if .Current}} (current){{end}}</td><td class="s-{{.Status}}">{{.Status}}</td><td>{{len .Directories}}</td><td>{{.Token}}</td><td>{{.Policy}}</td></tr>
+{{range .List}}<tr><td><a href="/ui/workspace?workspace={{.Name}}">{{.Name}}</a></td><td class="s-{{.Status}}">{{.Status}}</td><td>{{len .Directories}}</td><td>{{.Token}}</td><td>{{.Policy}}</td></tr>
 {{else}}<tr><td colspan="5">no workspace yet</td></tr>{{end}}</table>
 {{template "foot" .}}{{end}}
 

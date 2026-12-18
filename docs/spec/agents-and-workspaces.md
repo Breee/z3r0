@@ -7,7 +7,6 @@ Status: design (#157, ADR 0049). Built: `directories`, `tools` (#132), `instruct
 `~/.config/zero/config.yaml`. No credential is ever written here. The example is the target shape; the status line above names what is built, and zero refuses every field it does not read.
 
 ```yaml
-current: payments
 
 parts:                       # opt-in containers behind zero-cp; none is needed for the core
   models: litellm            # model proxy and guardrails

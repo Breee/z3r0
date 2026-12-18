@@ -56,6 +56,9 @@ func ValidName(name string) error {
 type idFile struct {
 	Version    int               `yaml:"version"`
 	Workspaces map[string]string `yaml:"workspaces"`
+	// Directories remembers, by absolute path, the workspace chosen there.
+	// The same lock as the workspace IDs protects both records (ADR 0080).
+	Directories map[string]string `yaml:"directories,omitempty"`
 }
 
 const idHead = "# Written by zero, not by hand (ADR 0077): the fixed ID of each workspace\n# name in ~/.config/zero/config.yaml. The ID names its state, sandbox and tokens.\n"
@@ -63,7 +66,7 @@ const idHead = "# Written by zero, not by hand (ADR 0077): the fixed ID of each 
 func idPath() string { return filepath.Join(core.StateRoot(), "workspaces.yaml") }
 
 func readIDs() (*idFile, error) {
-	f := &idFile{Version: 1, Workspaces: map[string]string{}}
+	f := &idFile{Version: 1, Workspaces: map[string]string{}, Directories: map[string]string{}}
 	b, err := os.ReadFile(idPath())
 	if os.IsNotExist(err) {
 		return f, nil
@@ -78,6 +81,17 @@ func readIDs() (*idFile, error) {
 	}
 	if f.Workspaces == nil {
 		f.Workspaces = map[string]string{}
+	}
+	if f.Directories == nil {
+		f.Directories = map[string]string{}
+	}
+	for dir, name := range f.Directories {
+		if !filepath.IsAbs(dir) {
+			return nil, fmt.Errorf("%s: directory choice %q is not an absolute path; restore the file from a backup", idPath(), dir)
+		}
+		if name == "" {
+			return nil, fmt.Errorf("%s: directory choice %q has no workspace; restore the file from a backup", idPath(), dir)
+		}
 	}
 	for n, id := range f.Workspaces {
 		if !IDRe.MatchString(id) {
@@ -128,6 +142,31 @@ func IDs() (map[string]string, error) {
 		return nil, err
 	}
 	return f.Workspaces, nil
+}
+
+// DirectoryChoice returns the workspace remembered for the exact absolute
+// directory, or "" when there is no choice. A malformed state file is reported.
+func DirectoryChoice(dir string) (string, error) {
+	f, err := readIDs()
+	if err != nil {
+		return "", err
+	}
+	return f.Directories[dir], nil
+}
+
+// RememberDirectory records the choice for dir under the workspace-state lock.
+// Renaming a workspace changes that name in every remembered directory too.
+func RememberDirectory(dir, name string) error {
+	if !filepath.IsAbs(dir) {
+		return fmt.Errorf("workspace directory choice must use an absolute path: %s", dir)
+	}
+	return withIDs(func(f *idFile) (bool, error) {
+		if f.Directories[dir] == name {
+			return false, nil
+		}
+		f.Directories[dir] = name
+		return true, nil
+	})
 }
 
 // Renamed is the question zero cannot answer itself: names in the config
@@ -243,6 +282,11 @@ func Rename(old, new string) error {
 		}
 		delete(f.Workspaces, old)
 		f.Workspaces[new] = id
+		for dir, name := range f.Directories {
+			if name == old {
+				f.Directories[dir] = new
+			}
+		}
 		return true, nil
 	})
 }
@@ -254,6 +298,11 @@ func Forget(nameOrID string) error {
 		for n, id := range f.Workspaces {
 			if n == nameOrID || id == nameOrID {
 				delete(f.Workspaces, n)
+				for dir, choice := range f.Directories {
+					if choice == n {
+						delete(f.Directories, dir)
+					}
+				}
 				changed = true
 			}
 		}

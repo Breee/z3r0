@@ -1,6 +1,6 @@
 # 0080 — the directory picks the workspace, by a remembered choice
 
-Status: proposed (2026-12-18, #244)
+Status: accepted (2026-12-18, #244)
 
 ## Context
 
@@ -24,4 +24,4 @@ Today (ADR 0077 and `internal/workspace/config.go` `Resolve`) a command picks th
 - Commands never act on a workspace the user did not pick for this directory, unless they name it with `-c` or `ZERO_CONTEXT`.
 - `zero ctx use` is a breaking change; scripts use `-c` or `zero switch` from the directory.
 - ADR 0077 rule 5/`ctx use` wording and the user guide (`commands.md`, "Which workspace a command acts on") change with this ADR.
-- Open: whether `zero ctx use` stays as an alias of `zero switch` for one release. Not decided here.
+- `zero ctx use` is removed rather than kept as an alias; one command sets the directory's choice.

@@ -77,7 +77,7 @@ The table loads in the background and reloads every 5 seconds and after each act
 | `/` | Filter by name; `esc` clears it |
 | `:` | Command: `q`, `help`, `all`, `new`, or a workspace name to jump to |
 | `?` | Help |
-| `w` | Switch to the workspace: it becomes the current one (`zero switch NAME`) |
+| `w` | Switch to the workspace: it becomes the directory's remembered one (`zero switch NAME`) |
 | `ctrl-r` | Reload now |
 | `q`, `ctrl+c` | Quit |
 | `esc` | Leaves a view or a prompt; on the table it clears the filter, it does not quit |

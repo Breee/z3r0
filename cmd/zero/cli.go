@@ -121,7 +121,7 @@ func newRoot() *cobra.Command {
 			RunE: func(c *cobra.Command, a []string) error { return execute("ls", given(c, a...)) }},
 		&cobra.Command{Use: "ui", Short: "web page: workspaces, what each agent may reach, decisions", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("ui", given(c, a...)) }},
-		&cobra.Command{Use: "switch [NAME]", Short: "make a workspace the current one; without NAME pick from the list", Args: cobra.MaximumNArgs(1),
+		&cobra.Command{Use: "switch [NAME]", Short: "remember a workspace for this directory; without NAME choose", Args: cobra.MaximumNArgs(1),
 			ValidArgsFunction: workspaceNames,
 			RunE:              func(c *cobra.Command, a []string) error { return execute("switch", given(c, a...)) }},
 		ctxCommand(),
@@ -193,7 +193,7 @@ func rawCommand(name, names, short string, args cobra.PositionalArgs) *cobra.Com
 
 func ctxCommand() *cobra.Command {
 	c := &cobra.Command{
-		Use: "ctx", Short: "workspaces and their directories: list, use, new, add, remove, rename, rm",
+		Use: "ctx", Short: "workspaces and their directories: list, new, add, remove, rename, rm",
 		Args: func(_ *cobra.Command, a []string) error {
 			if len(a) > 0 {
 				return usageError(fmt.Sprintf("zero ctx: unknown subcommand %q; see: zero ctx --help", a[0]))
@@ -206,8 +206,7 @@ func ctxCommand() *cobra.Command {
 	rm := ctxSub("rm", "rm NAME", "delete workspace NAME and its sandbox", cobra.ExactArgs(1), workspaceNames)
 	rm.Flags().BoolP("y", "y", false, "do not ask")
 	c.AddCommand(
-		ctxSub("list", "list", "list the workspaces; * current, + of this directory", cobra.NoArgs, nil),
-		ctxSub("use", "use NAME", "make NAME the current workspace", cobra.ExactArgs(1), workspaceNames),
+		ctxSub("list", "list", "list the workspaces; * remembered, + of this directory", cobra.NoArgs, nil),
 		ctxSub("new", "new NAME [PATH...]", "new workspace NAME with the directories PATH (default: here)", cobra.MinimumNArgs(1), nil),
 		ctxSub("add", "add [PATH...]", "add directories to the workspace (default: here)", cobra.ArbitraryArgs, nil),
 		ctxSub("remove", "remove [PATH...]", "take directories out of the workspace (default: here)", cobra.ArbitraryArgs, nil),
