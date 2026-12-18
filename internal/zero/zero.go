@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -93,6 +94,9 @@ func (s *Sandbox) rt() core.Runtime {
 // brought up. The VM gateway is separate and has no container runtime.
 func (s *Sandbox) resolveRuntime() error {
 	if isVM(s.gw) {
+		if !slices.Contains(installedRuntimes(), "vm") {
+			return fmt.Errorf("MicroVM is not set up; run: sudo zero install --vm")
+		}
 		// A container runtime flag cannot move a sandbox that already runs
 		// as a MicroVM.
 		if s.WantRuntime != "" && s.exists() {

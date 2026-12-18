@@ -8,7 +8,7 @@ func TestParseComputeDriver(t *testing.T) {
 		"Gateway Info\n  Compute drivers:\n    podman\n":                               "podman",
 		"":                                "",
 		"  Extensions:\n    docker (x)\n": "",
-		"  Compute drivers:\n    vm\n":    "",
+		"  Compute drivers:\n    vm\n":    "vm",
 	} {
 		if got := ParseComputeDriver(in); got != want {
 			t.Errorf("ParseComputeDriver(%q) = %q, want %q", in, got, want)
