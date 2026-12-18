@@ -536,7 +536,23 @@ func (m home) key(k string) (tea.Model, tea.Cmd) {
 		m.mode, m.input, m.renameFrom = homeRename, c.Name, c.Name
 		return m, nil
 	case is(k, lk.Switch):
-		return m.bg(c.Name, "switching to "+c.Name+" ...", "switch "+c.Name, nil, "switch", c.Name)
+		if len(m.ws[c.Name].Directories) == 0 {
+			m.msg = "workspace has no directory; use zero -c NAME …"
+			return m, nil
+		}
+		dir := m.ws[c.Name].Directories[0]
+		for _, d := range m.ws[c.Name].Directories {
+			if !isInput(d) {
+				dir = d
+				break
+			}
+		}
+		if err := workspace.RememberDirectory(dir, c.Name); err != nil {
+			m.msg = err.Error()
+			return m, nil
+		}
+		m.msg = "workspace: " + c.Name + " (switch)"
+		return m, m.load()
 	}
 	return m.action(k, c)
 }
@@ -873,7 +889,7 @@ func (m home) table(w, h int) []string {
 
 // listLegend explains the columns of the list, in the help.
 var listLegend = []string{
-	"* marks the current workspace",
+	"* marks this directory's remembered workspace",
 	"STATUS: running, paused, none (no sandbox), unknown (the sandbox service did not answer; check: zero doctor)",
 	"SANDBOX: the container tool the sandbox runs on, or vm",
 	"DIRS: how many directories the workspace holds",

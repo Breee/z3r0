@@ -9,7 +9,7 @@ Status: draft (#71). Built: config, context resolution, `zero ctx`, `-c`, `ZERO_
 | Workspace | One sandbox. Named. Holds 1..n directories. Like a VS Code multi-root workspace. |
 | Directory | A host directory in a workspace. Kind `repo` (git) or `input` (no git repo). |
 | Context | The workspace a command acts on. kubectl-style. |
-| Current context | Stored fallback, set by `zero ctx use` or `zero switch`. |
+| Directory choice | Workspace remembered for the repository, set by `zero switch`. |
 
 Rules that do not change: agent never sees real secrets; the only exit for work is `git push` (ADR 0027); policy is read from the host, never from the sandbox.
 
@@ -18,7 +18,6 @@ Rules that do not change: agent never sees real secrets; the only exit for work 
 `~/.config/zero/config.yaml` (written by zero, user may read/edit):
 
 ```yaml
-current: team
 workspaces:
   team:
     runtime: docker-rootless
@@ -82,9 +81,8 @@ cwd ambiguity (directory in several workspaces): if `current` is one of them use
 
 ```
 zero ctx                         list; * = current, + = matches cwd
-zero ctx use NAME                set current
-zero switch [NAME]               = ctx use NAME; without NAME pick from the list (arrows, enter; q exits 0, unchanged)
-zero completion bash             bash completion, completes workspace names for switch, ctx use, -c
+zero switch [NAME]               remember a workspace for this repository; without NAME ask
+zero completion bash             bash completion, completes workspace names for switch, -c
 zero ctx new NAME [PATH...]      create (default PATH = cwd), set current. No sandbox yet.
 zero ctx add [PATH...]           add directories to context (default cwd)
 zero ctx remove [PATH...]        remove directories from context
@@ -176,7 +174,7 @@ Token narrowing is immediate; the push gate refuses the removed repo at once. Eg
 ### 5.6 cwd wins over current
 
 ```
-$ zero ctx use team
+$ zero switch team
 $ cd /tmp/opencode/developer
 $ zero status
 workspace: developer (cwd)
@@ -201,9 +199,9 @@ A sandbox created again starts from the host checkout. If the forge still has `z
 
 ```
 $ zero ctx new hotfix ~/src/api
-$ zero ctx use developer
+$ zero switch developer
 $ cd ~/src/api && zero status
-zero: ~/src/api is in workspaces team, hotfix; use -c or zero ctx use
+zero: ~/src/api is in workspaces team, hotfix; name one: zero -c NAME …
 ```
 
 ### 5.9 Two branches of one repo in parallel

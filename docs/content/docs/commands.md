@@ -39,10 +39,10 @@ The first match wins:
 
 1. `-c NAME` or `--context NAME`
 2. the variable `ZERO_CONTEXT`
-3. the workspace that contains the current directory
-4. the current workspace, set by `zero switch` or `zero ctx use`
+3. the only workspace that contains the current directory
+4. the workspace remembered for this directory's repository
 
-When the current directory is in several workspaces, zero asks at a terminal which one to use, in a list with the current workspace preselected; Esc does nothing. Without a terminal it takes the current workspace, or stops and asks for `-c NAME`.
+When a repository belongs to several workspaces and has no remembered choice, zero asks at a terminal which one to use. The list offers a new workspace with only this repository, and each existing workspace with its repositories. The current repository is marked `*`; `/` filters. Esc does nothing. Without a terminal zero stops and asks for `-c NAME`. Neither `-c` nor `ZERO_CONTEXT` changes the remembered choice.
 
 Every command that acts on a workspace prints the workspace and where it came from as its first line:
 
@@ -56,7 +56,7 @@ workspace: app (flag)
 
 `zero` without a command opens the screen on a terminal. It has three parts:
 
-- **Top block.** The current workspace, zero's version, and the state of zero's parts: the sandbox service of each container tool, the helper, the AI model service, GitLab sign-in, model sign-in and the identity part. A part that is not ready shows its reason.
+- **Top block.** The selected workspace, zero's version, and the state of zero's parts: the sandbox service of each container tool, the helper, the AI model service, GitLab sign-in, model sign-in and the identity part. A part that is not ready shows its reason.
 - **Workspace list.** One row per workspace, with status, sandbox, directories, access and rules.
 - **Status line.** The result of the last action, and the keys that apply to the current view.
 
@@ -70,7 +70,7 @@ Cheap checks run on every reload. Sign-ins are checked in the background and kep
 | `u` | start: the steps appear in the screen with a tick or a cross and their time |
 | `s` | stop: asks first and shows the teardown steps |
 | `r` | remove: asks for the name typed |
-| `w` | switch the current workspace |
+| `w` | switch the workspace remembered for this directory |
 | `n` | new workspace |
 | `c` | doctor: zero's checks, one line each with the fix named |
 | `/` | filter |
@@ -177,10 +177,9 @@ On a terminal the help and the workspace table are coloured. Piped, or with `NO_
 |---|---|
 | `zero ui` | prints a link that works once (5 minutes) and opens a read-only page: every workspace, what its agent may reach (projects, capabilities, hosts, tools, models, instructions, skills), the push gate's decisions and the parts. Served by zero-cp on `127.0.0.1:18097`; no sandbox can reach it; it shows no access or key. With the AI model service on, its page is reached below `/litellm/ui/`; that page keeps its own login and is the one place there that can change something |
 | `zero ls` | all workspaces with status, access and rules; leftovers without a workspace |
-| `zero switch NAME` | makes NAME the current workspace |
-| `zero switch` | the same, picked from the list (up/down or j/k, enter, q) |
-| `zero ctx` | lists workspaces with their directories (`*` current, `+` contains the current directory) |
-| `zero ctx use NAME` | same as `zero switch NAME` |
+| `zero switch NAME` | remembers NAME for this directory's repository; NAME must hold it |
+| `zero switch` | asks which workspace to remember; can create one for only this repository (`/` filters, Esc cancels) |
+| `zero ctx` | lists workspaces with their directories (`*` remembered, `+` contains the current directory) |
 | `zero ctx new NAME [PATH...]` | new workspace with these directories. The name is yours: any text up to 100 characters (quote it when it has spaces) |
 | `zero ctx rename OLD NEW` | renames a workspace; its sandbox, access and state stay, also while it runs. In the workspace screen: key `e`. If you renamed a workspace in the config by hand, a start in the screen asks whether it was renamed |
 | `zero ctx add [PATH...]` | adds directories to the workspace |
@@ -188,7 +187,7 @@ On a terminal the help and the workspace table are coloured. Piped, or with `NO_
 | `zero ctx rm [-y] NAME` | deletes the workspace and its sandbox. Also takes a name from a `leftover:` line of `zero ls` |
 | `zero ctx --prompt` | prints the name of the workspace a command would act on, for a shell prompt |
 
-`zero switch` changes only the current workspace. It never starts or removes a sandbox.
+`zero switch` changes only the directory's remembered workspace. It never starts or removes a sandbox.
 
 ```sh
 zero ls
@@ -200,7 +199,7 @@ zero ls
   web        running  podman           1     gitlab 35h   ok
 * app        running  docker-rootless  2     gitlab 35h   ok
   notes      none                      1     -            -
-legend: * marks the current workspace
+legend: * marks the directory's remembered workspace
   STATUS: running, paused, none (no sandbox), unknown (sandbox service did not answer; check: zero doctor)
   TOOL: the container tool the sandbox uses; empty for a MicroVM or a new workspace
   DIRS: how many directories the workspace holds
@@ -243,9 +242,9 @@ A directory whose name starts with `-` is written as `./-name`.
 
 | Path | Content |
 |---|---|
-| `~/.config/zero/config.yaml` | workspaces, their directories, tools, instructions, skills and models; the AI model service; the current workspace |
+| `~/.config/zero/config.yaml` | workspaces, their directories, tools, instructions, skills and models; the AI model service |
 | `~/.local/state/zero/<ID>/` | state of one workspace: access id, capabilities, push gate log `gate.log`. The ID is fixed (`z-` and 12 hex digits; `zero-<name>` for a workspace made before IDs) and also names its sandbox |
-| `~/.local/state/zero/workspaces.yaml` | which ID belongs to which workspace name; written by zero only |
+| `~/.local/state/zero/workspaces.yaml` | which ID belongs to which workspace name, and which workspace each directory remembers; written by zero only |
 | `.zero/policy.yaml` in a repository | the [rules](../policy) of the project |
 
 ## Exit codes

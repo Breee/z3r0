@@ -43,6 +43,8 @@ type Parts struct {
 }
 
 type Config struct {
+	// Current is accepted only so an old config still loads. It is never used
+	// and Save drops it; a directory's own choice replaced it (ADR 0080).
 	Current string `yaml:"current,omitempty"`
 	Parts   Parts  `yaml:"parts,omitempty"`
 	// Providers are the model providers behind the model proxy.
@@ -106,6 +108,7 @@ func Load() (*Config, error) {
 }
 
 func (c *Config) Save() error {
+	c.Current = ""
 	b, err := yaml.Marshal(c)
 	if err != nil {
 		return err
@@ -145,8 +148,10 @@ func (c *Config) At(dir string) []string {
 	return names
 }
 
-// Resolve picks the workspace: -c, ZERO_CONTEXT, cwd, current. An empty name
-// without error means there is none.
+// Resolve picks the workspace: -c, ZERO_CONTEXT, the one workspace holding
+// cwd, then the workspace remembered for that directory. Several unremembered
+// workspaces need an interactive choice by Open; an empty name without error
+// means there is none.
 func (c *Config) Resolve(flag, env, cwd string) (name, source string, err error) {
 	for _, pick := range []struct{ name, source string }{{flag, "flag"}, {env, "env"}} {
 		if pick.name == "" {
@@ -157,18 +162,21 @@ func (c *Config) Resolve(flag, env, cwd string) (name, source string, err error)
 		}
 		return pick.name, pick.source, nil
 	}
-	switch here := c.At(cwd); {
-	case len(here) == 1:
+	here := c.At(cwd)
+	switch len(here) {
+	case 0:
+		return "", "", nil
+	case 1:
 		return here[0], "cwd", nil
-	case slices.Contains(here, c.Current):
-		return c.Current, "current", nil
-	case len(here) > 1:
-		return "", "", fmt.Errorf("%s is in workspaces %s; use -c or zero ctx use", cwd, strings.Join(here, ", "))
 	}
-	if c.Workspaces[c.Current] != nil {
-		return c.Current, "current", nil
+	remembered, err := DirectoryChoice(cwd)
+	if err != nil {
+		return "", "", err
 	}
-	return "", "", nil
+	if slices.Contains(here, remembered) {
+		return remembered, "remembered", nil
+	}
+	return "", "", fmt.Errorf("%s is in workspaces %s; name one: zero -c NAME …", cwd, strings.Join(here, ", "))
 }
 
 // Adopt registers a sandbox made before workspaces existed: state for the

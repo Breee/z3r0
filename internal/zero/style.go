@@ -74,8 +74,7 @@ func StyleHelp(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// styleRows colours the table writeRows made: header faint, the current
-// workspace bold, the status by its meaning.
+// styleRows colours the table: header faint, remembered workspace bold, status by meaning.
 func styleRows(table string, rows []wsRow) string {
 	lines := strings.Split(table, "\n")
 	for i, l := range lines {

@@ -597,84 +597,103 @@ func TestGatewayPinned(t *testing.T) {
 	}
 }
 
-func TestSwitchKey(t *testing.T) {
-	for in, want := range map[string]string{
-		"k": "up", "\x1b[A": "up", "j": "down", "\x1b[B": "down", "\r": "use",
-		"q": "quit", "\x03": "quit", "x": "",
-	} {
-		if got := switchKey([]byte(in)); got != want {
-			t.Errorf("switchKey(%q) = %q, want %q", in, got, want)
-		}
+func rememberedDir(dir string) string {
+	name, err := workspace.DirectoryChoice(dir)
+	if err != nil {
+		panic(err)
 	}
-}
-
-func TestRenderSwitch(t *testing.T) {
-	o := &overview{rows: []wsRow{
-		{Name: "api", Status: "running", Token: "gitlab 20h", Policy: "abc123", Directories: 2, Current: true},
-		{Name: "web", Status: "none", Token: "-", Policy: "-", Directories: 1},
-	}, warn: []string{"gateway not reachable"}}
-	var b bytes.Buffer
-	renderSwitch(&b, o, 1)
-	lines := strings.Split(b.String(), "\n")
-	if !strings.HasPrefix(lines[1], "  * api") || !strings.Contains(lines[1], "running") {
-		t.Errorf("current row: %q", lines[1])
-	}
-	if !strings.HasPrefix(lines[2], ">   web") {
-		t.Errorf("selected row: %q", lines[2])
-	}
-	if !strings.Contains(b.String(), "warning: gateway not reachable") || !strings.Contains(b.String(), switchHelp) {
-		t.Errorf("warning or help missing:\n%s", b.String())
-	}
-}
-
-func TestNextKey(t *testing.T) {
-	var got []string
-	for b := []byte("jj\x1b[A\x1bOBx\r"); len(b) > 0; {
-		a, n := nextKey(b)
-		got, b = append(got, a), b[n:]
-	}
-	if want := "down down up down  use"; strings.Join(got, " ") != want {
-		t.Errorf("keys = %q, want %q", strings.Join(got, " "), want)
-	}
-	if a, _ := nextKey([]byte("\x1b")); a != "quit" {
-		t.Errorf("lone escape = %q, want quit", a)
-	}
-	for in, want := range map[string]bool{"\x1b": true, "j\x1b[": true, "\x1bO": true, "\x1b[A": false, "j": false} {
-		if cutEscape([]byte(in)) != want {
-			t.Errorf("cutEscape(%q) != %v", in, want)
-		}
-	}
+	return name
 }
 
 func TestSwitchByName(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	c := &workspace.Config{Current: "api", Workspaces: map[string]*workspace.Workspace{
 		"api": {Directories: []string{dir}}, "web": {Directories: []string{dir}}}}
 	if err := c.Save(); err != nil {
 		t.Fatal(err)
 	}
-	current := func() string {
-		c, err := loadConfig()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return c.Current
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := Switch(nil, nil, []string{"web"}); err != nil || current() != "web" {
-		t.Errorf("switch web: err %v, current %q", err, current())
+	defer os.Chdir(old)
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
 	}
-	if err := Switch(nil, nil, []string{"nope"}); err == nil || current() != "web" {
-		t.Errorf("switch nope: err %v, current %q", err, current())
+	if err := Switch(nil, nil, []string{"web"}); err != nil || rememberedDir(dir) != "web" {
+		t.Errorf("switch web: err %v, choice %q", err, rememberedDir(dir))
 	}
-	// Without a name and without a terminal: an error, nothing changed.
+	if err := Switch(nil, nil, []string{"nope"}); err == nil || rememberedDir(dir) != "web" {
+		t.Errorf("switch nope: err %v, choice %q", err, rememberedDir(dir))
+	}
 	f, err := os.Open(os.DevNull)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if err := Switch(f, f, nil); err == nil || !strings.Contains(err.Error(), "terminal") || current() != "web" {
-		t.Errorf("switch without terminal: err %v, current %q", err, current())
+	if err := Switch(f, f, nil); err == nil || !strings.Contains(err.Error(), "terminal") || rememberedDir(dir) != "web" {
+		t.Errorf("switch without terminal: err %v, choice %q", err, rememberedDir(dir))
+	}
+	if err := os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if err := Switch(nil, nil, []string{"web"}); err == nil || !strings.Contains(err.Error(), "-c NAME") {
+		t.Errorf("switch outside: %v", err)
+	}
+}
+
+func TestStandaloneWorkspaceChoices(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "repo")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var dirs []string
+	for i := 0; i < 6; i++ {
+		dirs = append(dirs, filepath.Join(dir, fmt.Sprintf("repo%d", i)))
+	}
+	dirs = append(dirs, dir)
+	c := &workspace.Config{Workspaces: map[string]*workspace.Workspace{
+		"team": {Directories: dirs}, "hotfix": {Directories: []string{dir}}, "repo-2": {Directories: []string{dir}}}}
+	_, opts := workspaceChoices(dir, []string{"team", "hotfix"}, c)
+	if len(opts) != 3 || opts[0].Value != newWorkspaceChoice || !strings.Contains(opts[1].Key, "+3") || !strings.Contains(opts[1].Key, "*"+filepath.Base(dir)) {
+		t.Fatalf("choices: %+v", opts)
+	}
+	name, err := standaloneName(c, dir)
+	if err != nil || name != "repo" {
+		t.Fatalf("standalone name: %q %v", name, err)
+	}
+	c.Workspaces[name] = &workspace.Workspace{}
+	name, err = standaloneName(c, dir)
+	if err != nil || name != "repo-3" {
+		t.Fatalf("standalone suffix: %q %v", name, err)
+	}
+}
+
+func TestStandaloneChoice(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "repo")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	c := &workspace.Config{Workspaces: map[string]*workspace.Workspace{
+		"team": {Directories: []string{dir}}, "hotfix": {Directories: []string{dir}}}}
+	name, err := rememberChoice(c, dir, newWorkspaceChoice)
+	if err != nil || name != "repo" {
+		t.Fatalf("standalone choice: %q %v", name, err)
+	}
+	if got := c.Workspaces[name].Directories; len(got) != 1 || got[0] != dir || rememberedDir(dir) != name {
+		t.Fatalf("standalone state: %v %q", got, rememberedDir(dir))
+	}
+	loaded, err := workspace.Load()
+	if err != nil || loaded.Workspaces[name] == nil {
+		t.Fatalf("standalone config: %v %v", loaded, err)
+	}
+	name, err = rememberChoice(c, dir, "team")
+	if err != nil || name != "team" || rememberedDir(dir) != "team" {
+		t.Fatalf("existing choice: %q %q %v", name, rememberedDir(dir), err)
 	}
 }
 
@@ -1858,7 +1877,7 @@ func TestHomeKeys(t *testing.T) {
 	n, _ := home{w: 100, h: 24}.Update(homeLoaded{o: o})
 	m := n.(home)
 	if r := m.cur(); r == nil || r.Name != "dev" {
-		t.Fatalf("first load selects the current workspace: %+v", r)
+		t.Fatalf("first load selects the directory workspace: %+v", r)
 	}
 
 	for _, size := range [][2]int{{100, 24}, {80, 24}, {50, 18}} {
@@ -1907,11 +1926,12 @@ func TestHomeKeys(t *testing.T) {
 	if d, _ := press(m, 'd'); !strings.Contains(plain(d), "Permissions") || !strings.Contains(plain(d), "git.push") {
 		t.Errorf("describe without permissions:\n%s", plain(d))
 	}
-	ran := fakeZero(t)
-	if c, cmd := m.Update(tea.KeyPressMsg{Code: 'w', Text: "w"}); cmd == nil || c.(home).mode != homeList {
-		t.Error("no switch command")
-	} else if cmd(); !slices.Equal((*ran)[0], []string{"switch", "dev"}) {
-		t.Errorf("switch ran %v", *ran)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	if c, _ := m.Update(tea.KeyPressMsg{Code: 'w', Text: "w"}); c.(home).mode != homeList || rememberedDir("/src/one") != "dev" {
+		t.Errorf("switch did not remember the selected workspace: %+v", c)
+	}
+	if got := rememberedDir("/src/apps"); got != "" {
+		t.Errorf("switch changed another directory: %q", got)
 	}
 	if h, _ := press(m, '?'); !strings.Contains(plain(h), "help") || !strings.Contains(plain(h), "zero tutorial") {
 		t.Error("no help, or the guided start is not named in it")

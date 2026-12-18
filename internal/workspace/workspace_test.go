@@ -21,6 +21,7 @@ func TestSandboxName(t *testing.T) {
 }
 
 func TestResolveContext(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	c := &Config{Current: "team", Workspaces: map[string]*Workspace{
 		"api":    {Directories: []string{"/src/api"}},
 		"team":   {Directories: []string{"/src/web", "/src/shared"}},
@@ -32,8 +33,7 @@ func TestResolveContext(t *testing.T) {
 		{"", "hotfix", "/src/api", "hotfix", "env"},
 		{"", "", "/src/api/cmd", "api", "cwd"},
 		{"", "", "/src/api2", "other", "cwd"},
-		{"", "", "/src/shared", "team", "current"},
-		{"", "", "/elsewhere", "team", "current"},
+		{"", "", "/elsewhere", "", ""},
 	}
 	for _, tc := range cases {
 		name, source, err := c.Resolve(tc.flag, tc.env, tc.cwd)
@@ -44,13 +44,29 @@ func TestResolveContext(t *testing.T) {
 	if _, _, err := c.Resolve("nope", "", "/src/api"); err == nil {
 		t.Error("unknown -c accepted")
 	}
-	c.Current = "api"
-	if _, _, err := c.Resolve("", "", "/src/shared"); err == nil || !strings.Contains(err.Error(), "hotfix, team") {
+	if _, _, err := c.Resolve("", "", "/src/shared"); err == nil || !strings.Contains(err.Error(), "hotfix, team") || !strings.Contains(err.Error(), "-c NAME") {
 		t.Errorf("ambiguous cwd: %v", err)
 	}
-	c.Current = ""
-	if name, _, err := c.Resolve("", "", "/elsewhere"); name != "" || err != nil {
-		t.Errorf("no context: %q %v", name, err)
+	if err := RememberDirectory("/src/shared", "hotfix"); err != nil {
+		t.Fatal(err)
+	}
+	if name, source, err := c.Resolve("", "", "/src/shared"); name != "hotfix" || source != "remembered" || err != nil {
+		t.Errorf("remembered: %q %q %v", name, source, err)
+	}
+	if _, _, err := Ensure("hotfix", []string{"api", "team", "hotfix", "other"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := Rename("hotfix", "fixed"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := DirectoryChoice("/src/shared"); err != nil || got != "fixed" {
+		t.Errorf("choice after rename: %q %v", got, err)
+	}
+	if err := Forget("fixed"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := DirectoryChoice("/src/shared"); err != nil || got != "" {
+		t.Errorf("choice after delete: %q %v", got, err)
 	}
 	for in, want := range map[string]string{"developer": "developer", "My_Repo.go": "my-repo-go", "---": ""} {
 		if got := Name(in); got != want {

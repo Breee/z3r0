@@ -81,5 +81,5 @@ MADR format. One file per decision: `NNNN-<slug>.md`, front matter `status`, `da
 | [77](0077-workspace-id-fixed-name-free.md) | 2026-12-16 | a workspace has a fixed random ID for every technical name; its name is free text, mapping kept by zero in its state; rename keeps the sandbox | Z-INV-4 |
 | [78](0078-zero-down-is-the-opposite-of-up.md) | 2026-12-16 | `zero down` is the opposite of `zero up` (stop and revoke; files stay); `pause` stays as its old name | — |
 | [79](0079-cobra-for-the-command-line.md) | 2026-12-16 | accepted: the command line uses Cobra; Viper is not used; zero keeps its pass-through and help rules | — |
-| [80](0080-the-directory-picks-the-workspace-by-a-remembered-choice.md) | 2026-12-18 | proposed: the directory picks its workspace; several workspaces ask once and remember per directory; no global current | 0077 (current) |
+| [80](0080-the-directory-picks-the-workspace-by-a-remembered-choice.md) | 2026-12-18 | accepted: the directory picks its workspace; several workspaces ask once and remember per directory; no global current | 0077 (current) |
 | [81](0081-zero-install-manages-the-microvm-gateway.md) | 2026-12-18 | zero install manages the opt-in MicroVM gateway; interactive install always asks for sandbox services | Z-OS-3, Z-INV-1 |

@@ -34,8 +34,8 @@ Work in the workspace
 Workspaces
   ls          all workspaces with status, access and rules; leftovers
   ui          web page: workspaces, what each agent may reach, decisions
-  switch      make a workspace the current one: switch NAME, or pick from the list
-  ctx         workspaces and their directories: list, use, new, add, remove, rename, rm
+  switch      remember a workspace for this directory: switch NAME, or choose
+  ctx         workspaces and their directories: list, new, add, remove, rename, rm
 
 This machine
   install     set up this computer (sudo)
@@ -49,7 +49,7 @@ Examples
   cd ~/repos/app && zero opencode
   zero -c app status
 
-Workspace: -c, else ZERO_CONTEXT, else the current directory's, else the current one.
+Workspace: -c, else ZERO_CONTEXT, else this directory's remembered choice.
 Exit codes: 0 done, 1 failed, 2 wrong command or option (nothing ran).
 `
 
