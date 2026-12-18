@@ -81,6 +81,7 @@ func (h *host) install(t *testing.T, prefix string) (cli, gw string) {
 	gw = h.file(t, prefix+"/bin/openshell-gateway", "", 0o755)
 	h.file(t, prefix+"/libexec/openshell/openshell-driver-podman", "", 0o755)
 	h.file(t, prefix+"/libexec/openshell/openshell-driver-docker", "", 0o755)
+	h.file(t, prefix+"/libexec/openshell/openshell-driver-vm", "", 0o755)
 	return cli, gw
 }
 

@@ -156,6 +156,7 @@ var Drivers = map[string]string{
 	"podman":          "openshell-driver-podman",
 	"docker-rootless": "openshell-driver-docker",
 	"docker":          "openshell-driver-docker",
+	"vm":              "openshell-driver-vm",
 }
 
 // Resolve finds and checks the binaries for the given runtimes: an explicit

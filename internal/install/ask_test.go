@@ -2,6 +2,7 @@ package install
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,7 +27,7 @@ func askPress(m tea.Model, keys ...rune) (askModel, bool) {
 func askPlain(m askModel) string { return askAnsi.ReplaceAllString(m.frame(), "") }
 
 func askAll() []Candidate {
-	return []Candidate{{"podman", true, ""}, {"docker-rootless", true, ""}, {"docker", true, ""}}
+	return []Candidate{{"podman", true, ""}, {"docker-rootless", true, ""}, {"docker", true, ""}, {"vm", true, ""}}
 }
 
 func TestAskWrap(t *testing.T) {
@@ -52,9 +53,9 @@ func TestAskWrap(t *testing.T) {
 }
 
 func TestAskDefaults(t *testing.T) {
-	m := newAsk(askAll(), 80, 24)
+	m := newAsk(askAll(), 80, 24, nil)
 	out := askPlain(m)
-	for _, want := range []string{"install", "Where may zero run its sandboxes?", "podman", "docker-rootless", "docker", "[x] podman", "[x] docker-rootless", "[ ] docker", "DANGER", "esc cancels and changes nothing", "Stage: choose tools", "Z3R0", "space toggle · enter set up · esc cancel"} {
+	for _, want := range []string{"install", "Where may zero run its sandboxes?", "podman", "docker-rootless", "docker", "vm", "[x] podman", "[x] docker-rootless", "[ ] docker", "[ ] vm", "DANGER", "esc cancels and changes nothing", "Stage: choose tools", "Z3R0", "space toggle · enter set up · esc cancel"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
@@ -77,9 +78,16 @@ func TestAskDefaults(t *testing.T) {
 	}
 }
 
+func TestAskRecordedSelection(t *testing.T) {
+	m := newAsk(askAll(), 80, 24, []string{"podman", "vm"})
+	if got := m.Selected(); !slices.Equal(got, []string{"podman", "vm"}) {
+		t.Fatalf("recorded selection: %v", got)
+	}
+}
+
 func TestAskMissing(t *testing.T) {
 	list := []Candidate{{"podman", false, "podman is not in PATH"}, {"docker-rootless", true, ""}}
-	m := newAsk(list, 80, 24)
+	m := newAsk(list, 80, 24, nil)
 	out := askPlain(m)
 	if !strings.Contains(out, "[-] podman") || !strings.Contains(out, "not found: podman is not in PATH") {
 		t.Errorf("missing runtime not shown:\n%s", out)
@@ -90,7 +98,7 @@ func TestAskMissing(t *testing.T) {
 }
 
 func TestAskToggle(t *testing.T) {
-	m := newAsk(askAll(), 80, 24)
+	m := newAsk(askAll(), 80, 24, nil)
 	m, _ = askPress(m, 'j', ' ')
 	if got := m.Selected(); len(got) != 1 || got[0] != "podman" {
 		t.Errorf("untick rootless: %v", got)
@@ -99,18 +107,22 @@ func TestAskToggle(t *testing.T) {
 	if got := m.Selected(); len(got) != 2 || got[1] != "docker-rootless" {
 		t.Errorf("x does not tick: %v", got)
 	}
-	m, _ = askPress(m, 'j', 'j', ' ')
+	m, _ = askPress(m, 'j', ' ')
 	if got := m.Selected(); len(got) != 3 || got[2] != "docker" {
 		t.Errorf("docker not ticked: %v", got)
 	}
-	m, _ = askPress(m, 'k', 'k', ' ')
-	if got := m.Selected(); len(got) != 2 || got[0] != "docker-rootless" || got[1] != "docker" {
+	m, _ = askPress(m, 'j', ' ')
+	if got := m.Selected(); len(got) != 4 || got[3] != "vm" {
+		t.Errorf("vm not ticked: %v", got)
+	}
+	m, _ = askPress(m, 'k', 'k', 'k', ' ')
+	if got := m.Selected(); len(got) != 3 || got[0] != "docker-rootless" || got[1] != "docker" || got[2] != "vm" {
 		t.Errorf("canonical order after untick: %v", got)
 	}
 }
 
 func TestAskEnter(t *testing.T) {
-	m := newAsk(askAll(), 80, 24)
+	m := newAsk(askAll(), 80, 24, nil)
 	m, _ = askPress(m, ' ', 'j', ' ')
 	if !strings.Contains(askPlain(m), "[ ] podman") || !strings.Contains(askPlain(m), "[ ] docker-rootless") {
 		t.Fatalf("nothing ticked:\n%s", askPlain(m))
@@ -130,7 +142,7 @@ func TestAskEnter(t *testing.T) {
 
 func TestAskCancel(t *testing.T) {
 	for _, k := range []rune{tea.KeyEscape, 'q', 3} {
-		m, quit := askPress(newAsk(askAll(), 80, 24), k)
+		m, quit := askPress(newAsk(askAll(), 80, 24, nil), k)
 		if !quit || !m.Canceled() {
 			t.Errorf("key %q did not cancel", k)
 		}
@@ -140,7 +152,7 @@ func TestAskCancel(t *testing.T) {
 func TestAskSizes(t *testing.T) {
 	list := []Candidate{{"podman", false, "podman is not in PATH"}, {"docker-rootless", true, ""}, {"docker", true, ""}}
 	for _, size := range [][2]int{{80, 24}, {50, 18}} {
-		m := newAsk(list, size[0], size[1])
+		m := newAsk(list, size[0], size[1], nil)
 		for i := range list {
 			m.cur = i
 			out := askPlain(m)
@@ -154,11 +166,11 @@ func TestAskSizes(t *testing.T) {
 			}
 		}
 	}
-	m := newAsk(list, 19, 8)
+	m := newAsk(list, 19, 8, nil)
 	if !strings.Contains(askPlain(m), "zero: the window is too small") {
 		t.Error("small window not said")
 	}
-	m = newAsk(list, 80, 7)
+	m = newAsk(list, 80, 7, nil)
 	if !strings.Contains(askPlain(m), "zero: the window is too small") {
 		t.Error("short window not said")
 	}

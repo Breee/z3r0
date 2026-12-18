@@ -44,6 +44,7 @@ func TestInstallRuntimes(t *testing.T) {
 		{[]string{"--docker", "--podman"}, "podman docker"},
 		{[]string{"--docker-rootless", "--podman", "--docker"}, "podman docker-rootless docker"},
 		{[]string{"--podman", "--podman"}, "podman"},
+		{[]string{"--podman", "--vm"}, "podman vm"},
 	}
 	for _, c := range cases {
 		if got := strings.Join(installRuntimes(c.args), " "); got != c.want {

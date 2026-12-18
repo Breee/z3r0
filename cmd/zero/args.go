@@ -66,7 +66,7 @@ func runtimeFlag(cmd string, args []string) (string, []string) {
 // installRuntimes maps the install flags to runtime names, once each.
 func installRuntimes(args []string) []string {
 	var out []string
-	for _, rt := range core.Runtimes {
+	for _, rt := range core.Services {
 		if slices.Contains(args, "--"+rt) {
 			out = append(out, rt)
 		}

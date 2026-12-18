@@ -20,7 +20,7 @@ import (
 //go:embed install.sh
 var installScript string
 
-// Runtime is a container tool zero can set up a sandbox service for.
+// Runtime is a driver zero can set up a sandbox service for.
 type Runtime struct {
 	Name string
 	Text string
@@ -30,10 +30,11 @@ var runtimeText = map[string]string{
 	"podman":          "Podman under a service user, with a list of allowed base systems",
 	"docker-rootless": "Docker as the service user, without administrator rights",
 	"docker":          "DANGER: the service user gets the root daemon's socket and can control this computer",
+	"vm":              "MicroVM sandboxes through OpenShell's VM driver; requires KVM",
 }
 
-// candidates lists the container tools in the order zero offers them, with the
-// reason a tool cannot be used on this host.
+// candidates lists sandbox services in install order, with the reason a
+// driver cannot be used on this host.
 func candidates() []Candidate {
 	podman := Candidate{Name: "podman"}
 	if _, err := exec.LookPath("podman"); err == nil {
@@ -57,10 +58,20 @@ func candidates() []Candidate {
 	} else {
 		docker.Found = true
 	}
-	return withDrivers([]Candidate{podman, rootless, docker})
+	vm := Candidate{Name: "vm"}
+	if _, err := os.Stat("/dev/kvm"); err != nil {
+		vm.Missing = "no /dev/kvm"
+	} else if _, err := exec.LookPath("mke2fs"); err != nil {
+		vm.Missing = "mke2fs is not in PATH"
+	} else if _, err := exec.LookPath("debugfs"); err != nil {
+		vm.Missing = "debugfs is not in PATH"
+	} else {
+		vm.Found = true
+	}
+	return withDrivers([]Candidate{podman, rootless, docker, vm})
 }
 
-// withDrivers marks a container tool whose OpenShell driver is not installed
+// withDrivers marks a sandbox service whose OpenShell driver is not installed
 // as not usable, so the question and the default offer only what can run.
 func withDrivers(list []Candidate) []Candidate {
 	s, err := setup.Load(setup.File)
@@ -80,7 +91,7 @@ func withDrivers(list []Candidate) []Candidate {
 	return list
 }
 
-// Found lists the container tools this host can run, in the order zero offers them.
+// Found lists the sandbox services this host can run, in install order.
 func Found() []Runtime {
 	var out []Runtime
 	for _, c := range candidates() {
@@ -91,15 +102,16 @@ func Found() []Runtime {
 	return out
 }
 
-// Install sets up the host (one sandbox service per container tool) for the user
-// who invoked sudo. It must run as root. Empty runtimes keeps the recorded
-// set, or asks on a first install at a terminal; without a terminal it takes
-// every safe runtime found (ADR 0061). Empty user keeps the recorded system
-// user name, or `zero`.
-// useScreen says whether install shows zero's screen (question and steps).
-// Runtime flags or --plain mean a run by parameters: plain lines, no question.
-func useScreen(flags, plain, terminal bool) bool {
-	return terminal && !flags && !plain
+// Install sets up the host (one sandbox service per selected driver) for the user
+// who invoked sudo. It must run as root. Every terminal run asks for the drivers;
+// flags or the recorded set preselect them. Without a terminal an empty set keeps
+// the recorded one, or on a first install takes every safe container runtime found
+// (ADR 0061). Empty user keeps the recorded system user name, or `zero`.
+// useScreen says whether install shows zero's question and progress screen.
+// --plain and nonterminal runs never ask. flags is retained for the caller's
+// explicit-selection semantics; it does not suppress the question.
+func useScreen(_, plain, terminal bool) bool {
+	return terminal && !plain
 }
 
 // identity is "on", "off" or empty (keep what the last install chose).
@@ -120,21 +132,24 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 	if _, _, _, err := resolve(runtimes); err != nil {
 		return err
 	}
+	first := false
+	if _, err := os.Stat("/var/lib/zero/runtimes"); errors.Is(err, os.ErrNotExist) {
+		first = true
+	}
 	if len(runtimes) == 0 {
-		if _, err := os.Stat("/var/lib/zero/runtimes"); errors.Is(err, os.ErrNotExist) {
-			if screen {
-				var err error
-				runtimes, err = ask()
-				if err != nil {
-					return err
-				}
-			} else {
-				// Rootful Docker is only ever set up when asked for explicitly.
-				for _, r := range Found() {
-					if r.Name != "docker" {
-						runtimes = append(runtimes, r.Name)
-					}
-				}
+		runtimes = core.ReadRuntimes(core.RuntimesFile)
+	}
+	if screen {
+		var err error
+		runtimes, err = ask(runtimes)
+		if err != nil {
+			return err
+		}
+	} else if first && len(runtimes) == 0 {
+		// Rootful Docker and MicroVM are only ever set up when asked for explicitly.
+		for _, r := range Found() {
+			if r.Name != "docker" && r.Name != "vm" {
+				runtimes = append(runtimes, r.Name)
 			}
 		}
 	}
@@ -231,18 +246,19 @@ func usableUser(name, login string) bool {
 	return name != "root" && name != login && userName.MatchString(name)
 }
 
-// ask is the first-install question at a terminal. Podman and rootless Docker
-// are ticked; rootful Docker is left off and labelled with its danger and esc.
-func ask() ([]string, error) {
+// ask is the driver question on every terminal run. A non-empty selection
+// comes from flags or the recorded setup; otherwise safe container runtimes
+// are ticked. Rootful Docker and MicroVM are never ticked by default.
+func ask(selected []string) ([]string, error) {
 	list := candidates()
 	found := false
 	for _, c := range list {
 		found = found || c.Found
 	}
 	if !found {
-		return nil, fmt.Errorf("no container tool found; install podman or rootless Docker, or choose one: sudo zero install --podman, sudo zero install --docker-rootless or sudo zero install --docker")
+		return nil, fmt.Errorf("no sandbox driver found; install podman, rootless Docker or KVM support, then run: sudo zero install")
 	}
-	m := newAsk(list, 0, 0)
+	m := newAsk(list, 0, 0, selected)
 	if _, v, _, err := resolve(nil); err == nil {
 		m.version = askClip(v, 16)
 	}

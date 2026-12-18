@@ -1,6 +1,7 @@
 package install
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -32,16 +33,17 @@ var askExplain = map[string]string{
 	"podman":          "Recommended: Podman runs under a service user, without administrator rights. Not sure? Keep this one.",
 	"docker-rootless": "Docker without administrator rights, for people who prefer Docker.",
 	"docker":          "DANGER: the normal system Docker. Whoever controls it controls this whole computer. Tick it only if you need it; esc cancels and changes nothing.",
+	"vm":              "MicroVMs with their own Linux kernel. Needs KVM. Opt-in; use a MicroVM with: zero up --vm",
 }
 
-// Candidate is one container tool zero offers, and why this host cannot run it.
+// Candidate is one sandbox service zero offers, and why this host cannot run it.
 type Candidate struct {
 	Name    string
 	Found   bool
 	Missing string
 }
 
-// askModel is the first-install question, drawn like the workspace screen.
+// askModel is the sandbox-service question, drawn like the workspace screen.
 type askModel struct {
 	list      []Candidate
 	on        []bool
@@ -51,12 +53,13 @@ type askModel struct {
 	canceled  bool
 }
 
-// newAsk makes the screen from the container tools found; the tick boxes are
-// podman and rootless Docker, never rootful Docker.
-func newAsk(list []Candidate, w, h int) askModel {
+// newAsk makes the screen from the sandbox drivers found. An explicit selection
+// comes from flags or the recorded setup. On a first install only safe container
+// runtimes are ticked; rootful Docker and MicroVM are always opt-in.
+func newAsk(list []Candidate, w, h int, selected []string) askModel {
 	m := askModel{list: list, w: w, h: h, on: make([]bool, len(list))}
 	for i, c := range list {
-		m.on[i] = c.Found && c.Name != "docker"
+		m.on[i] = c.Found && (slices.Contains(selected, c.Name) || len(selected) == 0 && c.Name != "docker" && c.Name != "vm")
 	}
 	return m
 }
@@ -94,7 +97,7 @@ func (m askModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// Selected lists the ticked container tools in the order zero offers them.
+// Selected lists the ticked sandbox services in install order.
 func (m askModel) Selected() []string {
 	var out []string
 	for i, c := range m.list {
@@ -210,7 +213,7 @@ func (m askModel) askLines(w, h int) []string {
 	var lines []string
 	at := 0
 	lines = append(lines, " "+askTitle.Render("Where may zero run its sandboxes?"))
-	for _, l := range askWrap("zero runs each agent in a sandbox: a locked box it cannot leave. The box needs a container tool on this computer. Tick the tools zero may use. Enter sets them up (about a minute). To change them later: sudo zero install.", tw-1) {
+	for _, l := range askWrap("zero runs each agent in a sandbox: a locked box it cannot leave. Tick the sandbox services zero may use. Enter sets them up (about a minute). This question appears on every interactive install; the current selection is ticked.", tw-1) {
 		lines = append(lines, " "+askFaint.Render(l))
 	}
 	lines = append(lines, "")

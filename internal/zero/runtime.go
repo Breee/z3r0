@@ -23,13 +23,13 @@ func primaryGateway() string {
 	return openshell.DefaultGateway
 }
 
-// installedGateways is every gateway that holds sandboxes, plus the VM gateway.
+// installedGateways is every gateway install set up to hold sandboxes.
 func installedGateways() []string {
 	var out []string
 	for _, rt := range installedRuntimes() {
 		out = append(out, openshell.Gateways[rt])
 	}
-	return append(out, openshell.VMGateway)
+	return out
 }
 
 // chooseRuntime picks the runtime of a workspace. A sandbox that exists keeps
@@ -37,8 +37,11 @@ func installedGateways() []string {
 // sandbox takes the flag, else the config, else podman when it is installed,
 // else the first installed runtime.
 func chooseRuntime(name, flag, configured, recorded string, installed []string) (string, error) {
+	installed = slices.DeleteFunc(slices.Clone(installed), func(rt string) bool {
+		return !slices.Contains(core.Runtimes, rt)
+	})
 	if len(installed) == 0 {
-		return "", fmt.Errorf("no runtime is set up; run: sudo zero install")
+		return "", fmt.Errorf("no container tool is set up; run: sudo zero install, or use a MicroVM with: zero up --vm")
 	}
 	want := flag
 	if want == "" {

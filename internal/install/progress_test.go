@@ -279,6 +279,39 @@ func TestScriptMarkers(t *testing.T) {
 	}
 }
 
+func TestGatewayRegistrationUsesGatewayCertificates(t *testing.T) {
+	want := `sudo -u "$LU" env OPENSHELL_LOCAL_TLS_DIR="$S" "$CLI" gateway add --local`
+	if !strings.Contains(installScript, want) {
+		t.Fatalf("gateway registration does not pin its TLS import to the gateway: want %q", want)
+	}
+}
+
+func TestMicroVMInstall(t *testing.T) {
+	if strings.Contains(installScript, `provider_spiffe_workload_api_socket = \"$(id_sock \"$g_name\")\"`+"\nTOML\n  else") {
+		t.Error("VM config enables the container-only identity socket")
+	}
+	for _, want := range []string{
+		`openshell-vm 17671 openshell-gateway-vm.service`,
+		`[openshell.drivers.vm]`,
+		"vcpus = 2\nmem_mib = 2048\noverlay_disk_mib = 4096",
+		`usermod -aG kvm "$OU"`,
+		`gpasswd -d "$OU" kvm`,
+		`for rt in podman docker-rootless docker vm; do`,
+	} {
+		if !strings.Contains(installScript, want) {
+			t.Errorf("install.sh has no %q", want)
+		}
+	}
+	start := strings.Index(installScript, `if [ "$g_drv" = vm ]; then`)
+	end := strings.Index(installScript[start:], "\n  else")
+	vm := installScript[start : start+end]
+	for _, containerOnly := range []string{"socket_path", "allow_driver_config", "resource_admission", "enable_bind_mounts"} {
+		if strings.Contains(vm, containerOnly) {
+			t.Errorf("VM config has container-only key %q", containerOnly)
+		}
+	}
+}
+
 func TestTutorialAsEnv(t *testing.T) {
 	t.Setenv("PATH", "/usr/bin")
 	t.Setenv("TERM", "xterm")

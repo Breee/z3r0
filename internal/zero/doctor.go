@@ -54,6 +54,9 @@ func Doctor(out io.Writer) error {
 		for _, rt := range installedRuntimes() {
 			gw := openshell.Gateways[rt]
 			name := "container tool " + rt + ": sandbox service " + gw
+			if rt == "vm" {
+				name = "MicroVM: sandbox service " + gw
+			}
 			drv, err := openshell.For(gw).ComputeDriverOf()
 			if err != nil {
 				check(name, "does not answer: "+err.Error()+"; start it again: sudo zero install")
@@ -132,6 +135,9 @@ func identityProblem() string {
 		return "the identity server does not answer; run: sudo zero install --identity"
 	}
 	for _, rt := range installedRuntimes() {
+		if rt == "vm" {
+			continue
+		}
 		if _, err := identityAgent(rt); err != nil {
 			return err.Error()
 		}
@@ -144,6 +150,7 @@ var runtimeDriver = map[string]string{
 	"podman":          "podman",
 	"docker-rootless": "docker",
 	"docker":          "docker",
+	"vm":              "vm",
 }
 
 // driverProblem says what is wrong with the driver a runtime's gateway

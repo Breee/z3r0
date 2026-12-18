@@ -74,6 +74,7 @@ var Gateways = map[string]string{
 	"podman":          DefaultGateway,
 	"docker-rootless": "openshell-docker",
 	"docker":          "openshell-docker-root",
+	"vm":              VMGateway,
 }
 
 // GatewayName is the openshell gateway for a recorded state value. zero always
@@ -328,8 +329,8 @@ func (p Provider) CredentialReady(name, id string) error {
 	return err
 }
 
-// ComputeDriverOf names this gateway's compute driver (podman or docker); the
-// mount settings are passed under that name (ADR 0057).
+// ComputeDriverOf names this gateway's compute driver (podman, docker or vm);
+// the mount settings are passed under that name (ADR 0057).
 func (p Provider) ComputeDriverOf() (string, error) {
 	out, err := p.sh("gateway", "info")
 	if err != nil {
@@ -338,14 +339,14 @@ func (p Provider) ComputeDriverOf() (string, error) {
 	if d := ParseComputeDriver(out); d != "" {
 		return d, nil
 	}
-	return "", fmt.Errorf("openshell gateway info names no compute driver zero knows (podman, docker)")
+	return "", fmt.Errorf("openshell gateway info names no compute driver zero knows (podman, docker, vm)")
 }
 
 func ParseComputeDriver(info string) string {
 	lines := strings.Split(info, "\n")
 	for i, l := range lines {
 		if strings.TrimSpace(l) == "Compute drivers:" && i+1 < len(lines) {
-			if d := strings.TrimSpace(lines[i+1]); d == "docker" || d == "podman" {
+			if d := strings.TrimSpace(lines[i+1]); d == "docker" || d == "podman" || d == "vm" {
 				return d
 			}
 		}

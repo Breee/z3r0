@@ -18,7 +18,7 @@ func TestInstalledRuntimes(t *testing.T) {
 	if got := installedRuntimes(); len(got) != 0 {
 		t.Fatalf("missing file: %v", got)
 	}
-	if _, err := chooseRuntime("api", "", "", "", installedRuntimes()); err == nil || !strings.Contains(err.Error(), "no runtime is set up") {
+	if _, err := chooseRuntime("api", "", "", "", installedRuntimes()); err == nil || !strings.Contains(err.Error(), "no container tool is set up") {
 		t.Errorf("missing file: %v", err)
 	}
 	if err := os.WriteFile(runtimesFile, nil, 0o600); err != nil {
@@ -27,7 +27,7 @@ func TestInstalledRuntimes(t *testing.T) {
 	if got := installedRuntimes(); len(got) != 0 {
 		t.Fatalf("empty file: %v", got)
 	}
-	if got := installedGateways(); !slices.Equal(got, []string{openshell.VMGateway}) {
+	if got := installedGateways(); len(got) != 0 {
 		t.Fatalf("empty gateways: %v", got)
 	}
 	body := "docker-rootless\n\npodman\nunknown\ndocker-rootless\n"
@@ -37,11 +37,30 @@ func TestInstalledRuntimes(t *testing.T) {
 	if got := installedRuntimes(); !slices.Equal(got, []string{"docker-rootless", "podman"}) {
 		t.Fatalf("file: %v", got)
 	}
-	if got := installedGateways(); !slices.Equal(got, []string{"openshell-docker", "openshell", openshell.VMGateway}) {
+	if got := installedGateways(); !slices.Equal(got, []string{"openshell-docker", "openshell"}) {
 		t.Fatalf("gateways: %v", got)
 	}
 	if got := primaryGateway(); got != "openshell-docker" {
 		t.Fatalf("primary: %q", got)
+	}
+	if err := os.WriteFile(runtimesFile, []byte("vm\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := installedGateways(); !slices.Equal(got, []string{openshell.VMGateway}) {
+		t.Fatalf("recorded VM gateway: %v", got)
+	}
+	if _, err := chooseRuntime("api", "", "", "", installedRuntimes()); err == nil || !strings.Contains(err.Error(), "zero up --vm") {
+		t.Errorf("VM is not a container runtime: %v", err)
+	}
+	s := &Sandbox{gw: openshell.VMGateway}
+	if err := s.resolveRuntime(); err != nil {
+		t.Errorf("recorded VM cannot start: %v", err)
+	}
+	if err := os.WriteFile(runtimesFile, []byte("podman\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.resolveRuntime(); err == nil || !strings.Contains(err.Error(), "sudo zero install --vm") {
+		t.Errorf("uninstalled VM start: %v", err)
 	}
 }
 
@@ -61,7 +80,7 @@ func TestChooseRuntime(t *testing.T) {
 		{name: "kept with config", config: "docker", recorded: "podman", installed: all, wantErr: "workspace api runs on podman; zero rm first to change the runtime"},
 		{name: "flag not installed", flag: "docker", installed: []string{"podman"}, wantErr: "runtime docker is not set up; run: sudo zero install --docker"},
 		{name: "config not installed", config: "docker-rootless", installed: []string{"podman"}, wantErr: "runtime docker-rootless is not set up; run: sudo zero install --docker-rootless"},
-		{name: "nothing installed", installed: nil, wantErr: "no runtime is set up; run: sudo zero install"},
+		{name: "nothing installed", installed: nil, wantErr: "no container tool is set up; run: sudo zero install"},
 		{name: "recorded not installed", recorded: "docker", installed: []string{"podman"}, wantErr: "runtime docker is not set up; run: sudo zero install --docker"},
 	}
 	for _, c := range cases {

@@ -49,7 +49,7 @@ func TestValidLogin(t *testing.T) {
 func TestUseScreen(t *testing.T) {
 	for _, c := range []struct{ flags, plain, term, want bool }{
 		{false, false, true, true},
-		{true, false, true, false},
+		{true, false, true, true},
 		{false, true, true, false},
 		{false, false, false, false},
 	} {

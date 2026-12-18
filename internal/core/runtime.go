@@ -10,6 +10,10 @@ import (
 // Parts that only import core (not sandbox/openshell) use this list.
 var Runtimes = []string{"podman", "docker-rootless", "docker"}
 
+// Services are the sandbox services install can manage. A MicroVM is a service,
+// not a container runtime, so it is not valid in a workspace's runtime: setting.
+var Services = []string{"podman", "docker-rootless", "docker", "vm"}
+
 // DefaultRuntime is the runtime of a workspace that does not choose one.
 const DefaultRuntime = "podman"
 
@@ -29,7 +33,7 @@ func ReadRuntimes(file string) []string {
 	var out []string
 	for _, line := range strings.Split(string(b), "\n") {
 		rt := strings.TrimSpace(line)
-		if slices.Contains(Runtimes, rt) && !slices.Contains(out, rt) {
+		if slices.Contains(Services, rt) && !slices.Contains(out, rt) {
 			out = append(out, rt)
 		}
 	}

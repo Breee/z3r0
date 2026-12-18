@@ -1,9 +1,9 @@
 #!/bin/sh
-# zero install: one sandbox service per container tool, under a service user
+# zero install: one sandbox service per selected driver, under a service user
 # (`zero` unless --user names another); the login user only gets the mTLS
 # client cert (F09, F15). Idempotent. Run as root.
-# $3 is a space-separated list of container tools (ADR 0061): podman, docker-rootless,
-# docker; empty keeps /var/lib/zero/runtimes (first installs pass the detected
+# $3 is a space-separated list of sandbox services (ADR 0061): podman, docker-rootless,
+# docker, vm; empty keeps /var/lib/zero/runtimes (first installs pass the detected
 # safe runtimes from install.go). $4 is the name of the system user, empty for
 # the recorded one or `zero`. $5 is `on` or `off` for the identity part
 # (ADR 0068), empty keeps what /var/lib/zero/identity/on records.
@@ -33,12 +33,13 @@ GLIST=
 # setup with a plain summary. install.go turns them into the screen; without a
 # terminal they read like the other lines.
 step() { printf '::step %s\n' "$*"; }
-# The plain name of a container tool, for the steps and the summary.
+# The plain name of a sandbox driver, for the steps and the summary.
 rt_name() {
   case $1 in
     podman) echo Podman;;
     docker-rootless) echo "Docker (without administrator rights)";;
     docker) echo "the system Docker";;
+    vm) echo "MicroVM";;
   esac
 }
 
@@ -64,11 +65,11 @@ if id "$OU" >/dev/null 2>&1 && [ "$REC" != "$OU" ]; then
   exit 1
 fi
 
-# Container tool names: validate a list and add each name once.
+# Sandbox service names: validate a list and add each name once.
 add() {
   case $1 in
-    podman|docker-rootless|docker) ;;
-    *) echo "zero install: unknown container tool $1; choose: sudo zero install --podman, --docker-rootless or --docker" >&2; exit 1;;
+    podman|docker-rootless|docker|vm) ;;
+    *) echo "zero install: unknown sandbox service $1; choose: sudo zero install --podman, --docker-rootless, --docker or --vm" >&2; exit 1;;
   esac
   case " $RTS " in *" $1 "*) ;; *) RTS="${RTS:+$RTS }$1";; esac
 }
@@ -81,9 +82,9 @@ if [ -z "$RTS" ]; then
     add podman
   fi
 fi
-# Before anything changes: no tool, no sandbox service, nothing to stop or start.
+# Before anything changes: no driver, no sandbox service, nothing to stop or start.
 if [ -z "$RTS" ]; then
-  echo "zero install: no container tool found; install podman or rootless Docker, or choose one: sudo zero install --podman, sudo zero install --docker-rootless or sudo zero install --docker" >&2
+  echo "zero install: no sandbox service found; install podman, rootless Docker or KVM support, or choose one: sudo zero install --podman, --docker-rootless or --vm" >&2
   exit 1
 fi
 
@@ -105,6 +106,8 @@ runtime_fields() {
       echo "openshell-docker 17672 openshell-gateway-docker.service $OH/.config/openshell/docker/gateway.toml openshell-docker docker /run/user/$OUID/docker.sock zero-docker.service false";;
     docker)
       echo "openshell-docker-root 17673 openshell-gateway-docker-root.service $OH/.config/openshell/docker-root/gateway.toml openshell-docker-root docker /var/run/docker.sock - true";;
+    vm)
+      echo "openshell-vm 17671 openshell-gateway-vm.service $OH/.config/openshell/gateway-vm.toml openshell-vm vm - - true";;
   esac
 }
 
@@ -126,11 +129,17 @@ for rt in $RTS; do
     podman) NEED=podman; HINT="Debian/Ubuntu: apt install podman uidmap passt curl";;
     docker-rootless) NEED="dockerd-rootless.sh rootlesskit"; HINT="https://docs.docker.com/engine/security/rootless/";;
     docker) NEED=docker; HINT="https://docs.docker.com/engine/install/";;
+    vm) NEED="mke2fs debugfs"; HINT="Debian/Ubuntu: apt install e2fsprogs";;
   esac
   for b in $NEED; do
     command -v "$b" >/dev/null || { echo "zero install: missing $b ($HINT)" >&2; exit 1; }
   done
 done
+case " $RTS " in
+  *" vm "*)
+    [ -c /dev/kvm ] && getent group kvm >/dev/null || { echo "zero install: MicroVM needs KVM (/dev/kvm and group kvm); enable KVM or choose a container driver" >&2; exit 1; }
+    ;;
+esac
 case " $RTS " in
   *" docker "*)
     [ -S /var/run/docker.sock ] && getent group docker >/dev/null || { echo "zero install: no Docker daemon at /var/run/docker.sock with group docker; install Docker or choose another tool: sudo zero install --podman" >&2; exit 1; }
@@ -175,7 +184,7 @@ OUID=$(id -u "$OU"); OH=$(getent passwd "$OU" | cut -d: -f6); LH=$(getent passwd
 # A gateway that is about to be disabled must not hold sandboxes: disabling it
 # strands them (C62). Ask as the login user; a gateway that cannot answer is
 # already down and holds nothing we can strand.
-for rt in podman docker-rootless docker; do
+for rt in podman docker-rootless docker vm; do
   case " $RTS " in *" $rt "*) continue;; esac
   rt_fields "$rt"
   if boxes=$(sudo -u "$LU" "$CLI" --gateway "$name" sandbox list 2>/dev/null); then
@@ -196,7 +205,7 @@ down() { as systemctl --user disable --now "$1" 2>/dev/null || true; DOWN="${DOW
 
 # Tools no longer chosen: stop their sandbox service before any config changes.
 step "Updating what was set up before"
-for rt in podman docker-rootless docker; do
+for rt in podman docker-rootless docker vm; do
   case " $RTS " in *" $rt "*) continue;; esac
   rt_fields "$rt"
   if as systemctl --user is-enabled -q "$unit" 2>/dev/null || as systemctl --user is-active -q "$unit" 2>/dev/null; then
@@ -226,6 +235,19 @@ elif [ "$want_docker" = no ] && [ "$INGRP" = yes ]; then
   gpasswd -d "$OU" docker >/dev/null; systemctl restart "user@$OUID.service"
   echo "zero install: user $OU removed from group docker; the system Docker sandbox service is no longer set up" >&2
 fi
+# KVM grants only the MicroVM service access to the hardware virtualisation
+# device. Like group docker, a change needs a fresh service-user manager.
+want_kvm=no; case " $RTS " in *" vm "*) want_kvm=yes;; esac
+INGRP=no; id -nG "$OU" | tr ' ' '\n' | grep -qx kvm && INGRP=yes
+if [ "$want_kvm" = yes ] && [ "$INGRP" = no ]; then
+  for rt in $RTS; do rt_fields "$rt"; down "$unit"; done
+  usermod -aG kvm "$OU"; systemctl restart "user@$OUID.service"
+  echo "zero install: user $OU added to group kvm for the MicroVM sandbox service" >&2
+elif [ "$want_kvm" = no ] && [ "$INGRP" = yes ]; then
+  for rt in $RTS; do rt_fields "$rt"; down "$unit"; done
+  gpasswd -d "$OU" kvm >/dev/null; systemctl restart "user@$OUID.service"
+  echo "zero install: user $OU removed from group kvm; the MicroVM sandbox service is no longer set up" >&2
+fi
 i=0; while [ ! -S "/run/user/$OUID/bus" ] && [ $i -lt 20 ]; do sleep 0.5; i=$((i+1)); done
 
 # Set up one gateway NAME on PORT with its own config, state and TLS dir.
@@ -252,7 +274,25 @@ gateway() {
   [ "$IDENT" != on ] || g_id="
 provider_spiffe_workload_api_socket = \"$(id_sock "$g_name")\""
   g_changed=0
-  put g_changed "$g_cfg" <<TOML
+  if [ "$g_drv" = vm ]; then
+    # The VM driver owns its kernel, resources and networking. Container-only
+    # socket, bind-mount and admission keys are not valid in this table.
+    put g_changed "$g_cfg" <<TOML
+[openshell]
+version = 2
+
+[openshell.gateway]
+compute_driver = "vm"
+driver_dir = "$DRV"
+policy_validation_failure_mode = "fail_closed"
+
+[openshell.drivers.vm]
+vcpus = 2
+mem_mib = 2048
+overlay_disk_mib = 4096
+TOML
+  else
+    put g_changed "$g_cfg" <<TOML
 [openshell]
 version = 2
 
@@ -269,6 +309,7 @@ enable_bind_mounts = true$g_id
 [openshell.drivers.$g_drv.resource_admission]
 enabled = false
 TOML
+  fi
   # No PrivateTmp under docker-rootless: a user unit with it cannot reach
   # the rootless Docker socket (C61).
   put g_changed "$OH/.config/systemd/user/$g_unit" <<UNIT
@@ -427,6 +468,7 @@ UNIT
       done
       ;;
     docker) ;;
+    vm) ;;
   esac
 done
 # 3b. identity part (ADR 0068, PoC 40): two local CAs, one SPIRE agent per
@@ -445,6 +487,7 @@ if [ "$IDENT" = on ]; then
   ( umask 077; id_ca root "zero trust root"; id_ca node "zero node CA" )
   chmod 644 "$ID_DIR/root.crt" "$ID_DIR/node.crt"
   for rt in $RTS; do
+    [ "$rt" != vm ] || continue # Docker workload attestation cannot attest a VM.
     rt_fields "$rt"
     a_dir="$OH/.config/zero-identity/$name"; a_state="$OH/.local/state/zero-identity/$name"
     a_unit="zero-identity-agent-$rt.service"
@@ -500,7 +543,7 @@ UNIT
   done
   : > "$ID_DIR/on"
 else
-  for rt in podman docker-rootless docker; do
+  for rt in podman docker-rootless docker vm; do
     as systemctl --user disable --now "zero-identity-agent-$rt.service" 2>/dev/null || true
   done
   rm -f "$ID_DIR/on"
@@ -518,14 +561,15 @@ for rt in $RTS; do
   g_name=$name; g_port=$port; g_unit=$unit; g_state=$state
   S="$OH/.local/state/${g_state%%/*}/tls"
   M="$LH/.config/openshell/gateways/$g_name/mtls"
-  # The certificates first: `gateway add --local` needs them (PoC 47). It
-  # makes the new gateway the active one; the main one is selected again.
+  # The certificates first: `gateway add --local` needs them (PoC 47). Point
+  # its import at this gateway, not the login user's stale local state.
+  # It makes the new gateway the active one; the main one is selected again.
   sudo -u "$LU" mkdir -p -m 700 "$M"
   install -o "$LU" -g "$LU" -m 600 "$S/ca.crt" "$M/ca.crt"
   install -o "$LU" -g "$LU" -m 600 "$S/client/tls.crt" "$M/tls.crt"
   install -o "$LU" -g "$LU" -m 600 "$S/client/tls.key" "$M/tls.key"
   [ -f "$LH/.config/openshell/gateways/$g_name/metadata.json" ] ||
-    sudo -u "$LU" "$CLI" gateway add --local --name "$g_name" "https://127.0.0.1:$g_port" >/dev/null
+    sudo -u "$LU" env OPENSHELL_LOCAL_TLS_DIR="$S" "$CLI" gateway add --local --name "$g_name" "https://127.0.0.1:$g_port" >/dev/null
   sudo -u "$LU" "$CLI" gateway select "$ACTIVE" >/dev/null
   i=0; until sudo -u "$LU" "$CLI" --gateway "$g_name" gateway info >/dev/null 2>&1; do
     i=$((i+1)); [ $i -lt 30 ] || { as journalctl --user -u "$g_unit" -n 5 --no-pager -o cat 2>/dev/null | cut -c1-300 >&2 || true; echo "zero install: the sandbox service $g_name does not answer; its last lines are above; check: zero doctor, then run: sudo zero install" >&2; exit 1; }; sleep 1

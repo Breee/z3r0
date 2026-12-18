@@ -1041,6 +1041,8 @@ func TestDriverProblem(t *testing.T) {
 		{"docker-rootless", "podman", "compute driver podman, want docker; run: sudo zero install --docker-rootless"},
 		{"docker", "docker", ""},
 		{"docker", "vm", "compute driver vm, want docker; run: sudo zero install --docker"},
+		{"vm", "vm", ""},
+		{"vm", "podman", "compute driver podman, want vm; run: sudo zero install --vm"},
 	} {
 		if got := driverProblem(c.rt, c.drv); got != c.want {
 			t.Errorf("driverProblem(%q, %q) = %q, want %q", c.rt, c.drv, got, c.want)

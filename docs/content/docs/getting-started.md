@@ -11,12 +11,25 @@ This page takes a computer from nothing to a running agent sandbox. Each step sa
 | Tool | Why |
 |---|---|
 | Linux on x86_64 with systemd | the sandbox services are systemd units; the identity part is pinned for x86_64 |
-| OpenShell 0.1.12 or newer: `openshell`, `openshell-gateway` and a driver per container tool | runs the sandboxes. You install it, owned by root; zero does not. For example `uniget install openshell`, or the OpenShell `.deb`/`.rpm` from its [releases](https://github.com/ai-openshell/openshell/releases) |
-| `podman`, `newuidmap`, `newgidmap`, `curl` | the sandboxes run in containers. On Debian or Ubuntu: `apt install podman uidmap passt curl` |
+| OpenShell **0.1.12**: `openshell`, `openshell-gateway` and a driver per container tool | runs the sandboxes. These binaries must be owned by root. 0.1.13 does not publish Linux driver archives; do not use it. See [Install OpenShell](#install-openshell). |
+| `podman`, `newuidmap`, `newgidmap`, `curl`, `passt`, `netavark`, `slirp4netns` | runs rootless containers. Also install your distribution's container image policy (`/etc/containers/policy.json`). On Ubuntu, the policy package is `golang-github-containers-common`. |
 | Docker (optional) | see [Container tools](#container-tools) |
+| KVM, `e2fsprogs` and `openshell-driver-vm` (optional) | runs MicroVMs. `/dev/kvm` and group `kvm` must exist. On Debian or Ubuntu: `apt install e2fsprogs`. |
 | `go` 1.26 and `make` | to build zero |
 | `glab`, signed in to your GitLab host | zero creates the agent's GitLab access with it |
 | `opencode`, signed in to GitHub Copilot | the default model path: zero copies this sign-in into the sandbox |
+
+### Install OpenShell
+
+zero currently requires **0.1.12**. The uniget catalog serves this version:
+
+```sh
+sudo uniget update
+sudo uniget install openshell
+openshell --version && openshell-gateway --version
+```
+
+Both version commands must print `0.1.12`.
 
 ### Sign in to GitLab first
 
@@ -46,11 +59,11 @@ make install   # run as your user, not with sudo
 
 `make install` builds `bin/zero` and `bin/zero-cp`, then runs `sudo bin/zero install`. You can run `sudo zero install` again at any time.
 
-On a first install on a terminal, setup asks which container tools to set up. A container tool flag or `--plain` skips the question. A flag replaces the recorded set; a later run without a flag keeps it. Without a terminal and without a recorded set, setup takes every safe tool it finds. It never takes the system Docker daemon unless you ask for it.
+On a terminal, every setup asks which sandbox services to set up. Flags or the recorded set preselect the answer; enter keeps that selection. `--plain` skips the question. A flag replaces the recorded set; a later plain run without a flag keeps it. Without a terminal and without a recorded set, setup takes every safe container tool it finds. It never takes the system Docker daemon or the MicroVM service unless you ask for it.
 
 Setup does six things:
 
-1. checks your OpenShell before it changes anything: the CLI, the gateway and a driver per chosen container tool must be owned by root and 0.1.12 or newer. It finds them on `PATH` and next to the gateway; `/etc/zero/setup.yaml` can name other places. If something is missing, setup stops with one line that says what to install
+1. checks your OpenShell before it changes anything: the CLI, the gateway and a driver per chosen sandbox service must be owned by root and at least 0.1.12. Install 0.1.12: newer releases may warn, and 0.1.13 has no Linux driver archives. It finds them on `PATH` and next to the gateway; `/etc/zero/setup.yaml` can name other places. If something is missing, setup stops with one line that says what to install
 2. creates the service user `zero`. The sandbox services and container tools run under this user, not under your login. If the name is taken, `sudo zero install --user NAME` uses another one.
 3. sets up each chosen container tool. For podman this includes a list of allowed base systems and the podman socket. Each tool gets one sandbox service.
 4. starts the sandbox services and creates `/var/lib/zero/input`, where input directories are handed over
@@ -59,22 +72,23 @@ Setup does six things:
 
 `zero-cp` checks every push of the agent and renews its GitLab access.
 
-On a terminal, setup shows each step and ends with what was set up. It then waits for `Press enter to go on`. A container tool flag or `--plain` prints plain lines instead.
+On a terminal, setup shows each step and ends with what was set up. It then waits for `Press enter to go on`. `--plain` skips the question and prints plain lines instead.
 
 After a setup on the screen, zero offers a short guided start: `Do you want a short guided start?` with the answers yes, no (never ask again), or not now. The guide shows the state of zero's parts, helps pick a first workspace and hands over to `zero up`. A `no` is stored in `~/.local/state/zero/tutorial`. `zero tutorial` runs the guide again. Without a terminal, or with `zero tutorial --plain`, it prints the six steps as plain lines.
 
 ## Container tools
 
-Each sandbox runs in a container tool. On a terminal, the first `sudo zero install` lists the tools it finds. Space ticks a tool, enter sets up the ticked ones, esc cancels.
+Container sandboxes use a container tool. MicroVM sandboxes use the separate VM service. On a terminal, every `sudo zero install` lists the services it finds. Space ticks a service, enter sets up the ticked ones, esc cancels.
 
 | Command | Result |
 |---|---|
-| `sudo zero install` | First run on a terminal: asks. Later runs keep the recorded set. Otherwise: podman and rootless Docker, where found. |
+| `sudo zero install` | On a terminal: always asks, with the recorded services ticked. Otherwise: keeps the recorded set; on a first install, podman and rootless Docker where found. |
 | `sudo zero install --podman --docker-rootless` | podman, and a rootless Docker daemon of the service user. Rootless Docker needs `dockerd-rootless.sh` and `rootlesskit`. |
+| `sudo zero install --podman --vm` | podman and the MicroVM service. |
 | `sudo zero install --docker` | the system's Docker daemon only. **Read the warning below.** For podman next to it: `sudo zero install --podman --docker`. |
 | `sudo zero install --user NAME` | the same, for the service user `NAME` instead of `zero`. Use it when `zero` is already a login user. |
 
-Each installed tool gets its own sandbox service on its own port: `openshell` (podman), `openshell-docker` (rootless Docker), `openshell-docker-root` (system Docker). `zero doctor` prints one line per tool.
+Each installed service gets its own port: `openshell` (podman, 17670), `openshell-vm` (MicroVM, 17671), `openshell-docker` (rootless Docker, 17672), `openshell-docker-root` (system Docker, 17673). `zero doctor` prints one line per service.
 
 **Which tool a workspace uses.** The first `zero up` decides, in this order:
 
@@ -86,6 +100,19 @@ Each installed tool gets its own sandbox service on its own port: `openshell` (p
 The workspace keeps that tool until `zero rm`. A flag or config value that names another tool fails while the sandbox exists. To change the tool, run `zero rm` in the workspace, then `zero up` with the other flag. `zero ls` shows the tool in its `TOOL` column.
 
 A change of GitLab sign-in or model sign-in works the same way: `zero rm`, then `zero up`.
+
+## MicroVMs
+
+MicroVMs are opt-in. Install the service next to podman:
+
+```sh
+sudo zero install --podman --vm
+zero up --vm
+```
+
+Setup checks `/dev/kvm`, `mke2fs`, `debugfs` and the root-owned `openshell-driver-vm`. Only the service user joins group `kvm`. In a terminal, enter confirms the preselected services; without a terminal, add `--plain` to the install command. To remove the VM service, select only the other services; setup refuses if the VM service still holds sandboxes.
+
+A MicroVM has its own Linux kernel. The VM has no NIC: the host supervisor mediates its allowed network access. Its overlay disk persists with the sandbox, but stopped MicroVMs cannot be restarted with `zero up`; remove the sandbox with `zero rm` and create it again. The identity part's Docker workload attestation does not cover MicroVMs, so they keep the stored access.
 
 **`--docker` is dangerous.** The system Docker daemon runs as root, and whoever can use its socket controls the computer. With `--docker`, the service user `zero` gets that socket. The sandbox is as closed as under the other tools. But a flaw in the sandbox service then becomes a path to root. Use it only where podman and rootless Docker do not work. `zero install` prints this warning, and `zero doctor` repeats it.
 

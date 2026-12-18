@@ -13,12 +13,16 @@ func TestRuntimeGateways(t *testing.T) {
 		"podman":          "openshell",
 		"docker-rootless": "openshell-docker",
 		"docker":          "openshell-docker-root",
+		"vm":              VMGateway,
 	}
 	if !maps.Equal(Gateways, want) {
 		t.Errorf("gateways = %v, want %v", Gateways, want)
 	}
 	if !slices.Equal(core.Runtimes, []string{"podman", "docker-rootless", "docker"}) {
 		t.Errorf("runtimes = %v", core.Runtimes)
+	}
+	if !slices.Equal(core.Services, []string{"podman", "docker-rootless", "docker", "vm"}) {
+		t.Errorf("install services = %v", core.Services)
 	}
 	if GatewayName("") != DefaultGateway || GatewayName("other") != "other" {
 		t.Error("GatewayName does not pin the default")

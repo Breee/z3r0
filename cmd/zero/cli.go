@@ -129,6 +129,7 @@ func newRoot() *cobra.Command {
 			RunE: func(c *cobra.Command, a []string) error { return execute("install", given(c, a...)) }},
 			func(c *cobra.Command) {
 				runtimeFlags(c)
+				c.Flags().Bool("vm", false, "also set up the MicroVM sandbox service (needs KVM)")
 				c.Flags().Bool("plain", false, "no screen, plain text")
 				c.Flags().String("user", "", "name of the service user")
 				c.Flags().Bool("identity", false, "switch the identity part on")
