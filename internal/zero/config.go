@@ -57,11 +57,31 @@ func loadConfigRaw() (*workspace.Config, error) {
 		if _, err := mcpTools(w.Tools); err != nil {
 			return nil, fmt.Errorf("%s: workspace %q: %w", workspace.Path(), name, err)
 		}
-		if _, _, err := hostfiles.Resolve(w.Instructions, w.Skills); err != nil {
+		if _, _, err := resolveGuidance(w); err != nil {
 			return nil, fmt.Errorf("%s: workspace %q: %w", workspace.Path(), name, err)
 		}
 	}
 	return c, nil
+}
+
+var guidance hostfiles.Provider
+
+func resolveGuidance(w *workspace.Workspace) (instructions, skills []string, err error) {
+	files, err := guidance.Instructions(w.Instructions)
+	if err != nil {
+		return nil, nil, err
+	}
+	dirs, err := guidance.Skills(w.Skills)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, file := range files {
+		instructions = append(instructions, file.Path)
+	}
+	for _, dir := range dirs {
+		skills = append(skills, dir.Path)
+	}
+	return instructions, skills, nil
 }
 
 func gitTop() string {
@@ -189,7 +209,7 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 		}
 	}
 	tools, _ := mcpTools(c.Workspaces[name].Tools) // checked by loadConfig
-	instr, skills, _ := hostfiles.Resolve(c.Workspaces[name].Instructions, c.Workspaces[name].Skills)
+	instr, skills, _ := resolveGuidance(c.Workspaces[name])
 	id := c.IDs[name]
 	state := ""
 	if id != "" {
