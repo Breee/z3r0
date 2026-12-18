@@ -1,0 +1,33 @@
+apiVersion: ax.io/v1alpha1
+kind: Gateway
+metadata:
+  name: zero-opencode-poc-gw
+  atespace: default
+spec:
+  egress:
+    - https:
+        hostnames: ["example.com"]
+---
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: zero-opencode-poc
+  atespace: default
+spec:
+  profile:
+    image: ghcr.io/breee/z3r0-dev@sha256:a6d406ae281bd0065f873b77a3521316f0d687df4cde3465298dc3163dfcf1af
+  commands: ["sleep", "infinity"]
+  debug: true
+---
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: zero-opencode-poc-egress
+  atespace: default
+spec:
+  gateway:
+    name: zero-opencode-poc-gw
+  profile:
+    image: ghcr.io/breee/z3r0-dev@sha256:a6d406ae281bd0065f873b77a3521316f0d687df4cde3465298dc3163dfcf1af
+  commands: ["sleep", "infinity"]
+  debug: true
