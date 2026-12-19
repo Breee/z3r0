@@ -18,3 +18,15 @@ Expected: checks print nothing; create waits for SSH and copies the current tree
 Result: passed 2026-12-19. An ignored `bin/zero` existed on the host and was absent in the guest. Console access, actual kind-cluster recreation and nested KVM were not tested. No real credentials were used. Independent review is outstanding.
 
 For a recreated kind cluster, follow `docs/development-vm.md` §Recreate the cluster. Delete only confirmed-obsolete local VM state, then create a fresh VM.
+
+## Step 2: Always push commits
+
+```sh
+grep -n 'always push every commit' AGENTS.md DEVELOPMENT.md
+git push origin main
+git status --short --branch
+```
+
+Expected: agent and development rules require immediate push for every commit, including work awaiting review. Push succeeds; branch is not ahead. Unrelated uncommitted issue work may remain.
+
+Result: the rule is recorded; `1b14c0f` and this follow-up are pushed immediately. Pushing does not satisfy independent REVIEW or close #256.

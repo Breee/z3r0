@@ -201,7 +201,7 @@ Style:
 3. For a new external tool or an upstream behaviour: read its docs and `--help` first, then build a PoC in `pocs/NN-name/` with a README and `run.sh`, and only then code (the research-before-build rule).
 4. Change the code, the tests, and the docs the change touches (section 8). Same commit series.
 5. Run `make test` and the relevant live checks.
-6. Commit with `<what> (#N)`; push to `origin main` after each closed issue.
+6. Commit with `<what> (#N)`; **always push every commit to `origin main` immediately**, including work awaiting review. Pushing does not close an issue or replace PROOF/REVIEW.
 
 ### 6.2 Add a command
 
