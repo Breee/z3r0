@@ -16,6 +16,7 @@ People use zero every day. Every change is checked against these (details: `DEVE
 
 - Read `DEVELOPMENT.md` sections 2 (architecture) and 5 (principles and code rules) before editing `internal/`.
 - Build and test: `make test`; live checks per `DEVELOPMENT.md` section 4.3, output quoted in the issue.
+- **Prefer a disposable VM for development, installation and risky tests.** Do not mutate the host for a test that a VM can run. Use KubeVirt through `scripts/dev-vm` (guide: `docs/development-vm.md`); it creates an Ubuntu VM, copies the working tree over SSH, and deletes its disks and key on cleanup. VM tooling belongs to `Breee/stack`, not zero's runtime or installer.
 - Every change has an issue with GOOD and DONE; commits `<what> (#N)`; push to `origin main` after each closed issue.
 - Name the gateway on every `openshell` call (G1, target of #205); `openshell` only from `internal/sandbox/openshell`, `glab` only from `internal/forge/gitlab` (G2; known exceptions listed there); no secret value in a file, log or the sandbox (G5); refuse on error (G6).
 - Finding code: if `.codegraph/` exists (run `codegraph init` once; it stays out of git via `.git/info/exclude`), use CodeGraph (`codegraph_codegraph_explore`, or `codegraph explore "<symbols or question>"` in the shell) before grep or reading files. Make small, targeted edits rather than whole-file rewrites; give cheap tasks (docs, test updates, reviews) to subagents with short briefs; run only the package tests you need until the final `make test`.
