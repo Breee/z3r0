@@ -10,3 +10,4 @@ GOOD: one VM implementation, owned by stack; no host mutation or credentials; a 
 Proof: `bash -n scripts/dev-vm`; `shellcheck scripts/dev-vm`; `shfmt -d scripts/dev-vm`; `scripts/dev-vm create zero-doc-test`; remote file checks; `scripts/dev-vm delete zero-doc-test`; no VM/VMI/pod remains.
 Log:
 - 2026-12-19: Step 1 complete. Added VM-first rules, guide, wrapper and handover; live create/copy/SSH/list/delete passed. Cluster recreation documented, not exercised. Independent review outstanding.
+- 2026-12-19: Step 2 complete. Documented the user's always-push rule: every commit goes to `origin main` immediately, including work awaiting review; pushed the handover commit.
