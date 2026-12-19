@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Disposable development VM; KubeVirt and the VM implementation belong to stack.
+set -euo pipefail
+
+root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+state=${ZERO_DEV_VM_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/zero/dev-vm}
+stack=${ZERO_DEV_VM_STACK:-$state/stack}
+
+die() {
+	printf 'dev-vm: %s\n' "$*" >&2; exit 1
+}
+(($# >= 1)) || die 'usage: scripts/dev-vm create|ssh|console|list|delete [NAME]'
+command -v git >/dev/null || die 'git is required'
+command -v kubectl >/dev/null || die 'kubectl is required'
+kubectl virt version --client >/dev/null 2>&1 || die 'virtctl is required: kubectl krew install virt'
+command -v yq >/dev/null || die 'yq is required: https://github.com/mikefarah/yq'
+
+if [[ ! -d $stack/.git ]]; then
+	[[ ! -e $stack ]] || die "not a stack checkout: $stack; set ZERO_DEV_VM_STACK or remove it"
+	mkdir -p "$state"
+	chmod 700 "$state"
+	git clone --depth 1 https://github.com/Breee/stack.git "$stack"
+elif [[ ${ZERO_DEV_VM_UPDATE:-0} == 1 ]]; then
+	[[ -z $(git -C "$stack" status --porcelain) ]] || die "stack has local changes: $stack"
+	git -C "$stack" pull --ff-only
+fi
+
+[[ -x $stack/scripts/vm ]] || die "VM helper missing: $stack/scripts/vm"
+mkdir -p "$state"
+chmod 700 "$state"
+export XDG_STATE_HOME="$state"
+export KUBECTL_CONTEXT=${KUBECTL_CONTEXT:-kind-stack}
+
+wait_for_ssh() {
+	local name=$1 deadline=$((SECONDS + 120))
+	until "$stack/scripts/vm" ssh "$name" true >/dev/null 2>&1; do
+		((SECONDS < deadline)) || die "SSH not ready after 120 seconds; inspect: scripts/dev-vm console $name"
+		sleep 2
+	done
+}
+
+# Only copy tracked files plus explicit changes, never ignored files or credentials.
+copy_source() {
+	local archive=$state/$1-source.tar.gz
+	git -C "$root" ls-files -co --exclude-standard -z |
+		tar -C "$root" --null -czf "$archive" --files-from=-
+	"$stack/scripts/vm" ssh "$1" "install -d /home/ubuntu/zero-src && tar -xzf - -C /home/ubuntu/zero-src" <"$archive"
+	rm -f "$archive"
+}
+
+case $1 in
+create)
+	(($# == 2)) || die 'usage: scripts/dev-vm create NAME'
+	"$stack/scripts/vm" create "$2"
+	wait_for_ssh "$2"
+	copy_source "$2"
+	printf 'source copied to /home/ubuntu/zero-src; next: scripts/dev-vm ssh %s\n' "$2"
+	;;
+ssh)
+	(($# >= 2)) || die 'usage: scripts/dev-vm ssh NAME [SSH_OPTIONS...] [COMMAND...]'
+	exec "$stack/scripts/vm" "$@"
+	;;
+console)
+	(($# == 2)) || die 'usage: scripts/dev-vm console NAME'
+	exec "$stack/scripts/vm" "$@"
+	;;
+list | delete)
+	exec "$stack/scripts/vm" "$@"
+	;;
+*)
+	die 'usage: scripts/dev-vm create|ssh|console|list|delete [NAME]'
+	;;
+esac

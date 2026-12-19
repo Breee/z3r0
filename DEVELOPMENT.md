@@ -115,6 +115,8 @@ Nothing here is optional for a live test. Unit tests need only Go.
 
 ### 4.2 Commands
 
+Prefer a disposable KubeVirt VM for development, installation and risky tests; see [Disposable development VM](docs/development-vm.md). `scripts/dev-vm create NAME` creates it and copies this working tree to `/home/ubuntu/zero-src` in the guest; `scripts/dev-vm ssh NAME` and `scripts/dev-vm delete NAME` connect and clean up.
+
 ```sh
 make build          # bin/zero and bin/zero-cp
 make test           # go vet ./... and go test -count=1 ./...
