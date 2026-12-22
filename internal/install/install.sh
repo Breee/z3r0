@@ -150,9 +150,15 @@ WARN
     ;;
 esac
 
-# 1. OpenShell is the host's (ADR 0073). The link to zero's old pinned copy
-#    goes; a file someone else put there stays.
-case $(readlink /usr/local/bin/openshell 2>/dev/null) in /usr/local/lib/zero/*) rm -f /usr/local/bin/openshell;; esac
+# An old gateway may hold a port even after its unit is gone. Say so before
+# changing anything; install never kills a process or deletes an old user.
+if id openshell >/dev/null 2>&1; then
+  echo "zero install: the old user openshell is no longer used; stop and remove it with: sudo systemctl stop user@\$(id -u openshell).service && sudo loginctl disable-linger openshell && sudo userdel -r openshell" >&2
+fi
+
+# 1. OpenShell is the host's (ADR 0073). Old links are diagnosed by install.go
+#    before this script; a file someone else put there stays.
+
 if [ "$IDENT" = on ]; then
   command -v openssl >/dev/null || { echo "zero install: missing openssl (Debian/Ubuntu: apt install openssl)" >&2; exit 1; }
   if [ ! -x "$SPIRE/spire-agent" ]; then
@@ -694,9 +700,6 @@ for d in /usr/local/lib/zero/openshell-*; do
   [ -d "$d" ] && echo "zero install: $d is no longer used (OpenShell is now the host's); remove it: sudo rm -rf $d"
 done
 echo "zero install: done (sandbox services for $OU: $GLIST, OpenShell $OSV). Next: zero doctor"
-if id openshell >/dev/null 2>&1; then
-  echo "zero install: the old user openshell is no longer used; remove it with: sudo loginctl disable-linger openshell; sudo userdel -r openshell"
-fi
 # The screen ends on this: what was set up, in plain words.
 names=
 for rt in $RTS; do names="${names:+$names and }$(rt_name "$rt")"; done
