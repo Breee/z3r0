@@ -124,8 +124,26 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 	if err != nil {
 		return err
 	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
 	if user != "" && !usableUser(user, lu) {
 		return fmt.Errorf("zero install: %s is not a usable user name", user)
+	}
+	legacy, err := legacyInstall(coreUserFile)
+	if err != nil {
+		return err
+	}
+	if legacy {
+		if err := legacyUser(exe); err != nil {
+			return err
+		}
+	}
+	// Diagnose the link made by old installs before resolve treats it as the
+	// host's OpenShell (ADR 0073).
+	if err := legacyCLI("/usr/local/bin/openshell"); err != nil {
+		return err
 	}
 	// OpenShell is the host's (ADR 0073): check it before the question and
 	// before anything changes.
@@ -153,10 +171,6 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 			}
 		}
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
 	rts := runtimes
 	if len(rts) == 0 {
 		rts = core.ReadRuntimes(core.RuntimesFile)
@@ -167,6 +181,9 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 	}
 	if warn != "" {
 		fmt.Fprintf(os.Stderr, "zero install: warning: %s\n", warn)
+	}
+	if err := checkPorts(runtimes, user, lu, identity, legacy); err != nil {
+		return err
 	}
 	cmd := exec.Command("sh", "-s", lu, exe, strings.Join(runtimes, " "), user, identity)
 	cmd.Stdin = strings.NewReader(installScript)

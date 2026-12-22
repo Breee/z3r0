@@ -57,13 +57,13 @@ git clone https://github.com/Breee/z3r0 && cd z3r0
 make install   # run as your user, not with sudo
 ```
 
-`make install` builds `bin/zero` and `bin/zero-cp`, then runs `sudo bin/zero install`. You can run `sudo zero install` again at any time.
+`make install` builds `bin/zero` and `bin/zero-cp`, then runs `sudo bin/zero install`. You can run `sudo zero install` again at any time. On an old pre-release install that still has the `openshell` service user, run `sudo bin/zero install` from the new checkout, not the old `/usr/local/bin/zero`. Setup shows how to stop and remove that user; its sandboxes are not carried over (ADR 0064). An old `/usr/local/bin/openshell` link must be replaced by the host's OpenShell package first.
 
 On a terminal, every setup asks which sandbox services to set up. Flags or the recorded set preselect the answer; enter keeps that selection. `--plain` skips the question. A flag replaces the recorded set; a later plain run without a flag keeps it. Without a terminal and without a recorded set, setup takes every safe container tool it finds. It never takes the system Docker daemon or the MicroVM service unless you ask for it.
 
 Setup does six things:
 
-1. checks your OpenShell before it changes anything: the CLI, the gateway and a driver per chosen sandbox service must be owned by root and at least 0.1.12. Install 0.1.12: newer releases may warn, and 0.1.13 has no Linux driver archives. It finds them on `PATH` and next to the gateway; `/etc/zero/setup.yaml` can name other places. If something is missing, setup stops with one line that says what to install
+1. checks your OpenShell before it changes anything: the CLI, the gateway and a driver per chosen sandbox service must be owned by root and at least 0.1.12. Install 0.1.12: newer releases may warn, and 0.1.13 has no Linux driver archives. It finds them on `PATH` and next to the gateway; `/etc/zero/setup.yaml` can name other places. If something is missing, setup stops with one line that says what to install. It also refuses a gateway or identity port held by another process and names its process and PID; a gateway already managed by zero is allowed.
 2. creates the service user `zero`. The sandbox services and container tools run under this user, not under your login. If the name is taken, `sudo zero install --user NAME` uses another one.
 3. sets up each chosen container tool. For podman this includes a list of allowed base systems and the podman socket. Each tool gets one sandbox service.
 4. starts the sandbox services and creates `/var/lib/zero/input`, where input directories are handed over
