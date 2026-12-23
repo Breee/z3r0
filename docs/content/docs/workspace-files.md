@@ -1,0 +1,64 @@
+---
+title: Workspace files
+weight: 35
+description: Where workspaces are defined, how to edit them by hand, and what zero does when it saves them.
+---
+
+A workspace is a named set of directories, a sandbox, and a policy. zero keeps them in YAML files you can edit with any editor. You never need a command to change a workspace. The screen can change it too; both write the same files.
+
+## Where they live
+
+zero uses one main file and an optional folder next to it:
+
+```
+~/.config/zero/workspaces.yaml        main file
+~/.config/zero/workspaces.d/          one file per workspace (optional)
+  <name>.yaml
+```
+
+Use the main file for a few workspaces. Use `workspaces.d/` when you want one file per workspace, for example to put a single workspace under version control.
+
+## One workspace
+
+A workspace needs at least one directory. Everything else is optional.
+
+```yaml
+# workspaces.d/app.yaml
+directories:
+  - ~/repos/app
+runtime: podman
+```
+
+The name is the file name without `.yaml`, so this file defines the workspace `app`. A name can be any text up to 100 characters. It cannot start with `-`, and it cannot start or end with a space.
+
+`runtime` is optional. It takes `podman`, `docker-rootless` or `docker`.
+
+## Rules for `workspaces.d/`
+
+- Only files named `<name>.yaml` belong there. Any other file, or a subfolder, is an error.
+- A name defined in `workspaces.yaml` and again in `workspaces.d/` is an error. Keep one.
+- An unknown key or a runtime zero does not support is an error. zero names the file and the problem and stops. It never guesses.
+
+Every error names the file, so you can fix it directly.
+
+## What zero keeps when it saves
+
+zero writes the main file itself when you change something on the screen. It keeps:
+
+- your comments,
+- the order of your keys,
+- workspaces that live in `workspaces.d/` (zero does not copy them into the main file).
+
+A workspace zero creates gets the head comment `# created by zero`. Delete it if you like.
+
+## Changing a workspace
+
+1. Open the file and change the value.
+2. Run `zero up` to start the workspace.
+
+The runtime is fixed by the first `zero up`. To change it, see [Getting started](../getting-started/).
+
+## See also
+
+- [Policy](../policy/): hosts, capabilities and tools for a workspace
+- [Commands](../commands/): the `zero ctx` and `zero up` commands
