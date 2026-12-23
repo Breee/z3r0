@@ -50,11 +50,14 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 	out = stepWriter{out}
 	lap("")
 	s.fresh = false
+	checked := step("checking the sandbox")
+	exists := s.exists()
+	checked(nil)
 	if err := s.syncInputs(out); err != nil {
 		return 0, err
 	}
 	lap("inputs")
-	if !s.exists() {
+	if !exists {
 		s.fresh = true
 		if err := s.create(); err != nil {
 			return 0, err

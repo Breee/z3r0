@@ -8,7 +8,14 @@ import (
 	"time"
 
 	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/sandbox/openshell"
 )
+
+func init() {
+	// Phase lines of a create go through the same writer as step output, so
+	// a spinner line is cleared before they print.
+	openshell.PhaseLine = func(s string) { stepWriter{os.Stderr}.Write([]byte(s + "\n")) }
+}
 
 // progress shows the slow parts of a command on stderr: on a terminal a
 // spinner with the running time, replaced by a result line; otherwise plain

@@ -130,6 +130,10 @@ func (p Provider) List() ([]string, error) {
 	return strings.Fields(out), nil
 }
 
+// PhaseLine receives progress lines from a create. The CLI sets it so the
+// lines do not collide with a spinner; by default they go to stderr.
+var PhaseLine = func(s string) { fmt.Fprintln(os.Stderr, s) }
+
 func (p Provider) Create(name, image, policyFile string, creds, env []string, mountSrc, mountDst string) error {
 	args := []string{"sandbox", "create", "--name", name, "--from", image, "--policy", policyFile, "--detach"}
 	for _, c := range creds {
@@ -152,8 +156,29 @@ func (p Provider) Create(name, image, policyFile string, creds, env []string, mo
 		b, _ := json.Marshal(map[string]any{drv: map[string]any{"mounts": []mount{{"bind", mountSrc, mountDst, true}}}})
 		args = append(args, "--driver-config-json", string(b))
 	}
-	_, err := p.sh(args...)
-	return err
+	// create returns before the sandbox is ready and prints nothing until
+	// then. Its phase is polled meanwhile, and each change is printed as an
+	// indented line under the create step.
+	type result struct{ err error }
+	res := make(chan result, 1)
+	go func() {
+		_, err := p.sh(args...)
+		res <- result{err}
+	}()
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	last := ""
+	for {
+		select {
+		case r := <-res:
+			return r.err
+		case <-tick.C:
+			if ph := p.sandboxPhase(name); ph != "" && ph != last {
+				last = ph
+				PhaseLine("  sandbox " + ph)
+			}
+		}
+	}
 }
 
 func (p Provider) Delete(name string) error {

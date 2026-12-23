@@ -61,10 +61,12 @@ const (
 )
 
 type startStep struct {
-	name  string
-	state int
-	start time.Time
-	took  string
+	name   string
+	state  int
+	start  time.Time
+	took   string
+	seeded bool     // shown before the child speaks; the first real step replaces it
+	kids   []string // indented lines the child printed under this step
 }
 
 // startView is pure: it holds what the child said and how it ended, and knows
@@ -137,6 +139,9 @@ func (s startView) line(text string) startView {
 	kind, text, took := startMarker(text)
 	switch kind {
 	case "step":
+		if n := len(s.steps); n > 0 && s.steps[n-1].seeded {
+			s.steps = append([]startStep(nil), s.steps[:n-1]...)
+		}
 		s = s.closeStep(false, "")
 		now := s.now
 		if now.IsZero() {
@@ -149,6 +154,17 @@ func (s startView) line(text string) startView {
 		s = s.closeStep(true, took)
 	default:
 		if strings.TrimSpace(text) == "" {
+			return s
+		}
+		// Indented lines are detail of the step above them: they form its
+		// branch of the tree, not the output tail.
+		if n := len(s.steps); n > 0 && strings.HasPrefix(text, "  ") && s.steps[n-1].state == startRunning {
+			steps := append([]startStep(nil), s.steps...)
+			steps[n-1].kids = append(append([]string(nil), steps[n-1].kids...), strings.TrimSpace(text))
+			if len(steps[n-1].kids) > 6 {
+				steps[n-1].kids = steps[n-1].kids[len(steps[n-1].kids)-6:]
+			}
+			s.steps = steps
 			return s
 		}
 		// The refusal is replaced by plain words in the screen; the widening
@@ -330,6 +346,14 @@ func (m *home) beginStart(name string, env []string) tea.Cmd {
 	m.mode, m.st = homeStart, newStartView(name)
 	m.st.verb = verb
 	m.st.kind = kind
+	// Show work on the first frame: the child stays silent until its first
+	// step, so a running step with a timer is seeded now. The child's first
+	// step line closes it.
+	seed := "starting " + name
+	if verb == "pause" {
+		seed = "stopping " + name
+	}
+	m.st.steps = []startStep{{name: seed, state: startRunning, start: time.Now(), seeded: true}}
 	if verb == "pause" {
 		// A teardown holds the workspace like a background action does.
 		m.busy = maps.Clone(m.busy)
@@ -491,6 +515,13 @@ func (s startView) lines(w, h int) []string {
 	var lines []string
 	for _, st := range s.steps {
 		lines = append(lines, s.stepLine(st, tw-1))
+		for i, k := range st.kids {
+			branch := "├─"
+			if i == len(st.kids)-1 {
+				branch = "└─"
+			}
+			lines = append(lines, "    "+cFaint.Render(branch+" "+clipTo(k, max(tw-8, 4))))
+		}
 	}
 	if idle := s.idleLine(tw - 1); idle != "" {
 		lines = append(lines, idle)
