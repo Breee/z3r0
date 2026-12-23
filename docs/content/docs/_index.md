@@ -16,6 +16,8 @@ zero runs a coding agent in a sandbox on your machine. The agent gets a copy of 
 {{< cards >}}
   {{< card link="getting-started" title="Getting started" subtitle="Install zero and start the first workspace." >}}
   {{< card link="commands" title="Commands" subtitle="Every command, with the screen's keys." >}}
+  {{< card link="start-here" title="Start here" subtitle="The smallest working setup: one sandbox with opencode." >}}
+  {{< card link="install" title="Install" subtitle="Tools, sandbox provider and sign-ins, with checks." >}}
   {{< card link="workspace-files" title="Workspace files" subtitle="Where workspaces live, and how to edit them by hand." >}}
   {{< card link="policy" title="Policy" subtitle="Hosts, capabilities and tools of a workspace." >}}
   {{< card link="providers" title="Model providers" subtitle="Where the model login lives, with and without the AI model service." >}}
