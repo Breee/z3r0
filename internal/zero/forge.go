@@ -284,7 +284,7 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 		}
 	}
 	if !s.forgeGrant() {
-		if err := importProfile(f); err != nil {
+		if err := importProfile(s.rt(), f); err != nil {
 			return "", err
 		}
 	}
@@ -371,9 +371,10 @@ func (s *Sandbox) syncForgeRule() error {
 	return nil
 }
 
-func importProfile(f core.ForgeHost) error {
-	// A forge profile is imported on the default gateway, named on the call (#220).
-	if err := openshell.For(openshell.DefaultGateway).ImportCredentialType(f.CredentialType()); err != nil {
+// importProfile imports the forge's profile on the sandbox's own gateway, the
+// one BindCredential/BindGrant use. A VM sandbox has its own gateway (#220).
+func importProfile(rt core.Runtime, f core.ForgeHost) error {
+	if err := rt.ImportCredentialType(f.CredentialType()); err != nil {
 		return fmt.Errorf("import %s profile: %w", f.Name(), err)
 	}
 	return nil
@@ -715,7 +716,7 @@ func (s *Sandbox) bindForgeStored() error {
 	s.rt().DetachCredential(s.Name, prov)
 	s.rt().UnbindCredential(prov)
 	os.Remove(s.path("forge.grant"))
-	if err := importProfile(f); err != nil {
+	if err := importProfile(s.rt(), f); err != nil {
 		return err
 	}
 	if err := s.rt().BindCredential(prov, f.CredentialType().ID, f.TokenEnv(), tok); err != nil {
