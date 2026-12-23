@@ -1,4 +1,4 @@
-.PHONY: build install test
+.PHONY: build install test docs-serve
 
 build:
 	mkdir -p bin
@@ -11,3 +11,6 @@ install: build
 test:
 	go vet ./...
 	go test -count=1 ./...
+
+docs-serve:
+	hugo server --source docs

@@ -22,15 +22,7 @@ cd ~/repos/app
 zero up
 ```
 
-zero creates a workspace named after the directory, a sandbox `zero-app`, clones the repository into it, and creates the agent's GitLab access.
-
-No GitLab `origin` yet? `zero doctor` reports it, and the agent cannot push. Add the remote, then recreate the sandbox if one exists:
-
-```sh
-git remote add origin URL
-zero rm     # only if a sandbox already exists for this directory
-zero up
-```
+zero creates a workspace named after the directory, a sandbox `zero-app`, and clones the repository into it. For the sandbox, zero uses your `glab` login to mint a fine-grained token for the projects of the workspace. The permissions come from the [policy](../policy/). The token expires after 2 days and is renewed while the sandbox runs. zero revokes it when the sandbox is removed.
 
 ## 2. Accept the first-run policy
 

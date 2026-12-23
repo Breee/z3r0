@@ -14,15 +14,15 @@ zero runs a coding agent in a sandbox on your machine. The agent gets a copy of 
 ## Pages
 
 {{< cards >}}
-  {{< card link="getting-started" title="Getting started" subtitle="Install zero and start the first workspace." >}}
-  {{< card link="commands" title="Commands" subtitle="Every command, with the screen's keys." >}}
   {{< card link="start-here" title="Start here" subtitle="The smallest working setup: one sandbox with opencode." >}}
   {{< card link="install" title="Install" subtitle="Tools, sandbox provider and sign-ins, with checks." >}}
+  {{< card link="getting-started" title="Getting started" subtitle="Install zero and start the first workspace." >}}
   {{< card link="workspace-files" title="Workspace files" subtitle="Where workspaces live, and how to edit them by hand." >}}
   {{< card link="policy" title="Policy" subtitle="Hosts, capabilities and tools of a workspace." >}}
+  {{< card link="commands" title="Commands" subtitle="Every command, with the screen's keys." >}}
   {{< card link="providers" title="Model providers" subtitle="Where the model login lives, with and without the AI model service." >}}
-  {{< card link="architecture" title="Architecture" subtitle="The parts of zero and how they connect." >}}
   {{< card link="security" title="Security" subtitle="What the agent can and cannot do, and what is still open." >}}
+  {{< card link="architecture" title="Architecture" subtitle="The parts of zero and how they connect." >}}
   {{< card link="attack-paths" title="Attack paths" subtitle="Every path found for an agent to do damage, with its status." >}}
 {{< /cards >}}
 

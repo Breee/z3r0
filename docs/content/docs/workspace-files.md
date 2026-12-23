@@ -1,6 +1,6 @@
 ---
 title: Workspace files
-weight: 35
+weight: 40
 description: Where workspaces are defined, how to edit them by hand, and what zero does when it saves them.
 ---
 
