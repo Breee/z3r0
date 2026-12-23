@@ -13,13 +13,13 @@ This page gets zero onto your computer with one sandbox provider. Each step says
 | Linux on x86_64 with systemd | the sandboxes run as systemd services |
 | `go` 1.27 and `make` | to build zero |
 | `podman` and its rootless helpers (`newuidmap`, `newgidmap`, `passt`, `netavark`, `slirp4netns`) | runs the sandbox containers |
-| OpenShell **0.1.12** | runs the sandboxes. Install it with [uniget](#openshell); newer versions are not supported yet |
+| OpenShell **0.1.12 or newer** | runs the sandboxes. zero refuses older versions and warns about newer ones it was not tested with. Install it with [uniget](#openshell) |
 | `glab`, signed in to your GitLab | zero creates the agent's GitLab access with it |
 | `opencode`, signed in to GitHub Copilot | the agent's model, by default |
 
 ## OpenShell
 
-zero needs **0.1.12** exactly. The uniget catalog serves this version:
+zero needs OpenShell **0.1.12 or newer**; 0.1.12 is the oldest version it runs with, and the newest it was tested with. The uniget catalog serves this version:
 
 ```sh
 sudo uniget update
@@ -27,7 +27,7 @@ sudo uniget install openshell
 openshell --version && openshell-gateway --version
 ```
 
-Both commands must print `0.1.12`.
+Both commands must print the same version, and it must be 0.1.12 or newer. If they differ, zero refuses to continue. A newer version than 0.1.12 works, but zero prints a warning.
 
 ## Sign in to GitLab
 
