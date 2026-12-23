@@ -1,6 +1,6 @@
 ---
 title: Architecture
-weight: 6
+weight: 90
 description: "How zero is built today: the processes, the sandbox, the push gate, the model proxy and the identity part."
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: Commands
-weight: 2
+weight: 60
 description: Every zero command and its exit codes.
 ---
 
