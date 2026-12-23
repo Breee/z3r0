@@ -47,6 +47,8 @@ make install
 
 `make install` asks for your password for the setup step. It sets up the sandbox service for the container tool it finds.
 
+> **Do not use `--docker` unless podman and rootless Docker do not work.** The system Docker daemon runs as root. Whoever can reach its socket controls the computer, so a flaw in the sandbox becomes a path to root.
+
 ## Check
 
 ```sh
