@@ -9,7 +9,7 @@ stack=${ZERO_DEV_VM_STACK:-$state/stack}
 die() {
 	printf 'dev-vm: %s\n' "$*" >&2; exit 1
 }
-(($# >= 1)) || die 'usage: scripts/dev-vm create|ssh|console|list|delete [NAME]'
+(($# >= 1)) || die 'usage: scripts/dev-vm create|copy|ssh|console|list|delete [NAME]'
 command -v git >/dev/null || die 'git is required'
 command -v kubectl >/dev/null || die 'kubectl is required'
 kubectl virt version --client >/dev/null 2>&1 || die 'virtctl is required: kubectl krew install virt'
@@ -42,10 +42,10 @@ wait_for_ssh() {
 # Only copy tracked files plus explicit changes, never ignored files or credentials.
 copy_source() {
 	local archive=$state/$1-source.tar.gz
+	trap 'rm -f "$archive"' RETURN
 	git -C "$root" ls-files -co --exclude-standard -z |
 		tar -C "$root" --null -czf "$archive" --files-from=-
 	"$stack/scripts/vm" ssh "$1" "install -d /home/ubuntu/zero-src && tar -xzf - -C /home/ubuntu/zero-src" <"$archive"
-	rm -f "$archive"
 }
 
 case $1 in
@@ -55,6 +55,12 @@ create)
 	wait_for_ssh "$2"
 	copy_source "$2"
 	printf 'source copied to /home/ubuntu/zero-src; next: scripts/dev-vm ssh %s\n' "$2"
+	;;
+copy)
+	(($# == 2)) || die 'usage: scripts/dev-vm copy NAME'
+	wait_for_ssh "$2"
+	copy_source "$2"
+	printf 'source copied to /home/ubuntu/zero-src\n'
 	;;
 ssh)
 	(($# >= 2)) || die 'usage: scripts/dev-vm ssh NAME [SSH_OPTIONS...] [COMMAND...]'
@@ -68,6 +74,6 @@ list | delete)
 	exec "$stack/scripts/vm" "$@"
 	;;
 *)
-	die 'usage: scripts/dev-vm create|ssh|console|list|delete [NAME]'
+	die 'usage: scripts/dev-vm create|copy|ssh|console|list|delete [NAME]'
 	;;
 esac
