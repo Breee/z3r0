@@ -1,6 +1,6 @@
 ---
 title: Security
-weight: 5
+weight: 80
 description: The agent's reach, the checks outside the sandbox, and the open points.
 ---
 

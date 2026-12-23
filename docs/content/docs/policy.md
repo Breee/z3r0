@@ -1,6 +1,6 @@
 ---
 title: Policy
-weight: 3
+weight: 50
 description: "The rules of a workspace: hosts, capabilities, GitLab tools, instructions, skills and models."
 ---
 
