@@ -1,6 +1,6 @@
 ---
 title: Attack paths
-weight: 7
+weight: 100
 ---
 
 This page lists every attack path we found for zero that is not fully blocked. Each path has a number (P01 to P39). Numbers are never reused: a new path gets the next number, a row in the index and a row in its section.

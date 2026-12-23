@@ -1,6 +1,6 @@
 ---
 title: Model providers
-weight: 4
+weight: 70
 description: Where the model login lives for opencode, Copilot CLI and Claude Code, without and with the AI model service.
 ---
 
