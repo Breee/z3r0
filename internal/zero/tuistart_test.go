@@ -527,3 +527,23 @@ func TestStartActivityEnded(t *testing.T) {
 		t.Error("running step shows the idle activity line")
 	}
 }
+
+// TestStartTree checks that indented child lines hang under the running step
+// and that the step they belong to closes into the tree.
+func TestStartTree(t *testing.T) {
+	s := startAt("demo", "creating the sandbox ...", "  sandbox Provisioning", "  sandbox Ready")
+	kids := s.steps[0].kids
+	if !slices.Equal(kids, []string{"sandbox Provisioning", "sandbox Ready"}) {
+		t.Fatalf("kids: %q", kids)
+	}
+	out := startFrame(s, 80, 12)
+	for _, want := range []string{"├─ sandbox Provisioning", "└─ sandbox Ready"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("frame lacks %q:\n%s", want, out)
+		}
+	}
+	done := startAt("demo", "creating the sandbox ...", "  sandbox Ready", "creating the sandbox: done (3.0s)")
+	if len(done.steps[0].kids) != 1 || done.steps[0].state != startDone {
+		t.Errorf("finished step: %+v", done.steps[0])
+	}
+}

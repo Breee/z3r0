@@ -483,7 +483,7 @@ func (m home) kindQuestion(r *wsRow) *kindView {
 		return nil
 	}
 	kinds := slices.Clone(m.runtimes)
-	if m.vmOK {
+	if m.vmOK && !slices.Contains(kinds, "vm") {
 		kinds = append(kinds, "vm")
 	}
 	if len(kinds) < 2 {
