@@ -90,6 +90,9 @@ func Load() (*Config, error) {
 	if c.Workspaces == nil {
 		c.Workspaces = map[string]*Workspace{}
 	}
+	if err := c.loadDropins(); err != nil {
+		return nil, err
+	}
 	if err := c.CheckModels(); err != nil {
 		return nil, fmt.Errorf("%s: %w", Path(), err)
 	}
@@ -107,9 +110,59 @@ func Load() (*Config, error) {
 	return c, nil
 }
 
+// DropinDir holds workspaces in their own files, one workspace per file
+// (ADR 0074). The file's base name is the workspace name.
+func DropinDir() string {
+	return filepath.Join(filepath.Dir(Path()), "workspaces.d")
+}
+
+// loadDropins reads workspaces.d/<name>.yaml. Any other file there, a name
+// defined both inline and as a file, or a bad entry is a hard error naming
+// the paths; there is no merge and no fallback.
+func (c *Config) loadDropins() error {
+	entries, err := os.ReadDir(DropinDir())
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		file := filepath.Join(DropinDir(), e.Name())
+		base, ok := strings.CutSuffix(e.Name(), ".yaml")
+		if !ok || e.IsDir() {
+			return fmt.Errorf("%s: only <name>.yaml files belong in %s", file, DropinDir())
+		}
+		if err := ValidName(base); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+		if _, dup := c.Workspaces[base]; dup {
+			return fmt.Errorf("workspace %s is defined in %s and in %s; keep one", base, Path(), file)
+		}
+		b, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		var w Workspace
+		dec := yaml.NewDecoder(bytes.NewReader(b))
+		dec.KnownFields(true)
+		if err := dec.Decode(&w); err != nil && err.Error() != "EOF" {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+		if len(w.Directories) == 0 {
+			return fmt.Errorf("%s: workspace %q needs at least one directory", file, base)
+		}
+		if w.Runtime != "" && !slices.Contains(core.Runtimes, w.Runtime) {
+			return fmt.Errorf("%s: runtime %q is not allowed; use %s", file, w.Runtime, strings.Join(core.Runtimes, ", "))
+		}
+		c.Workspaces[base] = &w
+	}
+	return nil
+}
+
 func (c *Config) Save() error {
 	c.Current = ""
-	b, err := yaml.Marshal(c)
+	b, err := c.encode()
 	if err != nil {
 		return err
 	}
@@ -122,6 +175,143 @@ func (c *Config) Save() error {
 		return err
 	}
 	return os.Rename(tmp, p)
+}
+
+// encode writes the config over the existing file as a node tree: zero sets
+// the keys it owns and leaves every other comment and key where it is
+// (ADR 0074). Workspaces that live in workspaces.d/ are not written here.
+func (c *Config) encode() ([]byte, error) {
+	var doc yaml.Node
+	if old, err := os.ReadFile(Path()); err == nil && len(bytes.TrimSpace(old)) > 0 {
+		if err := yaml.Unmarshal(old, &doc); err != nil {
+			return nil, fmt.Errorf("%s: %w", Path(), err)
+		}
+	}
+	if doc.Kind != yaml.DocumentNode {
+		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
+	}
+	root := doc.Content[0]
+
+	fresh := &Config{Parts: c.Parts, Providers: c.Providers, ProviderKeys: c.ProviderKeys, Endpoints: c.Endpoints}
+	ws := map[string]*Workspace{}
+	for name, w := range c.Workspaces {
+		if _, file := dropinOf(name); !file {
+			ws[name] = w
+		}
+	}
+	owned := map[string]any{"parts": fresh.Parts, "providers": fresh.Providers, "provider_keys": fresh.ProviderKeys, "endpoints": fresh.Endpoints}
+	for key, v := range owned {
+		var val yaml.Node
+		if err := val.Encode(v); err != nil {
+			return nil, err
+		}
+		setKey(root, key, &val)
+	}
+	if err := mergeWorkspaces(root, ws); err != nil {
+		return nil, err
+	}
+	// Key current was accepted for old configs only and is never written.
+	deleteKey(root, "current")
+	return yaml.Marshal(&doc)
+}
+
+// dropinOf reports whether a workspace is in its own file (ADR 0074).
+func dropinOf(name string) (string, bool) {
+	_, err := os.Stat(filepath.Join(DropinDir(), name+".yaml"))
+	return filepath.Join(DropinDir(), name+".yaml"), err == nil
+}
+
+// setKey sets key in a mapping node; an existing key keeps its position and
+// its comments, a new key is appended.
+func setKey(m *yaml.Node, key string, val *yaml.Node) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			val.HeadComment = m.Content[i+1].HeadComment
+			val.LineComment = m.Content[i+1].LineComment
+			m.Content[i+1] = val
+			return
+		}
+	}
+	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, val)
+}
+
+// mergeWorkspaces updates the workspaces mapping in place: an entry that
+// exists keeps its comments and only its changed fields are replaced, a new
+// entry is appended, and an entry the config no longer has is removed.
+func mergeWorkspaces(root *yaml.Node, ws map[string]*Workspace) error {
+	var wsNode *yaml.Node
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "workspaces" {
+			wsNode = root.Content[i+1]
+		}
+	}
+	if wsNode == nil || wsNode.Kind != yaml.MappingNode {
+		var val yaml.Node
+		if err := val.Encode(ws); err != nil {
+			return err
+		}
+		setKey(root, "workspaces", &val)
+		return nil
+	}
+	for i := 0; i+1 < len(wsNode.Content); {
+		if _, keep := ws[wsNode.Content[i].Value]; !keep {
+			wsNode.Content = append(wsNode.Content[:i], wsNode.Content[i+2:]...)
+			continue
+		}
+		i += 2
+	}
+	for name, w := range ws {
+		var fresh yaml.Node
+		if err := fresh.Encode(w); err != nil {
+			return err
+		}
+		old := mappingValue(wsNode, name)
+		if old == nil {
+			fresh.HeadComment = "created by zero"
+			setKey(wsNode, name, &fresh)
+			continue
+		}
+		mergeMapping(old, &fresh)
+	}
+	return nil
+}
+
+// mappingValue returns the value node of key in mapping m, or nil.
+func mappingValue(m *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// mergeMapping updates the keys of old from fresh: keys that stay keep their
+// key nodes and comments, keys that are gone are removed.
+func mergeMapping(old, fresh *yaml.Node) {
+	if old.Kind != yaml.MappingNode || fresh.Kind != yaml.MappingNode {
+		*old = *fresh
+		return
+	}
+	for i := 0; i+1 < len(old.Content); {
+		if mappingValue(fresh, old.Content[i].Value) == nil {
+			old.Content = append(old.Content[:i], old.Content[i+2:]...)
+			continue
+		}
+		i += 2
+	}
+	for i := 0; i+1 < len(fresh.Content); i += 2 {
+		setKey(old, fresh.Content[i].Value, fresh.Content[i+1])
+	}
+}
+
+func deleteKey(m *yaml.Node, key string) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content = append(m.Content[:i], m.Content[i+2:]...)
+			return
+		}
+	}
 }
 
 // Name turns a directory name into a workspace name.
