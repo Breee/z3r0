@@ -32,7 +32,11 @@ capabilities:
   - gitlab.pipeline.read
 ```
 
-Without the file, a project gets the capabilities above and no extra host. The GitLab host and the model endpoint are always reachable.
+Without the file, a project gets the default capabilities and no extra host.
+
+**GitLab.** The sandbox can reach the GitLab host, but only the projects of its workspace. zero mints the agent's access for those projects only, and its egress rules refuse other projects, the user and group API, GraphQL, MCP and snippets. The agent cannot read the rest of gitlab.com.
+
+**Model endpoint.** Always reachable.
 
 Each entry under `network.allow` opens HTTPS (port 443) to that host, read-only. Everything else is blocked.
 
