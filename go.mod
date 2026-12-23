@@ -1,6 +1,6 @@
 module github.com/Breee/z3r0
 
-go 1.26.0
+go 1.27.0
 
 require (
 	charm.land/bubbles/v2 v2.0.0

@@ -15,6 +15,7 @@ From the zero checkout:
 
 ```bash
 scripts/dev-vm create zero-dev
+scripts/dev-vm copy zero-dev
 scripts/dev-vm ssh zero-dev
 # Inside the VM: the tracked tree plus uncommitted, non-ignored changes:
 cd /home/ubuntu/zero-src
@@ -27,7 +28,7 @@ scripts/dev-vm delete zero-dev
 
 The default is Ubuntu 24.04 with 2 CPUs, 4 GiB RAM and 20 GiB scratch space. Set `VM_CPUS`, `VM_MEMORY`, or `VM_DISK` before `create` to increase them. `KUBECTL_CONTEXT` selects another KubeVirt cluster.
 
-The first run clones `Breee/stack` into `~/.local/state/zero/dev-vm/stack`; `ZERO_DEV_VM_STACK` selects an existing checkout and `ZERO_DEV_VM_UPDATE=1` fast-forwards a clean one. The VM implementation is not duplicated here. Generated manifests, SSH keys, and the source archive stay outside git. `create` copies tracked files plus uncommitted, non-ignored changes; ignored files are not copied. Never put credentials in tracked or non-ignored source paths. Re-run `create` with a new name to refresh the source.
+The first run clones `Breee/stack` into `~/.local/state/zero/dev-vm/stack`; `ZERO_DEV_VM_STACK` selects an existing checkout and `ZERO_DEV_VM_UPDATE=1` fast-forwards a clean one. The VM implementation is not duplicated here. Generated manifests, SSH keys, and the source archive stay outside git. `create` and `copy` copy tracked files plus uncommitted, non-ignored changes; ignored files are not copied. Never put credentials in tracked or non-ignored source paths. Use `copy NAME` to refresh an existing VM.
 
 Each VM has a dedicated SSH key and no password login. SSH goes through the Kubernetes API; no public port or ingress is created. Root and scratch disks are ephemeral: **deleting the VM deletes its packages, files, disks and key**. Keep work elsewhere and delete the VM when finished.
 
