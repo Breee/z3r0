@@ -96,14 +96,11 @@ func TestPushOptions(t *testing.T) {
 	if got := WriteOptions(opts); got != PktLine("merge_request.create\n")+PktLine("merge_request.target=main\n")+"0000" {
 		t.Errorf("written %q", got)
 	}
-	if CheckOptions(opts, false) == nil {
-		t.Error("merge_request.create passes without gitlab.mr.create")
-	}
-	if err := CheckOptions(opts, true); err != nil {
-		t.Error(err)
+	if CheckOptions(opts) == nil {
+		t.Error("merge_request.create passes: merge requests are opened by zero mr (#189)")
 	}
 	for _, o := range []string{"ci.variable=A=b", "ci.skip", "merge_request.title=x\nci.variable=A=b", ""} {
-		if CheckOptions([]string{o}, true) == nil {
+		if CheckOptions([]string{o}) == nil {
 			t.Errorf("option %q passes", o)
 		}
 	}
@@ -112,7 +109,7 @@ func TestPushOptions(t *testing.T) {
 			t.Errorf("CheckCaps(%q) ok = %v", caps, !ok)
 		}
 	}
-	if CheckOptions(nil, false) != nil {
+	if CheckOptions(nil) != nil {
 		t.Error("no options refused")
 	}
 	for _, bad := range []string{"", "0003", "zzzz", "0009ab"} {
