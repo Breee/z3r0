@@ -5,6 +5,8 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 state=${ZERO_DEV_VM_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/zero/dev-vm}
 stack=${ZERO_DEV_VM_STACK:-$state/stack}
+# Clone source for the stack checkout; required only when no checkout exists yet.
+stack_repo=${ZERO_DEV_VM_STACK_REPO:-}
 
 die() {
 	printf 'dev-vm: %s\n' "$*" >&2; exit 1
@@ -19,7 +21,8 @@ if [[ ! -d $stack/.git ]]; then
 	[[ ! -e $stack ]] || die "not a stack checkout: $stack; set ZERO_DEV_VM_STACK or remove it"
 	mkdir -p "$state"
 	chmod 700 "$state"
-	git clone --depth 1 https://github.com/Breee/stack.git "$stack"
+	[[ -n $stack_repo ]] || die "no stack checkout at $stack; set ZERO_DEV_VM_STACK to one or ZERO_DEV_VM_STACK_REPO to its clone URL"
+	git clone --depth 1 "$stack_repo" "$stack"
 elif [[ ${ZERO_DEV_VM_UPDATE:-0} == 1 ]]; then
 	[[ -z $(git -C "$stack" status --porcelain) ]] || die "stack has local changes: $stack"
 	git -C "$stack" pull --ff-only
@@ -29,7 +32,7 @@ fi
 mkdir -p "$state"
 chmod 700 "$state"
 export XDG_STATE_HOME="$state"
-export KUBECTL_CONTEXT=${KUBECTL_CONTEXT:-kind-stack}
+[[ -z ${KUBECTL_CONTEXT:-} ]] || export KUBECTL_CONTEXT
 
 wait_for_ssh() {
 	local name=$1 deadline=$((SECONDS + 120))
