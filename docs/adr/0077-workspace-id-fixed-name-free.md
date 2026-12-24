@@ -21,9 +21,9 @@ OpenShell sandbox labels and annotations can only be changed on a stopped sandbo
 2. **The mapping is zero's, not the user's.** `~/.local/state/zero/workspaces.yaml` (XDG state, next to the state directories) maps each name to its ID, written only by zero, atomically, under its own lock. The user's `~/.config/zero/config.yaml` does not change.
 3. **Made first.** zero records the ID of a new workspace before any other side effect.
 4. **Old workspaces.** A name without an entry whose state directory `zero-<name>` exists gets the ID `zero-<name>`, recorded once; its sandbox keeps running. If `zero-<name>` is longer than OpenShell accepts, it never had a sandbox: zero cleans up what the failed start left (recorded tokens revoked by ADR 0076 rules, providers, input copy, state), says so in one line, and gives the workspace a new ID.
-5. **Rename.** `zero ctx rename OLD NEW` (and the workspace screen) changes the name in the config and in the mapping; the ID, the sandbox and everything built from the ID stay. It works with a running sandbox. A directory that remembered the old name remembers the new one (ADR 0080).
-6. **Renamed by hand.** A name in the config without an ID while an ID's name is gone from the config: zero asks whether it was renamed (the workspace screen asks before a start, #238). Without a terminal it refuses with the command (`zero ctx rename OLD NEW`, or `zero ctx rm OLD` for the old one). It never guesses: a wrong guess would hand a workspace another one's sandbox and token.
-7. **Removed.** `zero ctx rm NAME` removes the mapping entry with the state.
+5. **Rename.** `zero workspace rename OLD NEW` (and the workspace screen) changes the name in the config and in the mapping; the ID, the sandbox and everything built from the ID stay. It works with a running sandbox. Nothing is remembered per directory (ADR 0083).
+6. **Renamed by hand.** A name in the config without an ID while an ID's name is gone from the config: zero asks whether it was renamed (the workspace screen asks before a start, #238). Without a terminal it refuses with the command (`zero workspace rename OLD NEW`, or `zero -w OLD workspace rm` for the old one). It never guesses: a wrong guess would hand a workspace another one's sandbox and token.
+7. **Removed.** `zero workspace rm NAME` removes the mapping entry with the state.
 8. **Nothing in OpenShell's metadata.** zero writes no label or annotation that could go stale. The name lives in one place.
 9. **Session branch.** Until #230 (one branch per merge request, ownership per workspace) is built, the session branch of a new workspace is `zero/<ID>`; an old workspace keeps `zero/<name>`. #230 records ownership by ID, so it survives a rename.
 
@@ -33,7 +33,7 @@ OpenShell sandbox labels and annotations can only be changed on a stopped sandbo
 - A rename never touches the sandbox, GitLab or OpenShell.
 - `openshell sandbox list` shows IDs; `zero ls` and the workspace screen show names.
 - One more file in zero's state; losing it is recovered by rule 4 for `zero-` IDs, and by rule 6 (ask) otherwise.
-- Follow-ups: the workspace screen (TUI) parts of rules 5 and 6 (rename, and asking about a hand rename, inside the screen) are not built yet; today rename is `zero ctx rename` and the question is asked on the command line.
+- Follow-ups: the workspace screen (TUI) parts of rules 5 and 6 (rename, and asking about a hand rename, inside the screen) are not built yet; today rename is `zero workspace rename` and the question is asked on the command line.
 - Rule 4's cleanup of a too-long legacy start happens only on `zero up`/create: zero ensures an ID only for commands that create or start a workspace; reading commands record nothing.
 - Supersedes the `zero-<workspace>` naming of ADR 0061 for new workspaces.
 
