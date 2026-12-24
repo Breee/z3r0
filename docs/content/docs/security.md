@@ -62,6 +62,8 @@ Each row is a risk we know about and have not closed. The right column links to 
 
 ## With the identity part
 
+With an external SPIRE server (`identity.external` in `/etc/zero/setup.yaml`), zero runs no SPIRE server and creates no local CAs; the trust root and the agent's key are the ones you configured, and the server is the one that attests sandboxes.
+
 With `zero install --identity`, no GitLab access for git is stored in OpenShell or in the sandbox. `git fetch` and `git push` both go through the gate. Each fetch is written to `gate.log` with the sandbox's identity. Without the identity part, nothing changes. Git LFS is not covered. Sandboxes in a VM keep the stored access.
 
 ## Background

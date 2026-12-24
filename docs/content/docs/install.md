@@ -88,6 +88,26 @@ identity:
 
 Each key is optional. Absent keys take the default shown; an absent file is the same as all defaults. The overrides `ZERO_SPIRE_SERVER_BIN` and `ZERO_SPIRE_AGENT_BIN` win over the file. The resolved values are recorded in `/var/lib/zero/paths`. Paths must be absolute and owned by root.
 
+`identity.enabled: true|false` switches the identity part; absent keeps what was recorded. `zero install --identity` and `--no-identity` win over it.
+
+### External SPIRE server
+
+For a SPIRE server you run yourself, zero runs no server unit and creates no local CAs. The agents of the sandbox services join the given server:
+
+```yaml
+identity:
+  enabled: true
+  spire_agent: /usr/local/bin/spire-agent
+  external:
+    address: spire.corp.example:8081
+    trust_domain: corp.example
+    bundle:     /etc/zero/spire/bundle.crt    # root-owned
+    agent_cert: /etc/zero/spire/agent.crt     # x509pop, signed by a CA the server trusts
+    agent_key:  /etc/zero/spire/agent.key     # 0600
+```
+
+Install refuses a key that is not 0600 and a file outside root's ownership. Other node attestors are not supported.
+
 ## Next
 
 [Start here](../start-here/): run your first sandbox.
