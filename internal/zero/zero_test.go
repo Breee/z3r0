@@ -1126,6 +1126,48 @@ func TestRmLeftover(t *testing.T) {
 	}
 }
 
+func TestWorkspaceLeftoversByOldNameAndID(t *testing.T) {
+	for _, tc := range []struct {
+		name, id, mappedName, shown, removeArg string
+	}{
+		{name: "new ID by old name", id: "z-0123456789ab", mappedName: "old display name", shown: `"old display name"`, removeArg: "old display name"},
+		{name: "new ID itself", id: "z-0123456789ab", shown: "z-0123456789ab", removeArg: "z-0123456789ab"},
+		{name: "legacy by old name", id: "zero-old", shown: `"old"`, removeArg: "old"},
+		{name: "legacy ID itself", id: "zero-old", shown: `"old"`, removeArg: "zero-old"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			root := core.StateRoot()
+			if err := os.MkdirAll(root, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if tc.mappedName != "" {
+				mapping := "version: 1\nworkspaces:\n  " + tc.mappedName + ": " + tc.id + "\n"
+				if err := os.WriteFile(filepath.Join(root, "workspaces.yaml"), []byte(mapping), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			state := filepath.Join(root, tc.id)
+			if err := os.MkdirAll(state, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if got := leftoverName(tc.id); got != tc.shown {
+				t.Fatalf("leftoverName(%q) = %q, want %q", tc.id, got, tc.shown)
+			}
+			if got := leftoverID(tc.removeArg); got != tc.id {
+				t.Fatalf("leftoverID(%q) = %q, want %q", tc.removeArg, got, tc.id)
+			}
+			if err := rmLeftover(io.Discard, &workspace.Config{Workspaces: map[string]*workspace.Workspace{}}, tc.removeArg, true); err != nil {
+				t.Fatal(err)
+			}
+			if core.FileExists(state) {
+				t.Fatalf("removed leftover state remains: %s", state)
+			}
+		})
+	}
+}
+
 func TestHasSession(t *testing.T) {
 	for in, want := range map[string]bool{
 		`{"data":[],"cursor":{"previous":null,"next":null}}`: false,

@@ -53,7 +53,7 @@ func TestResolveContext(t *testing.T) {
 	if name, source, err := c.Resolve("", "", "/src/shared"); name != "hotfix" || source != "remembered" || err != nil {
 		t.Errorf("remembered: %q %q %v", name, source, err)
 	}
-	if _, _, err := Ensure("hotfix", []string{"api", "team", "hotfix", "other"}, false); err != nil {
+	if _, _, err := Assign("hotfix", []string{"api", "team", "hotfix", "other"}, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := Rename("hotfix", "fixed"); err != nil {
@@ -62,7 +62,7 @@ func TestResolveContext(t *testing.T) {
 	if got, err := DirectoryChoice("/src/shared"); err != nil || got != "fixed" {
 		t.Errorf("choice after rename: %q %v", got, err)
 	}
-	if err := Forget("fixed"); err != nil {
+	if err := Leave("fixed"); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := DirectoryChoice("/src/shared"); err != nil || got != "" {

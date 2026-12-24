@@ -27,13 +27,13 @@ Agent-controlled code, tests, scripts and container builds must run inside a str
 
 - filesystem/process isolation;
 - restricted network access;
-- Podman / MicroVM / Kubernetes execution;
+- Podman, rootless Docker or MicroVM execution (built; Kubernetes execution is target only);
 - policy enforcement.
 
 ### 2. Credential replacement
 Neither agents nor developers should receive real reusable secrets.
 
-The **Phantom Proxy** mediates authenticated access:
+The credential mediator (target name: Phantom Proxy; built today as OpenShell placeholders plus the zero-cp push gate) mediates authenticated access:
 
 ```text
 agent → placeholder credential → Phantom Proxy → real credential → target
@@ -51,8 +51,8 @@ Agents are treated like developers and use existing controls:
 - Merge Requests;
 - CI/CD;
 - Kubernetes RBAC/admission;
-- GitOps with Argo CD / Flux;
-- Cilium/Tetragon;
+- GitOps with Argo CD / Flux (target only, not built);
+- Cilium/Tetragon (target only, not built);
 - LiteLLM for models/MCP/tools.
 
 ### 4. Production is not writable

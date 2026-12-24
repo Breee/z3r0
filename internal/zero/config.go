@@ -498,7 +498,7 @@ func Workspace(out io.Writer, flag string, args []string) error {
 		if err := s.Rm(out, yes); err != nil {
 			return err
 		}
-		if err := workspace.Forget(args[0]); err != nil {
+		if err := workspace.Leave(args[0]); err != nil {
 			return err
 		}
 		delete(c.Workspaces, args[0])
@@ -541,10 +541,10 @@ func rmLeftover(out io.Writer, c *workspace.Config, name string, yes bool) error
 		}
 	}
 	if !core.FileExists(s.State) && !core.FileExists(s.stage()) && !s.exists() {
-		if err := workspace.Forget(name); err != nil {
+		if err := workspace.Leave(name); err != nil {
 			return err
 		}
-		if err := workspace.Forget(sb); err != nil {
+		if err := workspace.Leave(sb); err != nil {
 			return err
 		}
 		return fmt.Errorf("no workspace %q and nothing left of one (zero ls lists them)", name)
@@ -552,10 +552,10 @@ func rmLeftover(out io.Writer, c *workspace.Config, name string, yes bool) error
 	if err := s.Rm(out, yes); err != nil {
 		return err
 	}
-	if err := workspace.Forget(name); err != nil {
+	if err := workspace.Leave(name); err != nil {
 		return err
 	}
-	return workspace.Forget(sb)
+	return workspace.Leave(sb)
 }
 
 // leftoverID is the ID of a workspace that is no longer in the config: by
@@ -583,7 +583,7 @@ func ensureID(c *workspace.Config, name string, created bool) error {
 	}
 	var stale string
 	for range 2 {
-		id, st, err := workspace.Ensure(name, names, created)
+		id, st, err := workspace.Assign(name, names, created)
 		if err != nil {
 			return err
 		}
