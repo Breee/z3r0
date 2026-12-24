@@ -256,4 +256,3 @@ func TestPartGitLabNonGitLabRemote(t *testing.T) {
 		t.Errorf("partGitLab returned reason=%q, want empty", reason)
 	}
 }
-
