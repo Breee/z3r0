@@ -124,10 +124,24 @@ EOF
 }
 
 step "Checking this computer"
+# uidmap-setuid-begin
+# Rootless podman maps UIDs with newuidmap/newgidmap, which must be setuid root
+# (ADR 0042). Some packagers, uniget included, drop the bit; set it again.
+ensure_uidmap_setuid() {
+  for b in newuidmap newgidmap; do
+    p=$(command -v "$b") || return 0
+    if [ ! -u "$p" ]; then
+      chmod u+s "$p"
+      echo "zero install: set the setuid bit on $p (rootless podman needs it)" >&2
+    fi
+  done
+}
+# uidmap-setuid-end
 [ "$(uname -m)" = x86_64 ] || { echo "zero install: only x86_64 is pinned" >&2; exit 1; }
 for b in newuidmap newgidmap systemctl curl; do
   command -v "$b" >/dev/null || { echo "zero install: missing $b (Debian/Ubuntu: apt install uidmap curl)" >&2; exit 1; }
 done
+case " $RTS " in *" podman "*) ensure_uidmap_setuid;; esac
 for rt in $RTS; do
   case $rt in
     podman) NEED=podman; HINT="Debian/Ubuntu: apt install podman uidmap passt curl";;
@@ -428,6 +442,8 @@ CONF
       # so a restart of the runtime does not kill it mid-operation. It is not
       # active afterwards, so gateway() starts it again.
       [ "$PC" = 0 ] || { down openshell-gateway.service; as systemctl --user stop podman.service || true; }
+      # A socket that hit its start limit while the bit was missing stays failed.
+      as systemctl --user reset-failed podman.socket podman.service 2>/dev/null || true
       as systemctl --user enable --now podman.socket
       ;;
     docker-rootless)
