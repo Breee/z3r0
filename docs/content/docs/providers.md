@@ -98,3 +98,9 @@ When the service starts, zero asks `<base_url>/v1/models` with the key and adds 
 - **Not run for this page.** The screens of `zero copilot` and `zero claude` in a terminal, `zero run` with a model set in the repository, and VS Code with the AI model service.
 - **Scope.** Instructions and skills of a workspace are given to opencode only.
 - **Host configuration.** The personal opencode configuration of the host (plugins, MCP servers, other providers) is not carried into the sandbox ([#153](https://github.com/Breee/z3r0/issues/153)).
+
+## Tools without the model proxy
+
+A workspace's MCP tools come from a tool provider (ADR 0084). With the model proxy on, the tools go through the proxy's MCP entry. Without it, the workspace gets exactly the tools it lists, and no server is started for tools it does not list. The tool credential stays outside the sandbox; the sandbox only sees the server name and URL.
+
+Status: the grant model is built; the agentgateway identity without SPIRE is not proven yet (issue #178, PoC open). Attack paths P40 and P41 in [Attack paths](../../attack-paths) track this.
