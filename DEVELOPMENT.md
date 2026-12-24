@@ -119,7 +119,7 @@ Prefer a disposable KubeVirt VM for development, installation and risky tests; s
 
 ```sh
 make build          # bin/zero and bin/zero-cp
-make test           # go vet ./... and go test -count=1 ./...
+make test           # gofmt -l check, go vet ./... and go test -count=1 ./...
 go test ./internal/zero -run TestHostSSHConfig   # one test
 bin/zero            # the workspace screen
 bin/zero doctor     # check the host setup (without sudo)
