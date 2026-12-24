@@ -71,4 +71,4 @@ To rename a workspace, use `zero ctx rename OLD NEW`. This also recovers a renam
 ## See also
 
 - [Policy](../policy/): hosts, capabilities and tools for a workspace
-- [Commands](../commands/): the `zero ctx` and `zero up` commands
+- [Commands](../commands/): the `zero workspace` and `zero up` commands

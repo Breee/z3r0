@@ -1,6 +1,6 @@
 # Spec: workspaces and contexts
 
-Status: draft (#71). Built: config, context resolution, `zero ctx`, `-c`, `ZERO_CONTEXT`, migration (#75); multi-directory sandbox with repo directories, workspace policy block (ADR 0082, replaces the union of repo policies), one token for all projects (#76). input directories (#77, ADR 0039); `zero ls`, unpushed check and typed name on `rm` (#79); `zero switch`, bash completion (#80); `tools` per workspace (#132).
+Status: draft (#71). Built: config, context resolution, `zero workspace`, `-c`, `ZERO_CONTEXT`, migration (#75); multi-directory sandbox with repo directories, workspace policy block (ADR 0082, replaces the union of repo policies), one token for all projects (#76). input directories (#77, ADR 0039); `zero ls`, unpushed check and typed name on `rm` (#79); bash completion (#80); `tools` per workspace (#132).
 
 ## 1. Concepts
 
@@ -9,7 +9,7 @@ Status: draft (#71). Built: config, context resolution, `zero ctx`, `-c`, `ZERO_
 | Workspace | One sandbox. Named. Holds 1..n directories. Like a VS Code multi-root workspace. |
 | Directory | A host directory in a workspace. Kind `repo` (git) or `input` (no git repo). |
 | Context | The workspace a command acts on. kubectl-style. |
-| Directory choice | Workspace remembered for the repository, set by `zero switch`. |
+| Directory choice | Workspace remembered for the repository, set by the `w` key on the workspace screen. |
 
 Rules that do not change: agent never sees real secrets; the only exit for work is `git push` (ADR 0027); policy is read from the host, never from the sandbox.
 
@@ -58,7 +58,7 @@ Without `tools` nothing changes for the workspace. A name without an entry in ze
 
 `zero up` copies them next to the input directories (`/tmp/zero-input/.zero/instructions/<file>`, `/tmp/zero-input/.zero/skills/<name>/`, read-only mount, same size limit, same conditions: input root from `zero install`, not with `--vm`) and writes the sandbox's opencode user config (`~/.config/opencode/opencode.json`, fields `instructions` and `skills`). zero records the checksum of what it wrote; a file there that zero did not write is left alone with a note. A missing path, a skill directory without `SKILL.md` or two entries with the same base name fail when the config is read. Removed entries are removed from the sandbox at the next `zero up`. Limit: only opencode is told.
 
-Names: free text chosen by the user, unique, at most 100 characters, no control characters, no space at either end, not starting with `-` (ADR 0077). `zero ctx rename OLD NEW` keeps the ID. It also recovers a rename made by hand: OLD is the mapped name zero still knows and NEW is the new name in the config. Directory paths stored as resolved absolute paths (symlinks resolved).
+Names: free text chosen by the user, unique, at most 100 characters, no control characters, no space at either end, not starting with `-` (ADR 0077). `zero workspace rename OLD NEW` keeps the ID. It also recovers a rename made by hand: OLD is the mapped name zero still knows and NEW is the new name in the config. Directory paths stored as resolved absolute paths (symlinks resolved).
 
 ## 3. Context resolution
 
@@ -80,14 +80,13 @@ cwd ambiguity (directory in several workspaces): if `current` is one of them use
 ## 4. Commands
 
 ```
-zero ctx                         list; * = current, + = matches cwd
-zero switch [NAME]               remember a workspace for this repository; without NAME ask
+zero workspace                         list; * = current, + = matches cwd
 zero completion bash             bash completion, completes workspace names for switch, -c
-zero ctx new NAME [PATH...]      create (default PATH = cwd), set current. No sandbox yet.
-zero ctx add [PATH...]           add directories to context (default cwd)
-zero ctx remove [PATH...]        remove directories from context
-zero ctx rm NAME                 = zero rm + delete config entry
-zero ctx --prompt                print name only (for PS1), empty if none
+zero workspace new NAME [PATH...]      create (default PATH = cwd), set current. No sandbox yet.
+zero workspace add [PATH...]           add directories to context (default cwd)
+zero workspace drop [PATH...]        remove directories from context
+zero workspace rm NAME                 = zero rm + delete config entry
+zero workspace --prompt                print name only (for PS1), empty if none
 
 zero up | web | code | status | stop | logs | rm    act on context
 zero ls                          all workspaces + live status + orphans
@@ -102,7 +101,7 @@ zero ls                          all workspaces + live status + orphans
 leftover: access 29481100 zero-old@io/0123456789abcdef/5e1f… (recorded nowhere on this machine; zero does not touch it, it expires on 2026-12-18)
 ```
 
-Built in #79, columns and leftover lines changed in #145. TOOL is the container tool the sandbox uses, empty for a MicroVM sandbox and for a workspace with no sandbox yet and no `runtime:` in its config (#180). STATUS is `running`, `paused`, `none` or `unknown` (a state dir exists but its sandbox service cannot list sandboxes). ACCESS is the GitLab sign-in and the time left (`none`: no access; `no answer`: GitLab did not answer). RULES is `ok`, or `changed` when the rules in the directories differ from the ones the sandbox runs with (the next `zero up` applies them), `-` when no rules are recorded. One `leftover:` line per thing without a workspace, with the command that removes it (`zero ctx rm NAME` accepts the old mapped name or the `z-*`/`zero-*` ID): an access with this machine's name that zero recorded nowhere here (left to expire, ADR 0076), `stopped mint` (the next `zero up` revokes it), or `no workspace` when its sandbox is still there, a `z-*` or `zero-*` sandbox, a state directory or an input copy. `zero ls` only lists; `zero-cp` revokes access it recorded whose sandbox is gone. With a glab login that has administrator rights, `zero ls` also prints a `warning:` line recommending Admin Mode (ADR 0076). A multi-line legend goes to stderr, one line per column.
+Built in #79, columns and leftover lines changed in #145. TOOL is the container tool the sandbox uses, empty for a MicroVM sandbox and for a workspace with no sandbox yet and no `runtime:` in its config (#180). STATUS is `running`, `paused`, `none` or `unknown` (a state dir exists but its sandbox service cannot list sandboxes). ACCESS is the GitLab sign-in and the time left (`none`: no access; `no answer`: GitLab did not answer). RULES is `ok`, or `changed` when the rules in the directories differ from the ones the sandbox runs with (the next `zero up` applies them), `-` when no rules are recorded. One `leftover:` line per thing without a workspace, with the command that removes it (`zero workspace rm NAME` accepts the old mapped name or the `z-*`/`zero-*` ID): an access with this machine's name that zero recorded nowhere here (left to expire, ADR 0076), `stopped mint` (the next `zero up` revokes it), or `no workspace` when its sandbox is still there, a `z-*` or `zero-*` sandbox, a state directory or an input copy. `zero ls` only lists; `zero-cp` revokes access it recorded whose sandbox is gone. With a glab login that has administrator rights, `zero ls` also prints a `warning:` line recommending Admin Mode (ADR 0076). A multi-line legend goes to stderr, one line per column.
 
 ## 5. Examples
 
@@ -120,9 +119,9 @@ No context matched → workspace `api` created from cwd, set current. Same as to
 ### 5.2 Multi-repo workspace
 
 ```
-$ zero ctx new team ~/src/api ~/src/web
+$ zero workspace new team ~/src/api ~/src/web
 $ zero up
-workspace: team (current)
+workspace: team (cwd)
 zero-team ready: http://127.0.0.1:31240 dir /tmp/zero/api /tmp/zero/web
 $ zero status
 ...
@@ -134,9 +133,9 @@ Sandbox layout: `/tmp/zero/api`, `/tmp/zero/web`. One GitLab access with `projec
 ### 5.3 Add an input directory
 
 ```
-$ zero ctx add ~/notes/specs
+$ zero workspace add ~/notes/specs
 $ zero up
-workspace: team (current)
+workspace: team (cwd)
 input specs: 14 files, 220 KiB, read-only
   excluded: .env (secret pattern)
 zero-team ready: http://127.0.0.1:31240 dir /tmp/zero/api /tmp/zero/web /tmp/zero-input/specs
@@ -147,9 +146,9 @@ zero copies the directory, filtered, to `/var/lib/zero/input/<ID>/specs` on the 
 ### 5.4 Add a repo to a running workspace (widening)
 
 ```
-$ zero ctx add ~/src/infra
+$ zero workspace add ~/src/infra
 $ zero up
-workspace: team (current)
+workspace: team (cwd)
 policy widens for zero-team:
   + network registry.terraform.io
   + capability gitlab.pipeline.read
@@ -157,14 +156,14 @@ approve? [y/N] y
 gitlab access: rotated (api, web, infra)
 ```
 
-Live: clone, new token (#70 rotate flow), egress added. The prompt lists the new hosts and capabilities the workspace policy gains; the added project itself is not asked for again, `zero ctx add` is the user's decision. Non-interactive (`up` from script) refuses widening unless `--approve`.
+Live: clone, new token (#70 rotate flow), egress added. The prompt lists the new hosts and capabilities the workspace policy gains; the added project itself is not asked for again, `zero workspace add` is the user's decision. Non-interactive (`up` from script) refuses widening unless `--approve`.
 
 ### 5.5 Remove a repo (narrowing)
 
 ```
-$ zero ctx remove ~/src/infra
+$ zero workspace drop ~/src/infra
 $ zero up
-workspace: team (current)
+workspace: team (cwd)
 gitlab access: rotated (api, web)
 /tmp/zero/infra: unpushed: feat/x (1 commits) -> kept in sandbox, not reachable via access
 ```
@@ -174,8 +173,6 @@ Token narrowing is immediate; the push gate refuses the removed repo at once. Eg
 ### 5.6 cwd wins over current
 
 ```
-$ zero switch team
-$ cd /tmp/opencode/developer
 $ zero status
 workspace: developer (cwd)
 ```
@@ -185,22 +182,20 @@ workspace: developer (cwd)
 ```
 $ cd ~
 $ zero rm
-workspace: team (current)
+workspace: team (cwd)
 unpushed: api: feat/login (2 commits), uncommitted changes (1 files); web: none
 type workspace name to delete: team
 removed zero-team
 ```
 
-`-y` skips the prompt but still prints the unpushed line. Built in #79, also for `zero ctx rm [-y] NAME`. Unpushed = branches with commits that are on no remote branch of the checkout (as of its last fetch or push; commits of the host checkout count as safe), and uncommitted files. A paused or unreachable sandbox shows `unknown`. Any other answer than the name ends the command without a change.
+`-y` skips the prompt but still prints the unpushed line. Built in #79, also for `zero workspace rm [-y] NAME`. Unpushed = branches with commits that are on no remote branch of the checkout (as of its last fetch or push; commits of the host checkout count as safe), and uncommitted files. A paused or unreachable sandbox shows `unknown`. Any other answer than the name ends the command without a change.
 
 A sandbox created again starts from the host checkout. If the forge still has `zero/<name>` with commits that are not in it, `zero up` prints a note per repo; a push is rejected until the agent pulls that branch or the user deletes it on the forge (the gate allows no delete). Built in #115.
 
 ### 5.8 Ambiguous cwd
 
 ```
-$ zero ctx new hotfix ~/src/api
-$ zero switch developer
-$ cd ~/src/api && zero status
+$ zero workspace new hotfix ~/src/api
 zero: ~/src/api is in workspaces team, hotfix; name one: zero -c NAME …
 ```
 
@@ -212,8 +207,8 @@ Use git worktrees on the host: `~/src/api` and `~/src/api-hotfix` are different 
 
 ```
 $ zero up
-workspace: team (current)
-zero: directory /home/bree/src/web missing; zero ctx remove it or restore it
+workspace: team (cwd)
+zero: directory /home/bree/src/web missing; zero workspace drop it or restore it
 ```
 
 No silent drop.
@@ -285,9 +280,9 @@ Web UI (later, on the same config); GitHub forge; syncing input directories back
 
 ## 10. Implementation order (issues)
 
-1. config.yaml + context resolution + `zero ctx` + `-c` + migration
+1. config.yaml + context resolution + `zero workspace` + `-c` + migration
 2. multi-directory sandbox (repo directories, union policy, multi-project token)
 3. input directories (copy, read-only, exclude list)
 4. widening approval prompt
 5. `zero ls` with orphans; unpushed check on `rm`
-6. `zero switch` + completion (instead of a picker TUI)
+6. completion (instead of a picker TUI)

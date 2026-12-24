@@ -47,7 +47,7 @@ Rule of thumb: the sandbox runtime is reached through `internal/sandbox/openshel
 
 | What | Where | Who writes |
 |---|---|---|
-| workspace definitions | `~/.config/zero/config.yaml` | `zero ctx`, `zero switch` |
+| workspace definitions | `~/.config/zero/config.yaml` | `zero workspace` |
 | per-sandbox state | `$XDG_STATE_HOME/zero/<ID>` (default `~/.local/state/zero/<ID>`); name→ID in `~/.local/state/zero/workspaces.yaml` (ADR 0077) | zero (login user) |
 | sandbox name | workspace ID `z-<12 hex>` (legacy `zero-<name>`) | zero |
 | system user and runtimes | `/var/lib/zero/user`, `/var/lib/zero/runtimes` | `sudo zero install` |

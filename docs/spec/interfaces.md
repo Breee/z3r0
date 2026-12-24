@@ -287,7 +287,7 @@ Still in `internal/zero` (about 8600 lines):
 
 - The workflow on `*Sandbox` (up, stop, rm, forge token, model key, tools,
   guidance, input, policy approval, first run, the gate's server), `Open` and
-  `ctx`, `ls`, `switch`, the workspace screen, progress, the web UI, doctor.
+  `workspace`, `ls`, `switch`, the workspace screen, progress, the web UI, doctor.
   They hang on `*Sandbox` methods and unexported functions; moving them needs
   `*Sandbox` turned into the exported API of `up`.
 - The parts implement the interim interfaces `core.Runtime` and

@@ -200,7 +200,7 @@ func TestTokenLeftover(t *testing.T) {
 	for _, c := range []struct {
 		id, name, want string
 	}{
-		{"1", n("zero-rec", "a"), "no workspace); to remove it: zero ctx rm \"rec\""},
+		{"1", n("zero-rec", "a"), "no workspace); to remove it: zero workspace rm \"rec\""},
 		{"2", n("zero-rec", "b"), "stopped mint; the next zero up of \"rec\" revokes it)"},
 		{"3", n("zero-rec", "c"), "recorded nowhere on this machine; zero does not touch it, it expires on 2026-12-18)"},
 		{"4", "zero-rec@otherhost/0123456789abcdef/" + strings.Repeat("d", 32), ""},
@@ -226,7 +226,7 @@ func TestWorkspaceIDAndRename(t *testing.T) {
 	}
 	var out strings.Builder
 	long := "argocd cluster apps (prod)"
-	if err := Ctx(&out, "", []string{"new", long, dir}); err != nil {
+	if err := Workspace(&out, "", []string{"new", long, dir}); err != nil {
 		t.Fatal(err)
 	}
 	c, err := loadConfig()
@@ -240,7 +240,7 @@ func TestWorkspaceIDAndRename(t *testing.T) {
 	os.MkdirAll(s.State, 0o700)
 	s.write("forge.id", "5", 0o600)
 
-	if err := Ctx(&out, "", []string{"rename", long, "apps"}); err != nil {
+	if err := Workspace(&out, "", []string{"rename", long, "apps"}); err != nil {
 		t.Fatal(err)
 	}
 	c, _ = loadConfig()
@@ -255,10 +255,10 @@ func TestWorkspaceIDAndRename(t *testing.T) {
 	b, _ := os.ReadFile(workspace.Path())
 	os.WriteFile(workspace.Path(), []byte(strings.Replace(string(b), "apps:", "by hand:", 1)), 0o600)
 	c, _ = loadConfig()
-	if err := ensureID(c, "by hand", false); err == nil || !strings.Contains(err.Error(), `zero ctx rename OLD "by hand"`) {
+	if err := ensureID(c, "by hand", false); err == nil || !strings.Contains(err.Error(), `zero workspace rename OLD "by hand"`) {
 		t.Fatalf("hand rename: %v", err)
 	}
-	if err := Ctx(&out, "", []string{"rename", "apps", "by hand"}); err != nil {
+	if err := Workspace(&out, "", []string{"rename", "apps", "by hand"}); err != nil {
 		t.Fatalf("answer the hand rename: %v", err)
 	}
 	c, err = loadConfig()
