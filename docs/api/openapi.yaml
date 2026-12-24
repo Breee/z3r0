@@ -1,0 +1,575 @@
+openapi: 3.1.0
+info:
+  title: zero API
+  version: 0.1.0-draft
+  summary: Local API for zero workspaces, policy, sandboxes and health (DRAFT design).
+  description: |
+    DRAFT. This describes a design, not a running server. Nothing here is
+    implemented yet unless the operation has no `x-draft` marker.
+
+    Concepts (docs/spec/workspaces.md, docs/content/docs/commands.md):
+    - A **workspace** is named by the user, holds 1..n host **directories**
+      and one optional **policy** (ADR 0082). It has one sandbox.
+    - A **sandbox** is the running isolated environment of one workspace
+      (ADR 0061 runtime: podman, docker-rootless, docker; `--vm` is future).
+    - Workspaces are addressed by name. zero's internal IDs (ADR 0077) are not
+      exposed.
+
+    Trust boundary: the API is local-only. It is served on a local Unix socket
+    or on 127.0.0.1, and only the local user may connect. There is no
+    authentication in this draft because the socket permissions are the
+    boundary. A remote API (later) needs a bearer token, which must follow the
+    rules of ADR 0075/0076 (zero touches only what it minted) and is out of
+    scope here.
+
+    Secrets: no response contains tokens, provider keys, passwords or
+    credentials. Host paths are returned as configured; no secret file content
+    is ever returned.
+  license:
+    name: Project license
+    identifier: MIT
+servers:
+  - url: http://127.0.0.1:18097/api/v1
+    description: Loopback TCP (x-draft; port is a placeholder, 18097 is the `zero ui` port)
+  - url: http://localhost/api/v1
+    description: Unix socket transport (x-draft; socket path not decided)
+tags:
+  - name: Workspaces
+  - name: Policy
+  - name: Sandboxes
+  - name: Health
+security:
+  - {}
+paths:
+  /workspaces:
+    get:
+      tags: [Workspaces]
+      operationId: listWorkspaces
+      summary: List workspaces (zero ls, zero workspace list)
+      responses:
+        '200':
+          description: All workspaces with their directories and sandbox status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Workspace'}
+              example:
+                items:
+                  - name: app
+                    directories:
+                      - {path: /home/dev/src/app, kind: repo}
+                    sandbox: {status: running, runtime: podman}
+                    policy: {capabilities: [git.read, git.commit, git.push], network: {allow: []}, tools: []}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [Workspaces]
+      operationId: createWorkspace
+      summary: Create a workspace (zero workspace new NAME [PATH...])
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceCreate'}
+            example: {name: app, directories: ['/home/dev/src/app']}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Workspace'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /workspaces/{name}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceName'
+    get:
+      tags: [Workspaces]
+      operationId: getWorkspace
+      summary: Get one workspace (zero workspace list NAME)
+      responses:
+        '200':
+          description: The workspace.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Workspace'}
+        '404': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      tags: [Workspaces]
+      operationId: renameWorkspace
+      summary: Rename a workspace (zero workspace rename OLD NEW)
+      description: The sandbox and its access stay. Only `name` may be changed here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: {$ref: '#/components/schemas/WorkspaceName'}
+      responses:
+        '200':
+          description: Renamed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Workspace'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [Workspaces]
+      operationId: deleteWorkspace
+      summary: Delete a workspace and its sandbox (zero workspace rm NAME)
+      description: |
+        Refused with 409 `unpushed_work` when the sandbox has unpushed work,
+        unless `force=true` (the CLI's `-y`). Files on the host stay.
+      parameters:
+        - name: force
+          in: query
+          required: false
+          schema: {type: boolean, default: false}
+      responses:
+        '204': {description: Deleted.}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /workspaces/{name}/directories:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceName'
+    post:
+      tags: [Workspaces]
+      operationId: addDirectories
+      summary: Add directories (zero workspace add [PATH...])
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paths]
+              additionalProperties: false
+              properties:
+                paths:
+                  type: array
+                  minItems: 1
+                  items: {$ref: '#/components/schemas/HostPath'}
+            example: {paths: ['/home/dev/src/web']}
+      responses:
+        '200':
+          description: The updated workspace.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Workspace'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [Workspaces]
+      operationId: dropDirectory
+      summary: Take a directory out of the workspace (zero workspace drop PATH)
+      description: The path is a query parameter so that slashes need no encoding.
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema: {$ref: '#/components/schemas/HostPath'}
+      responses:
+        '200':
+          description: The updated workspace.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Workspace'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /workspaces/{name}/policy:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceName'
+    get:
+      tags: [Policy]
+      operationId: getPolicy
+      summary: Get the workspace policy (ADR 0082, policy block of the config)
+      responses:
+        '200':
+          description: The policy. Missing `policy:` means the defaults (ADR 0082 rule 2).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Policy'}
+              example:
+                capabilities: [git.read, git.commit, git.push, gitlab.issue.read, gitlab.mr.read, gitlab.pipeline.read]
+                network: {allow: [proxy.golang.org, sum.golang.org]}
+                tools: [default]
+        '404': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      tags: [Policy]
+      operationId: replacePolicy
+      summary: Replace the workspace policy
+      description: |
+        Replaces the whole policy block. Checks as in ADR 0082: `gitlab.mr.create`
+        needs `ci.run`; `network.allow` may not cover the forge host. Widening
+        the policy takes effect at the next sandbox `up`, as today (`zero up`
+        asks to approve wider rules; the API answers 409 `approval_required`
+        unless `approve` is sent in the body). x-draft: the approval flow.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Policy'
+                - type: object
+                  properties:
+                    approve:
+                      type: boolean
+                      default: false
+                      x-draft: true
+            example:
+              capabilities: [git.read, git.commit, git.push, gitlab.issue.read, gitlab.mr.read, gitlab.pipeline.read, ci.run]
+              network: {allow: [proxy.golang.org]}
+              tools: []
+      responses:
+        '200':
+          description: The stored policy.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Policy'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /workspaces/{name}/sandbox:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceName'
+    get:
+      tags: [Sandboxes]
+      operationId: getSandbox
+      summary: Sandbox status (zero status)
+      responses:
+        '200':
+          description: Status of the sandbox.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Sandbox'}
+        '404': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /workspaces/{name}/sandbox/up:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceName'
+    post:
+      tags: [Sandboxes]
+      operationId: sandboxUp
+      summary: Start or continue the sandbox (zero up)
+      description: |
+        The first start clones the repositories. Runtime is chosen only at
+        creation (ADR 0061). Synchronous in this draft; a long start may need
+        an operation resource later (x-draft).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                runtime:
+                  $ref: '#/components/schemas/Runtime'
+                maxInputMiB:
+                  type: integer
+                  minimum: 1
+                  default: 100
+                  description: Size limit for input directories (zero up --max-input).
+            example: {runtime: podman, maxInputMiB: 100}
+      responses:
+        '200':
+          description: The sandbox after start.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Sandbox'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /workspaces/{name}/sandbox/down:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceName'
+    post:
+      tags: [Sandboxes]
+      operationId: sandboxDown
+      summary: Stop the sandbox and revoke its access; files stay (zero down, ADR 0078)
+      responses:
+        '200':
+          description: The sandbox after stop.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Sandbox'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /workspaces/{name}/sandbox/pause:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceName'
+    post:
+      tags: [Sandboxes]
+      operationId: sandboxPause
+      summary: Pause the sandbox, keep its checkout (x-draft)
+      x-draft: true
+      description: |
+        Exists in the code as `Sandbox.Pause` (internal/zero/commands.go) but is
+        not a CLI command in docs/content/docs/commands.md; `zero down` is the
+        documented stop (ADR 0078). Not refused for `--vm` because `--vm` is not
+        in this draft's runtime enum. Confirm before implementing.
+      responses:
+        '200':
+          description: The sandbox after pause.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Sandbox'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /workspaces/{name}/sandbox/resume:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceName'
+    post:
+      tags: [Sandboxes]
+      operationId: sandboxResume
+      summary: Continue a paused sandbox (x-draft)
+      x-draft: true
+      description: Alias of `up` for a paused sandbox ("zero up continues" in commands.go). Kept separate only for clients that want the verb.
+      responses:
+        '200':
+          description: The sandbox after resume.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Sandbox'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Liveness of the API process
+      security: []
+      responses:
+        '200':
+          description: The API answers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version]
+                properties:
+                  status: {type: string, enum: [ok]}
+                  version: {type: string, example: 'abc1234'}
+  /doctor:
+    get:
+      tags: [Health]
+      operationId: getDoctor
+      summary: Checks of zero's parts with the fix for each failure (zero doctor)
+      description: |
+        Reports checks only. It never prints tokens, keys or the content of
+        credential files; each failing check names the fix in words.
+      responses:
+        '200':
+          description: The checks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checks]
+                properties:
+                  checks:
+                    type: array
+                    items: {$ref: '#/components/schemas/Check'}
+              example:
+                checks:
+                  - {id: sandbox-service-podman, status: ok, message: sandbox service answers}
+                  - {id: gitlab-signin, status: problem, message: not signed in, fix: 'run: glab auth login'}
+components:
+  parameters:
+    WorkspaceName:
+      name: name
+      in: path
+      required: true
+      description: Workspace name (user-chosen, ADR 0077 rules).
+      schema: {$ref: '#/components/schemas/WorkspaceName'}
+  responses:
+    Error:
+      description: Error. `code` is stable; `message` is for people and names the next command when there is one.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example:
+            code: workspace_not_found
+            message: 'no workspace named "app"; run: zero workspace list'
+            field: null
+  schemas:
+    WorkspaceName:
+      type: string
+      minLength: 1
+      maxLength: 100
+      not: {pattern: '^-|^\s|\s$|[\x00-\x1f\x7f]'}
+      description: Free text, unique, at most 100 characters, no control characters, no space at either end, not starting with `-` (ADR 0077).
+    HostPath:
+      type: string
+      description: Absolute host path; stored resolved (symlinks resolved), as zero does.
+      pattern: '^/'
+      examples: ['/home/dev/src/app']
+    Runtime:
+      type: string
+      enum: [podman, docker-rootless, docker]
+      description: Sandbox runtime (ADR 0061). `vm` is future (x-draft) and not listed.
+    DirectoryKind:
+      type: string
+      enum: [repo, input]
+      description: '`repo` is a git repository; `input` is a directory without git (ADR 0039, read-only).'
+    Directory:
+      type: object
+      required: [path, kind]
+      properties:
+        path: {$ref: '#/components/schemas/HostPath'}
+        kind: {$ref: '#/components/schemas/DirectoryKind'}
+    WorkspaceCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: {$ref: '#/components/schemas/WorkspaceName'}
+        directories:
+          type: array
+          items: {$ref: '#/components/schemas/HostPath'}
+          description: Optional; zero detects the kind of each.
+    Workspace:
+      type: object
+      required: [name, directories, sandbox]
+      properties:
+        name: {$ref: '#/components/schemas/WorkspaceName'}
+        directories:
+          type: array
+          items: {$ref: '#/components/schemas/Directory'}
+        sandbox:
+          $ref: '#/components/schemas/SandboxSummary'
+        policy:
+          $ref: '#/components/schemas/Policy'
+        model:
+          type: string
+          description: Model reference `provider/name`, if set (no key material).
+          x-draft: true
+    SandboxSummary:
+      type: object
+      required: [status]
+      properties:
+        status: {$ref: '#/components/schemas/SandboxStatus'}
+        runtime: {$ref: '#/components/schemas/Runtime'}
+    SandboxStatus:
+      type: string
+      description: |
+        `running`, `paused`, `none` (no sandbox; shown as "off" in the screen),
+        `unknown` (the sandbox service does not answer; ls/tui status).
+      enum: [running, paused, none, unknown]
+    Capability:
+      type: string
+      description: Policy capabilities (ADR 0082, internal/policy/firstrun.go CapText).
+      enum:
+        - git.read
+        - git.commit
+        - git.push
+        - gitlab.issue.read
+        - gitlab.mr.read
+        - gitlab.pipeline.read
+        - ci.run
+        - gitlab.mr.create
+    Policy:
+      type: object
+      description: Policy block of a workspace. Defaults when missing (ADR 0082).
+      additionalProperties: false
+      properties:
+        capabilities:
+          type: array
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/Capability'}
+          description: Default set is git.read, git.commit, git.push, gitlab.issue.read, gitlab.mr.read, gitlab.pipeline.read. `gitlab.mr.create` requires `ci.run`.
+        network:
+          type: object
+          additionalProperties: false
+          properties:
+            allow:
+              type: array
+              uniqueItems: true
+              items:
+                type: string
+                pattern: '^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
+              description: Egress hosts. Must not cover the forge host.
+        tools:
+          type: array
+          uniqueItems: false
+          items: {type: string}
+          description: GitLab MCP tool names; `default` is the default list. Names validated against zero's tool table.
+    Sandbox:
+      type: object
+      required: [workspace, status]
+      properties:
+        workspace: {$ref: '#/components/schemas/WorkspaceName'}
+        status: {$ref: '#/components/schemas/SandboxStatus'}
+        runtime: {$ref: '#/components/schemas/Runtime'}
+        policyState:
+          type: string
+          enum: [ok, changed]
+          description: '`changed` until the next `up` applies a changed policy (ls.go policyState).'
+        access:
+          type: object
+          description: Forge and model access state. No token values; only states.
+          properties:
+            forge: {type: string, enum: [signed-in, not-signed-in, unknown]}
+            model: {type: string, enum: [ok, missing, not-needed, unknown]}
+        unpushedWork:
+          type: boolean
+          description: True if repositories have commits or changes not pushed.
+        portForward:
+          type: object
+          x-draft: true
+          description: Port forward state (zero status). Shape not yet defined in code.
+          additionalProperties: true
+    Check:
+      type: object
+      required: [id, status, message]
+      properties:
+        id: {type: string}
+        status: {type: string, enum: [ok, problem, off, unknown]}
+        message: {type: string}
+        fix: {type: string, description: The command that fixes a problem.}
+    Error:
+      type: object
+      description: One error shape for every endpoint. Never contains secrets.
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          description: Stable machine code, snake_case.
+          enum:
+            - bad_request
+            - workspace_not_found
+            - workspace_exists
+            - invalid_name
+            - invalid_path
+            - directory_not_in_workspace
+            - directory_in_other_workspace
+            - approval_required
+            - policy_invalid
+            - unpushed_work
+            - sandbox_not_found
+            - sandbox_unavailable
+            - internal
+        message:
+          type: string
+          description: Human text; may name the next command.
+        field:
+          type: ['string', 'null']
+          description: JSON pointer-like field name for validation errors (e.g. `policy.capabilities[2]`), else null.
