@@ -56,6 +56,16 @@ make install
 
 `make install` asks for your password for the setup step. It sets up the sandbox service for the container tool it finds.
 
+After that, `zero` works from any directory. The install copies the binary to `/usr/local/bin/zero`, so you do not need to stay in the checkout. Re-run `sudo bin/zero install` from the checkout after you update zero.
+
+If `make install` stops with `openshell not found`, install OpenShell first and run it again:
+
+```sh
+uniget install openshell
+```
+
+Or follow [uniget](https://docs.uniget.dev) to install uniget itself.
+
 ## Check
 
 ```sh
