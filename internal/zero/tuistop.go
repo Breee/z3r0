@@ -43,7 +43,7 @@ func (m home) stopKey(k string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// beginPause runs zero -c NAME down behind the start view.
+// beginPause runs zero -w NAME down behind the start view.
 func (m home) beginPause(name string) (tea.Model, tea.Cmd) {
 	m.pauseName = name
 	c := (&m).beginStart(name, nil)

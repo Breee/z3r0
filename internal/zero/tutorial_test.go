@@ -274,7 +274,7 @@ func TestTutorialHandover(t *testing.T) {
 	choices := []tutorialChoice{{name: "app", note: "/src/app", dirs: []string{"/src/app"}}}
 	m := newTutorialWith(tutSources("/src/app", "", choices), false)
 	m.w, m.h, m.step, m.dir = 80, 24, 4, t.TempDir()
-	if n, quit := tutPress(m, tea.KeyEnter); !quit || !slices.Equal(n.args, []string{"-c", "app", "up"}) {
+	if n, quit := tutPress(m, tea.KeyEnter); !quit || !slices.Equal(n.args, []string{"-w", "app", "up"}) {
 		t.Errorf("named hand-over: %v %v", n.args, quit)
 	}
 
@@ -329,7 +329,7 @@ func TestTutorialPlain(t *testing.T) {
 	TutorialPlain(&b)
 	out := b.String()
 	for _, want := range []string{"1. What zero is", "2. Checks", "3. First workspace", "4. What the agent may do",
-		"5. Start", "6. Next", "glab auth login", "opencode auth login", "zero -c NAME up", "zero opencode", "zero rm", "zero tutorial"} {
+		"5. Start", "6. Next", "glab auth login", "opencode auth login", "zero -w NAME up", "zero opencode", "zero rm", "zero tutorial"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("plain text has no %q in\n%s", want, out)
 		}

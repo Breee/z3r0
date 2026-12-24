@@ -42,7 +42,7 @@ Choose GitHub Copilot. `zero up` takes that login when it creates a sandbox. A s
 - **Copilot CLI** uses the same login:
 
   ```
-  $ zero -c app copilot -p "answer with the single word: pong"
+  $ zero -w app copilot -p "answer with the single word: pong"
   copilot: /usr/local/bin/copilot may reach api.githubcopilot.com
   pong
   ```
@@ -57,9 +57,9 @@ zero runs a LiteLLM service on your machine. The sandbox reaches models only thr
 All three tools then use the models the workspace lists. Copilot CLI and Claude Code need the model named on each call:
 
 ```
-$ zero -c app copilot --model github_copilot/claude-haiku-4.5 -p "what is 30 plus 12? answer with the number only"
+$ zero -w app copilot --model github_copilot/claude-haiku-4.5 -p "what is 30 plus 12? answer with the number only"
 42
-$ zero -c app claude --model github_copilot/claude-haiku-4.5 -p "what is 17 plus 25? answer with the number only"
+$ zero -w app claude --model github_copilot/claude-haiku-4.5 -p "what is 17 plus 25? answer with the number only"
 42
 ```
 

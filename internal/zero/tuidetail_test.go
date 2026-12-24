@@ -94,7 +94,7 @@ func detailHome(t *testing.T) (home, *recEffects) {
 	rows := []wsRow{
 		{Name: "apps", Status: "none", Token: "-", Policy: "-", Directories: 1},
 		{Name: "cve", Status: "paused", Runtime: "docker-rootless", Token: "gitlab 3d", Policy: "ok", Directories: 1},
-		{Name: "developer", Status: "running", Runtime: "podman", Token: "gitlab 5d", Policy: "changed", Directories: 2, Current: true},
+		{Name: "developer", Status: "running", Runtime: "podman", Token: "gitlab 5d", Policy: "changed", Directories: 2},
 	}
 	pol := workspace.Policy{Capabilities: []string{"git.read"}}
 	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{
@@ -107,6 +107,7 @@ func detailHome(t *testing.T) (home, *recEffects) {
 	n, _ := home{w: 120, h: 30, eff: eff}.Update(homeLoaded{o: o, info: loadInfo(rows), parts: cheapParts(nil, p),
 		runtimes: []string{"podman", "docker-rootless"}, vmOK: true})
 	m := n.(home)
+	m.selectName("developer") // the row the tests work on; the screen opens on the directory's row
 	m.signIns = slowParts(nil, p)
 	return m, eff
 }
@@ -170,7 +171,7 @@ func TestDetailFrames(t *testing.T) {
 		keys []string
 		want []string
 	}{
-		{"list", nil, []string{"NAME", "SANDBOX", "LAST", "developer*", "podman", "gitlab 5d id", "changed"}},
+		{"list", nil, []string{"NAME", "SANDBOX", "LAST", "developer", "podman", "gitlab 5d id", "changed"}},
 		{"overview", []string{"enter"}, []string{"workspaces > developer > overview", "Sandbox:", "podman", "u applies the change"}},
 		{"activity", []string{"enter", "2"}, []string{"following", "protected branch", "refused"}},
 		{"agent", []string{"enter", "3"}, []string{"agent log", "following"}},
@@ -373,7 +374,7 @@ func TestKindQuestion(t *testing.T) {
 		t.Errorf("start: mode %v %+v", s.mode, s.st)
 	}
 	s.closeStart()
-	if !slices.Equal(startArgs("apps", "--vm"), []string{"-c", "apps", "up", "--vm"}) {
+	if !slices.Equal(startArgs("apps", "--vm"), []string{"-w", "apps", "up", "--vm"}) {
 		t.Error("kind flag not passed")
 	}
 	// a workspace with a sandbox is not asked

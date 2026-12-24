@@ -74,7 +74,7 @@ func StyleHelp(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// styleRows colours the table: header faint, remembered workspace bold, status by meaning.
+// styleRows colours the table: header faint, status by meaning.
 func styleRows(table string, rows []wsRow) string {
 	lines := strings.Split(table, "\n")
 	for i, l := range lines {
@@ -87,9 +87,6 @@ func styleRows(table string, rows []wsRow) string {
 		}
 		r := rows[i-1]
 		bold := ""
-		if r.Current {
-			bold = sgrBold
-		}
 		// the status is the first word after the name's column
 		from := 2 + len(r.Name)
 		if r.Status == "" || from > len(l) {

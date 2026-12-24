@@ -100,7 +100,7 @@ func TestWrongCommandLineExits2(t *testing.T) {
 	for _, args := range [][]string{
 		{"up", "--nope"}, {"up", "extra"}, {"workspace", "rename", "a"}, {"workspace", "bogus"},
 		{"nonsense"}, {"stop"}, {"switch", "web"}, {"workspace", "use", "web"}, {"run"}, {"up", "--max-input", "0"}, {"up", "--podman", "--docker"},
-		{"-c"}, {"opencode", "--tui", "--web"}, {"completion", "zsh"},
+		{"-w"}, {"opencode", "--tui", "--web"}, {"completion", "zsh"},
 	} {
 		_, err := cli(t, args...)
 		var u usageError
