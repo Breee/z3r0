@@ -185,11 +185,11 @@ func (r *tailRunner) Tail(gen int, path string) <-chan string {
 	return ch
 }
 
-// Agent follows `zero -c NAME logs -f` as a child without a terminal, in its
+// Agent follows `zero -w NAME logs -f` as a child without a terminal, in its
 // own session so that its whole group (zero and its ssh) can be ended.
 func (r *tailRunner) Agent(gen int, exe, name string) <-chan string {
 	ch := make(chan string, 64)
-	cmd := exec.Command(exe, "-c", name, "logs", "-f")
+	cmd := exec.Command(exe, "-w", name, "logs", "-f")
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		ch <- err.Error()

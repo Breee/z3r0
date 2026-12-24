@@ -154,7 +154,7 @@ Rules for tests:
 
 ### 4.4 Debugging
 
-- `bin/zero logs` / `bin/zero -c <workspace> logs -f` — agent log inside the sandbox.
+- `bin/zero logs` / `bin/zero -w <workspace> logs -f` — agent log inside the sandbox.
 - `~/.local/state/zero/<ID>/gate.log` — every gate decision as JSON lines (`decision`, `reason`, `ref`, `identity`).
 - `zero-cp` logs to the journal: `journalctl --user -u zero-cp`.
 - `openshell --gateway <name> sandbox list` — what the gateway runs.

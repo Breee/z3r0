@@ -124,7 +124,6 @@ func uiKnown(r *http.Request) bool {
 
 type uiWorkspace struct {
 	Name         string   `json:"name"`
-	Current      bool     `json:"current"`
 	Status       string   `json:"status"`
 	Directories  []string `json:"directories"`
 	Token        string   `json:"token,omitempty"`
@@ -177,7 +176,7 @@ func uiWorkspaces() ([]uiWorkspace, string, error) {
 
 // uiDetail is what `zero status` shows, as data. No token id, no key.
 func uiDetail(c *workspace.Config, row wsRow) uiWorkspace {
-	w := uiWorkspace{Name: row.Name, Current: row.Current, Status: row.Status, Token: row.Token, Policy: row.Policy}
+	w := uiWorkspace{Name: row.Name, Status: row.Status, Token: row.Token, Policy: row.Policy}
 	ws := c.Workspaces[row.Name]
 	if ws == nil {
 		return w

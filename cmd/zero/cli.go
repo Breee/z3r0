@@ -18,13 +18,13 @@ import (
 	"github.com/Breee/z3r0/internal/zero"
 )
 
-// contextName is -c: the workspace the command acts on.
-var contextName string
+// workspaceName is -w: the workspace the command acts on; it never asks.
+var workspaceName string
 
 // newRoot is the whole command line: Cobra parses, shows help and completes;
 // every command runs through execute.
 func newRoot() *cobra.Command {
-	contextName = ""
+	workspaceName = ""
 	root := &cobra.Command{
 		Use:               "zero",
 		Version:           zero.Version(),
@@ -42,14 +42,14 @@ func newRoot() *cobra.Command {
 			return usageError("")
 		},
 		PersistentPreRunE: func(c *cobra.Command, _ []string) error {
-			if f := c.Root().PersistentFlags().Lookup("context"); f.Changed && (contextName == "" || strings.HasPrefix(contextName, "-")) {
-				return usageError(fmt.Sprintf("zero: -c needs a workspace name, got %q", contextName))
+			if f := c.Root().PersistentFlags().Lookup("workspace"); f.Changed && (workspaceName == "" || strings.HasPrefix(workspaceName, "-")) {
+				return usageError(fmt.Sprintf("zero: -w needs a workspace name, got %q", workspaceName))
 			}
 			return nil
 		},
 	}
-	root.PersistentFlags().StringVarP(&contextName, "context", "c", "", "workspace to act on (default: see zero help)")
-	root.RegisterFlagCompletionFunc("context", workspaceNames)
+	root.PersistentFlags().StringVarP(&workspaceName, "workspace", "w", "", "workspace to act on; without it zero asks or says which")
+	root.RegisterFlagCompletionFunc("workspace", workspaceNames)
 	root.SetVersionTemplate("zero {{.Version}}\n")
 	def := root.HelpFunc()
 	root.SetHelpFunc(func(c *cobra.Command, a []string) {
@@ -201,7 +201,7 @@ func workspaceCommand() *cobra.Command {
 	rm := workspaceSub("rm", "rm NAME", "delete workspace NAME and its sandbox", cobra.ExactArgs(1), workspaceNames)
 	rm.Flags().BoolP("y", "y", false, "do not ask")
 	c.AddCommand(
-		workspaceSub("list", "list", "list the workspaces; * remembered, + of this directory", cobra.NoArgs, nil),
+		workspaceSub("list", "list", "list the workspaces and their directories", cobra.NoArgs, nil),
 		workspaceSub("new", "new NAME [PATH...]", "new workspace NAME with the directories PATH (default: here)", cobra.MinimumNArgs(1), nil),
 		workspaceSub("add", "add [PATH...]", "add directories to the workspace (default: here)", cobra.ArbitraryArgs, nil),
 		workspaceSub("drop", "drop [PATH...]", "take directories out of the workspace (default: here)", cobra.ArbitraryArgs, nil),
@@ -243,7 +243,7 @@ func runtimeFlags(c *cobra.Command) {
 func given(c *cobra.Command, pos ...string) []string {
 	var out []string
 	c.Flags().Visit(func(f *pflag.Flag) {
-		if f.Name == "context" {
+		if f.Name == "workspace" {
 			return
 		}
 		dash := "--"
@@ -336,7 +336,7 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 	case "ls":
 		return zero.Ls(os.Stdout)
 	case "workspace":
-		return zero.Workspace(os.Stdout, contextName, args)
+		return zero.Workspace(os.Stdout, workspaceName, args)
 	}
 
 	create := slices.Contains(createCommands, cmd)
@@ -355,7 +355,7 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 			return err
 		}
 	}
-	z, err := zero.Open(contextName, create)
+	z, err := zero.Open(workspaceName, create)
 	if err != nil {
 		return err
 	}

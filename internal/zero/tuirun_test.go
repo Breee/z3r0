@@ -88,7 +88,7 @@ func TestRemoveDialog(t *testing.T) {
 	if y.mode != homeList || c == nil || !y.busyFor("developer") || isQuit(c()) {
 		t.Fatal("the typed name did not remove")
 	}
-	if !slices.Equal((*ran)[0], []string{"-c", "developer", "rm", "-y"}) {
+	if !slices.Equal((*ran)[0], []string{"-w", "developer", "rm", "-y"}) {
 		t.Errorf("rm ran %v", *ran)
 	}
 	// from the detail view it comes back to the detail view
@@ -120,7 +120,7 @@ func TestDirectories(t *testing.T) {
 	if cmd == nil || x.mode != homeDetail || isQuit(cmd()) {
 		t.Fatal("enter did not add")
 	}
-	if got := (*ran)[0]; !slices.Equal(got[:4], []string{"-c", "developer", "workspace", "add"}) || len(got) != 5 {
+	if got := (*ran)[0]; !slices.Equal(got[:4], []string{"-w", "developer", "workspace", "add"}) || len(got) != 5 {
 		t.Errorf("add ran %v", got)
 	}
 
@@ -145,7 +145,7 @@ func TestDirectories(t *testing.T) {
 	if y.mode != homeDetail || cmd == nil || isQuit(cmd()) {
 		t.Fatal("Remove did not run")
 	}
-	if !slices.Equal((*ran)[0], []string{"-c", "developer", "workspace", "drop", dirs[1]}) {
+	if !slices.Equal((*ran)[0], []string{"-w", "developer", "workspace", "drop", dirs[1]}) {
 		t.Errorf("remove ran %v", *ran)
 	}
 }
@@ -192,7 +192,7 @@ func TestDoctorView(t *testing.T) {
 func TestAgentKeepsView(t *testing.T) {
 	m, _ := detailHome(t)
 	c := agentCmd("/bin/zero", "developer", []string{"X=1"})
-	if !slices.Equal(c.Args, []string{"/bin/zero", "-c", "developer", "opencode"}) || !slices.Contains(c.Env, "X=1") {
+	if !slices.Equal(c.Args, []string{"/bin/zero", "-w", "developer", "opencode"}) || !slices.Contains(c.Env, "X=1") {
 		t.Errorf("agent: %v", c.Args)
 	}
 	d, _ := keys(m, "enter", "2")
@@ -237,7 +237,7 @@ func TestFirstRunVSCodeEnv(t *testing.T) {
 	if cmd == nil || y.mode != homeList || isQuit(cmd()) {
 		t.Fatalf("yes: mode %v err %q", y.mode, y.fr.err)
 	}
-	if !slices.Equal((*ran)[0], []string{"-c", "apps", "vscode"}) || len(fakeEnv) != 1 || !strings.HasPrefix(fakeEnv[0], shownEnv+"=zero-apps\n") {
+	if !slices.Equal((*ran)[0], []string{"-w", "apps", "vscode"}) || len(fakeEnv) != 1 || !strings.HasPrefix(fakeEnv[0], shownEnv+"=zero-apps\n") {
 		t.Errorf("vscode ran %v env %v", *ran, fakeEnv)
 	}
 }

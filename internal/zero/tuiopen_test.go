@@ -10,7 +10,7 @@ import (
 // o opens a picker of agent or IDE; esc cancels; enter opens the choice.
 func TestOpenPicker(t *testing.T) {
 	m := home{exe: "/bin/sh", w: 80, h: 24, mode: homeList,
-		rows: []wsRow{{Name: "dev", Status: "running", Current: true}}}
+		rows: []wsRow{{Name: "dev", Status: "running"}}}
 	p, cmd := keys(m, "o")
 	if cmd != nil || p.mode != homeOpen || p.op == nil || p.op.name != "dev" {
 		t.Fatalf("o did not open the picker: mode %v", p.mode)

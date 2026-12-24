@@ -14,7 +14,7 @@ import (
 const usageText = `zero: one coding agent per workspace, in a locked sandbox; it pushes only to its own branch.
 First: sudo zero install, then zero up; this text: zero help.
 
-Usage: zero [-c WORKSPACE] COMMAND [OPTIONS]      options of one command: zero COMMAND --help
+Usage: zero [-w NAME] COMMAND [OPTIONS]      options of one command: zero COMMAND --help
        zero                                  the workspace screen
 
 Work in the workspace
@@ -45,9 +45,9 @@ This machine
 
 Examples
   cd ~/repos/app && zero opencode
-  zero -c app status
+  zero -w app status
 
-Workspace: -c, else ZERO_CONTEXT, else the one workspace of this directory (asked when several).
+Workspace: -w NAME. Without it, a directory in workspaces asks; outside them zero says to use -w NAME (zero workspace list lists them).
 Exit codes: 0 done, 1 failed, 2 wrong command or option (nothing ran).
 `
 

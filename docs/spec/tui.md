@@ -6,7 +6,7 @@ Status: draft, for review before the next code change. Builds on ADR 0059.
 
 1. One key per action, shown on screen. Keys never change meaning between screens.
 2. A question that changes state is a dialog: centred, bordered, with its keys on the last line. `y` runs, `n` or `esc` cancels.
-3. The screen runs `zero -c NAME <verb>` as a child and shows its steps. It never does the work itself (ADR 0059 point 5).
+3. The screen runs `zero -w NAME <verb>` as a child and shows its steps. It never does the work itself (ADR 0059 point 5).
 4. Every long wait shows that it is still working, with the elapsed time.
 5. A key is offered only when it would work now. A disabled action says why.
 
@@ -20,7 +20,6 @@ Status: draft, for review before the next code change. Builds on ADR 0059.
 | o | open: picker of agent or IDE (opencode, VS Code) |
 | r | remove (dialog) |
 | n | new workspace |
-| w | switch current workspace |
 | c | doctor |
 | / | filter |
 | : | command |
@@ -51,7 +50,7 @@ Free for later use: e, i, m, l, p, t, v, y. `a` (add directory), `x` (remove dir
 ## Stop (`s`)
 
 - Dialog `stop(NAME)` centred over the list. Text names what happens: sandbox stops, tool token and model key revoked, forge paused, files stay.
-- `y` starts `zero -c NAME pause` in the start view. `n`, `esc`, `enter`, `q` cancel.
+- `y` starts `zero -w NAME pause` in the start view. `n`, `esc`, `enter`, `q` cancel.
 
 ## Logs (`zero logs -f`, issue #204)
 

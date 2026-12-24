@@ -1,6 +1,6 @@
 # 0080 — the directory picks the workspace, by a remembered choice
 
-Status: accepted (2026-12-18, #244)
+Status: superseded by ADR 0083 (2026-12-24)
 
 ## Context
 
