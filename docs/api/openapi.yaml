@@ -23,7 +23,7 @@ info:
     - Workspaces are addressed by name. zero's internal IDs (ADR 0077) are not
       exposed.
 
-    Authentication (ADR 0085): every operation lists the accepted schemes and
+    Authentication (ADR 0086): every operation lists the accepted schemes and
     the scope it needs (`security`, `x-required-scopes`). Humans sign in through
     the IdP with OAuth 2.1 authorization code + PKCE (CLI, or the web BFF).
     Scripts use an API key header. Workloads use a ServiceAccount or SPIFFE
@@ -39,7 +39,7 @@ info:
     identifier: MIT
 servers:
   - url: http://127.0.0.1:18097/api/v1
-    description: Local loopback (x-draft; port is a placeholder, 18097 is the `zero ui` port). A Unix socket transport is a local option; its path is not decided (ADR 0084).
+    description: Local loopback (x-draft; port is a placeholder, 18097 is the `zero ui` port). A Unix socket transport is a local option; its path is not decided (ADR 0085).
     x-deployment: local
   - url: https://zero.example.internal/api/v1
     description: Kubernetes, behind an ingress or gateway that terminates TLS and validates the token (x-draft; host is a placeholder).
@@ -48,7 +48,7 @@ tags:
   - name: Workspaces
     x-deployment:
       local: Workspace records live in zero's local config; directory sources are host paths.
-      k8s: Workspace records live in a store (database or CRD), not in files. Sources are names the operator registers; the server maps them to volumes. Scope per namespace or owner is an open question (ADR 0084).
+      k8s: Workspace records live in a store (database or CRD), not in files. Sources are names the operator registers; the server maps them to volumes. Scope per namespace or owner is an open question (ADR 0085).
   - name: Policy
     x-deployment:
       local: Policy is the `policy:` block of the local config file.
@@ -62,7 +62,7 @@ tags:
       local: Checks the local tools and the sandbox service on the host; fixes are shell commands.
       k8s: /health is for liveness and readiness probes and is unauthenticated. /doctor checks cluster dependencies; fixes are human text, not shell commands.
 security:
-  # Default for every operation (ADR 0085): any one of these alternatives.
+  # Default for every operation (ADR 0086): any one of these alternatives.
   # Scopes are given per operation below. Local loopback/socket uses peer
   # credentials and sends none (see the servers description).
   - oauth2Pkce: []
@@ -523,7 +523,7 @@ components:
         Humans (CLI, web via BFF) and service accounts that use the IdP. Authorization
         code grant with PKCE S256 only (OAuth 2.1; no implicit, no password grant).
         The CLI uses a loopback redirect (http://127.0.0.1:<port>/callback). Access
-        tokens are JWTs (RFC 9068) with `aud` = this API. ADR 0085.
+        tokens are JWTs (RFC 9068) with `aud` = this API. ADR 0086.
       flows:
         authorizationCode:
           authorizationUrl: https://idp.example.internal/oauth2/authorize
@@ -551,7 +551,7 @@ components:
         A JWT access token (RFC 9068) from the IdP, or a Kubernetes projected
         ServiceAccount token or SPIFFE JWT-SVID exchanged for one (RFC 8693).
         Audience must be this API. Workloads and CI jobs use this. zero never
-        accepts an administrator's token as its own (ADR 0075/0076, ADR 0085).
+        accepts an administrator's token as its own (ADR 0075/0076, ADR 0086).
     apiKey:
       type: apiKey
       in: header
@@ -560,7 +560,7 @@ components:
       description: |
         API key for scripts, shown once at creation. Stored hashed (SHA-256),
         with scopes and an expiry (default 90 days). Rotate with an overlap
-        window; revoke takes effect on the next request (ADR 0085).
+        window; revoke takes effect on the next request (ADR 0086).
     sessionCookie:
       type: apiKey
       in: cookie
@@ -568,7 +568,7 @@ components:
       x-draft: true
       description: |
         Browser session held by the web backend-for-frontend. HttpOnly, Secure,
-        SameSite=Strict. The browser never receives an access token (ADR 0085).
+        SameSite=Strict. The browser never receives an access token (ADR 0086).
   parameters:
     WorkspaceName:
       name: name
