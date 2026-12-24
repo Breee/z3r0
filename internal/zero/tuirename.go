@@ -29,7 +29,7 @@ func (m home) renamedKey(k string) (home, tea.Cmd) {
 	switch k {
 	case "y", "Y":
 		m.mode, m.pick = m.base(), m.renameTo
-		return m.bg(m.renameTo, "renaming "+m.renameFrom+" ...", "rename "+m.renameFrom, nil, "workspace", "rename", m.renameFrom, m.renameTo)
+		return m.bg(m.renameTo, "renaming "+m.renameFrom+" ...", "rename "+m.renameFrom, nil, cmdWorkspaceRename(m.renameFrom, m.renameTo)...)
 	case "n", "N", "esc", "enter", "q":
 		m.mode = m.base()
 		m.msg = "nothing changed; remove the old one: zero workspace rm " + m.renameFrom
