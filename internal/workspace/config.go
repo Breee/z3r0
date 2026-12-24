@@ -38,6 +38,10 @@ type Workspace struct {
 	// SandboxBackend is the sandbox backend chosen at the first up; empty means
 	// the default (ADR 0061). One of core.Runtimes.
 	SandboxBackend string `yaml:"sandbox_backend,omitempty"`
+	// Image is the sandbox base image of the workspace, a reference such as
+	// localhost/z3r0-dev:latest. Empty means Z3R0_IMAGE, then the built-in
+	// default (docs/content/docs/custom-image.md).
+	Image string `yaml:"image,omitempty"`
 }
 
 // Policy is the permission set of one workspace (ADR 0082). Capabilities are
@@ -117,8 +121,22 @@ func Load() (*Config, error) {
 		if w.SandboxBackend != "" && !slices.Contains(core.Runtimes, w.SandboxBackend) {
 			return nil, fmt.Errorf("%s: workspace %s: sandbox_backend %q is not allowed; use %s", Path(), name, w.SandboxBackend, strings.Join(core.Runtimes, ", "))
 		}
+		if err := checkImage(w.Image); err != nil {
+			return nil, fmt.Errorf("%s: workspace %s: %w", Path(), name, err)
+		}
 	}
 	return c, nil
+}
+
+// checkImage refuses an image reference that is blank or has spaces.
+func checkImage(img string) error {
+	if img == "" {
+		return nil
+	}
+	if strings.ContainsAny(img, " \t\r\n") {
+		return fmt.Errorf("image %q has spaces; give one image reference", img)
+	}
+	return nil
 }
 
 // DropinDir holds workspaces in their own files, one workspace per file
@@ -165,6 +183,9 @@ func (c *Config) loadDropins() error {
 		}
 		if w.SandboxBackend != "" && !slices.Contains(core.Runtimes, w.SandboxBackend) {
 			return fmt.Errorf("%s: sandbox_backend %q is not allowed; use %s", file, w.SandboxBackend, strings.Join(core.Runtimes, ", "))
+		}
+		if err := checkImage(w.Image); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
 		}
 		c.Workspaces[base] = &w
 	}
