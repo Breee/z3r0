@@ -84,3 +84,4 @@ MADR format. One file per decision: `NNNN-<slug>.md`, front matter `status`, `da
 | [80](0080-the-directory-picks-the-workspace-by-a-remembered-choice.md) | 2026-12-18 | superseded by 83: the directory picks its workspace by a remembered choice | 0077 (current) |
 | [83](0083-the-workspace-is-named-with-w.md) | 2026-12-24 | accepted: the workspace is named with -w; a directory in several workspaces asks once per command, nothing remembered | Z-OS-3 |
 | [81](0081-zero-install-manages-the-microvm-gateway.md) | 2026-12-18 | zero install manages the opt-in MicroVM gateway; interactive install always asks for sandbox services | Z-OS-3, Z-INV-1 |
+| [85](0085-api-authentication-and-authorization.md) | 2026-12-28 | proposed: the API authenticates principals (OIDC PKCE, BFF session, service accounts, workloads, API keys, local peer) and authorizes per workspace with viewer, operator, owner roles and scopes | Z-INV-1, Z-INV-4, Z-OS-3 |
