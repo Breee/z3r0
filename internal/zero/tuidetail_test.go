@@ -374,7 +374,7 @@ func TestKindQuestion(t *testing.T) {
 		t.Errorf("start: mode %v %+v", s.mode, s.st)
 	}
 	s.closeStart()
-	if !slices.Equal(startArgs("apps", "--vm"), []string{"-w", "apps", "up", "--vm"}) {
+	if !slices.Equal(startArgs("apps", "--sandbox-backend=vm"), []string{"-w", "apps", "up", "--sandbox-backend=vm"}) {
 		t.Error("kind flag not passed")
 	}
 	// a workspace with a sandbox is not asked

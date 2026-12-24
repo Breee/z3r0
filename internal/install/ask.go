@@ -33,7 +33,7 @@ var askExplain = map[string]string{
 	"podman":          "Recommended: Podman runs under a service user, without administrator rights. Not sure? Keep this one.",
 	"docker-rootless": "Docker without administrator rights, for people who prefer Docker.",
 	"docker":          "DANGER: the normal system Docker. Whoever controls it controls this whole computer. Tick it only if you need it; esc cancels and changes nothing.",
-	"vm":              "MicroVMs with their own Linux kernel. Needs KVM. Opt-in; use a MicroVM with: zero up --vm",
+	"vm":              "MicroVMs with their own Linux kernel. Needs KVM. Opt-in; use a MicroVM with: zero up --sandbox-backend vm",
 }
 
 // Candidate is one sandbox service zero offers, and why this host cannot run it.

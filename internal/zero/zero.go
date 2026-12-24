@@ -34,8 +34,8 @@ const servePort = 4096
 type Sandbox struct {
 	Name      string // the workspace's ID: sandbox, state, providers (ADR 0077)
 	Workspace string // the workspace's name, for people
-	// Runtime is the workspace's runtime from its config, updated to the one
-	// chosen for this sandbox at up. WantRuntime is the flag of this command.
+	// Runtime is the workspace's sandbox backend from its config, updated to the
+	// one chosen for this sandbox at up. WantRuntime is the flag of this command.
 	Runtime      string
 	WantRuntime  string
 	Directories  []string // host directories of the workspace
@@ -67,16 +67,6 @@ type Sandbox struct {
 	MaxInput int64 // --approve: accept a wider policy without asking
 }
 
-// UseVM selects the MicroVM gateway for a new sandbox. An existing container
-// sandbox keeps the gateway it was created on.
-func (s *Sandbox) UseVM() error {
-	if !isVM(s.read("gateway")) && s.exists() {
-		return fmt.Errorf("%s exists on gateway %s; zero rm first", s.Name, s.gw)
-	}
-	s.setGateway(openshell.VMGateway)
-	return nil
-}
-
 // setGateway routes every openshell call (and ssh ProxyCommand) to gw. An old
 // empty state value becomes the podman gateway by name.
 func (s *Sandbox) setGateway(gw string) {
@@ -92,17 +82,24 @@ func (s *Sandbox) rt() core.Runtime {
 	return openshell.For(s.gw)
 }
 
-// resolveRuntime fixes the runtime and gateway before a sandbox is made or
-// brought up. The VM gateway is separate and has no container runtime.
+// resolveRuntime fixes the backend and gateway before a sandbox is made or
+// brought up. An existing sandbox keeps the backend it was made with.
 func (s *Sandbox) resolveRuntime() error {
+	if s.WantRuntime == "vm" {
+		if !isVM(s.gw) && s.exists() {
+			return fmt.Errorf("%s exists on gateway %s; zero rm first", s.Name, s.gw)
+		}
+		s.Runtime = "vm"
+		s.setGateway(openshell.VMGateway)
+	}
 	if isVM(s.gw) {
 		if !slices.Contains(installedRuntimes(), "vm") {
 			return fmt.Errorf("MicroVM is not set up; run: sudo zero install --vm")
 		}
-		// A container runtime flag cannot move a sandbox that already runs
+		// A container backend flag cannot move a sandbox that already runs
 		// as a MicroVM.
-		if s.WantRuntime != "" && s.exists() {
-			return fmt.Errorf("workspace %s runs on the MicroVM gateway; zero rm first to change the runtime", s.workspace())
+		if s.WantRuntime != "" && s.WantRuntime != "vm" && s.exists() {
+			return fmt.Errorf("workspace %s runs on the MicroVM gateway; zero rm first to change the sandbox backend", s.workspace())
 		}
 		return nil
 	}

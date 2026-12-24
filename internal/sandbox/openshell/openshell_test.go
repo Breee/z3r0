@@ -18,7 +18,7 @@ func TestRuntimeGateways(t *testing.T) {
 	if !maps.Equal(Gateways, want) {
 		t.Errorf("gateways = %v, want %v", Gateways, want)
 	}
-	if !slices.Equal(core.Runtimes, []string{"podman", "docker-rootless", "docker"}) {
+	if !slices.Equal(core.Runtimes, []string{"podman", "docker-rootless", "docker", "vm"}) {
 		t.Errorf("runtimes = %v", core.Runtimes)
 	}
 	if !slices.Equal(core.Services, []string{"podman", "docker-rootless", "docker", "vm"}) {

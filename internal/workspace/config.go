@@ -35,9 +35,9 @@ type Workspace struct {
 	Models []string `yaml:"models,omitempty"`
 	// Model is the default model of the workspace: one of Models (ADR 0054).
 	Model string `yaml:"model,omitempty"`
-	// Runtime is the sandbox runtime chosen at the first up; empty means the
-	// default (ADR 0061).
-	Runtime string `yaml:"runtime,omitempty"`
+	// SandboxBackend is the sandbox backend chosen at the first up; empty means
+	// the default (ADR 0061). One of core.Runtimes.
+	SandboxBackend string `yaml:"sandbox_backend,omitempty"`
 }
 
 // Policy is the permission set of one workspace (ADR 0082). Capabilities are
@@ -117,8 +117,8 @@ func Load() (*Config, error) {
 		if w == nil || len(w.Directories) == 0 {
 			return nil, fmt.Errorf("%s: workspace %q needs at least one directory", Path(), name)
 		}
-		if w.Runtime != "" && !slices.Contains(core.Runtimes, w.Runtime) {
-			return nil, fmt.Errorf("%s: workspace %s: runtime %q is not allowed; use %s", Path(), name, w.Runtime, strings.Join(core.Runtimes, ", "))
+		if w.SandboxBackend != "" && !slices.Contains(core.Runtimes, w.SandboxBackend) {
+			return nil, fmt.Errorf("%s: workspace %s: sandbox_backend %q is not allowed; use %s", Path(), name, w.SandboxBackend, strings.Join(core.Runtimes, ", "))
 		}
 	}
 	return c, nil
@@ -166,8 +166,8 @@ func (c *Config) loadDropins() error {
 		if len(w.Directories) == 0 {
 			return fmt.Errorf("%s: workspace %q needs at least one directory", file, base)
 		}
-		if w.Runtime != "" && !slices.Contains(core.Runtimes, w.Runtime) {
-			return fmt.Errorf("%s: runtime %q is not allowed; use %s", file, w.Runtime, strings.Join(core.Runtimes, ", "))
+		if w.SandboxBackend != "" && !slices.Contains(core.Runtimes, w.SandboxBackend) {
+			return fmt.Errorf("%s: sandbox_backend %q is not allowed; use %s", file, w.SandboxBackend, strings.Join(core.Runtimes, ", "))
 		}
 		c.Workspaces[base] = &w
 	}
