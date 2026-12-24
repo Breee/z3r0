@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -45,9 +46,23 @@ type OpenShell struct {
 // absent spire_server/spire_agent means the binary on PATH, and an absent
 // trust_domain means DefaultTrustDomain.
 type Identity struct {
-	SpireServer string `yaml:"spire_server,omitempty"`
-	SpireAgent  string `yaml:"spire_agent,omitempty"`
-	TrustDomain string `yaml:"trust_domain,omitempty"`
+	// Enabled nil means: keep what install recorded.
+	Enabled     *bool     `yaml:"enabled,omitempty"`
+	SpireServer string    `yaml:"spire_server,omitempty"`
+	SpireAgent  string    `yaml:"spire_agent,omitempty"`
+	TrustDomain string    `yaml:"trust_domain,omitempty"`
+	External    *External `yaml:"external,omitempty"`
+}
+
+// External is a SPIRE server zero does not run (ADR 0073). zero runs no server
+// unit and creates no local CAs; the agents join Address with the x509pop
+// certificate and key, and trust Bundle. Paths only: the files stay where they are.
+type External struct {
+	Address     string `yaml:"address"`
+	TrustDomain string `yaml:"trust_domain"`
+	Bundle      string `yaml:"bundle"`
+	AgentCert   string `yaml:"agent_cert"`
+	AgentKey    string `yaml:"agent_key"`
 }
 
 // DefaultTrustDomain is the SPIFFE trust domain when setup.yaml names none.
@@ -67,6 +82,8 @@ type Paths struct {
 	SpireServer, SpireServerFrom string
 	SpireAgent, SpireAgentFrom   string
 	TrustDomain                  string
+	// External: the SPIRE server is not run here (identity.external).
+	External bool
 }
 
 // stat is os.Stat; tests replace it.
@@ -113,6 +130,23 @@ func Load(file string) (*Setup, error) {
 	if td := s.Identity.TrustDomain; td != "" && !validTrustDomain.MatchString(td) {
 		return nil, fmt.Errorf("%s: identity.trust_domain must be a lowercase SPIFFE trust domain, got %q", file, td)
 	}
+	if e := s.Identity.External; e != nil {
+		if _, _, err := net.SplitHostPort(e.Address); err != nil {
+			return nil, fmt.Errorf("%s: identity.external.address must be host:port, got %q", file, e.Address)
+		}
+		if !validTrustDomain.MatchString(e.TrustDomain) {
+			return nil, fmt.Errorf("%s: identity.external.trust_domain must be a lowercase SPIFFE trust domain, got %q", file, e.TrustDomain)
+		}
+		for _, p := range []struct{ key, val string }{
+			{"identity.external.bundle", e.Bundle},
+			{"identity.external.agent_cert", e.AgentCert},
+			{"identity.external.agent_key", e.AgentKey},
+		} {
+			if !filepath.IsAbs(p.val) {
+				return nil, fmt.Errorf("%s: %s must be an absolute path, got %q", file, p.key, p.val)
+			}
+		}
+	}
 	return s, nil
 }
 
@@ -126,6 +160,9 @@ var validTrustDomain = regexp.MustCompile(`^[a-z0-9._-]{1,255}$`)
 func (s *Setup) ResolveIdentity(env func(string) string, look func(string) (string, error)) (Paths, error) {
 	var p Paths
 	var err error
+	if e := s.Identity.External; e != nil {
+		return s.resolveExternal(env, look)
+	}
 	if p.SpireServer, p.SpireServerFrom, err = pick("spire-server", "identity.spire_server", "ZERO_SPIRE_SERVER_BIN", env, s.Identity.SpireServer, look,
 		"install SPIRE (distro package, release tarball or container)"); err != nil {
 		return p, err
@@ -138,6 +175,37 @@ func (s *Setup) ResolveIdentity(env func(string) string, look func(string) (stri
 	if p.TrustDomain == "" {
 		p.TrustDomain = DefaultTrustDomain
 	}
+	return p, nil
+}
+
+// resolveExternal checks what an external SPIRE server needs: the agent binary
+// (no server binary), and root-owned bundle and certificate, plus a key only
+// its owner can read.
+func (s *Setup) resolveExternal(env func(string) string, look func(string) (string, error)) (Paths, error) {
+	e := s.Identity.External
+	var p Paths
+	var err error
+	if p.SpireAgent, p.SpireAgentFrom, err = pick("spire-agent", "identity.spire_agent", "ZERO_SPIRE_AGENT_BIN", env, s.Identity.SpireAgent, look,
+		"install SPIRE (distro package, release tarball or container)"); err != nil {
+		return p, err
+	}
+	for _, f := range []string{e.Bundle, e.AgentCert} {
+		if err := Trusted(f); err != nil {
+			return p, fmt.Errorf("identity.external: %w; install it owned by root", err)
+		}
+	}
+	fi, err := stat(e.AgentKey)
+	if err != nil || !fi.Mode().IsRegular() {
+		return p, fmt.Errorf("identity.external.agent_key: %s is not a file", e.AgentKey)
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
+		return p, fmt.Errorf("identity.external.agent_key: %s must be 0600", e.AgentKey)
+	}
+	if err := Trusted(e.AgentKey); err != nil {
+		return p, fmt.Errorf("identity.external.agent_key: %w; install it owned by root", err)
+	}
+	p.TrustDomain = e.TrustDomain
+	p.External = true
 	return p, nil
 }
 
@@ -371,9 +439,9 @@ func compare(a, b string) (int, error) {
 // WritePaths records what install resolved; it replaces the file at once.
 func WritePaths(file string, p Paths) error {
 	body := fmt.Sprintf("cli=%s\ncli_from=%s\ngateway=%s\ngateway_from=%s\ndriver_dir=%s\ndriver_dir_from=%s\n"+
-		"spire_server=%s\nspire_server_from=%s\nspire_agent=%s\nspire_agent_from=%s\ntrust_domain=%s\n",
+		"spire_server=%s\nspire_server_from=%s\nspire_agent=%s\nspire_agent_from=%s\ntrust_domain=%s\nspire_external=%t\n",
 		p.CLI, p.CLIFrom, p.Gateway, p.GatewayFrom, p.DriverDir, p.DriverDirFrom,
-		p.SpireServer, p.SpireServerFrom, p.SpireAgent, p.SpireAgentFrom, p.TrustDomain)
+		p.SpireServer, p.SpireServerFrom, p.SpireAgent, p.SpireAgentFrom, p.TrustDomain, p.External)
 	f, err := os.CreateTemp(filepath.Dir(file), ".paths-*")
 	if err != nil {
 		return err
@@ -431,6 +499,8 @@ func ReadPaths(file string) (Paths, error) {
 			p.SpireAgentFrom = v
 		case "trust_domain":
 			p.TrustDomain = v
+		case "spire_external":
+			p.External = v == "true"
 		}
 	}
 	return p, nil
