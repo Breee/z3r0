@@ -76,7 +76,7 @@ kubernetes:
 ### Flow
 
 1. `zero up`: zero-cp, on the host as the human, runs the equivalent of `kubectl --context dev -n team-a create token zero-agent --duration 1h --bound-object-kind Secret --bound-object-name zero-<session>` after creating that empty Secret. The human's login method does not matter, it is whatever the kubeconfig context uses (K6).
-2. The token is bound to the Secret: deleting the Secret ends this session's token at once 🟡, without touching other sessions (K5). `zero stop`, `zero rm` and the orphan sweep delete it.
+2. The token is bound to the Secret: deleting the Secret ends this session's token at once 🟡, without touching other sessions (K5). `zero down`, `zero rm` and the orphan sweep delete it.
 3. The sandbox gets a kubeconfig with server URL and CA, no credential of the human. The token is injected at the gateway like the GitLab token if the gateway can do that for the API server (KF1); else it lies in the sandbox kubeconfig.
 4. Egress: only the API server host and port of the listed contexts.
 5. zero-cp renews before expiry. If the human's login has expired, renewal fails; zero-cp does not open a browser, `zero status` says `k8s dev: login expired, run: kubectl --context dev get ns`.
