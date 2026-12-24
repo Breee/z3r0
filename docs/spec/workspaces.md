@@ -1,6 +1,6 @@
 # Spec: workspaces and contexts
 
-Status: draft (#71). Built: config, context resolution, `zero ctx`, `-c`, `ZERO_CONTEXT`, migration (#75); multi-directory sandbox with repo directories, union policy, one token for all projects (#76). input directories (#77, ADR 0039); `zero ls`, unpushed check and typed name on `rm` (#79); `zero switch`, bash completion (#80); `tools` per workspace (#132).
+Status: draft (#71). Built: config, context resolution, `zero ctx`, `-c`, `ZERO_CONTEXT`, migration (#75); multi-directory sandbox with repo directories, union policy, one token for all projects (#76). input directories (#77, ADR 0039); `zero ls`, unpushed check and typed name on `rm` (#79); bash completion (#80); `tools` per workspace (#132).
 
 ## 1. Concepts
 
@@ -9,7 +9,7 @@ Status: draft (#71). Built: config, context resolution, `zero ctx`, `-c`, `ZERO_
 | Workspace | One sandbox. Named. Holds 1..n directories. Like a VS Code multi-root workspace. |
 | Directory | A host directory in a workspace. Kind `repo` (git) or `input` (no git repo). |
 | Context | The workspace a command acts on. kubectl-style. |
-| Directory choice | Workspace remembered for the repository, set by `zero switch`. |
+| Directory choice | Workspace remembered for the repository, set by the `w` key on the workspace screen. |
 
 Rules that do not change: agent never sees real secrets; the only exit for work is `git push` (ADR 0027); policy is read from the host, never from the sandbox.
 
@@ -81,11 +81,10 @@ cwd ambiguity (directory in several workspaces): if `current` is one of them use
 
 ```
 zero ctx                         list; * = current, + = matches cwd
-zero switch [NAME]               remember a workspace for this repository; without NAME ask
 zero completion bash             bash completion, completes workspace names for switch, -c
 zero ctx new NAME [PATH...]      create (default PATH = cwd), set current. No sandbox yet.
 zero ctx add [PATH...]           add directories to context (default cwd)
-zero ctx remove [PATH...]        remove directories from context
+zero ctx drop [PATH...]        remove directories from context
 zero ctx rm NAME                 = zero rm + delete config entry
 zero ctx --prompt                print name only (for PS1), empty if none
 
@@ -122,7 +121,7 @@ No context matched → workspace `api` created from cwd, set current. Same as to
 ```
 $ zero ctx new team ~/src/api ~/src/web
 $ zero up
-workspace: team (current)
+workspace: team (cwd)
 zero-team ready: http://127.0.0.1:31240 dir /tmp/zero/api /tmp/zero/web
 $ zero status
 ...
@@ -136,7 +135,7 @@ Sandbox layout: `/tmp/zero/api`, `/tmp/zero/web`. One GitLab access with `projec
 ```
 $ zero ctx add ~/notes/specs
 $ zero up
-workspace: team (current)
+workspace: team (cwd)
 input specs: 14 files, 220 KiB, read-only
   excluded: .env (secret pattern)
 zero-team ready: http://127.0.0.1:31240 dir /tmp/zero/api /tmp/zero/web /tmp/zero-input/specs
@@ -149,7 +148,7 @@ zero copies the directory, filtered, to `/var/lib/zero/input/<sandbox>/specs` on
 ```
 $ zero ctx add ~/src/infra
 $ zero up
-workspace: team (current)
+workspace: team (cwd)
 policy widens for zero-team:
   + network registry.terraform.io
   + capability gitlab.pipeline.read
@@ -162,9 +161,9 @@ Live: clone, new token (#70 rotate flow), egress added. The prompt lists new hos
 ### 5.5 Remove a repo (narrowing)
 
 ```
-$ zero ctx remove ~/src/infra
+$ zero ctx drop ~/src/infra
 $ zero up
-workspace: team (current)
+workspace: team (cwd)
 gitlab access: rotated (api, web)
 /tmp/zero/infra: unpushed: feat/x (1 commits) -> kept in sandbox, not reachable via access
 ```
@@ -174,8 +173,6 @@ Token narrowing is immediate; the push gate refuses the removed repo at once. Eg
 ### 5.6 cwd wins over current
 
 ```
-$ zero switch team
-$ cd /tmp/opencode/developer
 $ zero status
 workspace: developer (cwd)
 ```
@@ -185,7 +182,7 @@ workspace: developer (cwd)
 ```
 $ cd ~
 $ zero rm
-workspace: team (current)
+workspace: team (cwd)
 unpushed: api: feat/login (2 commits), uncommitted changes (1 files); web: none
 type workspace name to delete: team
 removed zero-team
@@ -199,8 +196,6 @@ A sandbox created again starts from the host checkout. If the forge still has `z
 
 ```
 $ zero ctx new hotfix ~/src/api
-$ zero switch developer
-$ cd ~/src/api && zero status
 zero: ~/src/api is in workspaces team, hotfix; name one: zero -c NAME …
 ```
 
@@ -212,8 +207,8 @@ Use git worktrees on the host: `~/src/api` and `~/src/api-hotfix` are different 
 
 ```
 $ zero up
-workspace: team (current)
-zero: directory /home/bree/src/web missing; zero ctx remove it or restore it
+workspace: team (cwd)
+zero: directory /home/bree/src/web missing; zero ctx drop it or restore it
 ```
 
 No silent drop.
@@ -290,4 +285,4 @@ Web UI (later, on the same config); GitHub forge; syncing input directories back
 3. input directories (copy, read-only, exclude list)
 4. widening approval prompt
 5. `zero ls` with orphans; unpushed check on `rm`
-6. `zero switch` + completion (instead of a picker TUI)
+6. completion (instead of a picker TUI)

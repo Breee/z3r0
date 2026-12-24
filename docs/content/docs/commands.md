@@ -32,7 +32,6 @@ Every command that acts on a workspace prints it as its first line, for example 
 | `zero up --podman \| --docker-rootless \| --docker` | container tool for a new sandbox |
 | `zero up --vm` | new sandbox as a MicroVM instead of a container |
 | `zero status` | sandbox, access, rules and port forward |
-| `zero stop` | end the port forward; the sandbox keeps running |
 | `zero down` | stop the sandbox and revoke its access; files stay |
 | `zero rm [-y]` | delete the sandbox; lists unpushed work first unless `-y` |
 | `zero logs [-f]` | the agent's log; `-f` follows it |
@@ -61,9 +60,8 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | `zero ctx new NAME [PATH...]` | new workspace with these directories |
 | `zero ctx rename OLD NEW` | rename; the sandbox and access stay |
 | `zero ctx add [PATH...]` | add directories |
-| `zero ctx remove [PATH...]` | remove directories |
+| `zero ctx drop [PATH...]` | take directories out of the workspace |
 | `zero ctx rm [-y] NAME` | delete the workspace and its sandbox |
-| `zero switch [NAME]` | remember a workspace for this directory's repository. Changes nothing else |
 | `zero ui` | read-only page with every workspace and its rules, on `127.0.0.1:18097` |
 
 ## Host
