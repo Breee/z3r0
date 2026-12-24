@@ -18,6 +18,8 @@ description: "Take one repository from a fresh install to an agent working on a 
 
 ## Install
 
+For the full setup (uniget, OpenShell, the container tool, optional `/etc/zero/setup.yaml`), follow [Setup](../setup/). The commands below are the short path once those are in place.
+
 ```sh
 git clone https://github.com/Breee/z3r0 && cd z3r0
 make build
