@@ -39,14 +39,14 @@ func guidanceConfig(instr, skills []string, models []core.Model, model string, t
 		c["skills"] = []string{root + "/skills"}
 	}
 	if len(models) > 0 {
-		c["providers"] = map[string]any{"litellm": litellm.OpencodeProvider(models)}
+		c["providers"] = map[string]any{litellm.OpencodeID: litellm.OpencodeProvider(models)}
 		if model != "" {
-			c["model"] = "litellm/" + model
+			c["model"] = litellm.OpencodeID + "/" + model
 		}
 		if tools {
 			// The workspace's tools: the proxy's MCP endpoint, same key (ADR 0055).
 			c["mcp"] = map[string]any{"servers": map[string]any{"gitlab": map[string]any{
-				"type": "remote", "url": fmt.Sprintf("http://%s:%d/mcp", gateHost, litellm.Port), "oauth": false,
+				"type": "remote", "url": litellm.BaseURL(gateHost) + "/mcp", "oauth": false,
 				"headers": map[string]string{"Authorization": "Bearer {env:" + litellm.KeyEnv + "}"},
 			}}}
 		}

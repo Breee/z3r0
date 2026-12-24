@@ -74,6 +74,17 @@ func PartsDir() string { return filepath.Join(core.StateRoot(), "parts") }
 
 func URL() string { return fmt.Sprintf("http://127.0.0.1:%d", Port) }
 
+// Host is the proxy's address on this machine, for the UI's reverse proxy.
+func Host() string { return fmt.Sprintf("127.0.0.1:%d", Port) }
+
+// OpencodeID is the opencode provider id of the proxy; models are written as
+// OpencodeID + "/" + model.
+const OpencodeID = "litellm"
+
+// BaseURL is the proxy's address as seen from the sandbox through host (the
+// gate host for the tool endpoint, the sandbox host for model clients).
+func BaseURL(host string) string { return fmt.Sprintf("http://%s:%d", host, Port) }
+
 // Compose is the compose command for the opt-in parts: Docker, until the
 // podman here runs health checks (ADR 0051, C58); ZERO_COMPOSE overrides it.
 func Compose() []string {
