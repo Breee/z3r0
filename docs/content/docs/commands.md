@@ -90,7 +90,6 @@ Run `zero` with no command in a terminal to open the workspace screen. Piped, it
 | `u` | start |
 | `s` | stop |
 | `r` | remove, after typing the name |
-| `w` | remember this workspace for the directory |
 | `n` | new workspace |
 | `/` | filter |
 | `?` | help |
