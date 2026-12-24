@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -53,26 +51,10 @@ func Union(ps ...*Policy) *Policy {
 func CheckForgeHost(host string, allow []string) error {
 	for _, h := range allow {
 		if h == host || strings.HasPrefix(h, "*.") && strings.HasSuffix(host, h[1:]) {
-			return fmt.Errorf(".zero/policy.yaml: network.allow: %s covers the forge host; zero limits that host to the workspace's projects; take the entry out", h)
+			return fmt.Errorf("policy.network.allow: %s covers the forge host; zero limits that host to the workspace's projects; take the entry out", h)
 		}
 	}
 	return nil
-}
-
-func LoadDir(top string) (*Policy, error) {
-	file := filepath.Join(top, ".zero", "policy.yaml")
-	b, err := os.ReadFile(file)
-	if errors.Is(err, os.ErrNotExist) {
-		return &Policy{Capabilities: DefaultCaps}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	p, err := Parse(b)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", file, err)
-	}
-	return p, nil
 }
 
 func Parse(b []byte) (*Policy, error) {
@@ -104,4 +86,12 @@ func Widened(old, p *Policy) []string {
 		}
 	}
 	return w
+}
+
+// FromWorkspace builds the policy from a workspace's policy block. The
+// lists are checked by Parse-style validation when the config is loaded.
+func FromWorkspace(caps, allow []string) *Policy {
+	p := &Policy{Capabilities: caps}
+	p.Network.Allow = allow
+	return p
 }

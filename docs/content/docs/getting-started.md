@@ -26,12 +26,12 @@ zero creates a workspace named after the directory, a sandbox `zero-app`, and cl
 
 ## 2. Accept the first-run policy
 
-If the repository has no `.zero/policy.yaml`, zero asks two things:
+If the workspace has no `policy:` block yet, zero asks two things:
 
 - which package hosts the agent may reach. zero finds them from files such as `go.mod` or `package.json`.
 - what the agent may do. Reading, committing and pushing are on. Running CI (`ci.run`) and creating merge requests (`gitlab.mr.create`) are off.
 
-Enter on each question keeps the safe default. zero writes the file when you confirm. Without a terminal, or with `--approve`, zero uses the defaults and asks nothing. The rules are in [Policy](../policy/).
+Enter on each question keeps the safe default. zero writes the `policy:` block into the workspace's config when you confirm. Without a terminal, or with `--approve`, zero uses the defaults and asks nothing. The rules are in [Policy](../policy/).
 
 ## 3. Open the agent
 

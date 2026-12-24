@@ -96,10 +96,11 @@ func detailHome(t *testing.T) (home, *recEffects) {
 		{Name: "cve", Status: "paused", Runtime: "docker-rootless", Token: "gitlab 3d", Policy: "ok", Directories: 1},
 		{Name: "developer", Status: "running", Runtime: "podman", Token: "gitlab 5d", Policy: "changed", Directories: 2, Current: true},
 	}
+	pol := workspace.Policy{Capabilities: []string{"git.read"}}
 	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{
-		"apps":      {Directories: []string{t.TempDir()}},
-		"cve":       {Directories: []string{t.TempDir()}},
-		"developer": {Directories: []string{t.TempDir(), t.TempDir()}},
+		"apps":      {Directories: []string{t.TempDir()}, Policy: pol},
+		"cve":       {Directories: []string{t.TempDir()}, Policy: pol},
+		"developer": {Directories: []string{t.TempDir(), t.TempDir()}, Policy: pol},
 	}}, rows: rows}
 	eff := &recEffects{}
 	p := testProbes()

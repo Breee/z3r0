@@ -101,10 +101,9 @@ Run `zero` with no command in a terminal to open the workspace screen. Piped, it
 
 | Path | Content |
 |---|---|
-| `~/.config/zero/config.yaml` | workspaces, directories, tools, models |
+| `~/.config/zero/config.yaml` | workspaces, directories, policy (hosts, capabilities, tools), models |
 | `~/.config/zero/workspaces.d/NAME.yaml` | one workspace per file; see [Workspace files](../workspace-files) |
 | `~/.local/state/zero/<ID>/` | state of one workspace, including the push gate log `gate.log` |
-| `.zero/policy.yaml` in a repository | the project's [rules](../policy) |
 
 ## Exit codes
 

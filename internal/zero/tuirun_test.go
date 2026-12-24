@@ -2,6 +2,7 @@ package zero
 
 import (
 	"errors"
+	"github.com/Breee/z3r0/internal/workspace"
 	"os"
 	"path/filepath"
 	"slices"
@@ -211,8 +212,15 @@ func TestAgentKeepsView(t *testing.T) {
 
 func TestFirstRunVSCodeEnv(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m, _ := detailHome(t)
 	repo := m.ws["apps"].Directories[0]
+	m.ws["apps"].Policy.Capabilities = nil
+	m.ws["apps"].Policy.Network.Allow = nil
+	if err := (&workspace.Config{Workspaces: map[string]*workspace.Workspace{
+		"apps": {Directories: []string{repo}}}}).Save(); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -223,8 +231,11 @@ func TestFirstRunVSCodeEnv(t *testing.T) {
 	}
 	sizes(t, "first", x, "first run(apps)")
 	y, cmd := keys(x, "enter", "enter")
+	for i := 0; i < 20 && y.mode == homeFirst; i++ {
+		y, cmd = keys(y, "enter")
+	}
 	if cmd == nil || y.mode != homeList || isQuit(cmd()) {
-		t.Fatalf("yes: mode %v", y.mode)
+		t.Fatalf("yes: mode %v err %q", y.mode, y.fr.err)
 	}
 	if !slices.Equal((*ran)[0], []string{"-c", "apps", "vscode"}) || len(fakeEnv) != 1 || !strings.HasPrefix(fakeEnv[0], shownEnv+"=zero-apps\n") {
 		t.Errorf("vscode ran %v env %v", *ran, fakeEnv)

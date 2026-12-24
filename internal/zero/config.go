@@ -53,7 +53,10 @@ func loadConfigRaw() (*workspace.Config, error) {
 				return nil, fmt.Errorf("%s: workspace %q: a directory cannot be named %s", workspace.Path(), name, hostfiles.Dir)
 			}
 		}
-		if _, err := mcpTools(w.Tools); err != nil {
+		if len(w.Tools) > 0 {
+			return nil, fmt.Errorf("%s: workspace %q: tools: moved to policy.tools (ADR 0082)", workspace.Path(), name)
+		}
+		if _, err := mcpTools(w.Policy.Tools); err != nil {
 			return nil, fmt.Errorf("%s: workspace %q: %w", workspace.Path(), name, err)
 		}
 		if _, _, err := resolveGuidance(w); err != nil {
@@ -286,7 +289,7 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 			break
 		}
 	}
-	tools, _ := mcpTools(c.Workspaces[name].Tools) // checked by loadConfig
+	tools, _ := mcpTools(c.Workspaces[name].Policy.Tools) // checked by loadConfig
 	instr, skills, _ := resolveGuidance(c.Workspaces[name])
 	id := c.IDs[name]
 	state := ""
@@ -298,6 +301,8 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 		Workspace:    name,
 		Directories:  c.Workspaces[name].Directories,
 		Tools:        tools,
+		Caps:         c.Workspaces[name].Policy.Capabilities,
+		Allow:        c.Workspaces[name].Policy.Network.Allow,
 		Instructions: instr,
 		Skills:       skills,
 		Models:       c.Workspaces[name].Models,

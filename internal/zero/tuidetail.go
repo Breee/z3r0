@@ -328,17 +328,9 @@ func (m home) policyOf(name string) (*policy.Policy, []string) {
 	if w == nil {
 		return &policy.Policy{}, nil
 	}
-	var ps []*policy.Policy
-	var errs []string
-	for _, d := range w.Directories {
-		p, err := policy.LoadDir(d)
-		if err != nil {
-			errs = append(errs, err.Error())
-			continue
-		}
-		ps = append(ps, p)
-	}
-	return policy.Union(ps...), errs
+	p := &policy.Policy{Capabilities: w.Policy.Capabilities}
+	p.Network.Allow = w.Policy.Network.Allow
+	return p, nil
 }
 
 func listLines(out []string, title string, items []string) []string {
@@ -375,13 +367,10 @@ func (m home) overviewLines(r *wsRow) []string {
 		out = append(out, kv("Model", w.Model))
 	}
 	out = listLines(out, "Directories", w.Directories)
-	u, errs := m.policyOf(r.Name)
-	for _, e := range errs {
-		out = append(out, "", " "+cLabel.Render("Rules file: ")+e)
-	}
-	out = listLines(out, "Permissions (.zero/policy.yaml of the directories)", u.Capabilities)
+	u, _ := m.policyOf(r.Name)
+	out = listLines(out, "Permissions (policy of the workspace config)", u.Capabilities)
 	out = listLines(out, "Other hosts the sandbox may reach besides GitLab", u.Network.Allow)
-	out = listLines(out, "Tools", w.Tools)
+	out = listLines(out, "Tools", w.Policy.Tools)
 	return listLines(out, "Models", w.Models)
 }
 
@@ -408,7 +397,7 @@ func (m home) accessLines(r *wsRow) []string {
 	u, _ := m.policyOf(r.Name)
 	out = listLines(out, "Other hosts the sandbox may reach besides GitLab", u.Network.Allow)
 	if w := m.ws[r.Name]; w != nil {
-		out = listLines(out, "Tools", w.Tools)
+		out = listLines(out, "Tools", w.Policy.Tools)
 	}
 	return out
 }

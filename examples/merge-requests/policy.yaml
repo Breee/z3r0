@@ -1,0 +1,14 @@
+# Workspace entry in ~/.config/zero/config.yaml (the policy block replaces .zero/policy.yaml)
+workspaces:
+  merge-requests:
+    directories: [...]
+    policy:
+      capabilities:
+        - git.read
+        - git.commit
+        - git.push
+        - gitlab.issue.read
+        - gitlab.mr.read
+        - gitlab.pipeline.read
+        - ci.run
+        - gitlab.mr.create

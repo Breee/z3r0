@@ -220,7 +220,7 @@ const lsLegend = `legend: * marks the directory's remembered workspace
   TOOL: the container tool the sandbox uses; empty for a MicroVM or a new workspace
   DIRS: how many directories the workspace holds
   ACCESS: GitLab sign-in and time left; no answer: GitLab did not answer; none: no access
-  RULES: ok, or changed: the .zero/policy.yaml files differ from the sandbox's rules; zero up applies them or says why not`
+  RULES: ok, or changed: the workspace policy differs from the sandbox's rules; zero up applies them or says why not`
 
 // writeRows prints the workspace table.
 func writeRows(out io.Writer, rows []wsRow) error {
