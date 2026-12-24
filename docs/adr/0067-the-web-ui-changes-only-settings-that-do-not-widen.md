@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: proposed (Superseded by ADR 0082 for policy source)
 date: 2026-11-29
 deciders: bree
 requirements: [Z-INV-1]
