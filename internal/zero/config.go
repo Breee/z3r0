@@ -172,7 +172,7 @@ func Open(flag string, create bool) (*Sandbox, error) {
 	seen := map[string]string{}
 	for _, f := range s.Directories {
 		if _, err := os.Stat(f); err != nil {
-			return nil, fmt.Errorf("directory %s is missing; restore it, or take it out of the workspace: zero -c %s ctx remove %s", f, name, f)
+			return nil, fmt.Errorf("directory %s is missing; restore it, or take it out of the workspace: zero -c %s ctx drop %s", f, name, f)
 		}
 		if other, ok := seen[filepath.Base(f)]; ok {
 			return nil, fmt.Errorf("directories %s and %s have the same name; a workspace needs distinct directory names: rename one or put it in its own workspace (zero ctx new NAME PATH)", other, f)
@@ -444,7 +444,7 @@ func Ctx(out io.Writer, flag string, args []string) error {
 		if err := ensureID(c, args[0], true); err != nil {
 			return err
 		}
-	case "add", "remove":
+	case "add", "drop":
 		name, _, err := c.Resolve(flag, os.Getenv("ZERO_CONTEXT"), cwd)
 		if err != nil {
 			return err
@@ -454,7 +454,7 @@ func Ctx(out io.Writer, flag string, args []string) error {
 		}
 		w := c.Workspaces[name]
 		ps, err := paths(args)
-		if sub == "remove" {
+		if sub == "drop" {
 			ps, err = listed(w.Directories, args)
 		}
 		if err != nil {
@@ -465,9 +465,9 @@ func Ctx(out io.Writer, flag string, args []string) error {
 			switch {
 			case sub == "add" && i < 0:
 				w.Directories = append(w.Directories, p)
-			case sub == "remove" && i < 0:
-				return fmt.Errorf("%s is not in workspace %s (directories: %s); name one of them: zero -c %s ctx remove PATH", p, name, strings.Join(w.Directories, " "), name)
-			case sub == "remove":
+			case sub == "drop" && i < 0:
+				return fmt.Errorf("%s is not in workspace %s (directories: %s); name one of them: zero -c %s ctx drop PATH", p, name, strings.Join(w.Directories, " "), name)
+			case sub == "drop":
 				if !isInput(p) || !core.FileExists(p) {
 					if s := sandboxOf(c, name); s.exists() {
 						fmt.Fprintf(out, "%s: unpushed: %s -> kept in sandbox, not reachable via token\n", sandboxDir(p), s.unpushedIn(p))
@@ -512,7 +512,7 @@ func Ctx(out io.Writer, flag string, args []string) error {
 		}
 		fmt.Fprintf(out, "renamed workspace %s to %s; its sandbox and access stay\n", args[0], args[1])
 	default:
-		return fmt.Errorf("usage: zero ctx [new NAME [PATH...] | add [PATH...] | remove [PATH...] | rename OLD NEW | rm [-y] NAME | --prompt]")
+		return fmt.Errorf("usage: zero ctx [new NAME [PATH...] | add [PATH...] | drop [PATH...] | rename OLD NEW | rm [-y] NAME | --prompt]")
 	}
 	return c.Save()
 }
