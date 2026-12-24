@@ -8,15 +8,23 @@ A workspace is a named set of directories, a sandbox, and a policy. zero keeps t
 
 ## Where they live
 
-zero uses one main file and an optional folder next to it:
+zero uses one main config file and an optional folder next to it:
 
 ```
-~/.config/zero/workspaces.yaml        main file
+~/.config/zero/config.yaml            main file
 ~/.config/zero/workspaces.d/          one file per workspace (optional)
   <name>.yaml
 ```
 
 Use the main file for a few workspaces. Use `workspaces.d/` when you want one file per workspace, for example to put a single workspace under version control.
+
+The name-to-ID mapping is separate state, written only by zero:
+
+```
+~/.local/state/zero/workspaces.yaml
+```
+
+Do not edit that mapping. A workspace's sandbox, state and other technical names use its fixed ID (`z-` plus 12 hex digits), while zero's output shows the workspace name.
 
 ## One workspace
 
@@ -36,7 +44,7 @@ The name is the file name without `.yaml`, so this file defines the workspace `a
 ## Rules for `workspaces.d/`
 
 - Only files named `<name>.yaml` belong there. Any other file, or a subfolder, is an error.
-- A name defined in `workspaces.yaml` and again in `workspaces.d/` is an error. Keep one.
+- A name defined in `config.yaml` and again in `workspaces.d/` is an error. Keep one.
 - An unknown key or a runtime zero does not support is an error. zero names the file and the problem and stops. It never guesses.
 
 Every error names the file, so you can fix it directly.
@@ -57,6 +65,8 @@ A workspace zero creates gets the head comment `# created by zero`. Delete it if
 2. Run `zero up` to start the workspace.
 
 The runtime is fixed by the first `zero up`. To change it, see [Getting started](../getting-started/).
+
+To rename a workspace, use `zero ctx rename OLD NEW`. This also recovers a rename made by hand in the config: run the command with the old name zero still has in its mapping and the new name in the config. zero then keeps the same ID, sandbox, access and state.
 
 ## See also
 

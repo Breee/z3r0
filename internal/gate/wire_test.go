@@ -9,6 +9,17 @@ import (
 	"testing"
 )
 
+func TestSessionBranchUsesWorkspaceID(t *testing.T) {
+	for _, tc := range []struct{ id, want string }{
+		{"z-0123456789ab", "refs/heads/zero/z-0123456789ab"},
+		{"zero-old", "refs/heads/zero/old"},
+	} {
+		if got := SessionBranch(tc.id); got != tc.want {
+			t.Errorf("SessionBranch(%q) = %q, want %q", tc.id, got, tc.want)
+		}
+	}
+}
+
 func TestCheckRefs(t *testing.T) {
 	b := SessionBranch("zero-dev")
 	a, n := strings.Repeat("a", 40), strings.Repeat("b", 40)
