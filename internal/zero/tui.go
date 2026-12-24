@@ -346,9 +346,12 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if !m.ready {
 			m.ready = true
-			for _, r := range m.rows {
-				if r.Current {
-					name = r.Name
+			if d, err := selectDir(); err == nil {
+				for _, r := range m.rows {
+					if w := m.ws[r.Name]; w != nil && w.Holds(d) {
+						name = r.Name
+						break
+					}
 				}
 			}
 		}
@@ -535,24 +538,6 @@ func (m home) key(k string) (tea.Model, tea.Cmd) {
 	case is(k, lk.Rename):
 		m.mode, m.input, m.renameFrom = homeRename, c.Name, c.Name
 		return m, nil
-	case is(k, lk.Switch):
-		if len(m.ws[c.Name].Directories) == 0 {
-			m.msg = "workspace has no directory; use zero -c NAME …"
-			return m, nil
-		}
-		dir := m.ws[c.Name].Directories[0]
-		for _, d := range m.ws[c.Name].Directories {
-			if !isInput(d) {
-				dir = d
-				break
-			}
-		}
-		if err := workspace.RememberDirectory(dir, c.Name); err != nil {
-			m.msg = err.Error()
-			return m, nil
-		}
-		m.msg = "workspace: " + c.Name + " (switch)"
-		return m, m.load()
 	}
 	return m.action(k, c)
 }
@@ -593,7 +578,7 @@ func (m home) open(name, action string, env []string) (tea.Model, tea.Cmd) {
 	if action == "opencode" {
 		return m.runAgent(name, env)
 	}
-	return m.bg(name, "opening VS Code for "+name+" ...", "vscode "+name, env, "-c", name, "vscode")
+	return m.bg(name, "opening VS Code for "+name+" ...", "vscode "+name, env, "-w", name, "vscode")
 }
 
 func pad(s string, w int) string {
@@ -794,9 +779,6 @@ func box(title string, lines []string, w, h int) string {
 func (m home) listColumns(r wsRow, now time.Time) []string {
 	in := m.info[r.Name]
 	name := r.Name
-	if r.Current {
-		name += "*"
-	}
 	kind := in.kind
 	if kind == "" {
 		kind = "-"
@@ -889,7 +871,6 @@ func (m home) table(w, h int) []string {
 
 // listLegend explains the columns of the list, in the help.
 var listLegend = []string{
-	"* marks this directory's remembered workspace",
 	"STATUS: running, paused, none (no sandbox), unknown (the sandbox service did not answer; check: zero doctor)",
 	"SANDBOX: the container tool the sandbox runs on, or vm",
 	"DIRS: how many directories the workspace holds",

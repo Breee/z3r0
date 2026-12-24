@@ -203,7 +203,7 @@ func (m tutorial) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if c.name == "" {
 					m.args = []string{"up"}
 				} else {
-					m.args = []string{"-c", c.name, "up"}
+					m.args = []string{"-w", c.name, "up"}
 				}
 				return m, tea.Quit
 			case m.step == 5:
@@ -407,7 +407,7 @@ func (m tutorial) stepLines(w int) []string {
 			code("zero up")
 			text("This creates a workspace for the current directory and asks the first-run questions there.")
 		} else {
-			code("zero -c " + c.name + " up")
+			code("zero -w " + c.name + " up")
 			text("The first-run questions are asked there, before the sandbox starts. This guide changes nothing else.")
 		}
 	case 5:
@@ -492,7 +492,7 @@ const tutorialPlainText = `zero: guided start (six steps)
 4. What the agent may do
    The first start asks which package sites and permissions the agent gets.
 5. Start
-   zero -c NAME up (or zero up here) hands over to the normal command, which
+   zero -w NAME up (or zero up here) hands over to the normal command, which
    asks the first-run questions before the sandbox starts.
 6. Next
    zero (workspace screen), zero opencode (open the agent), zero down,

@@ -38,7 +38,7 @@ func (a actionKeys) all() []key.Binding {
 
 type listKeys struct {
 	actionKeys
-	Up, Down, Top, Bottom, Detail, New, Rename, Switch, Doctor, Filter, Command, Help, Reload, Quit key.Binding
+	Up, Down, Top, Bottom, Detail, New, Rename, Doctor, Filter, Command, Help, Reload, Quit key.Binding
 }
 
 func newListKeys() listKeys {
@@ -51,7 +51,6 @@ func newListKeys() listKeys {
 		Detail:     bind([]string{"enter", "d"}, "enter", "details"),
 		New:        bind([]string{"n"}, "n", "new"),
 		Rename:     bind([]string{"e"}, "e", "rename"),
-		Switch:     bind([]string{"w"}, "w", "switch to"),
 		Doctor:     bind([]string{"c"}, "c", "doctor"),
 		Filter:     bind([]string{"/"}, "/", "filter"),
 		Command:    bind([]string{":"}, ":", "command"),
@@ -62,14 +61,14 @@ func newListKeys() listKeys {
 }
 
 func (k listKeys) ShortHelp() []key.Binding {
-	return append([]key.Binding{k.Detail}, append(k.all(), k.New, k.Switch, k.Doctor, k.Filter, k.Command, k.Help, k.Quit)...)
+	return append([]key.Binding{k.Detail}, append(k.all(), k.New, k.Doctor, k.Filter, k.Command, k.Help, k.Quit)...)
 }
 
 func (k listKeys) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.Top, k.Bottom, k.Detail},
 		k.all(),
-		{k.New, k.Rename, k.Switch, k.Doctor, k.Filter, k.Command, k.Reload, k.Help, k.Quit},
+		{k.New, k.Rename, k.Doctor, k.Filter, k.Command, k.Reload, k.Help, k.Quit},
 	}
 }
 

@@ -114,7 +114,7 @@ func (m home) busyNote() string {
 // agentCmd is the agent of a workspace: the one child that gets the terminal.
 // The screen waits for it and comes back as it was.
 func agentCmd(exe, name string, env []string) *exec.Cmd {
-	c := exec.Command(exe, "-c", name, "opencode")
+	c := exec.Command(exe, "-w", name, "opencode")
 	if env != nil {
 		c.Env = append(os.Environ(), env...)
 	}
@@ -174,7 +174,7 @@ func (m home) removeKey(k, text string) (tea.Model, tea.Cmd) {
 			m.mode, m.rv, m.msg = m.base(), nil, "remove "+v.name+": cancelled"
 		case v.name:
 			m.mode, m.rv = m.base(), nil
-			return m.bg(v.name, "removing "+v.name+" ...", "rm "+v.name, nil, "-c", v.name, "rm", "-y")
+			return m.bg(v.name, "removing "+v.name+" ...", "rm "+v.name, nil, "-w", v.name, "rm", "-y")
 		default:
 			v.err = "the name typed is not " + v.name + "; nothing removed"
 		}
@@ -264,7 +264,7 @@ func (m home) dirKey(k string) (tea.Model, tea.Cmd) {
 
 // dirRemoveArgs is the command that drops dir from the workspace; the files
 // stay where they are.
-func dirRemoveArgs(name, dir string) []string { return []string{"-c", name, "workspace", "drop", dir} }
+func dirRemoveArgs(name, dir string) []string { return []string{"-w", name, "workspace", "drop", dir} }
 
 func (m home) dirLines(w, h int) []string {
 	v := m.dv

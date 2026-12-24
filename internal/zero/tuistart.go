@@ -264,12 +264,12 @@ func (m home) nextStartMsg() tea.Cmd {
 // startArgs is the command a start runs: the kind of a new sandbox, and
 // --approve only when the person pressed a on the widened lines.
 func startArgs(name string, kind ...string) []string {
-	return append([]string{"-c", name, "up"}, kind...)
+	return append([]string{"-w", name, "up"}, kind...)
 }
 
-// pauseArgs is the teardown: zero -c NAME down.
+// pauseArgs is the teardown: zero -w NAME down.
 func pauseArgs(name string) []string {
-	return []string{"-c", name, "down"}
+	return []string{"-w", name, "down"}
 }
 
 // startCommand builds the child: its own session lets the screen stop the
@@ -553,7 +553,7 @@ func (s startView) lines(w, h int) []string {
 			for _, l := range startWrap("The start failed.", tw-1) {
 				lines = append(lines, " "+l)
 			}
-			for _, l := range startWrap("Check: zero -c "+s.name+" logs, then press u again.", tw-1) {
+			for _, l := range startWrap("Check: zero -w "+s.name+" logs, then press u again.", tw-1) {
 				lines = append(lines, " "+l)
 			}
 		default:
