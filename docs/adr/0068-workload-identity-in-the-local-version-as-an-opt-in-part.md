@@ -50,3 +50,7 @@ PoC 40 (#196, 27 checks pass, SPIRE 1.12.4, OpenShell 0.1.8 and 0.1.10 images, p
 - Shown under podman and rootless Docker (PoC 40; the entry selectors differ per runtime).
 - Built in #196 and #199 (2026-12-01): `sudo zero install --identity` downloads SPIRE as host binaries pinned by sha256, makes two local CAs, runs the SPIRE server as a unit of the login user and one SPIRE agent per container tool as a unit of the system user, and records the choice in `/var/lib/zero/identity/on`; `--no-identity` removes it, no flag keeps the recorded choice. `zero up` makes the entry of a sandbox and `zero rm` removes it. The model key and the forge token come from the grant: zero keeps both in its state, zero-cp's token endpoints (`/token`, `/token/forge`) give them only to a request that proves the sandbox's identity, and OpenShell holds a grant instead of a stored credential. Git over HTTPS needs Basic, which a grant cannot place (C66), so fetch and push go through the gate (ADR 0070). `zero doctor` has a line for the part. Sandboxes in a VM keep the stored credentials.
 - Not built: commit signing (point 5; decided here and shown in PoC 40, tracked in #200 together with the permission a token needs to add a signing key and a gate rule that refuses unsigned commits), `zero trace`.
+
+## Update (#223)
+
+The SPIRE server and agent binaries and the trust domain come from `/etc/zero/setup.yaml` (ADR 0073), not from install. `identity.external` replaces the local server and CAs with an external SPIRE server; `identity.enabled` switches the part on or off.

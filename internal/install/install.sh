@@ -24,6 +24,9 @@ SPIRE_PORT=17680
 SPIRE_SERVER="${ZERO_SPIRE_SERVER:-}"
 SPIRE_AGENT="${ZERO_SPIRE_AGENT:-}"
 TD="${ZERO_TRUST_DOMAIN:-}"
+# External SPIRE server (#223): zero runs no server and no local CAs; the agents
+# join ZERO_SPIRE_ADDR with the given bundle and x509pop certificate and key.
+EXT=0; [ "${ZERO_SPIRE_EXTERNAL:-}" != 1 ] || EXT=1
 IDENT=${5:-}
 if [ -z "$IDENT" ]; then IDENT=off; [ ! -f "$ID_DIR/on" ] || IDENT=on; fi
 DOWN=
@@ -161,8 +164,8 @@ fi
 #    before this script; a file someone else put there stays.
 
 if [ "$IDENT" = on ]; then
-  command -v openssl >/dev/null || { echo "zero install: missing openssl (Debian/Ubuntu: apt install openssl)" >&2; exit 1; }
-  [ -n "$SPIRE_SERVER" ] && [ -n "$SPIRE_AGENT" ] || { echo "zero install: SPIRE is not configured; set identity.spire_server and identity.spire_agent in /etc/zero/setup.yaml, then run: sudo zero install --identity" >&2; exit 1; }
+  [ "$EXT" = 1 ] || command -v openssl >/dev/null || { echo "zero install: missing openssl (Debian/Ubuntu: apt install openssl)" >&2; exit 1; }
+  [ -n "$SPIRE_AGENT" ] && { [ "$EXT" = 1 ] || [ -n "$SPIRE_SERVER" ]; } || { echo "zero install: SPIRE is not configured; set identity.spire_server and identity.spire_agent in /etc/zero/setup.yaml, then run: sudo zero install --identity" >&2; exit 1; }
   [ -n "$TD" ] || { echo "zero install: the identity trust domain is not set; run through: sudo zero install" >&2; exit 1; }
 fi
 
@@ -481,15 +484,24 @@ id_ca() {
 if [ "$IDENT" = on ]; then
   step "Setting up sandbox identities"
   install -d -m 0755 "$ID_DIR"
-  ( umask 077; id_ca root "zero trust root"; id_ca node "zero node CA" )
-  chmod 644 "$ID_DIR/root.crt" "$ID_DIR/node.crt"
+  if [ "$EXT" = 1 ]; then
+    install -m 644 "$ZERO_SPIRE_BUNDLE" "$ID_DIR/root.crt"
+  else
+    ( umask 077; id_ca root "zero trust root"; id_ca node "zero node CA" )
+    chmod 644 "$ID_DIR/root.crt" "$ID_DIR/node.crt"
+  fi
+  SRV_HOST=127.0.0.1; SRV_PORT=$SPIRE_PORT
+  if [ "$EXT" = 1 ]; then SRV_HOST=${ZERO_SPIRE_ADDR%:*}; SRV_PORT=${ZERO_SPIRE_ADDR##*:}; fi
   for rt in $RTS; do
     [ "$rt" != vm ] || continue # Docker workload attestation cannot attest a VM.
     rt_fields "$rt"
     a_dir="$OH/.config/zero-identity/$name"; a_state="$OH/.local/state/zero-identity/$name"
     a_unit="zero-identity-agent-$rt.service"
     as mkdir -p "$a_dir" "$a_state/data" "$a_state/sock"
-    if [ ! -f "$ID_DIR/agent-$rt.crt" ]; then
+    if [ "$EXT" = 1 ]; then
+      install -m 644 "$ZERO_SPIRE_CERT" "$ID_DIR/agent-$rt.crt"
+      install -o "$OU" -g "$OU" -m 600 "$ZERO_SPIRE_KEY" "$a_dir/agent.key"
+    elif [ ! -f "$ID_DIR/agent-$rt.crt" ]; then
       T=$(mktemp -d)
       ( umask 077
         openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=zero-agent-$rt" -keyout "$T/key" -out "$T/csr" 2>/dev/null
@@ -506,8 +518,8 @@ if [ "$IDENT" = on ]; then
 agent {
     data_dir = "$a_state/data"
     log_level = "INFO"
-    server_address = "127.0.0.1"
-    server_port = "$SPIRE_PORT"
+    server_address = "$SRV_HOST"
+    server_port = "$SRV_PORT"
     socket_path = "$(id_sock "$name")"
     trust_domain = "$TD"
     trust_bundle_path = "$a_dir/root.crt"
@@ -627,9 +639,15 @@ else
   echo "zero install: no user session bus for $LU; zero up will start zero-cp"
 fi
 # 5b. identity part: the SPIRE server is a unit of the login user; zero
-# registers each sandbox through its socket.
+# registers each sandbox through its socket. External: no unit (#223).
 S_DIR="$LH/.local/state/zero/identity"
-if [ "$IDENT" = on ]; then
+if [ "$IDENT" = on ] && [ "$EXT" = 1 ]; then
+  if [ -f "$LH/.config/systemd/user/zero-identity.service" ]; then
+    [ ! -S "/run/user/$LUID/bus" ] || lu systemctl --user disable --now zero-identity.service 2>/dev/null || true
+    rm -f "$LH/.config/systemd/user/zero-identity.service"
+  fi
+  echo "zero install: sandbox identities on (external SPIRE at $ZERO_SPIRE_ADDR, trust domain $TD)"
+elif [ "$IDENT" = on ]; then
   sudo -u "$LU" mkdir -p -m 700 "$LH/.local/state/zero" "$S_DIR"
   install -o "$LU" -g "$LU" -m 600 "$ID_DIR/root.key" "$S_DIR/root.key"
   for f in root.crt node.crt; do install -o "$LU" -g "$LU" -m 644 "$ID_DIR/$f" "$S_DIR/$f"; done
