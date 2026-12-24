@@ -24,7 +24,7 @@ func TestValidName(t *testing.T) {
 	}
 }
 
-func TestEnsureIDs(t *testing.T) {
+func TestAssignIDs(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	root := core.StateRoot()
 	os.MkdirAll(filepath.Join(root, "zero-old"), 0o700)                 // made before IDs, fits
@@ -41,22 +41,22 @@ func TestEnsureIDs(t *testing.T) {
 		t.Fatalf("lookup recorded: %v", ids)
 	}
 
-	id, stale, err := Ensure("argocd-cluster-apps", names, false)
+	id, stale, err := Assign("argocd-cluster-apps", names, false)
 	if err != nil || id != "" || stale != "zero-argocd-cluster-apps" {
 		t.Fatalf("too long: %q %q %v", id, stale, err)
 	}
 	if ids, _ := IDs(); len(ids) != 0 {
 		t.Fatalf("stale recorded: %v", ids)
 	}
-	if id, stale, err := Ensure("old", names, false); err != nil || id != "zero-old" || stale != "" {
+	if id, stale, err := Assign("old", names, false); err != nil || id != "zero-old" || stale != "" {
 		t.Fatalf("legacy: %q %q %v", id, stale, err)
 	}
 	fresh := regexp.MustCompile(`^z-[0-9a-f]{12}$`)
-	nid, _, err := Ensure("new one", names, false)
+	nid, _, err := Assign("new one", names, false)
 	if err != nil || !fresh.MatchString(nid) {
 		t.Fatalf("new: %q %v", nid, err)
 	}
-	if again, _, _ := Ensure("new one", names, false); again != nid {
+	if again, _, _ := Assign("new one", names, false); again != nid {
 		t.Errorf("a second ensure changed the ID: %q %q", again, nid)
 	}
 	if ids, _ := IDs(); Lookup(ids, "new one") != nid || ids["old"] != "zero-old" {
@@ -66,7 +66,7 @@ func TestEnsureIDs(t *testing.T) {
 	// Renamed by hand: a new name while a name with state left. Never guessed.
 	os.MkdirAll(filepath.Join(root, nid), 0o700)
 	names = []string{"old", "renamed"}
-	_, _, err = Ensure("renamed", names, false)
+	_, _, err = Assign("renamed", names, false)
 	var r *Renamed
 	if !errors.As(err, &r) || r.New[0] != "renamed" || r.Gone[0] != "new one" || !strings.Contains(err.Error(), "zero ctx rename OLD") {
 		t.Fatalf("renamed by hand: %v", err)
@@ -81,7 +81,7 @@ func TestEnsureIDs(t *testing.T) {
 		t.Errorf("RenamedFrom of a mapped name = %v", g)
 	}
 	// Created by zero itself: a new ID, no question.
-	if cid, _, err := Ensure("created", names, true); err != nil || !fresh.MatchString(cid) || cid == nid {
+	if cid, _, err := Assign("created", names, true); err != nil || !fresh.MatchString(cid) || cid == nid {
 		t.Fatalf("created: %q %v", cid, err)
 	}
 	if err := Rename("new one", "renamed"); err != nil {
@@ -90,7 +90,7 @@ func TestEnsureIDs(t *testing.T) {
 	if ids, _ := IDs(); ids["renamed"] != nid || ids["new one"] != "" {
 		t.Errorf("rename: %v", ids)
 	}
-	if err := Forget(nid); err != nil {
+	if err := Leave(nid); err != nil {
 		t.Fatal(err)
 	}
 	if ids, _ := IDs(); ids["renamed"] != "" {
@@ -98,6 +98,92 @@ func TestEnsureIDs(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(idPath()); !strings.HasPrefix(string(b), "# Written by zero") {
 		t.Errorf("no head comment:\n%s", b)
+	}
+}
+
+func TestAssignAcceptanceCases(t *testing.T) {
+	for _, invalid := range []string{"", " leading", "-option"} {
+		if _, _, err := Assign(invalid, nil, true); err == nil {
+			t.Errorf("Assign accepted invalid name %q", invalid)
+		}
+	}
+	for _, tc := range []struct {
+		name        string
+		oldState    string
+		mapped      string
+		config      []string
+		created     bool
+		wantID      string
+		wantStale   string
+		wantRenamed bool
+		wantFresh   bool
+	}{
+		{name: "fresh", wantFresh: true},
+		{name: "legacy", oldState: "zero-legacy", wantID: "zero-legacy"},
+		{name: "too-long legacy", oldState: "zero-argocd-cluster-apps", wantStale: "zero-argocd-cluster-apps"},
+		{name: "hand rename", mapped: "z-0123456789ab", config: []string{"renamed by hand"}, wantRenamed: true},
+		{name: "left with no state", mapped: "z-0123456789ab", wantFresh: true},
+		{name: "left on purpose", mapped: "z-0123456789ab", created: true, wantFresh: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			root := core.StateRoot()
+			if tc.oldState != "" {
+				if err := os.MkdirAll(filepath.Join(root, tc.oldState), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			name := "new workspace"
+			if tc.oldState != "" {
+				name = strings.TrimPrefix(tc.oldState, "zero-")
+			}
+			if tc.mapped != "" {
+				if err := withIDs(func(f *idFile) (bool, error) {
+					f.Workspaces["old name"] = tc.mapped
+					return true, nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if tc.wantRenamed {
+					if err := os.MkdirAll(filepath.Join(root, tc.mapped), 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+
+			id, stale, err := Assign(name, tc.config, tc.created)
+			var renamed *Renamed
+			if tc.wantRenamed != errors.As(err, &renamed) {
+				t.Fatalf("renamed error = %v", err)
+			}
+			if tc.wantRenamed {
+				if id != "" || stale != "" {
+					t.Fatalf("hand rename assigned %q (stale %q)", id, stale)
+				}
+				return
+			}
+			if err != nil || stale != tc.wantStale {
+				t.Fatalf("Assign = %q, %q, %v", id, stale, err)
+			}
+			if tc.wantFresh && !regexp.MustCompile(`^z-[0-9a-f]{12}$`).MatchString(id) {
+				t.Fatalf("fresh ID = %q", id)
+			}
+			if tc.wantID != "" && id != tc.wantID {
+				t.Fatalf("ID = %q, want %q", id, tc.wantID)
+			}
+		})
+	}
+}
+
+func TestStateDirsAndDerivedNames(t *testing.T) {
+	root := t.TempDir()
+	for _, base := range []string{"z-0123456789ab", "zero-old", "z-invalid", "other"} {
+		if err := os.MkdirAll(filepath.Join(root, base), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := StateDirs(root); len(got) != 2 || filepath.Base(got[0]) != "z-0123456789ab" || filepath.Base(got[1]) != "zero-old" {
+		t.Fatalf("StateDirs = %v", got)
 	}
 }
 

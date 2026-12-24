@@ -59,7 +59,7 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | `zero ls` | all workspaces with status, access and rules |
 | `zero ctx` | workspaces with their directories |
 | `zero ctx new NAME [PATH...]` | new workspace with these directories |
-| `zero ctx rename OLD NEW` | rename; the sandbox and access stay |
+| `zero ctx rename OLD NEW` | rename; the sandbox and access stay. Also answers a rename made by hand in the config |
 | `zero ctx add [PATH...]` | add directories |
 | `zero ctx remove [PATH...]` | remove directories |
 | `zero ctx rm [-y] NAME` | delete the workspace and its sandbox |
@@ -103,6 +103,7 @@ Run `zero` with no command in a terminal to open the workspace screen. Piped, it
 |---|---|
 | `~/.config/zero/config.yaml` | workspaces, directories, policy (hosts, capabilities, tools), models |
 | `~/.config/zero/workspaces.d/NAME.yaml` | one workspace per file; see [Workspace files](../workspace-files) |
+| `~/.local/state/zero/workspaces.yaml` | zero's name-to-ID mapping; do not edit by hand |
 | `~/.local/state/zero/<ID>/` | state of one workspace, including the push gate log `gate.log` |
 
 ## Exit codes
