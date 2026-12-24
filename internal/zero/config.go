@@ -1,7 +1,6 @@
 package zero
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -9,9 +8,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-
-	"charm.land/bubbles/v2/key"
-	"charm.land/huh/v2"
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/guidance/hostfiles"
@@ -97,62 +93,38 @@ func gitTop() string {
 	return top
 }
 
-// Open returns the sandbox of the selected workspace and prints which one it
-// is. With create, a missing workspace is made from the git repo around cwd.
+// Open returns the sandbox of the workspace the command acts on (see
+// selectWorkspace). With create, a missing workspace is made from the git repo
+// around cwd.
 func Open(flag string, create bool) (*Sandbox, error) {
 	c, err := loadConfig()
 	if err != nil {
 		return nil, err
 	}
-	cwd, err := os.Getwd()
+	dir, err := selectDir()
 	if err != nil {
 		return nil, err
-	}
-	if p, err := core.RealPath(cwd); err == nil {
-		cwd = p
 	}
 	top := gitTop()
 	changed := c.Adopt(top)
 	created := false
-	selectDir := top
-	if selectDir == "" {
-		selectDir = cwd
-	}
-	here := c.At(selectDir)
-	remembered, err := workspace.DirectoryChoice(selectDir)
-	if err != nil {
-		return nil, err
-	}
-	if flag == "" && os.Getenv("ZERO_CONTEXT") == "" && len(here) > 1 && !slices.Contains(here, remembered) && core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stderr) {
-		choice, err := chooseWorkspace(c, selectDir)
-		if err != nil {
-			return nil, err
-		}
-		created = choice == newWorkspaceChoice
-		if flag, err = rememberChoice(c, selectDir, choice); err != nil {
-			return nil, err
-		}
-	}
-	name, source, err := c.Resolve(flag, os.Getenv("ZERO_CONTEXT"), selectDir)
-	if err != nil {
-		return nil, err
-	}
-	if name == "" {
-		if !create {
-			return nil, fmt.Errorf("no workspace here; run zero up in a git repo, or use -c NAME (zero workspace lists them)")
-		}
+	if flag == "" && create && len(c.At(dir)) == 0 {
 		if top == "" {
-			return nil, fmt.Errorf("not inside a git repository (run zero up from a repo, or zero workspace new NAME PATH)")
+			return nil, fmt.Errorf("no workspace here: run zero up in a git repository, or name one with -w NAME (zero workspace list lists them)")
 		}
-		name = workspace.Name(filepath.Base(top))
-		if name == "" {
-			return nil, fmt.Errorf("cannot derive a workspace name from %s; use zero workspace new NAME", top)
-		}
-		if c.Workspaces[name] != nil {
-			return nil, fmt.Errorf("workspace %s exists with other directories; use zero workspace new NAME here", name)
+		name := workspace.Name(filepath.Base(top))
+		if name == "" || c.Workspaces[name] != nil {
+			return nil, fmt.Errorf("cannot make a workspace for %s; use zero workspace new NAME PATH", top)
 		}
 		c.Workspaces[name] = &workspace.Workspace{Directories: []string{top}}
-		source, changed, created = "new", true, true
+		flag, changed, created = name, true, true
+	}
+	name, err := selectWorkspace(c, flag, dir, os.Stdin, os.Stderr)
+	if err != nil {
+		return nil, err
+	}
+	if c.Workspaces[name] == nil {
+		return nil, fmt.Errorf("no workspace %q (zero workspace list lists them)", name)
 	}
 	if changed {
 		if err := c.Save(); err != nil {
@@ -164,15 +136,15 @@ func Open(flag string, create bool) (*Sandbox, error) {
 			return nil, err
 		}
 	}
-	fmt.Fprintf(os.Stderr, "workspace: %s (%s)\n", name, source)
+	fmt.Fprintf(os.Stderr, "workspace: %s\n", name)
 	s := sandboxOf(c, name)
 	if s.Name == "" {
-		return nil, fmt.Errorf("workspace %s has no sandbox yet; start it: zero -c %q up", name, name)
+		return nil, fmt.Errorf("workspace %s has no sandbox yet; start it: zero -w %s up", name, name)
 	}
 	seen := map[string]string{}
 	for _, f := range s.Directories {
 		if _, err := os.Stat(f); err != nil {
-			return nil, fmt.Errorf("directory %s is missing; restore it, or take it out of the workspace: zero -c %s workspace drop %s", f, name, f)
+			return nil, fmt.Errorf("directory %s is missing; restore it, or take it out of the workspace: zero -w %s workspace drop %s", f, name, f)
 		}
 		if other, ok := seen[filepath.Base(f)]; ok {
 			return nil, fmt.Errorf("directories %s and %s have the same name; a workspace needs distinct directory names: rename one or put it in its own workspace (zero workspace new NAME PATH)", other, f)
@@ -180,101 +152,6 @@ func Open(flag string, create bool) (*Sandbox, error) {
 		seen[filepath.Base(f)] = f
 	}
 	return s, nil
-}
-
-const newWorkspaceChoice = "\x00new-workspace"
-
-// workspaceChoices draws the one workspace question: a new standalone
-// workspace, then each matching workspace and its repositories. A * names the
-// repository around dir; long repository lists are shortened, and / filters.
-func workspaceChoices(dir string, here []string, c *workspace.Config) (huh.Option[string], []huh.Option[string]) {
-	first := huh.NewOption("new workspace: only this repo", newWorkspaceChoice)
-	opts := []huh.Option[string]{first}
-	for _, n := range here {
-		var dirs, matching []string
-		for _, d := range c.Workspaces[n].Directories {
-			mark := " "
-			if d == dir || strings.HasPrefix(dir, d+string(filepath.Separator)) {
-				matching = append(matching, "*"+filepath.Base(d))
-				continue
-			}
-			dirs = append(dirs, mark+filepath.Base(d))
-		}
-		dirs = append(matching, dirs...)
-		more := ""
-		if len(dirs) > 4 {
-			more = fmt.Sprintf(" +%d", len(dirs)-4)
-			dirs = dirs[:4]
-		}
-		opts = append(opts, huh.NewOption(n+"\n  "+strings.Join(dirs, "  ")+more, n))
-	}
-	return first, opts
-}
-
-// standaloneName derives a free name for a workspace made by the question.
-func standaloneName(c *workspace.Config, dir string) (string, error) {
-	base := workspace.Name(filepath.Base(dir))
-	if base == "" {
-		return "", fmt.Errorf("cannot derive a workspace name from %s; use zero workspace new NAME", dir)
-	}
-	for i := 2; ; i++ {
-		if c.Workspaces[base] == nil {
-			return base, nil
-		}
-		base = workspace.Name(fmt.Sprintf("%s-%d", filepath.Base(dir), i))
-	}
-}
-
-func chooseWorkspace(c *workspace.Config, dir string) (string, error) {
-	here := c.At(dir)
-	if len(here) == 0 {
-		return "", fmt.Errorf("this directory is in no workspace; use zero -c NAME …")
-	}
-	choice, opts := workspaceChoices(dir, here, c)
-	value := choice.Value
-	if remembered, err := workspace.DirectoryChoice(dir); err != nil {
-		return "", err
-	} else if slices.Contains(here, remembered) {
-		value = remembered
-	}
-	keys := huh.NewDefaultKeyMap()
-	keys.Quit = key.NewBinding(key.WithKeys("ctrl+c", "esc"))
-	err := huh.NewForm(huh.NewGroup(huh.NewSelect[string]().
-		Title("Workspace for " + filepath.Base(dir)).
-		Description(dir + ": / filters; Esc: nothing is done.").
-		Options(opts...).Value(&value))).WithKeyMap(keys).WithOutput(os.Stderr).Run()
-	if errors.Is(err, huh.ErrUserAborted) {
-		return "", errors.New("no workspace chosen; nothing done; name one: zero -c NAME …")
-	}
-	return value, err
-}
-
-// rememberChoice adds the config entry and persists the answer to the
-// question, returning the selected name. The config is saved first so a
-// newly created standalone workspace never exists only in remembered state.
-func rememberChoice(c *workspace.Config, dir, name string) (string, error) {
-	created := false
-	if name == newWorkspaceChoice {
-		var err error
-		if name, err = standaloneName(c, dir); err != nil {
-			return "", err
-		}
-		c.Workspaces[name] = &workspace.Workspace{Directories: []string{dir}}
-		created = true
-	}
-	if !slices.Contains(c.At(dir), name) {
-		return "", fmt.Errorf("workspace %q does not hold this directory; use zero -c NAME …", name)
-	}
-	if err := c.Save(); err != nil {
-		if created {
-			delete(c.Workspaces, name)
-		}
-		return "", err
-	}
-	if err := workspace.RememberDirectory(dir, name); err != nil {
-		return "", err
-	}
-	return name, nil
 }
 
 func sandboxOf(c *workspace.Config, name string) *Sandbox {
@@ -390,13 +267,6 @@ func Workspace(out io.Writer, flag string, args []string) error {
 	if err != nil {
 		return err
 	}
-	cwd, _ := os.Getwd()
-	if p, err := core.RealPath(cwd); err == nil {
-		cwd = p
-	}
-	if top := gitTop(); top != "" {
-		cwd = top
-	}
 	sub := ""
 	if len(args) > 0 {
 		sub, args = args[0], args[1:]
@@ -408,25 +278,8 @@ func Workspace(out io.Writer, flag string, args []string) error {
 			names = append(names, n)
 		}
 		sort.Strings(names)
-		here := c.At(cwd)
-		choice, err := workspace.DirectoryChoice(cwd)
-		if err != nil {
-			return err
-		}
 		for _, n := range names {
-			mark := " "
-			if n == choice && slices.Contains(here, n) {
-				mark = "*"
-			} else if slices.Contains(here, n) {
-				mark = "+"
-			}
-			fmt.Fprintf(out, "%s %-20s %s\n", mark, n, strings.Join(c.Workspaces[n].Directories, " "))
-		}
-		fmt.Fprintln(os.Stderr, "legend: * remembered workspace, + workspace of this directory")
-		return nil
-	case "--prompt":
-		if name, _, err := c.Resolve(flag, os.Getenv("ZERO_CONTEXT"), cwd); err == nil {
-			fmt.Fprintln(out, name)
+			fmt.Fprintf(out, "%-20s %s\n", n, strings.Join(c.Workspaces[n].Directories, " "))
 		}
 		return nil
 	case "new":
@@ -445,12 +298,9 @@ func Workspace(out io.Writer, flag string, args []string) error {
 			return err
 		}
 	case "add", "drop":
-		name, _, err := c.Resolve(flag, os.Getenv("ZERO_CONTEXT"), cwd)
-		if err != nil {
-			return err
-		}
+		name := flag
 		if name == "" {
-			return fmt.Errorf("no workspace selected; name one: zero -c NAME workspace %s [PATH...] (zero ls lists them)", sub)
+			return fmt.Errorf("no workspace selected; name one: zero -w NAME workspace %s [PATH...] (zero workspace list lists them)", sub)
 		}
 		w := c.Workspaces[name]
 		ps, err := paths(args)
@@ -466,7 +316,7 @@ func Workspace(out io.Writer, flag string, args []string) error {
 			case sub == "add" && i < 0:
 				w.Directories = append(w.Directories, p)
 			case sub == "drop" && i < 0:
-				return fmt.Errorf("%s is not in workspace %s (directories: %s); name one of them: zero -c %s workspace drop PATH", p, name, strings.Join(w.Directories, " "), name)
+				return fmt.Errorf("%s is not in workspace %s (directories: %s); name one of them: zero -w %s workspace drop PATH", p, name, strings.Join(w.Directories, " "), name)
 			case sub == "drop":
 				if !isInput(p) || !core.FileExists(p) {
 					if s := sandboxOf(c, name); s.exists() {
@@ -512,7 +362,7 @@ func Workspace(out io.Writer, flag string, args []string) error {
 		}
 		fmt.Fprintf(out, "renamed workspace %s to %s; its sandbox and access stay\n", args[0], args[1])
 	default:
-		return fmt.Errorf("usage: zero workspace [new NAME [PATH...] | add [PATH...] | drop [PATH...] | rename OLD NEW | rm [-y] NAME | --prompt]")
+		return fmt.Errorf("usage: zero workspace [list | new NAME [PATH...] | add [PATH...] | drop [PATH...] | rename OLD NEW | rm [-y] NAME]")
 	}
 	return c.Save()
 }

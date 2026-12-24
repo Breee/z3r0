@@ -24,7 +24,6 @@ import (
 type wsRow struct {
 	Name, Status, Runtime, Token, Policy string
 	Directories                          int
-	Current                              bool // remembered choice for this directory (legacy field name)
 }
 
 // overview is the live state behind `zero ls`.
@@ -114,18 +113,6 @@ func loadOverview() (*overview, error) {
 		tokens[k] = l.toks
 	}
 
-	cwd, _ := os.Getwd()
-	if p, err := core.RealPath(cwd); err == nil {
-		cwd = p
-	}
-	if top := gitTop(); top != "" {
-		cwd = top
-	}
-	here := c.At(cwd)
-	choice, err := workspace.DirectoryChoice(cwd)
-	if err != nil {
-		return nil, err
-	}
 	var rows []wsRow
 	liveTokens := map[string]bool{}
 	for _, n := range names {
@@ -167,7 +154,7 @@ func loadOverview() (*overview, error) {
 			policy = sandboxOf(c, n).policyState()
 		}
 		rows = append(rows, wsRow{Name: n, Status: status, Runtime: runtime, Token: token, Policy: policy,
-			Directories: len(c.Workspaces[n].Directories), Current: n == choice && slices.Contains(here, n)})
+			Directories: len(c.Workspaces[n].Directories)})
 	}
 	return &overview{c: c, rows: rows, tokens: tokens, liveTokens: liveTokens, sandboxes: sandboxes, reachable: reachable, dirs: dirs, warn: warn, forges: forges}, nil
 }
@@ -215,7 +202,7 @@ func (s *Sandbox) policyState() string {
 // lsLegend explains the table; it goes to stderr, the rows stay as they are
 // for scripts. One short line per column: a single 350-character line is not
 // readable in a terminal.
-const lsLegend = `legend: * marks the directory's remembered workspace
+const lsLegend = `legend:
   STATUS: running, paused, none (no sandbox), unknown (sandbox service did not answer; check: zero doctor)
   TOOL: the container tool the sandbox uses; empty for a MicroVM or a new workspace
   DIRS: how many directories the workspace holds
@@ -227,11 +214,7 @@ func writeRows(out io.Writer, rows []wsRow) error {
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "  WORKSPACE\tSTATUS\tTOOL\tDIRS\tACCESS\tRULES")
 	for _, r := range rows {
-		mark := " "
-		if r.Current {
-			mark = "*"
-		}
-		fmt.Fprintf(tw, "%s %s\t%s\t%s\t%d\t%s\t%s\n", mark, r.Name, r.Status, r.Runtime, r.Directories, r.Token, r.Policy)
+		fmt.Fprintf(tw, "  %s\t%s\t%s\t%d\t%s\t%s\n", r.Name, r.Status, r.Runtime, r.Directories, r.Token, r.Policy)
 	}
 	return tw.Flush()
 }
