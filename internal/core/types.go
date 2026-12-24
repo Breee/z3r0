@@ -106,7 +106,6 @@ type Launch struct {
 // AgentConfig is everything an agent writes its own config from.
 type AgentConfig struct {
 	Models       ModelAccess
-	Tools        ToolAccess
 	Instructions []string // paths in the sandbox
 	Skills       []string // paths in the sandbox
 	Model        string   // default model; empty: the agent's own
