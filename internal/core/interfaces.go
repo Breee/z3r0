@@ -62,19 +62,18 @@ type ModelAccess struct {
 	Warnings   []string // e.g. a provider that is not connected
 }
 
-// ToolProvider gives a workspace its tools.
+// ToolProvider gives a workspace its tools. Grant makes the tool access of
+// the workspace ready and returns the servers to write into the agent's
+// config; Revoke takes it away. The tool credential never enters the sandbox.
 type ToolProvider interface {
 	Name() string
-	Check() []Check
-	Grant(ws string, tools []string, forge Credential) (ToolAccess, error)
+	Grant(ws string) (ToolAccess, error)
 	Revoke(ws string) error
 }
 
 // ToolAccess is what a workspace got from its ToolProvider.
 type ToolAccess struct {
-	Credential Credential
-	Servers    []ToolServer
-	Egress     []Egress
+	Servers []ToolServer
 }
 
 // InstructionsProvider resolves instruction references to files on the host.
