@@ -67,3 +67,22 @@ The user accepted this on 2026-11-28: "build it". Added by the user: "zero insta
 - Not shown yet: the gateways as installed units under `zero`, and
   zero's own flow (`zero up`, push gate, attack suite) on a second gateway.
   Both need `sudo zero install` by the user.
+
+## Amendment 2026-12-24: vm is a sandbox backend; `--vm` is removed
+
+The user approved this on 2026-12-24. It amends points 1, 3 and 4 above and keeps the rest.
+
+1. The workspace setting `runtime:` is renamed `sandbox_backend:`. There is no
+   alias: a config that still has `runtime:` is an error.
+2. The accepted values are `podman`, `docker-rootless`, `docker` and `vm`.
+   `vm` is a backend with its own gateway (`openshell-vm`), as it was before.
+   It is never the default: without a choice a workspace is podman, or the
+   first installed container backend.
+3. `zero up --vm` is removed, with no alias. Use `zero up --sandbox-backend vm`
+   or `sandbox_backend: vm` in the workspace. `--sandbox-backend` takes the
+   same values as the setting. The flag and the setting are refused together
+   with a container backend flag (`--podman` and so on), as before.
+4. `Z3R0_DRIVER=vm` still selects the MicroVM for an `up` that names no
+   backend. It is not a flag and is not changed by this amendment.
+5. `zero install --vm` is unchanged: it sets up the MicroVM service (ADR 0081).
+   Only the choice of backend per workspace moves to `sandbox_backend`.

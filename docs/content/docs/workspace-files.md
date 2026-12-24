@@ -34,18 +34,18 @@ A workspace needs at least one directory. Everything else is optional.
 # workspaces.d/app.yaml
 directories:
   - ~/repos/app
-runtime: podman
+sandbox_backend: podman
 ```
 
 The name is the file name without `.yaml`, so this file defines the workspace `app`. A name can be any text up to 100 characters. It cannot start with `-`, and it cannot start or end with a space.
 
-`runtime` is optional. It takes `podman`, `docker-rootless` or `docker`.
+`sandbox_backend` is optional. It takes `podman`, `docker-rootless`, `docker` or `vm` (a MicroVM, ADR 0061). The old key `runtime` is an error.
 
 ## Rules for `workspaces.d/`
 
 - Only files named `<name>.yaml` belong there. Any other file, or a subfolder, is an error.
 - A name defined in `config.yaml` and again in `workspaces.d/` is an error. Keep one.
-- An unknown key or a runtime zero does not support is an error. zero names the file and the problem and stops. It never guesses.
+- An unknown key or a sandbox backend zero does not support is an error. zero names the file and the problem and stops. It never guesses.
 
 Every error names the file, so you can fix it directly.
 

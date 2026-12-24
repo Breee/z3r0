@@ -33,6 +33,39 @@ func TestRuntimeFlag(t *testing.T) {
 	}
 }
 
+func TestSandboxBackendFlag(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+		left string
+	}{
+		{[]string{"--sandbox-backend", "vm"}, "vm", ""},
+		{[]string{"--sandbox-backend=vm", "--approve"}, "vm", "--approve"},
+		{[]string{"--docker", "--approve"}, "docker", "--approve"},
+		{[]string{"--sandbox-backend", "vm", "explain", "--docker"}, "vm", "explain --docker"},
+	} {
+		rt, args := runtimeFlag("up", c.args)
+		if rt != c.want || strings.Join(args, " ") != c.left {
+			t.Errorf("%v: got %q %v, want %q %q", c.args, rt, args, c.want, c.left)
+		}
+	}
+	if rt, args := runtimeFlag("run", []string{"explain", "--sandbox-backend", "vm"}); rt != "" || strings.Join(args, " ") != "explain --sandbox-backend vm" {
+		t.Errorf("run prompt with a backend flag: %q %v", rt, args)
+	}
+	if err := checkRuntimeFlags("up", []string{"--sandbox-backend", "vm"}); err != nil {
+		t.Errorf("vm alone: %v", err)
+	}
+	if err := checkRuntimeFlags("up", []string{"--sandbox-backend", "vm", "--podman"}); err == nil {
+		t.Error("two backends accepted")
+	}
+	if err := checkRuntimeFlags("up", []string{"--sandbox-backend", "gvisor"}); err == nil || !strings.Contains(err.Error(), "takes one of") {
+		t.Errorf("unknown backend: %v", err)
+	}
+	if err := checkRuntimeFlags("up", []string{"--vm"}); err != nil {
+		t.Errorf("--vm is no longer checked here: %v", err)
+	}
+}
+
 func TestInstallRuntimes(t *testing.T) {
 	cases := []struct {
 		args []string

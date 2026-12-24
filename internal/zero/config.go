@@ -184,7 +184,7 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 		Skills:       skills,
 		Models:       c.Workspaces[name].Models,
 		Model:        c.Workspaces[name].Model,
-		Runtime:      c.Workspaces[name].Runtime,
+		Runtime:      c.Workspaces[name].SandboxBackend,
 		Providers:    c.Providers,
 		ProviderKeys: c.ProviderKeys,
 		Repo:         repo,

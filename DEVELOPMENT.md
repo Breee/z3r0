@@ -66,7 +66,7 @@ Sandbox runtimes (ADR 0015, 0010): one OpenShell gateway per container tool or V
 | default / `--podman` | `openshell` | rootless Podman (E1) |
 | `--docker-rootless` | `openshell-docker` | rootless Docker |
 | `--docker` | `openshell-docker-root` | Docker (root daemon) |
-| `--vm` or `Z3R0_DRIVER=vm` | `openshell-vm` | MicroVM (E3); no pause |
+| `--sandbox-backend vm`, `sandbox_backend: vm` or `Z3R0_DRIVER=vm` | `openshell-vm` | MicroVM (E3); no pause |
 
 A workspace's runtime is fixed at its first start (`zero rm` to change) and stored in `<state>/gateway`. Each `openshell` call must reach that gateway (rule G1).
 
