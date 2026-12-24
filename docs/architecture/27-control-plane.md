@@ -23,7 +23,7 @@ The code, the sandbox, the policy format and every protocol are identical. Switc
 | Enterprise resource | forge (GitLab), model API, registries, K8s |
 | Policy Enforcement Point (PEP) | OpenShell supervisor: egress filter, L7 rules, credential injection |
 | Policy Engine + Administrator (PDP) | zero control plane: session store, capability decision, token service (STS) |
-| Policy Information Points | SPIRE (workload identity), IdP (human identity), forge (project/branch state), approved `.zero/policy.yaml` |
+| Policy Information Points | SPIRE (workload identity), IdP (human identity), forge (project/branch state), approved workspace `policy:` block (ADR 0082) |
 | Secrets backend | OpenBao — only the control plane talks to it |
 | Evidence | control plane decision log + OpenShell OCSF events |
 

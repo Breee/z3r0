@@ -7,6 +7,8 @@ requirements: [Z-INV-1]
 
 # 0074 — Workspaces may live in their own files; zero writes config with comments and keeps the user's
 
+> Superseded by ADR 0082 for policy source: the workspace config holds the policy, not `.zero/policy.yaml`.
+
 Amends 0049 (one config file) and 0071 (the screen writes it). Split from 0073.
 
 ## Context

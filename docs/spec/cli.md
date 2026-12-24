@@ -24,7 +24,7 @@ On a terminal the help, `zero ls` and the picker of `zero switch` are coloured: 
 
 ## 2. First run
 
-A first run is: the sandbox does not exist yet and at least one repo directory of the workspace has no `.zero/policy.yaml`.
+A first run is: the sandbox does not exist yet and the workspace has no `policy:` block in zero's config (ADR 0082).
 
 On a terminal (stdin and stderr), without `--approve`, zero asks once per workspace:
 
@@ -41,7 +41,7 @@ On a terminal (stdin and stderr), without `--approve`, zero asks once per worksp
 2. **Permissions.** The default set is selected: `git.read`, `git.commit`, `git.push`, `gitlab.issue.read`, `gitlab.mr.read`, `gitlab.pipeline.read`. Off and explained: `ci.run` (pipelines run for the agent's branch, ADR 0035), `gitlab.mr.create` (needs `ci.run`, ADR 0044).
 3. **Confirm.** zero shows the policy of the workspace as it will be and asks to write it.
 
-Yes: `.zero/policy.yaml` is written into each repo directory that had none, and this answer is the approval of the workspace policy that was shown (with several directories: all of them together), and of nothing beyond it. A directory whose own file allows more than what was shown still gets the `approve?` question. No: nothing is written, the default policy applies, the sandbox starts. Esc or Ctrl+C: nothing is written, the command stops.
+Yes: the shown policy is written into the workspace's `policy:` block in `~/.config/zero/config.yaml`, and this answer is the approval of the policy that was shown, and of nothing beyond it. Anything wider later still asks `approve?`. No: nothing is written, the default policy applies, the sandbox starts. Esc or Ctrl+C: nothing is written, the command stops.
 
 Enter on every question keeps the defaults.
 
@@ -88,8 +88,9 @@ The screen runs the same commands a person would type and adds no flags. For a s
 
 | File | Owner | Holds |
 |---|---|---|
-| `REPO/.zero/policy.yaml` | The repo, committed | Hosts and permissions the repo needs |
-| `~/.config/zero/config.yaml` | The person | Workspaces (sets of directories), tools, model |
+| `~/.config/zero/config.yaml` | The person | Workspaces (sets of directories), the `policy:` block (hosts, capabilities, tools), model |
+
+A repo's own `.zero/policy.yaml` is not read; `zero up` refuses to start while one is present (ADR 0082).
 
 - No credentials in either file.
 - The policy of a workspace is the union of its repo directories' policies.

@@ -21,7 +21,7 @@ Question: can OpenBao replace zero's own `glab` token minting with short-lived, 
 
 1. Path is: supervisor JWT-SVID → zero-cp (PoC 09) → zero-cp logs in to OpenBao with its own JWT-SVID (JWT auth) → reads `gitlab/token/<role>` → returns token to supervisor. OpenBao revokes at lease end, independent of the laptop (Z6).
 2. Agent identity becomes a **GitLab service account** with Developer role on the project, not the developer's own user. This removes "token inherits Maintainer" (ADR 0020, P20) — a bigger gain than the short lifetime.
-3. Loss: classic scopes instead of fine-grained permissions (`write_repository` + `api` is broader per token, but the account only reaches projects it is a member of). `.zero/policy.yaml` capabilities can then only pick scopes, not single permissions.
+3. Loss: classic scopes instead of fine-grained permissions (`write_repository` + `api` is broader per token, but the account only reaches projects it is a member of). the workspace `policy:` block capabilities can then only pick scopes, not single permissions.
 4. Commits/MRs are attributed to the service account, not the developer — accountability must come from zero-cp's decision log (who started which sandbox).
 5. Someone must create the service account and add it to the project (group Owner/Maintainer action, once per project or group).
 
