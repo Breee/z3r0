@@ -56,6 +56,10 @@ func ValidName(name string) error {
 type idFile struct {
 	Version    int               `yaml:"version"`
 	Workspaces map[string]string `yaml:"workspaces"`
+	// LegacyDirectories is the per-directory choice of #244 (ADR 0080), which
+	// this build no longer uses. It is read so an existing file parses; the
+	// next write drops it.
+	LegacyDirectories map[string]string `yaml:"directories,omitempty"`
 }
 
 const idHead = "# Written by zero, not by hand (ADR 0077): the fixed ID of each workspace\n# name in ~/.config/zero/config.yaml. The ID names its state, sandbox and tokens.\n"
