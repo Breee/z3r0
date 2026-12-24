@@ -220,7 +220,7 @@ func RenamedFrom(name string, config []string) []string {
 	return goneNames(f, config)
 }
 
-// Ensure gives workspace name its ID, for a command that is about to create
+// Assign gives workspace name its ID, for a command that is about to create
 // or start it (ADR 0077 rules 3, 4, 6); reading commands never call it.
 //   - mapped: that ID;
 //   - state under zero-<name> from before IDs: that, if OpenShell can hold
@@ -229,7 +229,10 @@ func RenamedFrom(name string, config []string) []string {
 //   - else a new ID. Unless zero itself just created the workspace
 //     (created), a name that is new while names with state left the config
 //     may be a rename by hand: *Renamed asks the user instead.
-func Ensure(name string, config []string, created bool) (id, stale string, err error) {
+func Assign(name string, config []string, created bool) (id, stale string, err error) {
+	if err := ValidName(name); err != nil {
+		return "", "", err
+	}
 	err = withIDs(func(f *idFile) (bool, error) {
 		if id = f.Workspaces[name]; id != "" {
 			return false, nil
@@ -291,8 +294,8 @@ func Rename(old, new string) error {
 	})
 }
 
-// Forget drops the entry of a name, or every entry of an ID.
-func Forget(nameOrID string) error {
+// Leave drops the entry of a name, or every entry of an ID.
+func Leave(nameOrID string) error {
 	return withIDs(func(f *idFile) (bool, error) {
 		changed := false
 		for n, id := range f.Workspaces {

@@ -173,7 +173,7 @@ Control files decide where and with which rights things run. An agent may read t
 |---|---|
 | `.gitlab-ci.yml` and everything it includes | decides what runs with the pipeline's rights |
 | `CODEOWNERS` | decides who owns the other control files |
-| `AGENTS.md`, skills, `.zero/policy.yaml` | instruct the agent and set its capabilities |
+| `AGENTS.md`, skills, the workspace policy block | instruct the agent and set its capabilities |
 | Argo CD `Application`, `AppProject`, `ApplicationSet` | decide source, target cluster, namespace and allowed kinds |
 | Kargo `Project`, `Warehouse`, `Stage`, promotion tasks, analysis templates | decide what is promoted and what counts as verified |
 | namespace, admission policy, `NetworkPolicy`, `SecretStore` manifests | are the walls of gate 5; rule G4 puts them in the platform repository |

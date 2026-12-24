@@ -10,7 +10,7 @@ The agent works in a sandbox, sees no secret, can only reach what the project al
 
 | Component | Runs | Job |
 |---|---|---|
-| `zero` CLI | laptop | `zero up/attach/web/code/status/pause/rm/ls/switch/doctor/install` (all commands: `docs/content/docs/commands.md`); reads `.zero/policy.yaml` from the host checkout |
+| `zero` CLI | laptop | `zero up/attach/web/code/status/pause/rm/ls/switch/doctor/install` (all commands: `docs/content/docs/commands.md`); reads the workspace's `policy:` block from its config on the host (ADR 0082) |
 | `zero-cp` | laptop (user unit `zero-cp.service`) or cluster | the service (control plane): mints/renews/revokes credentials, push gate, decision log. Not a command: `zero up` starts it. Same binary in both places; the laptop instance serves one user |
 | OpenShell (dependency) | laptop / cluster | gateway + supervisor: sandbox, egress policy, placeholder substitution |
 | optional: OpenBao, SPIRE | laptop (SPIRE, opt-in part, ADR 0068) or cluster | credential storage off the laptop, workload identity |
@@ -37,7 +37,7 @@ Each layer is a feature. L0–L3 are always on; L4+ are switchable per project/o
 | L | Layer | Stops | Inv. | Status |
 |---|---|---|---|---|
 | 0 | Containment: non-root, Landlock, seccomp, no host mounts, own netns | agent touching host files/processes | Z1, Z5 | proven (PoC 01, containment 45/45) |
-| 1 | Egress allowlist: deny by default, project hosts from host checkout, per-binary rules | exfil to non-allowed hosts (not through allowed ones, C18, C19) | Z2, Z5 | proven (PoC 03, `.zero/policy.yaml`); a host taken out of the file is refused after the next `zero up` (#141) |
+| 1 | Egress allowlist: deny by default, project hosts from host checkout, per-binary rules | exfil to non-allowed hosts (not through allowed ones, C18, C19) | Z2, Z5 | proven (PoC 03, policy block of the workspace config); a host taken out of the block is refused after the next `zero up` (#141) |
 | 2 | Placeholders: real credentials only in supervisor, injected at declared placement | secret theft from env/files/memory of agent | Z1, Z4 | proven (GitLab, Copilot #86) |
 | 3 | Scoped credentials: one fine-grained token per sandbox, project-only, 24–48 h (ADR 0036), renewed, revoked on pause/rm/orphan | blast radius beyond the project; leftover tokens | Z2, Z4 | proven (#70); renew window C44 |
 | 4 | Git write gate: push only to session branch, no delete | overwriting/deleting other branches (C43) | Z2, Z3 | built (#95, ADR 0030); force-push on own branch left to the repository rules (F7: new commits remove the approvals) |
@@ -76,7 +76,7 @@ zero rm                    # revoke + delete the sandbox
 
 User guide: `docs/content/docs/` (Hugo site, #135).
 
-Project owners add `.zero/policy.yaml` (hosts, capabilities). Widening asks the developer once (#78). Nothing else to configure. `zero doctor` checks the host setup, the model login and the forge guardrails of the repository, and names what is missing; it does not test L0–L5a themselves (`tests/attacks/` does).
+The workspace owner sets the `policy:` block (hosts, capabilities) in zero's config (ADR 0082). Widening asks the developer once (#78). Nothing else to configure. `zero doctor` checks the host setup, the model login and the forge guardrails of the repository, and names what is missing; it does not test L0–L5a themselves (`tests/attacks/` does).
 
 ## 28.5 Deployments, not modes
 

@@ -58,8 +58,8 @@ Short forms stay valid: a workspace with only `directories` (and today's `tools`
 | Field | Rendered into | Enforced by (outside the sandbox) | State |
 |---|---|---|---|
 | `directories` | checkout or read-only copy in the sandbox | sandbox, push gate | built |
-| `capabilities`, `preset` | permissions of the forge token, gate settings | forge, push gate | built (capabilities come from `.zero/policy.yaml` today) |
-| `network` | rule `project` of the sandbox policy | OpenShell | built (from `.zero/policy.yaml` today) |
+| `capabilities`, `preset` | permissions of the forge token, gate settings | forge, push gate | built (capabilities come from the workspace's `policy:` block today) |
+| `network` | rule `project` of the sandbox policy | OpenShell | built (from the workspace's `policy:` block today) |
 | `instructions`, `skills` | read-only directory `/tmp/zero-input/.zero`, opencode user config | read-only mount | built for opencode (#161) |
 | `model`, `providers` | LiteLLM `model_list`, `credential_list`; one key per sandbox with the agent's models; model list in the harness config | model proxy | PoC 17, 18 |
 | `guardrails` | LiteLLM `guardrails` | model proxy | PoC 18 |
@@ -70,7 +70,7 @@ A sandbox of a workspace with models gets no Copilot login (#162, PoC 23). Its k
 
 zero-cp decides and hands out; the traffic itself goes from the sandbox to the part (model proxy, tool gateway) under an egress rule, as in PoC 15 and 18, not through zero-cp.
 
-Rules: layers only narrow (operator limits, shared definitions, repository `.zero/policy.yaml`, this file); a wider setting asks for approval as today. `zero up` prints what each agent gets.
+Rules: layers only narrow (operator limits, shared definitions, the workspace's `policy:` block, this file); a wider setting asks for approval as today. `zero up` prints what each agent gets.
 
 ## 3. One choice per job
 

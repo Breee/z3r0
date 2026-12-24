@@ -6,7 +6,7 @@ Start small. One file per project, the same shape as §7/§13.1, a fixed small c
 
 ### File
 
-`.zero/policy.yaml` in the repo:
+The `policy:` block of the workspace in zero's config (`~/.config/zero/config.yaml`, ADR 0082). A repo's own `.zero/policy.yaml` is refused by `zero up`:
 
 ```yaml
 network:
@@ -44,7 +44,7 @@ gitlab.com and the model endpoint are always allowed (zero needs them). Which br
 
 ### Trust
 
-zero reads `.zero/policy.yaml` from the developer's **host checkout**, never from the sandbox. The sandbox copy is ignored, so the agent cannot change its own policy. Agent changes reach the host only when the developer checks out the agent's branch — the developer's decision, like running any other code from it. zero stores the commit SHA (and a dirty flag) in sandbox state.
+zero reads the policy from the developer's **workspace config on the host**, never from the sandbox or from a repo. A repo's `.zero/policy.yaml` is not read, so a branch the agent changes cannot widen anything. zero stores a hash of the policy in sandbox state.
 
 ### Lifecycle
 

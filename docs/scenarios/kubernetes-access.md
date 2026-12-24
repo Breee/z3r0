@@ -64,7 +64,7 @@ Step 4 is the admin's decision "who may hand read access to an agent" (K4). zero
 ### Developer side
 
 ```yaml
-# .zero/policy.yaml
+# policy: block of the workspace config (ADR 0082)
 capabilities: [k8s.resource.read]
 kubernetes:
   - context: dev          # name in the human's kubeconfig
@@ -161,7 +161,7 @@ A capability is a name for a Role that the cluster admin installed. zero never d
 Custom Roles follow the same rule: capability `k8s.<x>.<y>` ↔ Role `zero-k8s-<x>-<y>` (for example CRDs: `k8s.argo.read`).
 
 ```yaml
-# .zero/policy.yaml
+# policy: block of the workspace config (ADR 0082)
 capabilities: [git.read, git.commit, git.push, gitlab.mr.create, ci.run]   # gitlab.mr.create needs ci.run (ADR 0044)
 kubernetes:
   - context: dev                 # name in the human's kubeconfig
@@ -179,7 +179,7 @@ Who decides what:
 | Who | Decides | Where |
 |---|---|---|
 | cluster admin | which capabilities exist and which a team may hand to an agent | Roles `zero-k8s-*`, Role `zero-session` (verb `bind` with the Role names) per namespace |
-| project | which of them a session asks for | `.zero/policy.yaml` in the repo |
+| project | which of them a session asks for | the workspace's `policy:` block (ADR 0082) |
 | human | approves the list | `zero up` prompt |
 | cluster | enforces it | RBAC on the session's ServiceAccount |
 

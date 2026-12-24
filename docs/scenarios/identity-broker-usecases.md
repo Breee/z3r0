@@ -58,7 +58,7 @@ Developer (once per laptop): `sudo zero install --org …` → installs binaries
 
 **Actor:** Dana, team Payments. **Goal:** let an agent implement a ticket in `payments/ledger` and open an MR.
 
-**Preconditions:** laptop enrolled; Dana is Developer in `payments/*`; repo has `.zero/policy.yaml` (allow proxy.golang.org; capabilities git.push, gitlab.mr.create with ci.run (ADR 0044), gitlab.pipeline.read).
+**Preconditions:** laptop enrolled; Dana is Developer in `payments/*`; workspace policy block lists (allow proxy.golang.org; capabilities git.push, gitlab.mr.create with ci.run (ADR 0044), gitlab.pipeline.read).
 
 ### Flow
 
@@ -109,7 +109,7 @@ sequenceDiagram
 |---|---|---|
 | Login | one browser flow gives identity and the GitLab connection in one step; the refresh token never reaches the laptop | ❌ not built; group OAuth app with `openid`+`api` on gitlab.com Free 🟡 untested |
 | Session create | zero-cp, not the CLI, decides capabilities; CLI only proposes (host checkout policy + SHA) | ❌ (today CLI decides) |
-| Policy widening | if `.zero/policy.yaml` asks more than last approved for this repo → Dana confirms in CLI; beyond team maximum → denied, needs policy-repo MR | ❌ (#78) |
+| Policy widening | if the workspace `policy:` block asks more than last approved → Dana confirms in CLI; beyond team maximum → denied, needs policy-repo MR | ❌ (#78) |
 | Bind | zero-cp needs the sandbox's SPIFFE ID; today one SPIRE entry per sandbox must be created after sandbox create ✅ (PoC 08) — who creates it centrally? see F2 |
 | Grant | supervisor → zero-cp with JWT-SVID, `token_grant` profile ✅ (PoC 09 with test token) |
 | Mint | GitLab fine-grained child from OAuth access token ✅ (today via glab); from a stored refresh token ❌ untested |

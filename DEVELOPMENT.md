@@ -53,7 +53,7 @@ Rule of thumb: the sandbox runtime is reached through `internal/sandbox/openshel
 | system user and runtimes | `/var/lib/zero/user`, `/var/lib/zero/runtimes` | `sudo zero install` |
 | identity marker and CA | `/var/lib/zero/identity/on`, `/var/lib/zero/identity/` | `sudo zero install --identity` |
 | per-sandbox gate log | `<state>/gate.log` (JSON lines) | zero-cp |
-| policy of a workspace | `.zero/policy.yaml` in the workspace directory (read from the host, never from the sandbox) | user, reviewed in git |
+| policy of a workspace | the `policy:` block of the workspace in `~/.config/zero/config.yaml` (read from the host, never from the sandbox; ADR 0082) | user |
 
 Per-sandbox state files you will meet: `ssh.conf` (how to reach the sandbox), `gateway` (the sandbox's gateway), `port`, `gate.key` (URL key of the push gate), `gate.log`, `caps` (capabilities granted), `forge`, `forge.path`, `forge.secret`, `forge.grant` and other `forge.*` (GitLab access, ADR 0020 and 0070), `models.*` (AI model access), `identity.id` (identity, ADR 0068), `policy.yaml`, `policy.sha`, `policy.approved` (approved policy), `lock`.
 
@@ -180,7 +180,7 @@ These rules come from bugs we hit. Follow them.
 - **G5 — the sandbox never sees a real secret.** A value that is a credential goes to the gate, a provider credential or the model proxy, never into a file, environment variable or log line inside the sandbox. Logs name the token's ID or path, never its value.
 - **G6 — fail closed.** On an error in a gate, policy or identity check, refuse. Do not fall back to the stored credential silently. The identity-off path is the only documented fallback (ADR 0070).
 - **G7 — errors name the fix.** Every error and `doctor` FAIL line says the command that fixes it, e.g. `run: sudo zero install --identity`.
-- **G8 — the host decides the policy.** `.zero/policy.yaml` is read from the host workspace, never from the sandbox. A change to it needs approval (`zero up --approve`).
+- **G8 — the host decides the policy.** The workspace's `policy:` block is read from the host config, never from the sandbox or a repo (ADR 0082). A change to it needs approval (`zero up --approve`).
 - **G9 — no workarounds.** If something upstream (OpenShell, glab, gh, podman, GitLab) blocks you, stop and record it (section 7.4). Do not relax a check, add a retry that hides the error, or disable a policy to get through.
 - **G10 — no dead code, no TODO left in a merged change.** Track the open point in an issue and name it in a comment.
 
@@ -313,7 +313,7 @@ When an upstream component (OpenShell, podman, glab, gh, GitLab, opencode) block
 - **gate** — the push gate in zero-cp: the only way work leaves the sandbox.
 - **zero-cp** — the zero service (control plane) of the login user.
 - **identity part** — the opt-in SPIRE-based identity layer (ADR 0068).
-- **policy** — `.zero/policy.yaml` in the workspace: filesystem, network, capabilities.
+- **policy** — the `policy:` block of a workspace in zero's config: network, capabilities, tools (ADR 0082).
 - **PoC** — a numbered proof in `pocs/` that shows a research claim before code relies on it.
 - **caveat (C-number)** — a known upstream or design limit in `ai-docs/caveats.md`.
 - **attack path (P-number)** — a documented way for the agent to cause damage, in `docs/attack-paths.md`.
