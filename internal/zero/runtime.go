@@ -32,16 +32,16 @@ func installedGateways() []string {
 	return out
 }
 
-// chooseRuntime picks the runtime of a workspace. A sandbox that exists keeps
-// the runtime recorded in its state; a flag or config cannot move it. A new
-// sandbox takes the flag, else the config, else podman when it is installed,
-// else the first installed runtime.
+// chooseRuntime picks the sandbox backend of a workspace. A sandbox that exists
+// keeps the backend recorded in its state; a flag or config cannot move it. A
+// new sandbox takes the flag, else the config, else podman when it is installed,
+// else the first installed container backend. vm is never a default.
 func chooseRuntime(name, flag, configured, recorded string, installed []string) (string, error) {
 	installed = slices.DeleteFunc(slices.Clone(installed), func(rt string) bool {
 		return !slices.Contains(core.Runtimes, rt)
 	})
 	if len(installed) == 0 {
-		return "", fmt.Errorf("no container tool is set up; run: sudo zero install, or use a MicroVM with: zero up --vm")
+		return "", fmt.Errorf("no container tool is set up; run: sudo zero install, or use a MicroVM with: zero up --sandbox-backend vm")
 	}
 	want := flag
 	if want == "" {
@@ -49,18 +49,22 @@ func chooseRuntime(name, flag, configured, recorded string, installed []string) 
 	}
 	if recorded != "" {
 		if want != "" && want != recorded {
-			return "", fmt.Errorf("workspace %s runs on %s; zero rm first to change the runtime", name, recorded)
+			return "", fmt.Errorf("workspace %s runs on %s; zero rm first to change the sandbox backend", name, recorded)
 		}
 		want = recorded
 	}
 	if want == "" {
+		containers := slices.DeleteFunc(slices.Clone(installed), func(rt string) bool { return rt == "vm" })
+		if len(containers) == 0 {
+			return "", fmt.Errorf("no container tool is set up; run: sudo zero install, or use a MicroVM with: zero up --sandbox-backend vm")
+		}
 		want = core.DefaultRuntime
-		if !slices.Contains(installed, want) {
-			want = installed[0]
+		if !slices.Contains(containers, want) {
+			want = containers[0]
 		}
 	}
 	if !slices.Contains(installed, want) {
-		return "", fmt.Errorf("runtime %s is not set up; run: sudo zero install --%s", want, want)
+		return "", fmt.Errorf("sandbox backend %s is not set up; run: sudo zero install --%s", want, want)
 	}
 	return want, nil
 }

@@ -20,7 +20,7 @@ Rules that do not change: agent never sees real secrets; the only exit for work 
 ```yaml
 workspaces:
   team:
-    runtime: docker-rootless
+    sandbox_backend: docker-rootless
     directories:
       - /home/bree/src/api
       - /home/bree/src/web
@@ -32,7 +32,7 @@ workspaces:
 
 Runtime state stays per workspace: `~/.local/state/zero/<ID>/` (port, forge token id, policy sha, lock, `runtime`, `gateway`). Sandbox name `<ID>`. The ID is `z-` and 12 hex digits, made once and recorded in the name-to-ID mapping `~/.local/state/zero/workspaces.yaml` before anything else; a workspace made before IDs keeps `zero-<name>` (ADR 0077). The user's output shows the workspace name, not the ID.
 
-`runtime` (ADR 0061) is written when the sandbox is created. A flag at the first `zero up`, then `runtime:` in the config, then podman when installed, else the first installed runtime decides it. An existing sandbox keeps its runtime until `zero rm`. Each runtime has its own gateway, named in the `gateway` state file; state without `runtime` or `gateway` files uses the configured gateway, or `openshell` when none is configured. With no `/var/lib/zero/runtimes` file nothing is set up and `zero up` asks for `sudo zero install`. `zero ls` shows the tool in the `TOOL` column.
+`runtime` (ADR 0061) is written when the sandbox is created. A flag at the first `zero up`, then `sandbox_backend:` in the config (ADR 0061, amended), then podman when installed, else the first installed runtime decides it. An existing sandbox keeps its runtime until `zero rm`. Each runtime has its own gateway, named in the `gateway` state file; state without `runtime` or `gateway` files uses the configured gateway, or `openshell` when none is configured. With no `/var/lib/zero/runtimes` file nothing is set up and `zero up` asks for `sudo zero install`. `zero ls` shows the tool in the `TOOL` column.
 
 `tools` (optional, built in #132, ADR 0043) lists the GitLab MCP tools of a workspace:
 
@@ -56,7 +56,7 @@ Without `tools` nothing changes for the workspace. A name without an entry in ze
     skills: [~/zero/skills/go-review]
 ```
 
-`zero up` copies them next to the input directories (`/tmp/zero-input/.zero/instructions/<file>`, `/tmp/zero-input/.zero/skills/<name>/`, read-only mount, same size limit, same conditions: input root from `zero install`, not with `--vm`) and writes the sandbox's opencode user config (`~/.config/opencode/opencode.json`, fields `instructions` and `skills`). zero records the checksum of what it wrote; a file there that zero did not write is left alone with a note. A missing path, a skill directory without `SKILL.md` or two entries with the same base name fail when the config is read. Removed entries are removed from the sandbox at the next `zero up`. Limit: only opencode is told.
+`zero up` copies them next to the input directories (`/tmp/zero-input/.zero/instructions/<file>`, `/tmp/zero-input/.zero/skills/<name>/`, read-only mount, same size limit, same conditions: input root from `zero install`, not with the `vm` backend) and writes the sandbox's opencode user config (`~/.config/opencode/opencode.json`, fields `instructions` and `skills`). zero records the checksum of what it wrote; a file there that zero did not write is left alone with a note. A missing path, a skill directory without `SKILL.md` or two entries with the same base name fail when the config is read. Removed entries are removed from the sandbox at the next `zero up`. Limit: only opencode is told.
 
 Names: free text chosen by the user, unique, at most 100 characters, no control characters, no space at either end, not starting with `-` (ADR 0077). `zero workspace rename OLD NEW` keeps the ID. It also recovers a rename made by hand: OLD is the mapped name zero still knows and NEW is the new name in the config. Directory paths stored as resolved absolute paths (symlinks resolved).
 
@@ -98,7 +98,7 @@ zero ls                          all workspaces + live status + orphans
 leftover: access 29481100 zero-old@io/0123456789abcdef/5e1f… (recorded nowhere on this machine; zero does not touch it, it expires on 2026-12-18)
 ```
 
-Built in #79, columns and leftover lines changed in #145. TOOL is the container tool the sandbox uses, empty for a MicroVM sandbox and for a workspace with no sandbox yet and no `runtime:` in its config (#180). STATUS is `running`, `paused`, `none` or `unknown` (a state dir exists but its sandbox service cannot list sandboxes). ACCESS is the GitLab sign-in and the time left (`none`: no access; `no answer`: GitLab did not answer). RULES is `ok`, or `changed` when the rules in the directories differ from the ones the sandbox runs with (the next `zero up` applies them), `-` when no rules are recorded. One `leftover:` line per thing without a workspace, with the command that removes it (`zero workspace rm NAME` accepts the old mapped name or the `z-*`/`zero-*` ID): an access with this machine's name that zero recorded nowhere here (left to expire, ADR 0076), `stopped mint` (the next `zero up` revokes it), or `no workspace` when its sandbox is still there, a `z-*` or `zero-*` sandbox, a state directory or an input copy. `zero ls` only lists; `zero-cp` revokes access it recorded whose sandbox is gone. With a glab login that has administrator rights, `zero ls` also prints a `warning:` line recommending Admin Mode (ADR 0076). A multi-line legend goes to stderr, one line per column.
+Built in #79, columns and leftover lines changed in #145. TOOL is the container tool the sandbox uses, empty for a MicroVM sandbox and for a workspace with no sandbox yet and no `sandbox_backend:` in its config (#180). STATUS is `running`, `paused`, `none` or `unknown` (a state dir exists but its sandbox service cannot list sandboxes). ACCESS is the GitLab sign-in and the time left (`none`: no access; `no answer`: GitLab did not answer). RULES is `ok`, or `changed` when the rules in the directories differ from the ones the sandbox runs with (the next `zero up` applies them), `-` when no rules are recorded. One `leftover:` line per thing without a workspace, with the command that removes it (`zero workspace rm NAME` accepts the old mapped name or the `z-*`/`zero-*` ID): an access with this machine's name that zero recorded nowhere here (left to expire, ADR 0076), `stopped mint` (the next `zero up` revokes it), or `no workspace` when its sandbox is still there, a `z-*` or `zero-*` sandbox, a state directory or an input copy. `zero ls` only lists; `zero-cp` revokes access it recorded whose sandbox is gone. With a glab login that has administrator rights, `zero ls` also prints a `warning:` line recommending Admin Mode (ADR 0076). A multi-line legend goes to stderr, one line per column.
 
 ## 5. Examples
 

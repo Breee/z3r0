@@ -157,7 +157,7 @@ Limits:
 
 - Only opencode is told about them. Other tools in the sandbox find the files under `/tmp/zero-input/.zero/` and nothing more.
 - A skill is offered to the model only if its `SKILL.md` has a `description`.
-- They count toward the input size limit (`zero up --max-input`), need the directory that `zero install` creates, and do not work with `--vm`.
+- They count toward the input size limit (`zero up --max-input`), need the directory that `zero install` creates, and do not work with the MicroVM backend (`vm`).
 - zero does not touch a repository's own `opencode.json`. opencode combines the lists of both.
 - A link is followed: the file or directory it points to is copied under the link's name.
 - If the sandbox already has an opencode user config that zero did not write, zero leaves it alone and says so.

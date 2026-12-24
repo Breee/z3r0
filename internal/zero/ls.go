@@ -124,7 +124,7 @@ func loadOverview() (*overview, error) {
 		gw := openshell.GatewayName(readState(dir, "gateway"))
 		runtime := readState(dir, "runtime")
 		if runtime == "" {
-			runtime = c.Workspaces[n].Runtime
+			runtime = c.Workspaces[n].SandboxBackend
 		}
 		if isVM(gw) {
 			runtime = "" // a MicroVM sandbox has no container runtime

@@ -20,15 +20,15 @@ func TestLoadRuntime(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("workspaces:\n  api:\n    directories: [/tmp/api]\n    runtime: docker-rootless\n")
+	write("workspaces:\n  api:\n    directories: [/tmp/api]\n    sandbox_backend: docker-rootless\n")
 	c, err := Load()
-	if err != nil || c.Workspaces["api"].Runtime != "docker-rootless" {
-		t.Fatalf("valid runtime: %v, %v", c, err)
+	if err != nil || c.Workspaces["api"].SandboxBackend != "docker-rootless" {
+		t.Fatalf("valid sandbox_backend: %v, %v", c, err)
 	}
-	write("workspaces:\n  api:\n    directories: [/tmp/api]\n    runtime: gvisor\n")
+	write("workspaces:\n  api:\n    directories: [/tmp/api]\n    sandbox_backend: gvisor\n")
 	_, err = Load()
 	if err == nil || !strings.Contains(err.Error(), "workspace api") || !strings.Contains(err.Error(), "podman, docker-rootless, docker") {
-		t.Fatalf("invalid runtime: %v", err)
+		t.Fatalf("invalid sandbox_backend: %v", err)
 	}
 }
 
@@ -83,12 +83,12 @@ func TestDropins(t *testing.T) {
 	}
 
 	reset()
-	put("api.yaml", "directories: [/tmp/api]\nruntime: docker-rootless\n")
+	put("api.yaml", "directories: [/tmp/api]\nsandbox_backend: docker-rootless\n")
 	c, err := Load()
 	if err != nil {
 		t.Fatalf("valid drop-in: %v", err)
 	}
-	if w := c.Workspaces["api"]; w == nil || w.Runtime != "docker-rootless" || w.Directories[0] != "/tmp/api" {
+	if w := c.Workspaces["api"]; w == nil || w.SandboxBackend != "docker-rootless" || w.Directories[0] != "/tmp/api" {
 		t.Fatalf("drop-in workspace: %+v", w)
 	}
 	if c.Workspaces["inline"] == nil {
@@ -129,14 +129,14 @@ func TestSaveKeepsComments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Workspaces["api"].Runtime = "docker-rootless"
+	c.Workspaces["api"].SandboxBackend = "docker-rootless"
 	c.Workspaces["web"] = &Workspace{Directories: []string{"/tmp/web"}}
 	if err := c.Save(); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(Path())
 	out := string(b)
-	for _, want := range []string{"# mine: keep this line", "# the api repo", "runtime: docker-rootless", "# created by zero", "web:"} {
+	for _, want := range []string{"# mine: keep this line", "# the api repo", "sandbox_backend: docker-rootless", "# created by zero", "web:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("saved config lacks %q:\n%s", want, out)
 		}

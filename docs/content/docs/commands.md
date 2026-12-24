@@ -31,7 +31,7 @@ Every command that acts on a workspace prints it as its first line, for example 
 | `zero up --approve` | accept wider rules without asking |
 | `zero up --max-input MiB` | size limit for input directories (default 100) |
 | `zero up --podman \| --docker-rootless \| --docker` | container tool for a new sandbox |
-| `zero up --vm` | new sandbox as a MicroVM instead of a container |
+| `zero up --sandbox-backend podman \| docker-rootless \| docker \| vm` | backend for a new workspace; `vm` is a MicroVM. Same as `sandbox_backend:` in the workspace |
 | `zero status` | sandbox, access, rules and port forward |
 | `zero down` | stop the sandbox and revoke its access; files stay |
 | `zero rm [-y]` | delete the sandbox; lists unpushed work first unless `-y` |
