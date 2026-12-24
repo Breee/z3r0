@@ -11,21 +11,33 @@ Install zero and one sandbox provider. Other providers are on [Sandbox providers
 | Tool | Why |
 |---|---|
 | Linux on x86_64 with systemd | runs the sandboxes |
-| `go` 1.27 and `make` | builds zero |
-| `podman` | runs the sandbox containers |
+| `go` 1.27 and `make` | builds zero. Not in a fresh Ubuntu: install Go 1.27 from [go.dev/dl](https://go.dev/dl/) (the distro packages are older) |
+| `podman`, with `uidmap` | runs the sandbox containers; `uidmap` provides `newuidmap` and `newgidmap` |
+| `uniget` | installs OpenShell, podman and uidmap below. Not in a fresh Ubuntu: see [uniget](https://github.com/uniget-org/cli) |
 | OpenShell 0.1.12 or newer | runs the sandboxes |
 | `glab`, signed in to GitLab | mints the agent's short-lived GitLab token |
 | `opencode`, signed in to GitHub Copilot | gives the agent its model |
 
-Install OpenShell with uniget:
+On a fresh Ubuntu 24.04 VM, nothing above is installed yet. Install `uniget`
+first, then the tools with it:
 
 ```sh
 sudo uniget update
 sudo uniget install openshell
+sudo uniget install podman uidmap
 openshell --version && openshell-gateway --version
+podman --version
 ```
 
-Both must print the same version.
+Both OpenShell commands must print the same version.
+
+`zero install` sets the setuid bit on `newuidmap` and `newgidmap` itself, since
+rootless podman needs it and some installers drop it (ADR 0042). It also turns
+on lingering for the service user and starts its podman socket. You do not
+need to do these by hand.
+
+Ubuntu 24.04 sets `kernel.apparmor_restrict_unprivileged_userns=1` by default. zero's rootless podman
+service still works with it, as the install shows; no sysctl change is needed.
 
 ## Sign in
 
@@ -54,10 +66,10 @@ git clone https://github.com/Breee/z3r0 && cd z3r0
 make build
 ```
 
-Copy the binary to a directory on your `PATH`, then set up the computer (asks for your password):
+Copy both binaries (`zero` and its helper `zero-cp`) to a directory on your `PATH`, then set up the computer (asks for your password):
 
 ```sh
-sudo install -m 0755 bin/zero /usr/local/bin/zero
+sudo install -m 0755 bin/zero bin/zero-cp /usr/local/bin/
 sudo zero install
 ```
 
