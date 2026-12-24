@@ -3,7 +3,7 @@
 # Existing cluster only: ax and kubectl are configured for its AX installation.
 set -eu
 cd "$(dirname "$0")"
-CONTEXT=${CONTEXT:-kind-stack}
+CONTEXT=${CONTEXT:?set CONTEXT to your kube context}
 NAMESPACE=${NAMESPACE:-ax-system}
 DIR=$(mktemp -d)
 FORWARD=
