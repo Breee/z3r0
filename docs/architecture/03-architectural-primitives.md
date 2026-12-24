@@ -37,7 +37,7 @@ Depending on the required isolation level, OpenShell may use:
 
 - rootless **Podman** for normal developer workstations;
 - the **MicroVM** driver for stronger isolation;
-- the **Kubernetes** driver for remote/shared agent execution;
+- the **Kubernetes** driver for remote/shared agent execution; (target, not built)
 - Docker where appropriate for local development or evaluation.
 
 Outside OpenShell, native security boundaries remain authoritative:
@@ -46,8 +46,8 @@ Outside OpenShell, native security boundaries remain authoritative:
 - Kubernetes RBAC and admission;
 - Cilium / NetworkPolicy;
 - Kyverno or native CEL admission policy;
-- Tetragon runtime policy;
-- OpenBao or another credential authority;
+- Tetragon runtime policy; (target, not built)
+- OpenBao or another credential authority; (target, not built)
 - LiteLLM MCP/tool/model policy.
 
 ### Evidence

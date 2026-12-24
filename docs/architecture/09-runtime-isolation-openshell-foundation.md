@@ -78,7 +78,7 @@ policy decision
 
 For MicroVM sandboxes, prefer OpenShell's VM networking model where workload traffic is forced through the supervisor rather than relying on a normal guest NIC.
 
-### 9.5 Container build/run
+### 9.5 Container build/run (target, not built)
 
 The agent never receives the developer's normal Docker socket. [Z-BUILD-1]
 
@@ -120,7 +120,7 @@ isolated test network
 
 Do not expose agent-started test services on the developer host unless explicitly required.
 
-### 9.7 Dependency access
+### 9.7 Dependency access (target, not built)
 
 Dependency access is a distinct capability class. Enterprise profiles should prefer approved internal infrastructure:
 

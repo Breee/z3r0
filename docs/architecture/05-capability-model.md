@@ -2,7 +2,7 @@
 
 Capabilities are semantic operations with resource constraints.
 
-### 5.1 Filesystem
+### 5.1 Filesystem (target, not built)
 
 ```text
 fs.read
@@ -26,7 +26,7 @@ filesystem:
     - ~/.config/**
 ```
 
-### 5.2 Process execution
+### 5.2 Process execution (target, not built)
 
 ```text
 process.exec
@@ -36,7 +36,7 @@ For simple CLIs, arguments may be restricted.
 
 For general shells/interpreters such as `bash`, `sh`, `python`, or `node`, assume they provide arbitrary code execution **inside the sandbox**. Do not attempt to infer perfect security from shell command parsing.
 
-### 5.3 Network
+### 5.3 Network (only network.allow hosts are built: internal/policy/policy.go:17-22; rest target, not built)
 
 ```text
 network.connect
@@ -51,7 +51,7 @@ scheme + host + port
 
 Default should be deny-by-default for sandboxed execution.
 
-### 5.4 Git
+### 5.4 Git (only git.read, git.commit, git.push are built: internal/policy/policy.go:23-25; rest target, not built)
 
 ```text
 git.read
@@ -67,7 +67,7 @@ Resource scope:
 repository + branch/ref
 ```
 
-### 5.5 GitLab
+### 5.5 GitLab (only gitlab.* in internal/policy/policy.go:23-25 and internal/core/forge.go:58-62 built; rest target, not built)
 
 ```text
 gitlab.issue.read
@@ -135,7 +135,7 @@ kubernetes:
 
 Open: cluster-scoped reads (nodes, namespaces, CRDs) need a ClusterRole; whether an agent may hold a capability its human does not hold (PF2).
 
-### 5.7 Containers
+### 5.7 Containers (target, not built)
 
 ```text
 container.image.pull
@@ -153,7 +153,7 @@ Do **not** model this as:
 docker = true
 ```
 
-### 5.8 LLM / MCP / A2A
+### 5.8 LLM / MCP / A2A (MCP proxy built in internal/zero/mcpproxy.go; A2A and rest target, not built)
 
 ```text
 model.invoke

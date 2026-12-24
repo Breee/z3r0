@@ -7,13 +7,13 @@ Z3R0 treats agents like developers/operators, assumes they can be corrupted by u
 OpenShell supplies the hardened sandbox, network/provider mediation and runtime policy foundation. Z3R0 adds the enterprise workflow semantics that are intentionally outside a generic sandbox runtime:
 
 - mandatory human accountability;
-- logical sessions and sender-constrained security epochs;
+- logical sessions and sender-constrained security epochs; (target, not built)
 - workspace = set of repositories;
 - semantic Git/GitLab/Kubernetes/container capabilities;
 - human approval and one-shot out-of-scope grants;
 - Organization Context and risk escalation;
 - production diagnostics without production mutation;
-- Phantom Proxy sanitization semantics;
+- Phantom Proxy sanitization semantics; (target, not built)
 - signed agent commit provenance;
 - cross-system audit/revocation;
 - opinionated DevOps/GitOps delivery rules.

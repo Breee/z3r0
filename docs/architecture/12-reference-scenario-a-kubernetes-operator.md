@@ -73,7 +73,7 @@ kubectl
   ↓
 authorized credential helper
   ↓
-OpenBao / short-lived cluster identity
+OpenBao / short-lived cluster identity (target, not built)
   ↓
 Kubernetes API
   ↓
