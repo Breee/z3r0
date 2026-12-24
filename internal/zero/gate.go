@@ -111,7 +111,6 @@ type gateSession struct {
 	repos                 []string // /<group/project>.git of every workspace repo
 	ciRun                 bool     // capability ci.run: pipelines start on push
 	fetch                 bool     // the gate holds the forge token: it serves fetch too (ADR 0070)
-	mrCreate              bool     // capability gitlab.mr.create: merge_request.* push options pass
 }
 
 // gateLookup finds the sandbox owning key by scanning the state dirs, so a
@@ -141,7 +140,7 @@ func gateLookup(key string) *gateSession {
 		}
 		caps := strings.Fields(read("caps"))
 		return &gateSession{filepath.Base(dir), dir, "https://" + f.Host(), repos,
-			slices.Contains(caps, core.CapCIRun), false, slices.Contains(caps, core.CapMRCreate)}
+			slices.Contains(caps, core.CapCIRun), false}
 	}
 	return nil
 }
@@ -303,7 +302,7 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil && hasOpts {
 			if opts, err = gate.ReadOptions(br); err == nil {
-				err = gate.CheckOptions(opts, gs.mrCreate && gs.ciRun)
+				err = gate.CheckOptions(opts)
 			}
 		}
 		sent.touch = func() { rc.SetReadDeadline(time.Now().Add(pushIdle)) }
