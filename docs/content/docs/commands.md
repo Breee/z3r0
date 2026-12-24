@@ -5,20 +5,21 @@ description: Every zero command and its exit codes.
 ---
 
 ```
-zero [-c WORKSPACE] COMMAND [OPTIONS]
+zero [-w NAME] COMMAND [OPTIONS]
 zero COMMAND --help
 ```
 
 ## Which workspace a command uses
 
-The first match wins:
+Name the workspace with `-w NAME`. It always wins and zero never asks.
 
-1. `-c NAME` or `--context NAME`
-2. the `ZERO_CONTEXT` variable
-3. the only workspace that contains the current directory
-4. the workspace remembered for this directory's repository
+Without `-w`:
 
-If several workspaces match and none is remembered, zero asks at a terminal. Without a terminal, use `-c NAME`.
+- a directory that belongs to workspaces asks at a terminal which one to use, for this command only; nothing is remembered. A single match still asks.
+- without a terminal (scripts, agents) zero stops and names `-w NAME`.
+- outside any workspace directory zero stops and names `-w NAME`.
+
+`zero workspace list` shows the workspaces and their directories.
 
 Every command that acts on a workspace prints it as its first line, for example `workspace: app (flag)`.
 
@@ -47,7 +48,7 @@ Every command that acts on a workspace prints it as its first line, for example 
 | `zero copilot [ARG...]` | `up`, then the Copilot CLI in the first repository |
 | `zero claude [ARG...]` | `up`, then Claude Code in the first repository. Needs a workspace with the AI model service |
 
-Arguments after `copilot` and `claude` go to the tool, so put the workspace first: `zero -c app copilot -p "fix the test"`.
+Arguments after `copilot` and `claude` go to the tool, so put the workspace first: `zero -w app copilot -p "fix the test"`.
 
 The model is set by the workspace's `model:` entry. Without one, opencode uses its own default.
 
