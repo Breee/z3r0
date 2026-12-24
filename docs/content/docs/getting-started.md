@@ -13,6 +13,23 @@ flowchart LR
     push --> review[you fetch, review, open the MR]
 ```
 
+## 0. Set up the host
+
+Install zero's dependencies and wire the host first. [Setup](../setup/) lists the steps; the one-command path is:
+
+```sh
+git clone https://github.com/Breee/z3r0 && cd z3r0
+scripts/setup.sh
+```
+
+Custom OpenShell paths go in `/etc/zero/setup.yaml`; see [Setup](../setup/#custom-paths-etczerosetupyaml). To update OpenShell on a running host, stop each running sandbox first, then:
+
+```sh
+zero -w NAME down
+sudo uniget update openshell
+sudo zero install
+```
+
 ## 1. Start the sandbox
 
 Go to a Git repository that has a GitLab `origin`. Create a workspace for it, then start the sandbox:
