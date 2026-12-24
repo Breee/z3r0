@@ -2,6 +2,17 @@
 
 zero runs a coding agent in a sandbox on your machine. The agent works on a copy of your repositories with short-lived GitLab access for those projects. Its only way out is `git push` to `zero/<workspace>`, through a gate that zero runs.
 
+**Quick start** (Linux, after [install](https://breee.github.io/z3r0/docs/install/)):
+
+```sh
+cd ~/repos/app
+zero workspace new app    # workspace "app" with this directory
+zero -w app up            # start the sandbox
+zero -w app opencode      # the agent, in this terminal
+```
+
+`zero help` lists every command. `zero COMMAND --help` shows its options.
+
 **Documentation:** https://breee.github.io/z3r0/
 
 - [Getting started](https://breee.github.io/z3r0/docs/getting-started/): requirements, install, first workspace
