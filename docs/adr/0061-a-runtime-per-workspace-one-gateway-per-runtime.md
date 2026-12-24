@@ -86,3 +86,5 @@ The user approved this on 2026-12-24. It amends points 1, 3 and 4 above and keep
    backend. It is not a flag and is not changed by this amendment.
 5. `zero install --vm` is unchanged: it sets up the MicroVM service (ADR 0081).
    Only the choice of backend per workspace moves to `sandbox_backend`.
+
+Implemented in #288 (merged in 22a7cd7): `sandbox_backend:` in `internal/workspace/config.go` (a `runtime:` key is refused), `vm` in `core.Runtimes` (`internal/core/runtime.go`), `--sandbox-backend` in `cmd/zero/cli.go`. Docs for the setting and the flag: commit 9e8937a. `zero up --vm` is not accepted (`cmd/zero/cli.go` has no such flag on `up`).

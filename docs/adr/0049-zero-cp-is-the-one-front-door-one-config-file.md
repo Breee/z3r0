@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (Superseded by ADR 0082 for policy source)
 date: 2026-11-26
 deciders: bree
 requirements: [Z-INV-1, Z-INV-2, Z-INV-3, Z-INV-4, Z-INV-6]
