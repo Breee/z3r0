@@ -57,10 +57,7 @@ type Parts struct {
 }
 
 type Config struct {
-	// Current is accepted only so an old config still loads. It is never used
-	// and Save drops it; a directory's own choice replaced it (ADR 0080).
-	Current string `yaml:"current,omitempty"`
-	Parts   Parts  `yaml:"parts,omitempty"`
+	Parts Parts `yaml:"parts,omitempty"`
 	// Providers are the model providers behind the model proxy.
 	Providers []string `yaml:"providers,omitempty"`
 	// ProviderKeys names, per provider that takes a key, the command that
@@ -175,7 +172,6 @@ func (c *Config) loadDropins() error {
 }
 
 func (c *Config) Save() error {
-	c.Current = ""
 	b, err := c.encode()
 	if err != nil {
 		return err
@@ -224,8 +220,6 @@ func (c *Config) encode() ([]byte, error) {
 	if err := mergeWorkspaces(root, ws); err != nil {
 		return nil, err
 	}
-	// Key current was accepted for old configs only and is never written.
-	deleteKey(root, "current")
 	return yaml.Marshal(&doc)
 }
 
@@ -316,15 +310,6 @@ func mergeMapping(old, fresh *yaml.Node) {
 	}
 	for i := 0; i+1 < len(fresh.Content); i += 2 {
 		setKey(old, fresh.Content[i].Value, fresh.Content[i+1])
-	}
-}
-
-func deleteKey(m *yaml.Node, key string) {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			m.Content = append(m.Content[:i], m.Content[i+2:]...)
-			return
-		}
 	}
 }
 

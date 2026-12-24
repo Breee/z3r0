@@ -244,8 +244,8 @@ func TestWorkspaceIDAndRename(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, _ = loadConfig()
-	if c.Workspaces[long] != nil || c.Workspaces["apps"] == nil || c.Current != "" {
-		t.Fatalf("config after rename: %v legacy current %q", c.Workspaces, c.Current)
+	if c.Workspaces[long] != nil || c.Workspaces["apps"] == nil {
+		t.Fatalf("config after rename: %v", c.Workspaces)
 	}
 	if r := sandboxOf(c, "apps"); r.Name != s.Name || r.read("forge.id") != "5" {
 		t.Fatalf("rename lost the ID or state: %q %q", r.Name, r.read("forge.id"))
