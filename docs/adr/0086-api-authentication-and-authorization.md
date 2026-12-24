@@ -5,13 +5,13 @@ deciders: bree
 requirements: [Z-INV-1, Z-INV-4, Z-OS-3]
 ---
 
-# 0085 — the API authenticates principals and authorizes per workspace with roles
+# 0086 — the API authenticates principals and authorizes per workspace with roles
 
-Refines ADR 0084 (trust boundary, `bearerAuth`) and extends ADR 0075/0076 (zero touches only the tokens it minted) to the API. Supersedes nothing.
+Refines ADR 0085 (trust boundary, `bearerAuth`) and extends ADR 0075/0076 (zero touches only the tokens it minted) to the API. Supersedes nothing.
 
 ## Context
 
-ADR 0084 declares a bearer scheme and leaves the k8s credential model open. The API will serve a web UI, the CLI, CI jobs, and workloads in the cluster. Each has a different identity source. The model must hold on Kubernetes without a rewrite, and local mode must stay simple.
+ADR 0085 declares a bearer scheme and leaves the k8s credential model open. The API will serve a web UI, the CLI, CI jobs, and workloads in the cluster. Each has a different identity source. The model must hold on Kubernetes without a rewrite, and local mode must stay simple.
 
 Current practice that this ADR follows:
 
@@ -56,7 +56,7 @@ Rules:
   - `policy:approve` (x-draft; see 4)
   The scope list is in `components/securitySchemes/oauth2Pkce/flows/authorizationCode/scopes`.
 - The IdP sets the scopes the client may ask for. zero checks the scope and then the role. A scope alone does not grant access to a workspace.
-- `/health` is unauthenticated for probes (ADR 0084).
+- `/health` is unauthenticated for probes (ADR 0085).
 
 ### 3. RBAC: roles per workspace
 
@@ -108,4 +108,4 @@ Open:
 
 1. Is a workspace owner a single human or a group from the IdP? (Affects who can rotate keys when a person leaves.)
 2. Does zero require PAR (RFC 9126) from the IdP, or accept plain PKCE only?
-3. Which IdP claims map to a principal (`sub` only, or `sub` + `iss` as the key)? Matches the ADR 0084 open question 4.
+3. Which IdP claims map to a principal (`sub` only, or `sub` + `iss` as the key)? Matches the ADR 0085 open question 4.
