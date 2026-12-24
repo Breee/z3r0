@@ -1007,38 +1007,7 @@ func b2(t *testing.T, root string) string {
 	return d
 }
 
-func TestDriverProblem(t *testing.T) {
-	for _, c := range []struct {
-		rt, drv, want string
-	}{
-		{"podman", "podman", ""},
-		{"podman", "docker", "compute driver docker, want podman; run: sudo zero install --podman"},
-		{"docker-rootless", "docker", ""},
-		{"docker-rootless", "podman", "compute driver podman, want docker; run: sudo zero install --docker-rootless"},
-		{"docker", "docker", ""},
-		{"docker", "vm", "compute driver vm, want docker; run: sudo zero install --docker"},
-		{"vm", "vm", ""},
-		{"vm", "podman", "compute driver podman, want vm; run: sudo zero install --vm"},
-	} {
-		if got := driverProblem(c.rt, c.drv); got != c.want {
-			t.Errorf("driverProblem(%q, %q) = %q, want %q", c.rt, c.drv, got, c.want)
-		}
-	}
-}
-
 func TestDoctorLines(t *testing.T) {
-	for remote, want := range map[string]string{
-		"":                                "has no origin",
-		"/srv/git/x.git":                  "is not on GitLab",
-		"git@github.com:Breee/z3r0.git\n": "github.com:Breee/z3r0.git is not on GitLab",
-		"https://git.example.org/a/b.git": "glab auth login --hostname git.example.org",
-		"\x1b[2Jgit@github.com:a/b.git":   "",
-	} {
-		got := noForgeHere(remote)
-		if !strings.Contains(got, want) || strings.ContainsRune(got, 0x1b) || !strings.Contains(got, "cannot push") {
-			t.Errorf("noForgeHere(%q) = %q", remote, got)
-		}
-	}
 	export := `[{"integrationID":"github-copilot","active":true,"value":{"type":"oauth","access":"tok"}}]`
 	if copilotToken([]byte(export)) != "tok" || copilotToken([]byte(`[]`)) != "" || copilotToken([]byte(`x`)) != "" {
 		t.Error("copilotToken")

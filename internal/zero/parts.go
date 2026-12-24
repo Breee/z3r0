@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/doctor"
 	"github.com/Breee/z3r0/internal/forge/gitlab"
 	"github.com/Breee/z3r0/internal/model/litellm"
 	"github.com/Breee/z3r0/internal/sandbox/openshell"
@@ -88,7 +89,7 @@ func partGitLab(c *workspace.Config) (bool, string) {
 			}
 			for _, dir := range w.Directories {
 				origin, _ := core.Sh("git", "-C", dir, "remote", "get-url", "origin")
-				if host, _, ok := gitlab.ParseRemote(strings.TrimSpace(origin)); ok && !slices.Contains(notGitlab, host) {
+				if host, _, ok := gitlab.ParseRemote(strings.TrimSpace(origin)); ok && !slices.Contains(doctor.NotGitlab, host) {
 					hosts[host] = true
 				}
 			}
