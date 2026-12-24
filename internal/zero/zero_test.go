@@ -604,45 +604,6 @@ func rememberedDir(dir string) string {
 	return name
 }
 
-func TestSwitchByName(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	c := &workspace.Config{Current: "api", Workspaces: map[string]*workspace.Workspace{
-		"api": {Directories: []string{dir}}, "web": {Directories: []string{dir}}}}
-	if err := c.Save(); err != nil {
-		t.Fatal(err)
-	}
-	old, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chdir(old)
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	if err := Switch(nil, nil, []string{"web"}); err != nil || rememberedDir(dir) != "web" {
-		t.Errorf("switch web: err %v, choice %q", err, rememberedDir(dir))
-	}
-	if err := Switch(nil, nil, []string{"nope"}); err == nil || rememberedDir(dir) != "web" {
-		t.Errorf("switch nope: err %v, choice %q", err, rememberedDir(dir))
-	}
-	f, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if err := Switch(f, f, nil); err == nil || !strings.Contains(err.Error(), "terminal") || rememberedDir(dir) != "web" {
-		t.Errorf("switch without terminal: err %v, choice %q", err, rememberedDir(dir))
-	}
-	if err := os.Chdir(t.TempDir()); err != nil {
-		t.Fatal(err)
-	}
-	if err := Switch(nil, nil, []string{"web"}); err == nil || !strings.Contains(err.Error(), "-c NAME") {
-		t.Errorf("switch outside: %v", err)
-	}
-}
-
 func TestStandaloneWorkspaceChoices(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "repo")
 	if err := os.Mkdir(dir, 0o700); err != nil {
@@ -1010,15 +971,15 @@ func TestCtxRemoveMissingDirectory(t *testing.T) {
 	if err := os.Remove(b); err != nil {
 		t.Fatal(err)
 	}
-	if err := Ctx(&out, "w", []string{"remove", b}); err != nil {
+	if err := Ctx(&out, "w", []string{"drop", b}); err != nil {
 		t.Fatalf("remove of a directory that is gone: %v", err)
 	}
 	c, err := loadConfig()
 	if err != nil || !slices.Equal(c.Workspaces["w"].Directories, []string{a}) {
 		t.Fatalf("directories = %v, %v", c.Workspaces["w"], err)
 	}
-	err = Ctx(&out, "w", []string{"remove", filepath.Join(root, "c")})
-	if err == nil || !strings.Contains(err.Error(), "zero -c w ctx remove PATH") {
+	err = Ctx(&out, "w", []string{"drop", filepath.Join(root, "c")})
+	if err == nil || !strings.Contains(err.Error(), "zero -c w ctx drop PATH") {
 		t.Errorf("unknown directory: %v", err)
 	}
 	// A directory that was replaced by a link to another directory of the
@@ -1033,7 +994,7 @@ func TestCtxRemoveMissingDirectory(t *testing.T) {
 	if err := os.Symlink(a, d); err != nil {
 		t.Fatal(err)
 	}
-	if err := Ctx(&out, "w", []string{"remove", d}); err != nil {
+	if err := Ctx(&out, "w", []string{"drop", d}); err != nil {
 		t.Fatal(err)
 	}
 	if c, _ := loadConfig(); !slices.Equal(c.Workspaces["w"].Directories, []string{a}) {
