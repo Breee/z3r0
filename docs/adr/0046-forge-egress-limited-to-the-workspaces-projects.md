@@ -6,6 +6,8 @@ requirements: [Z-INV-1, Z-INV-2, Z-INV-5]
 ---
 # 0046 — The sandbox reaches the forge host for the workspace's projects only
 
+> Superseded by ADR 0082 for policy source: the workspace config holds the policy, not `.zero/policy.yaml`.
+
 ## Context
 
 The token profile allowed git, curl, glab and opencode to reach all of the GitLab host (C35, #52). The token itself is limited to the workspace's projects, but the sandbox could read every public project on the host and could send a token of an attacker to any project, snippet, GraphQL or MCP call on it. That is a way out for data (P02 on the forge host) and a way in for planted text (P26). OpenShell 0.1.8 matches method, path and query, not headers, so a foreign token cannot be told from ours.
