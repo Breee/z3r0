@@ -13,6 +13,17 @@ zero -w app opencode      # the agent, in this terminal
 
 `zero help` lists every command. `zero COMMAND --help` shows its options.
 
+## What works today
+
+- **Install:** `make build`, then `sudo install -m 0755 bin/zero /usr/local/bin/zero`, then `sudo zero install` ([install guide](docs/content/docs/install.md)).
+- **Workspaces:** `zero workspace new NAME [PATH...]`, `zero workspace list`, and `-w NAME` to pick one (`zero -w app status`).
+- **Sandbox backends:** `--podman`, `--docker-rootless`, `--docker`, or `--sandbox-backend vm` on `zero up` for a new sandbox.
+- **Not yet:**
+  - GitLab merge-request gate: #230 (one branch per MR), #189 (`gitlab.mr.create` and `ci.run`)
+  - MCP policy: #297 (zero-owned MCP servers per workspace), #178
+  - Identity: #179 (identity provider for zero)
+  - Kubernetes API: #133 (evaluation of Warden for Kubernetes access, still open)
+
 **Documentation:** https://breee.github.io/z3r0/
 
 - [Getting started](https://breee.github.io/z3r0/docs/getting-started/): requirements, install, first workspace
