@@ -20,8 +20,11 @@ import (
 
 type Workspace struct {
 	Directories []string `yaml:"directories"`
-	// Tools are the forge MCP tools of the workspace: "default" or tool
-	// names. Empty means none (ADR 0043).
+	// Policy is everything the workspace may do: capabilities, egress hosts
+	// and forge tools. It is the only source of permissions (ADR 0082).
+	Policy Policy `yaml:"policy,omitempty"`
+	// Tools is the old place of the forge tools. It is refused, with the
+	// name of the new key (ADR 0082).
 	Tools []string `yaml:"tools,omitempty"`
 	// Instructions are files and Skills are directories holding a SKILL.md; both
 	// are copied read-only into the sandbox (ADR 0049).
@@ -35,6 +38,17 @@ type Workspace struct {
 	// Runtime is the sandbox runtime chosen at the first up; empty means the
 	// default (ADR 0061).
 	Runtime string `yaml:"runtime,omitempty"`
+}
+
+// Policy is the permission set of one workspace (ADR 0082). Capabilities are
+// what the agent may do; Network.Allow are the extra egress hosts; Tools are
+// the forge MCP tools: "default" or tool names. Empty means none.
+type Policy struct {
+	Capabilities []string `yaml:"capabilities,omitempty"`
+	Network      struct {
+		Allow []string `yaml:"allow,omitempty"`
+	} `yaml:"network,omitempty"`
+	Tools []string `yaml:"tools,omitempty"`
 }
 
 // Parts are the opt-in services next to the sandbox (ADR 0049).

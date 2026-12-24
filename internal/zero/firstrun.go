@@ -4,9 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/policy"
@@ -21,8 +19,8 @@ func (s *Sandbox) firstRun() error {
 	if s.Approve || !core.IsTerminal(os.Stdin) || !core.IsTerminal(os.Stderr) {
 		return nil
 	}
-	dirs, found, names := policy.FirstRunPlan(s.repos())
-	if len(dirs) == 0 {
+	needed, found, names := policy.FirstRunPlan(s.repos(), s.workspacePolicy())
+	if !needed {
 		return nil
 	}
 	chosen := slices.Clone(names)
@@ -50,20 +48,12 @@ func (s *Sandbox) firstRun() error {
 	groups = append(groups, huh.NewGroup(huh.NewMultiSelect[string]().
 		Title(policy.CapsTitle).Description(policy.CapsText).
 		Options(opts...).Height(2*len(opts)+4).Value(&caps).Validate(policy.CheckChosenCaps)))
-	fmt.Fprintf(os.Stderr, "first run: zero asks what the agent may read and do in: %s (the answers are saved in .zero/policy.yaml)\n", strings.Join(dirs, ", "))
+	fmt.Fprintf(os.Stderr, "first run: zero asks what the agent may read and do in workspace %s (the answers are saved in its policy: block in the workspace config)\n", s.Workspace)
 	if err := huh.NewForm(groups...).WithOutput(os.Stderr).Run(); err != nil {
 		return firstRunEnd(err)
 	}
-	files, shown, err := policy.FirstRunFiles(s.repos(), dirs, found, chosen, caps)
-	if err != nil {
-		return err
-	}
-	for _, top := range dirs {
-		fmt.Fprintf(os.Stderr, "\n%s:\n%s", filepath.Join(top, ".zero", "policy.yaml"), files[top])
-	}
-	if len(s.repos()) > 1 {
-		fmt.Fprintf(os.Stderr, "\nthe rules for all directories together:\n%s", policy.Render(shown))
-	}
+	shown := policy.FirstRunPolicy(found, chosen, caps)
+	fmt.Fprintf(os.Stderr, "\nworkspace %s, policy:\n%s", s.Workspace, policy.Render(shown))
 	ok := true
 	if err := huh.NewForm(huh.NewGroup(huh.NewConfirm().
 		Title("Write and use these rules?").
@@ -74,7 +64,7 @@ func (s *Sandbox) firstRun() error {
 	if !ok {
 		return nil
 	}
-	if err := policy.WriteFirstRun(dirs, files); err != nil {
+	if err := policy.WriteFirstRun(s.Workspace, shown); err != nil {
 		return err
 	}
 	s.shown = shown

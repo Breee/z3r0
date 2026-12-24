@@ -6,5 +6,5 @@ description: Sandboxes for coding agents. The agent works on your repositories a
 llmsDescription: |
   zero runs a coding agent (opencode) in an OpenShell sandbox on a Linux host. The agent gets a copy of the
   repositories of a workspace and a short-lived GitLab token for these projects. Its only way out is git push
-  to the branch zero/<workspace> through a push gate. Policy: .zero/policy.yaml, read on the host.
+  to the branch zero/<workspace> through a push gate. Policy: the workspace's policy in zero's config, read on the host.
 ---

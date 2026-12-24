@@ -15,23 +15,17 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// loadPolicy reads .zero/policy.yaml from the host directories, never from the
-// sandbox, so the agent cannot change its own policy. Missing file → default.
-// Several directories give the union: the token has one permission set for all
-// projects. Any error refuses; there is no fallback to something broader.
+// loadPolicy returns the workspace's policy: capabilities and network.allow
+// from the workspace config, never from the sandbox or a repo file, so the
+// agent cannot change its own policy. Any error refuses; there is no fallback
+// to something broader.
 func (s *Sandbox) loadPolicy() (*policy.Policy, error) {
-	var ps []*policy.Policy
-	// Input directories are no policy source (spec §6).
-	for _, top := range s.repos() {
-		p, err := policy.LoadDir(top)
-		if err != nil {
-			return nil, err
-		}
-		ps = append(ps, p)
+	if err := checkNoRepoPolicy(s.repos()); err != nil {
+		return nil, err
 	}
-	u := policy.Union(ps...)
+	u := policy.FromWorkspace(s.Caps, s.Allow)
 	if slices.Contains(u.Capabilities, core.CapMRCreate) && !slices.Contains(u.Capabilities, core.CapCIRun) {
-		return nil, fmt.Errorf(".zero/policy.yaml: %s needs %s: a merge request opened by the agent starts a pipeline; add %s or take %s out", core.CapMRCreate, core.CapCIRun, core.CapCIRun, core.CapMRCreate)
+		return nil, fmt.Errorf("policy.capabilities: %s needs %s: a merge request opened by the agent starts a pipeline; add %s or take %s out", core.CapMRCreate, core.CapCIRun, core.CapCIRun, core.CapMRCreate)
 	}
 	if f, _, err := s.dirForge(); err != nil {
 		return nil, err
@@ -43,17 +37,25 @@ func (s *Sandbox) loadPolicy() (*policy.Policy, error) {
 	return u, nil
 }
 
+// checkNoRepoPolicy refuses while a directory still has .zero/policy.yaml: the
+// workspace config is the only policy source (ADR 0082), so a repo file would
+// be silently ignored.
+func checkNoRepoPolicy(dirs []string) error {
+	for _, top := range dirs {
+		if _, err := os.Stat(filepath.Join(top, ".zero", "policy.yaml")); err == nil {
+			return fmt.Errorf("%s has .zero/policy.yaml, which zero no longer reads: move its capabilities and network.allow into the workspace's policy: block (ADR 0082) and delete the file", top)
+		}
+	}
+	return nil
+}
+
 // recordPolicy stores which policy the sandbox was created with: one line
 // per directory, "<HEAD sha> [dirty]"; further directories add their name.
 func (s *Sandbox) recordPolicy() error {
 	var lines []string
 	for i, top := range s.repos() {
 		sha, _ := core.Sh("git", "-C", top, "rev-parse", "HEAD")
-		dirty, _ := core.Sh("git", "-C", top, "status", "--porcelain", "--", ".zero/policy.yaml")
 		v := strings.TrimSpace(sha)
-		if strings.TrimSpace(dirty) != "" {
-			v += " dirty"
-		}
 		if i > 0 {
 			v += " " + filepath.Base(top)
 		}
@@ -92,7 +94,7 @@ func projectPolicy(hosts []string) map[string]any {
 // out of network.allow is no longer reachable.
 func (s *Sandbox) syncProjectPolicy(p *policy.Policy) error {
 	if err := s.rt().SetRule(s.Name, projectRule, projectPolicy(p.Network.Allow)); err != nil {
-		return fmt.Errorf("apply .zero/policy.yaml: %w", err)
+		return fmt.Errorf("apply the workspace policy: %w", err)
 	}
 	return nil
 }
@@ -102,7 +104,7 @@ func (s *Sandbox) applyProjectPolicy(p *policy.Policy) error {
 		return nil
 	}
 	if err := s.rt().AllowEgress(s.Name, projectRule, projectBinary, "read-only", p.Network.Allow); err != nil {
-		return fmt.Errorf("apply .zero/policy.yaml: %w", err)
+		return fmt.Errorf("apply the workspace policy: %w", err)
 	}
 	return nil
 }

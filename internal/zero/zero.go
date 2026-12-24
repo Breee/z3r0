@@ -40,6 +40,8 @@ type Sandbox struct {
 	WantRuntime  string
 	Directories  []string // host directories of the workspace
 	Tools        []string // forge MCP tools of the workspace, "default" expanded
+	Caps         []string // policy.capabilities of the workspace
+	Allow        []string // policy.network.allow of the workspace
 	Instructions []string // instruction files on the host, absolute
 	Skills       []string // skill directories on the host, absolute
 	// Models the agents may use through the model proxy; empty: no proxy.
@@ -240,3 +242,11 @@ func probeServe(port int) error {
 
 // devImage is built and cosign-signed by .github/workflows/dev-image.yml (ADR 0028).
 const devImage = "ghcr.io/breee/z3r0-dev@sha256:a6d406ae281bd0065f873b77a3521316f0d687df4cde3465298dc3163dfcf1af"
+
+// workspacePolicy is the policy the workspace config holds (ADR 0082).
+func (s *Sandbox) workspacePolicy() policy.Policy {
+	var p policy.Policy
+	p.Capabilities = slices.Clone(s.Caps)
+	p.Network.Allow = slices.Clone(s.Allow)
+	return p
+}
