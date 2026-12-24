@@ -129,4 +129,4 @@ Steps 4 to 6 were built as in the table: the guide explains and hands over inste
 
 **Words.** zero's screens, messages and help say: container tool (not runtime), sandbox service (not gateway), GitLab sign-in (not forge login), access (not token), rules (not policy), AI model service (not model proxy). Config keys, flags and file names keep their names.
 
-**Without the screen.** Every step has a command: `zero doctor`, `zero ctx new`, `zero up --approve`, `zero opencode`. Their output is plain lines.
+**Without the screen.** Every step has a command: `zero doctor`, `zero workspace new`, `zero up --approve`, `zero opencode`. Their output is plain lines.

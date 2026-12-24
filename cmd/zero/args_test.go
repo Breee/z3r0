@@ -98,8 +98,8 @@ func cli(t *testing.T, args ...string) (string, error) {
 
 func TestWrongCommandLineExits2(t *testing.T) {
 	for _, args := range [][]string{
-		{"up", "--nope"}, {"up", "extra"}, {"ctx", "rename", "a"}, {"ctx", "bogus"},
-		{"nonsense"}, {"stop"}, {"switch", "web"}, {"ctx", "use", "web"}, {"run"}, {"up", "--max-input", "0"}, {"up", "--podman", "--docker"},
+		{"up", "--nope"}, {"up", "extra"}, {"workspace", "rename", "a"}, {"workspace", "bogus"},
+		{"nonsense"}, {"stop"}, {"switch", "web"}, {"workspace", "use", "web"}, {"run"}, {"up", "--max-input", "0"}, {"up", "--podman", "--docker"},
 		{"-c"}, {"opencode", "--tui", "--web"}, {"completion", "zsh"},
 	} {
 		_, err := cli(t, args...)
@@ -112,7 +112,7 @@ func TestWrongCommandLineExits2(t *testing.T) {
 
 func TestHelpPerCommand(t *testing.T) {
 	for _, args := range [][]string{
-		{"up", "--help"}, {"help", "up"}, {"ctx", "rename", "--help"}, {"help", "ctx", "rename"},
+		{"up", "--help"}, {"help", "up"}, {"workspace", "rename", "--help"}, {"help", "workspace", "rename"},
 		{"down", "--help"}, {"pause", "--help"}, {"copilot", "--help"},
 	} {
 		out, err := cli(t, args...)

@@ -276,7 +276,7 @@ func Ls(out io.Writer) error {
 		return false
 	}
 	adopt := func(sb string) string {
-		return "; to remove it: zero ctx rm " + leftoverName(sb)
+		return "; to remove it: zero workspace rm " + leftoverName(sb)
 	}
 	var orphans []string
 	// Without the machine id no name can be shown as this machine's; the
@@ -426,7 +426,7 @@ func tokenLeftover(t core.Token, suffix string) (string, bool) {
 	switch {
 	case s.read("forge.id") == t.ID && s.label("forge") == t.Name,
 		s.read("mcp.id") == t.ID && s.label("mcp") == t.Name:
-		return "no workspace); to remove it: zero ctx rm " + leftoverName(sb), true
+		return "no workspace); to remove it: zero workspace rm " + leftoverName(sb), true
 	case s.read("forge.minting") == t.Name:
 		return "stopped mint; the next zero up of " + leftoverName(sb) + " revokes it)", true
 	case suffix != "" && strings.HasPrefix(t.Name, sb+suffix+"/"):

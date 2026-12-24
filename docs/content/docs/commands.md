@@ -56,12 +56,12 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | Command | What it does |
 |---|---|
 | `zero ls` | all workspaces with status, access and rules |
-| `zero ctx` | workspaces with their directories |
-| `zero ctx new NAME [PATH...]` | new workspace with these directories |
-| `zero ctx rename OLD NEW` | rename; the sandbox and access stay |
-| `zero ctx add [PATH...]` | add directories |
-| `zero ctx drop [PATH...]` | take directories out of the workspace |
-| `zero ctx rm [-y] NAME` | delete the workspace and its sandbox |
+| `zero workspace` | workspaces with their directories |
+| `zero workspace new NAME [PATH...]` | new workspace with these directories |
+| `zero workspace rename OLD NEW` | rename; the sandbox and access stay |
+| `zero workspace add [PATH...]` | add directories |
+| `zero workspace drop [PATH...]` | take directories out of the workspace |
+| `zero workspace rm [-y] NAME` | delete the workspace and its sandbox |
 | `zero ui` | read-only page with every workspace and its rules, on `127.0.0.1:18097` |
 
 ## Host

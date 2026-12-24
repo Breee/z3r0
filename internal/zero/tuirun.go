@@ -264,7 +264,7 @@ func (m home) dirKey(k string) (tea.Model, tea.Cmd) {
 
 // dirRemoveArgs is the command that drops dir from the workspace; the files
 // stay where they are.
-func dirRemoveArgs(name, dir string) []string { return []string{"-c", name, "ctx", "drop", dir} }
+func dirRemoveArgs(name, dir string) []string { return []string{"-c", name, "workspace", "drop", dir} }
 
 func (m home) dirLines(w, h int) []string {
 	v := m.dv

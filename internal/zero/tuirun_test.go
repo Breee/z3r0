@@ -120,7 +120,7 @@ func TestDirectories(t *testing.T) {
 	if cmd == nil || x.mode != homeDetail || isQuit(cmd()) {
 		t.Fatal("enter did not add")
 	}
-	if got := (*ran)[0]; !slices.Equal(got[:4], []string{"-c", "developer", "ctx", "add"}) || len(got) != 5 {
+	if got := (*ran)[0]; !slices.Equal(got[:4], []string{"-c", "developer", "workspace", "add"}) || len(got) != 5 {
 		t.Errorf("add ran %v", got)
 	}
 
@@ -145,7 +145,7 @@ func TestDirectories(t *testing.T) {
 	if y.mode != homeDetail || cmd == nil || isQuit(cmd()) {
 		t.Fatal("Remove did not run")
 	}
-	if !slices.Equal((*ran)[0], []string{"-c", "developer", "ctx", "drop", dirs[1]}) {
+	if !slices.Equal((*ran)[0], []string{"-c", "developer", "workspace", "drop", dirs[1]}) {
 		t.Errorf("remove ran %v", *ran)
 	}
 }

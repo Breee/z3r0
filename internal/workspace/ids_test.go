@@ -68,7 +68,7 @@ func TestEnsureIDs(t *testing.T) {
 	names = []string{"old", "renamed"}
 	_, _, err = Ensure("renamed", names, false)
 	var r *Renamed
-	if !errors.As(err, &r) || r.New[0] != "renamed" || r.Gone[0] != "new one" || !strings.Contains(err.Error(), "zero ctx rename OLD") {
+	if !errors.As(err, &r) || r.New[0] != "renamed" || r.Gone[0] != "new one" || !strings.Contains(err.Error(), "zero workspace rename OLD") {
 		t.Fatalf("renamed by hand: %v", err)
 	}
 	if ids, _ := IDs(); ids["renamed"] != "" {

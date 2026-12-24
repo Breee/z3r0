@@ -174,7 +174,7 @@ func RememberDirectory(dir, name string) error {
 type Renamed struct{ New, Gone []string }
 
 func (r *Renamed) Error() string {
-	return fmt.Sprintf("workspace %s is new in %s while %s left it with its sandbox state; zero does not guess: if it was renamed, zero ctx rename OLD %s; else remove the old one first: zero ctx rm OLD", quoteJoin(r.New), Path(), quoteJoin(r.Gone), quoteJoin(r.New))
+	return fmt.Sprintf("workspace %s is new in %s while %s left it with its sandbox state; zero does not guess: if it was renamed, zero workspace rename OLD %s; else remove the old one first: zero workspace rm OLD", quoteJoin(r.New), Path(), quoteJoin(r.Gone), quoteJoin(r.New))
 }
 
 func quoteJoin(s []string) string {
