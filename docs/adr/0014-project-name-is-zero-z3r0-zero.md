@@ -5,7 +5,7 @@ deciders: bree
 requirements: []
 ---
 
-# 14. Project name is `zero` (z3r0 = zero
+# 14. Project name is `zero` (z3r0 = zero)
 
 ## Context and Problem Statement
 
