@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/forge/gitlab"
+	"github.com/Breee/z3r0/internal/model/litellm"
 )
 
 // Tool path through the model proxy (ADR 0055, PoC 27): a workspace with
@@ -15,6 +17,27 @@ import (
 // entry points at the forge's MCP endpoint and carries a token of its own,
 // minted for the tools only; the token lives in the proxy's environment,
 // never in the sandbox. The sandbox's proxy key names the entry and the tools.
+
+// mcpProvider is the first core.ToolProvider: the workspace's tools through
+// the model proxy's MCP entry (Grant syncs the token, Revoke removes it).
+type mcpProvider struct{ s *Sandbox }
+
+func (m mcpProvider) Name() string { return "litellm" }
+
+// Grant makes the workspace's tool token match its tool list. Without the
+// proxy path the tools are revoked and no server is returned.
+func (m mcpProvider) Grant(ws string) (core.ToolAccess, error) {
+	if err := m.s.syncMCP(); err != nil {
+		return core.ToolAccess{}, err
+	}
+	if !m.s.proxyTools() {
+		return core.ToolAccess{}, nil
+	}
+	return core.ToolAccess{Servers: []core.ToolServer{{Name: litellm.MCPName(ws), URL: m.s.read("mcp.url")}}}, nil
+}
+
+// Revoke removes the workspace's tool token.
+func (m mcpProvider) Revoke(ws string) error { return m.s.revokeMCP() }
 
 // proxyTools says whether the workspace's tools go through the model proxy.
 func (s *Sandbox) proxyTools() bool { return len(s.Models) > 0 && len(s.Tools) > 0 }

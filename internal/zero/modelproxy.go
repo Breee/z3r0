@@ -36,8 +36,9 @@ func (s *Sandbox) revokeModelKey() error {
 // key, the egress rule, the key in opencode's service. It returns the models
 // for the opencode config. Without models it takes the path away.
 func (s *Sandbox) syncModels(out io.Writer, providers []string) ([]core.Model, error) {
+	var tools core.ToolProvider = mcpProvider{s}
 	if len(s.Models) == 0 {
-		if err := s.revokeMCP(); err != nil {
+		if err := tools.Revoke(s.Name); err != nil {
 			return nil, err
 		}
 		if s.read("models.key") == "" && s.read("models.provider") == "" {
@@ -55,7 +56,7 @@ func (s *Sandbox) syncModels(out io.Writer, providers []string) ([]core.Model, e
 		_, err := s.ssh("opencode service unset env " + litellm.KeyEnv + " && opencode service restart")
 		return nil, err
 	}
-	if err := s.syncMCP(); err != nil {
+	if _, err := tools.Grant(s.Name); err != nil {
 		return nil, err
 	}
 	lap("  tool token")
