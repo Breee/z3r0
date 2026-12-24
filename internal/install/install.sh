@@ -610,7 +610,7 @@ if [ -n "$EXE" ] && [ "$EXE" != /usr/local/bin/zero ]; then
   install -m 755 "$EXE" /usr/local/bin/zero
   install -m 755 "$(dirname "$EXE")/zero-cp" /usr/local/bin/zero-cp
 fi
-[ -x /usr/local/bin/zero-cp ] || { echo "zero install: /usr/local/bin/zero-cp missing; rebuild it: make install" >&2; exit 1; }
+[ -x /usr/local/bin/zero-cp ] || { echo "zero install: /usr/local/bin/zero-cp missing; copy it from the build: sudo install -m 0755 bin/zero-cp /usr/local/bin/zero-cp, then run: sudo zero install" >&2; exit 1; }
 LUID=$(id -u "$LU")
 sudo -u "$LU" mkdir -p "$LH/.config/systemd/user"
 sudo -u "$LU" tee "$LH/.config/systemd/user/zero-cp.service" >/dev/null <<UNIT

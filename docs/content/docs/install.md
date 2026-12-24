@@ -36,9 +36,8 @@ rootless podman needs it and some installers drop it (ADR 0042). It also turns
 on lingering for the service user and starts its podman socket. You do not
 need to do these by hand.
 
-Rootless podman needs the unprivileged user namespace sysctl enabled. Ubuntu 24.04
-enables it by default; check with `sysctl kernel.apparmor_restrict_unprivileged_userns`
-(it must print `0`, or the install's podman service cannot start).
+Ubuntu 24.04 sets `kernel.apparmor_restrict_unprivileged_userns=1` by default. zero's rootless podman
+service still works with it, as the install shows; no sysctl change is needed.
 
 ## Sign in
 
@@ -67,10 +66,10 @@ git clone https://github.com/Breee/z3r0 && cd z3r0
 make build
 ```
 
-Copy the binary to a directory on your `PATH`, then set up the computer (asks for your password):
+Copy both binaries (`zero` and its helper `zero-cp`) to a directory on your `PATH`, then set up the computer (asks for your password):
 
 ```sh
-sudo install -m 0755 bin/zero /usr/local/bin/zero
+sudo install -m 0755 bin/zero bin/zero-cp /usr/local/bin/
 sudo zero install
 ```
 
