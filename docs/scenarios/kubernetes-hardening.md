@@ -190,7 +190,7 @@ spec:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
       ports: [{protocol: UDP, port: 53}]
     - to:
-        - ipBlock: {cidr: 10.20.2.15/32}      # the qa database, nothing else
+        - ipBlock: {cidr: 192.0.2.15/32}      # the qa database, nothing else
       ports: [{protocol: TCP, port: 5432}]
 ```
 

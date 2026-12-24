@@ -9,7 +9,7 @@ Expected: all builders `absent`; `unshare: Operation not permitted`, exit 1; `Ca
 ## Step 2: ko build in E1 (namespace-free, daemon-free)
 ```
 openshell sandbox create --name f18-test --from localhost/z3r0-dev:latest --policy pocs/06-sandbox-build/policy-registry.yaml --detach
-openshell sandbox upload f18-test /home/bree/go/bin/ko /tmp/ko --no-git-ignore
+openshell sandbox upload f18-test ~/go/bin/ko /tmp/ko --no-git-ignore
 openshell sandbox exec f18-test -- sh -c 'mkdir -p /tmp/komain && cd /tmp/komain && printf "module example.com/komain\n\ngo 1.25\n" > go.mod && printf "package main\n\nfunc main() { println(\"hi\") }\n" > main.go && chmod +x /tmp/ko && KO_DOCKER_REPO=registry.invalid/unused PATH=/usr/local/go/bin:$PATH HOME=/go /tmp/ko build --bare --sbom=none --tarball /tmp/komain.tar ./...'
 ```
 Expected: `Saved /tmp/komain.tar`; then publish error `dial tcp … connect: permission denied` on registry.invalid (exit 1 — image cannot leave the sandbox; artifact already on disk). Host check:

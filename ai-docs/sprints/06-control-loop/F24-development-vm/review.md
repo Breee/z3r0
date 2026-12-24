@@ -10,7 +10,7 @@ scripts/dev-vm create zero-doc-test
 scripts/dev-vm ssh zero-doc-test 'test -x /home/ubuntu/zero-src/scripts/dev-vm && test -f /home/ubuntu/zero-src/docs/development-vm.md && test -f /home/ubuntu/zero-src/ai-docs/handover-2026-12-19.md'
 scripts/dev-vm list
 scripts/dev-vm delete zero-doc-test
-kubectl --context kind-stack -n vms get vm,vmi,pod
+kubectl --context <kube-context> -n vms get vm,vmi,pod
 ```
 
 Expected: checks print nothing; create waits for SSH and copies the current tree; remote files exist; list shows the running VM; delete succeeds; the final command prints `No resources found in vms namespace.`
