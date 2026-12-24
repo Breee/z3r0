@@ -29,11 +29,11 @@ Use existing controls first:
 - Kubernetes RBAC and admission;
 - native Kubernetes policy and/or Kyverno where appropriate;
 - Cilium for network policy and egress enforcement;
-- Tetragon for runtime visibility/enforcement;
+- Tetragon for runtime visibility/enforcement; (target, not built)
 - SPIFFE/SPIRE for workload identity;
-- OpenBao for short-lived credentials;
+- OpenBao for short-lived credentials; (target, not built)
 - rootless containers / microVMs for execution isolation;
-- OpenTelemetry, SIEM, and Langfuse for evidence.
+- OpenTelemetry, SIEM, and Langfuse for evidence. (target, not built)
 
 Z3R0 adds controls only where agent-specific risks create gaps: runtime corruption, credential mediation, constrained agent sessions, egress restriction, capability scoping, trace correlation, and revocation.
 

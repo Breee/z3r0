@@ -27,10 +27,10 @@ Z3R0 should reuse existing cloud-native enforcement rather than duplicate it:
 |---|---|
 | May this agent request a Kubernetes operation? | Z3R0 capability policy |
 | May this identity call this Kubernetes API? | Kubernetes RBAC |
-| Is the requested object/configuration safe? | ValidatingAdmissionPolicy and/or Kyverno |
-| May this workload reach this network destination? | Cilium / Kubernetes network policy |
-| Is the workload/process exhibiting forbidden runtime behavior? | Tetragon / runtime security |
-| May a credential be issued/used for this target? | Z3R0 Phantom Proxy + OpenBao |
+| Is the requested object/configuration safe? | ValidatingAdmissionPolicy and/or Kyverno (target, not built) |
+| May this workload reach this network destination? | Cilium / Kubernetes network policy (target, not built) |
+| Is the workload/process exhibiting forbidden runtime behavior? | Tetragon / runtime security (target, not built) |
+| May a credential be issued/used for this target? | Z3R0 Phantom Proxy + OpenBao (target, not built) |
 
 Native Kubernetes policy should be preferred for straightforward admission rules. Kyverno is optional where richer policy, image verification, attestation, reporting, or policy-management capabilities are useful.
 

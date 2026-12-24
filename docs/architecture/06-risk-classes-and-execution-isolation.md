@@ -19,9 +19,9 @@ Risk class and sandbox strength remain separate dimensions, but the implementati
 | Level | OpenShell runtime | Typical use |
 |---|---|---|
 | **E1 — Rootless container sandbox** | Podman driver | normal interactive developer work on trusted first-party repositories |
-| **E2 — Hardened container/build sandbox** | Podman/OpenShell with stricter filesystem/network/resource policy and isolated build runtime | local container build/run and integration testing |
+| **E2 — Hardened container/build sandbox** | Podman/OpenShell with stricter filesystem/network/resource policy and isolated build runtime | local container build/run and integration testing (target, not built) |
 | **E3 — VM sandbox** | OpenShell MicroVM driver | untrusted repositories, hostile build scripts, third-party code, stronger endpoint isolation |
-| **E4 — Cluster sandbox** | OpenShell Kubernetes driver | remote/shared/fleet agents and centrally managed execution |
+| **E4 — Cluster sandbox** | OpenShell Kubernetes driver | remote/shared/fleet agents and centrally managed execution (target, not built) |
 
 Examples:
 

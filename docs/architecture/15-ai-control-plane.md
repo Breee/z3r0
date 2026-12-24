@@ -9,7 +9,7 @@ Responsibilities:
 - model allow-lists;
 - budgets/rate limits;
 - MCP routing;
-- A2A routing;
+- A2A routing; (target, not built)
 - tool visibility/permission;
 - tool trust classification/guardrails;
 - downstream signed identity where supported;
@@ -25,7 +25,7 @@ However:
 
 Every sensitive action must still be enforced at the actual runtime/credential/target boundary.
 
-`agentgateway` remains optional for cluster-internal east-west traffic where mTLS, Gateway API integration, CEL-style policy, or inference routing justify a separate network-layer gateway.
+`agentgateway` remains optional for cluster-internal east-west traffic where mTLS, Gateway API integration, CEL-style policy, or inference routing justify a separate network-layer gateway. (target, not built)
 
 ---
 

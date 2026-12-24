@@ -37,7 +37,7 @@ Laptop
 
 A human may, for example, have interactive production access according to corporate policy while the agent remains production read-only. The human's ambient credentials must not automatically become available to the agent.
 
-### 11.3 OpenCode integration
+### 11.3 OpenCode integration (target, not built: no Z3R0 OpenCode plugin in repo)
 
 OpenCode is a natural integration point through a Z3R0 plugin plus a custom model/provider endpoint.
 
@@ -60,7 +60,7 @@ OpenCode
 
 The plugin is integration/UX, **not** the security boundary. Tool and shell execution remain constrained by the external Z3R0 runtime.
 
-### 11.4 VS Code integration
+### 11.4 VS Code integration (target, not built)
 
 For VS Code coding agents/extensions that support a custom or OpenAI-compatible model endpoint:
 
@@ -102,13 +102,13 @@ IDE / OpenCode / coding agent
                 ├── process/seccomp boundary
                 ├── supervisor network policy
                 ├── provider credential substitution
-                ├── Z3R0 Phantom middleware
+                ├── Z3R0 Phantom middleware (target, not built)
                 └── Podman or MicroVM compute
 ```
 
 OpenShell should host ordinary developer tools rather than Z3R0 replacing them with proprietary commands. `git`, `glab`, `kubectl`, `go`, Docker-compatible CLIs, and other standard tools remain usable through constrained credentials and runtime boundaries.
 
-### 11.6 Automatic profile derivation
+### 11.6 Automatic profile derivation (target, not built)
 
 Routine sessions should not require the developer to manually approve a long permission questionnaire. Z3R0 should derive most capabilities from context and corporate policy.
 
@@ -140,7 +140,7 @@ Result:
 
 Routine operations should be silent. Frequent confirmation dialogs for edit/test/build/push-feature-branch workflows would train users to bypass the system.
 
-### 11.7 Offline/degraded mode
+### 11.7 Offline/degraded mode (target, not built)
 
 A cached, signed local policy may continue to permit local operations such as:
 
