@@ -27,15 +27,13 @@ Work in the workspace
   run PROMPT  up, then one prompt
   status      sandbox, access, rules and port forward
   logs        agent log of the sandbox; -f follows it
-  stop        end the port forward; the sandbox keeps running
   down        stop the sandbox and revoke its access; files stay
   rm          delete the sandbox, after listing work not pushed
 
 Workspaces
   ls          all workspaces with status, access and rules; leftovers
   ui          web page: workspaces, what each agent may reach, decisions
-  switch      remember a workspace for this directory: switch NAME, or choose
-  ctx         workspaces and their directories: list, new, add, remove, rename, rm
+  workspace   workspaces and their directories: list, new, add, drop, rename, rm
 
 This machine
   install     set up this computer (sudo)
@@ -49,7 +47,7 @@ Examples
   cd ~/repos/app && zero opencode
   zero -c app status
 
-Workspace: -c, else ZERO_CONTEXT, else this directory's remembered choice.
+Workspace: -c, else ZERO_CONTEXT, else the one workspace of this directory (asked when several).
 Exit codes: 0 done, 1 failed, 2 wrong command or option (nothing ran).
 `
 

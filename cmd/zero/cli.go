@@ -107,8 +107,6 @@ func newRoot() *cobra.Command {
 		}),
 		&cobra.Command{Use: "status", Short: "sandbox, access, rules and port forward", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("status", given(c, a...)) }},
-		&cobra.Command{Use: "stop", Short: "end the port forward; the sandbox keeps running", Args: cobra.NoArgs,
-			RunE: func(c *cobra.Command, a []string) error { return execute("stop", given(c, a...)) }},
 		withFlags(&cobra.Command{Use: "logs", Short: "agent log of the sandbox", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("logs", given(c, a...)) }},
 			func(c *cobra.Command) { c.Flags().BoolP("follow", "f", false, "keep printing new lines") }),
@@ -121,10 +119,7 @@ func newRoot() *cobra.Command {
 			RunE: func(c *cobra.Command, a []string) error { return execute("ls", given(c, a...)) }},
 		&cobra.Command{Use: "ui", Short: "web page: workspaces, what each agent may reach, decisions", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("ui", given(c, a...)) }},
-		&cobra.Command{Use: "switch [NAME]", Short: "remember a workspace for this directory; without NAME choose", Args: cobra.MaximumNArgs(1),
-			ValidArgsFunction: workspaceNames,
-			RunE:              func(c *cobra.Command, a []string) error { return execute("switch", given(c, a...)) }},
-		ctxCommand(),
+		workspaceCommand(),
 		withFlags(&cobra.Command{Use: "install", Short: "set up this computer (sudo)", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("install", given(c, a...)) }},
 			func(c *cobra.Command) {
@@ -191,36 +186,36 @@ func rawCommand(name, names, short string, args cobra.PositionalArgs) *cobra.Com
 	}
 }
 
-func ctxCommand() *cobra.Command {
+func workspaceCommand() *cobra.Command {
 	c := &cobra.Command{
-		Use: "ctx", Short: "workspaces and their directories: list, new, add, remove, rename, rm",
+		Use: "workspace", Short: "workspaces and their directories: list, new, add, drop, rename, rm",
 		Args: func(_ *cobra.Command, a []string) error {
 			if len(a) > 0 {
-				return usageError(fmt.Sprintf("zero ctx: unknown subcommand %q; see: zero ctx --help", a[0]))
+				return usageError(fmt.Sprintf("zero workspace: unknown subcommand %q; see: zero workspace --help", a[0]))
 			}
 			return nil
 		},
-		RunE: func(c *cobra.Command, a []string) error { return execute("ctx", given(c, a...)) },
+		RunE: func(c *cobra.Command, a []string) error { return execute("workspace", given(c, a...)) },
 	}
 	c.Flags().Bool("prompt", false, "the workspace for the shell prompt")
-	rm := ctxSub("rm", "rm NAME", "delete workspace NAME and its sandbox", cobra.ExactArgs(1), workspaceNames)
+	rm := workspaceSub("rm", "rm NAME", "delete workspace NAME and its sandbox", cobra.ExactArgs(1), workspaceNames)
 	rm.Flags().BoolP("y", "y", false, "do not ask")
 	c.AddCommand(
-		ctxSub("list", "list", "list the workspaces; * remembered, + of this directory", cobra.NoArgs, nil),
-		ctxSub("new", "new NAME [PATH...]", "new workspace NAME with the directories PATH (default: here)", cobra.MinimumNArgs(1), nil),
-		ctxSub("add", "add [PATH...]", "add directories to the workspace (default: here)", cobra.ArbitraryArgs, nil),
-		ctxSub("remove", "remove [PATH...]", "take directories out of the workspace (default: here)", cobra.ArbitraryArgs, nil),
-		ctxSub("rename", "rename OLD NEW", "rename a workspace; its sandbox and access stay", cobra.ExactArgs(2), workspaceNames),
+		workspaceSub("list", "list", "list the workspaces; * remembered, + of this directory", cobra.NoArgs, nil),
+		workspaceSub("new", "new NAME [PATH...]", "new workspace NAME with the directories PATH (default: here)", cobra.MinimumNArgs(1), nil),
+		workspaceSub("add", "add [PATH...]", "add directories to the workspace (default: here)", cobra.ArbitraryArgs, nil),
+		workspaceSub("drop", "drop [PATH...]", "take directories out of the workspace (default: here)", cobra.ArbitraryArgs, nil),
+		workspaceSub("rename", "rename OLD NEW", "rename a workspace; its sandbox and access stay", cobra.ExactArgs(2), workspaceNames),
 		rm,
 	)
 	return c
 }
 
-func ctxSub(name, use, short string, args cobra.PositionalArgs, complete func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective)) *cobra.Command {
+func workspaceSub(name, use, short string, args cobra.PositionalArgs, complete func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective)) *cobra.Command {
 	return &cobra.Command{
 		Use: use, Short: short, Args: args, ValidArgsFunction: complete,
 		RunE: func(c *cobra.Command, a []string) error {
-			return execute("ctx", append([]string{name}, given(c, a...)...))
+			return execute("workspace", append([]string{name}, given(c, a...)...))
 		},
 	}
 }
@@ -340,10 +335,8 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		return zero.UI(os.Stdout)
 	case "ls":
 		return zero.Ls(os.Stdout)
-	case "switch":
-		return zero.Switch(os.Stdin, os.Stdout, args)
-	case "ctx":
-		return zero.Ctx(os.Stdout, contextName, args)
+	case "workspace":
+		return zero.Workspace(os.Stdout, contextName, args)
 	}
 
 	create := slices.Contains(createCommands, cmd)
@@ -401,8 +394,6 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		err = z.Web(os.Stdout)
 	case "status":
 		err = z.Status(os.Stdout)
-	case "stop":
-		err = z.Stop(os.Stdout)
 	case "logs":
 		err = z.Logs(os.Stdout, len(args) > 0)
 	case "down":
@@ -410,7 +401,7 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 	case "rm":
 		if err = z.Rm(os.Stdout, slices.Contains(args, "-y")); err == nil {
 			ws := z.Workspace
-			fmt.Printf("workspace %s is kept; to delete it: zero ctx rm %s\n", ws, ws)
+			fmt.Printf("workspace %s is kept; to delete it: zero workspace rm %s\n", ws, ws)
 		}
 	}
 	return err

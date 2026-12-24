@@ -100,7 +100,7 @@ func TestStopModalOverList(t *testing.T) {
 	}
 }
 
-// e asks for the new name; enter runs zero ctx rename, esc does nothing (#238).
+// e asks for the new name; enter runs zero workspace rename, esc does nothing (#238).
 func TestRenameKey(t *testing.T) {
 	m := home{exe: "/bin/sh", w: 80, h: 24, mode: homeRename, input: "apps", renameFrom: "apps"}
 	mm, cmd := m.typed("esc", "")
@@ -125,7 +125,7 @@ func TestRenamedQuestion(t *testing.T) {
 		t.Fatalf("frame:\n%s", out)
 	}
 	n, cmd := m.renamedKey("n")
-	if cmd != nil || n.mode == homeRenamed || !strings.Contains(n.msg, "zero ctx rm apps") {
+	if cmd != nil || n.mode == homeRenamed || !strings.Contains(n.msg, "zero workspace rm apps") {
 		t.Fatalf("n: %v %q", n.mode, n.msg)
 	}
 	y, cmd := m.renamedKey("y")

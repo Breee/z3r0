@@ -94,14 +94,14 @@ func TestNewCreate(t *testing.T) {
 	if !slices.Equal(m.nv.ticked, want) {
 		t.Fatalf("ticked %v", m.nv.ticked)
 	}
-	if got := m.nv.createArgs(); !slices.Equal(got, append([]string{"ctx", "new", "w"}, want...)) {
+	if got := m.nv.createArgs(); !slices.Equal(got, append([]string{"workspace", "new", "w"}, want...)) {
 		t.Fatalf("args %v", got)
 	}
 	m.exe = "/bin/true"
 	n, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = n.(home)
 	if cmd == nil || m.mode != homeList || m.pick != "w" {
-		t.Fatal("enter did not run zero ctx new")
+		t.Fatal("enter did not run zero workspace new")
 	}
 }
 
