@@ -394,10 +394,10 @@ func (s *Sandbox) create() error {
 		mount = s.stage()
 	}
 	done := step("creating the sandbox (the first time downloads its base system)")
-	err = s.rt().Create(s.Name, image(), policy, creds, env, mount, inputMount)
+	err = s.rt().Create(s.Name, image(s.Image), policy, creds, env, mount, inputMount)
 	done(err)
 	if err != nil {
-		return fmt.Errorf("create sandbox (base system %s): %w; check: zero doctor", image(), err)
+		return fmt.Errorf("create sandbox (base system %s): %w; check: zero doctor", image(s.Image), err)
 	}
 	if mount != "" {
 		if err := s.write("input.mount", mount, 0o600); err != nil {

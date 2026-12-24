@@ -45,8 +45,10 @@ type Sandbox struct {
 	Instructions []string // instruction files on the host, absolute
 	Skills       []string // skill directories on the host, absolute
 	// Models the agents may use through the model proxy; empty: no proxy.
-	Models    []string
-	Model     string
+	Models []string
+	Model  string
+	// Image is the workspace's sandbox image; empty: Z3R0_IMAGE, then devImage.
+	Image     string
 	Providers []string
 	// ProviderKeys: per key provider the command that prints its key.
 	ProviderKeys map[string]string
@@ -116,11 +118,21 @@ func (s *Sandbox) resolveRuntime() error {
 	return nil
 }
 
-func image() string {
-	if v := os.Getenv("Z3R0_IMAGE"); v != "" {
-		return v
+// image is the base image for a new sandbox. Precedence: the workspace's
+// image: key, then Z3R0_IMAGE, then the built-in dev image.
+func image(workspaceImage string) string {
+	return resolveImage(workspaceImage, os.Getenv("Z3R0_IMAGE"), devImage)
+}
+
+// resolveImage picks the first non-empty of the workspace image, the env value
+// and the default. It is pure so the precedence can be tested.
+func resolveImage(workspaceImage, env, def string) string {
+	for _, v := range []string{workspaceImage, env} {
+		if v != "" {
+			return v
+		}
 	}
-	return devImage
+	return def
 }
 
 func (s *Sandbox) path(parts ...string) string {
