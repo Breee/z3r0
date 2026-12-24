@@ -16,7 +16,7 @@ Priya is a platform engineer. Her team runs three clusters (dev, qa, prod) for 9
 | Kargo | promotes a build (Freight) dev → qa → prod by writing to `platform/gitops` | UI, `kargo promote` |
 | Grafana | dashboards, alerts; Prometheus and Loki behind it | UI, Explore |
 
-Her zero workspace: `zero ctx new platform ~/src/gitops ~/src/charts ~/docs/runbooks` — two repos and one read-only input directory (runbooks).
+Her zero workspace: `zero workspace new platform ~/src/gitops ~/src/charts ~/docs/runbooks` — two repos and one read-only input directory (runbooks).
 
 ## 2. Rule that follows from GitOps
 

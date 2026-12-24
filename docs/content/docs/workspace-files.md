@@ -61,4 +61,4 @@ The runtime is fixed by the first `zero up`. To change it, see [Getting started]
 ## See also
 
 - [Policy](../policy/): hosts, capabilities and tools for a workspace
-- [Commands](../commands/): the `zero ctx` and `zero up` commands
+- [Commands](../commands/): the `zero workspace` and `zero up` commands

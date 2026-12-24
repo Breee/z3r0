@@ -362,7 +362,7 @@ func (c *Config) Resolve(flag, env, cwd string) (name, source string, err error)
 			continue
 		}
 		if c.Workspaces[pick.name] == nil {
-			return "", "", fmt.Errorf("no workspace %q (zero ctx lists them)", pick.name)
+			return "", "", fmt.Errorf("no workspace %q (zero workspace lists them)", pick.name)
 		}
 		return pick.name, pick.source, nil
 	}

@@ -311,7 +311,7 @@ func (m home) newKey(k, text string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// createArgs is `ctx new NAME DIR...`, or `-c NAME ctx add DIR...`, for the
+// createArgs is `workspace new NAME DIR...`, or `-c NAME workspace add DIR...`, for the
 // ticked directories, or the one under the cursor when none is ticked.
 func (v *newView) createArgs() []string {
 	dirs := v.ticked
@@ -319,9 +319,9 @@ func (v *newView) createArgs() []string {
 		dirs = []string{v.rows[v.cur].n.path}
 	}
 	if v.add != "" {
-		return append([]string{"-c", v.add, "ctx", "add"}, dirs...)
+		return append([]string{"-c", v.add, "workspace", "add"}, dirs...)
 	}
-	return append([]string{"ctx", "new", v.name}, dirs...)
+	return append([]string{"workspace", "new", v.name}, dirs...)
 }
 
 // clipLeft keeps the end of s in w cells.
