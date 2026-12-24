@@ -37,3 +37,10 @@ Sprint 05 — zero core: audit log, revocation, OpenBao broker, signed ghcr imag
 Sprint 06 — control loop: signed commits, end-to-end loop script on top of the core.
 
 Exit check: `pocs/07-control-loop/run.sh` passes end to end; audit log shows every step; `zero revoke` stops push within seconds.
+
+## Phase 2 — close-out order (2026-12-24)
+
+1. 2a groundwork: CLI #243 #242 #146; workspaces #237 #244 #245 #240 #238 #226; install #224 #229 #249 #256 #247; token safety #234 #232 #236; TUI start #258; provider interfaces #190.
+2. Warden PoC #133: before any credential expansion; its result may reshape the items below.
+3. After Warden: MR `ci.skip` gateway #189, GitHub forge #186, team sync #270, #230, #178; platform proposal ZP01–ZP13 as planning input only.
+4. 2b docs in parallel: #135 #136 #211 #241 #125, drop legacy `.zero/policy.yaml` text (ADR 0082).
