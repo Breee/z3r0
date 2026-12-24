@@ -23,7 +23,7 @@ SPIRE_PORT=17680
 # SPIRE is the host's (ADR 0073): install.go resolves it from /etc/zero/setup.yaml.
 SPIRE_SERVER="${ZERO_SPIRE_SERVER:-}"
 SPIRE_AGENT="${ZERO_SPIRE_AGENT:-}"
-TD="${ZERO_TRUST_DOMAIN:?run through: sudo zero install}"
+TD="${ZERO_TRUST_DOMAIN:-}"
 # External SPIRE server (#223): zero runs no server and no local CAs; the agents
 # join ZERO_SPIRE_ADDR with the given bundle and x509pop certificate and key.
 EXT=0; [ "${ZERO_SPIRE_EXTERNAL:-}" != 1 ] || EXT=1
@@ -166,6 +166,7 @@ fi
 if [ "$IDENT" = on ]; then
   [ "$EXT" = 1 ] || command -v openssl >/dev/null || { echo "zero install: missing openssl (Debian/Ubuntu: apt install openssl)" >&2; exit 1; }
   [ -n "$SPIRE_AGENT" ] && { [ "$EXT" = 1 ] || [ -n "$SPIRE_SERVER" ]; } || { echo "zero install: SPIRE is not configured; set identity.spire_server and identity.spire_agent in /etc/zero/setup.yaml, then run: sudo zero install --identity" >&2; exit 1; }
+  [ -n "$TD" ] || { echo "zero install: the identity trust domain is not set; run through: sudo zero install" >&2; exit 1; }
 fi
 
 # 2. dedicated user with subuids, lingering user manager

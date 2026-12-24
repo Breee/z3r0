@@ -7,7 +7,7 @@ Prefer a disposable VM for development, installation and tests that may change t
 - Linux host with KVM, `git`, `kubectl`, `ssh`, and [yq](https://github.com/mikefarah/yq/).
 - A KubeVirt cluster and its kubectl context `<kube-context>`, the name of your kubeconfig context for that cluster. `scripts/dev-vm` uses the `KUBECTL_CONTEXT` default set in its script; set `KUBECTL_CONTEXT` to override.
 - `virtctl`: `kubectl krew install virt`.
-- For the local cluster, see [Breee/stack](https://github.com/Breee/stack) and its `README.md` Disposable VMs section. It deploys KubeVirt with Argo CD and owns `scripts/vm`.
+- For the local cluster, see the stack repository (`<stack-repo>`) and its `README.md` Disposable VMs section. It deploys KubeVirt with Argo CD and owns `scripts/vm`.
 
 ## Create, use, delete
 
@@ -30,7 +30,7 @@ scripts/dev-vm delete "<vm-name>"
 
 The default is Ubuntu 24.04 with 2 CPUs, 4 GiB RAM and 20 GiB scratch space. Set `VM_CPUS`, `VM_MEMORY`, or `VM_DISK` before `create` to increase them. `KUBECTL_CONTEXT` selects another KubeVirt cluster.
 
-The first run clones `Breee/stack` into `~/.local/state/zero/dev-vm/stack`; `ZERO_DEV_VM_STACK` selects an existing checkout and `ZERO_DEV_VM_UPDATE=1` fast-forwards a clean one. The VM implementation is not duplicated here. Generated manifests, SSH keys, and the source archive stay outside git. `create` and `copy` copy tracked files plus uncommitted, non-ignored changes; ignored files are not copied. Never put credentials in tracked or non-ignored source paths. Use `copy NAME` to refresh an existing VM.
+The first run clones `ZERO_DEV_VM_STACK_REPO` (set it to the stack clone URL) into `~/.local/state/zero/dev-vm/stack`; `ZERO_DEV_VM_STACK` selects an existing checkout and `ZERO_DEV_VM_UPDATE=1` fast-forwards a clean one. The VM implementation is not duplicated here. Generated manifests, SSH keys, and the source archive stay outside git. `create` and `copy` copy tracked files plus uncommitted, non-ignored changes; ignored files are not copied. Never put credentials in tracked or non-ignored source paths. Use `copy NAME` to refresh an existing VM.
 
 Each VM has a dedicated SSH key and no password login. SSH goes through the Kubernetes API; no public port or ingress is created. Root and scratch disks are ephemeral: **deleting the VM deletes its packages, files, disks and key**. Keep work elsewhere and delete the VM when finished.
 
@@ -40,7 +40,7 @@ Nested MicroVM tests require `/dev/kvm` inside the guest; this is not currently 
 
 A recreated kind cluster contains no old VMs. Recreate development VMs instead of trying to reuse their disks or SSH keys.
 
-For a new local cluster, use an existing `Breee/stack` checkout with its machine-local prerequisites already configured:
+For a new local cluster, use an existing stack checkout with its machine-local prerequisites already configured:
 
 ```bash
 cd /path/to/stack

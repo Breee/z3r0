@@ -34,7 +34,7 @@ Expected: both `up` print `ready`; curl `401`; agent reports `1000`, `sandbox-ze
 ## Step 3
 ```sh
 cd /tmp/z3r0-demo            # repo from step 2 (recreate if removed)
-Z=~/repos/github.com/Breee/z3r0/scripts/zero
+Z=~/src/z3r0/scripts/zero
 $Z rm; sleep 15; $Z up       # new sandbox now created with pty policy (F05)
 $Z code                      # VS Code opens /sandbox/z3r0-demo over Remote-SSH
 ```
