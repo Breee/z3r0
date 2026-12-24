@@ -23,11 +23,13 @@ info:
     - Workspaces are addressed by name. zero's internal IDs (ADR 0077) are not
       exposed.
 
-    Authentication: the `bearerAuth` scheme is declared. A local deployment
-    accepts requests without credentials (the empty alternative in `security`,
-    ADR 0084). A Kubernetes deployment rejects requests without a valid bearer
-    token; the token is validated by the gateway (OIDC or ServiceAccount token)
-    before the request reaches zero. Paths do not change between the two.
+    Authentication (ADR 0085): every operation lists the accepted schemes and
+    the scope it needs (`security`, `x-required-scopes`). Humans sign in through
+    the IdP with OAuth 2.1 authorization code + PKCE (CLI, or the web BFF).
+    Scripts use an API key header. Workloads use a ServiceAccount or SPIFFE
+    token. Roles per workspace (viewer, operator, owner) apply on top of scopes:
+    policy writes need owner. Locally, the socket or loopback peer is the
+    single local owner and no credential is sent. `/health` is unauthenticated.
 
     Secrets: no response contains tokens, provider keys, passwords or
     credentials. Directory sources are returned as configured; no secret file
@@ -40,7 +42,7 @@ servers:
     description: Local loopback (x-draft; port is a placeholder, 18097 is the `zero ui` port). A Unix socket transport is a local option; its path is not decided (ADR 0084).
     x-deployment: local
   - url: https://zero.example.internal/api/v1
-    description: Kubernetes, behind an ingress or gateway that terminates TLS and validates the bearer token (x-draft; host is a placeholder).
+    description: Kubernetes, behind an ingress or gateway that terminates TLS and validates the token (x-draft; host is a placeholder).
     x-deployment: k8s
 tags:
   - name: Workspaces
@@ -60,13 +62,24 @@ tags:
       local: Checks the local tools and the sandbox service on the host; fixes are shell commands.
       k8s: /health is for liveness and readiness probes and is unauthenticated. /doctor checks cluster dependencies; fixes are human text, not shell commands.
 security:
+  # Default for every operation (ADR 0085): any one of these alternatives.
+  # Scopes are given per operation below. Local loopback/socket uses peer
+  # credentials and sends none (see the servers description).
+  - oauth2Pkce: []
   - bearerAuth: []
-  - {}
+  - apiKey: []
+  - sessionCookie: []
 paths:
   /workspaces:
     get:
       tags: [Workspaces]
       operationId: listWorkspaces
+      security:
+        - oauth2Pkce: [workspaces:read]
+        - bearerAuth: [workspaces:read]
+        - apiKey: [workspaces:read]
+        - sessionCookie: [workspaces:read]
+      x-required-scopes: [workspaces:read]
       summary: List workspaces (zero ls, zero workspace list)
       responses:
         '200':
@@ -91,6 +104,12 @@ paths:
     post:
       tags: [Workspaces]
       operationId: createWorkspace
+      security:
+        - oauth2Pkce: [workspaces:write]
+        - bearerAuth: [workspaces:write]
+        - apiKey: [workspaces:write]
+        - sessionCookie: [workspaces:write]
+      x-required-scopes: [workspaces:write]
       summary: Create a workspace (zero workspace new NAME [PATH...]; PATH is a directory source)
       requestBody:
         required: true
@@ -113,6 +132,12 @@ paths:
     get:
       tags: [Workspaces]
       operationId: getWorkspace
+      security:
+        - oauth2Pkce: [workspaces:read]
+        - bearerAuth: [workspaces:read]
+        - apiKey: [workspaces:read]
+        - sessionCookie: [workspaces:read]
+      x-required-scopes: [workspaces:read]
       summary: Get one workspace (zero workspace list NAME)
       responses:
         '200':
@@ -125,6 +150,12 @@ paths:
     patch:
       tags: [Workspaces]
       operationId: renameWorkspace
+      security:
+        - oauth2Pkce: [workspaces:write]
+        - bearerAuth: [workspaces:write]
+        - apiKey: [workspaces:write]
+        - sessionCookie: [workspaces:write]
+      x-required-scopes: [workspaces:write]
       summary: Rename a workspace (zero workspace rename OLD NEW)
       description: The sandbox and its access stay. Only `name` may be changed here.
       requestBody:
@@ -149,6 +180,12 @@ paths:
     delete:
       tags: [Workspaces]
       operationId: deleteWorkspace
+      security:
+        - oauth2Pkce: [workspaces:write]
+        - bearerAuth: [workspaces:write]
+        - apiKey: [workspaces:write]
+        - sessionCookie: [workspaces:write]
+      x-required-scopes: [workspaces:write]
       summary: Delete a workspace and its sandbox (zero workspace rm NAME)
       description: |
         Refused with 409 `unpushed_work` when the sandbox has unpushed work,
@@ -170,6 +207,12 @@ paths:
     post:
       tags: [Workspaces]
       operationId: addDirectories
+      security:
+        - oauth2Pkce: [workspaces:write]
+        - bearerAuth: [workspaces:write]
+        - apiKey: [workspaces:write]
+        - sessionCookie: [workspaces:write]
+      x-required-scopes: [workspaces:write]
       summary: Add directory sources (zero workspace add [PATH...])
       requestBody:
         required: true
@@ -197,6 +240,12 @@ paths:
     delete:
       tags: [Workspaces]
       operationId: dropDirectory
+      security:
+        - oauth2Pkce: [workspaces:write]
+        - bearerAuth: [workspaces:write]
+        - apiKey: [workspaces:write]
+        - sessionCookie: [workspaces:write]
+      x-required-scopes: [workspaces:write]
       summary: Take a directory source out of the workspace (zero workspace drop PATH)
       description: The source is a query parameter so that slashes need no encoding.
       parameters:
@@ -219,6 +268,12 @@ paths:
     get:
       tags: [Policy]
       operationId: getPolicy
+      security:
+        - oauth2Pkce: [policy:read]
+        - bearerAuth: [policy:read]
+        - apiKey: [policy:read]
+        - sessionCookie: [policy:read]
+      x-required-scopes: [policy:read]
       summary: Get the workspace policy (ADR 0082, policy block of the config)
       responses:
         '200':
@@ -235,6 +290,12 @@ paths:
     put:
       tags: [Policy]
       operationId: replacePolicy
+      security:
+        - oauth2Pkce: [policy:write]
+        - bearerAuth: [policy:write]
+        - apiKey: [policy:write]
+        - sessionCookie: [policy:write]
+      x-required-scopes: [policy:write]
       summary: Replace the workspace policy
       description: |
         Replaces the whole policy block. Checks as in ADR 0082: `gitlab.mr.create`
@@ -275,6 +336,12 @@ paths:
     get:
       tags: [Sandboxes]
       operationId: getSandbox
+      security:
+        - oauth2Pkce: [sandbox:read]
+        - bearerAuth: [sandbox:read]
+        - apiKey: [sandbox:read]
+        - sessionCookie: [sandbox:read]
+      x-required-scopes: [sandbox:read]
       summary: Sandbox status (zero status)
       responses:
         '200':
@@ -290,6 +357,12 @@ paths:
     post:
       tags: [Sandboxes]
       operationId: sandboxUp
+      security:
+        - oauth2Pkce: [sandbox:operate]
+        - bearerAuth: [sandbox:operate]
+        - apiKey: [sandbox:operate]
+        - sessionCookie: [sandbox:operate]
+      x-required-scopes: [sandbox:operate]
       summary: Start or continue the sandbox (zero up)
       description: |
         The first start clones the repositories. Runtime is chosen only at
@@ -327,6 +400,12 @@ paths:
     post:
       tags: [Sandboxes]
       operationId: sandboxDown
+      security:
+        - oauth2Pkce: [sandbox:operate]
+        - bearerAuth: [sandbox:operate]
+        - apiKey: [sandbox:operate]
+        - sessionCookie: [sandbox:operate]
+      x-required-scopes: [sandbox:operate]
       summary: Stop the sandbox and revoke its access; files stay (zero down, ADR 0078)
       responses:
         '200':
@@ -343,6 +422,12 @@ paths:
     post:
       tags: [Sandboxes]
       operationId: sandboxPause
+      security:
+        - oauth2Pkce: [sandbox:operate]
+        - bearerAuth: [sandbox:operate]
+        - apiKey: [sandbox:operate]
+        - sessionCookie: [sandbox:operate]
+      x-required-scopes: [sandbox:operate]
       summary: Pause the sandbox, keep its checkout (x-draft)
       x-draft: true
       description: |
@@ -364,6 +449,12 @@ paths:
     post:
       tags: [Sandboxes]
       operationId: sandboxResume
+      security:
+        - oauth2Pkce: [sandbox:operate]
+        - bearerAuth: [sandbox:operate]
+        - apiKey: [sandbox:operate]
+        - sessionCookie: [sandbox:operate]
+      x-required-scopes: [sandbox:operate]
       summary: Continue a paused sandbox (x-draft)
       x-draft: true
       description: Alias of `up` for a paused sandbox ("zero up continues" in commands.go). Kept separate only for clients that want the verb.
@@ -396,6 +487,12 @@ paths:
     get:
       tags: [Health]
       operationId: getDoctor
+      security:
+        - oauth2Pkce: [doctor:read]
+        - bearerAuth: [doctor:read]
+        - apiKey: [doctor:read]
+        - sessionCookie: [doctor:read]
+      x-required-scopes: [doctor:read]
       summary: Checks of zero's parts with the fix for each failure (zero doctor)
       description: |
         Reports checks only. It never prints tokens, keys or the content of
@@ -419,16 +516,59 @@ paths:
               x-deployment-note: "fix text is the local CLI command. On k8s the same check reports a human instruction (e.g. connect the GitLab secret in the workspace namespace)."
 components:
   securitySchemes:
+    oauth2Pkce:
+      type: oauth2
+      x-draft: true
+      description: |
+        Humans (CLI, web via BFF) and service accounts that use the IdP. Authorization
+        code grant with PKCE S256 only (OAuth 2.1; no implicit, no password grant).
+        The CLI uses a loopback redirect (http://127.0.0.1:<port>/callback). Access
+        tokens are JWTs (RFC 9068) with `aud` = this API. ADR 0085.
+      flows:
+        authorizationCode:
+          authorizationUrl: https://idp.example.internal/oauth2/authorize
+          tokenUrl: https://idp.example.internal/oauth2/token
+          refreshUrl: https://idp.example.internal/oauth2/token
+          scopes:
+            workspaces:read: Read workspaces and their directories.
+            workspaces:write: Create, rename, delete workspaces; add or drop directories.
+            policy:read: Read a workspace policy.
+            policy:write: Replace a workspace policy (role owner).
+            sandbox:read: Read sandbox status.
+            sandbox:operate: Start, stop, pause and resume a sandbox.
+            doctor:read: Run and read the checks.
+    oidcDiscovery:
+      type: openIdConnect
+      x-draft: true
+      description: Discovery document of the external IdP. Clients read the issuer's metadata from here (RFC 8414 / OIDC Discovery); this API does not define login endpoints.
+      openIdConnectUrl: https://idp.example.internal/.well-known/openid-configuration
     bearerAuth:
       type: http
       scheme: bearer
-      bearerFormat: opaque or JWT
+      bearerFormat: JWT
+      x-draft: true
       description: |
-        Required on k8s, validated by the gateway (OIDC or ServiceAccount
-        token). zero does not accept an administrator's token as its own
-        (ADR 0075/0076). The local loopback sends no credentials; the empty
-        alternative in the top-level `security` covers it. `/health` sets
-        `security: []` for probes.
+        A JWT access token (RFC 9068) from the IdP, or a Kubernetes projected
+        ServiceAccount token or SPIFFE JWT-SVID exchanged for one (RFC 8693).
+        Audience must be this API. Workloads and CI jobs use this. zero never
+        accepts an administrator's token as its own (ADR 0075/0076, ADR 0085).
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-Zero-Key
+      x-draft: true
+      description: |
+        API key for scripts, shown once at creation. Stored hashed (SHA-256),
+        with scopes and an expiry (default 90 days). Rotate with an overlap
+        window; revoke takes effect on the next request (ADR 0085).
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-zero_session
+      x-draft: true
+      description: |
+        Browser session held by the web backend-for-frontend. HttpOnly, Secure,
+        SameSite=Strict. The browser never receives an access token (ADR 0085).
   parameters:
     WorkspaceName:
       name: name
