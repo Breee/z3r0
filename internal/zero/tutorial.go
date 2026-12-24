@@ -417,7 +417,6 @@ func (m tutorial) stepLines(w int) []string {
 		blank()
 		text("The agent's work lands on branch zero/...; you review and merge it.")
 		blank()
-		code("zero stop      end the port forward")
 		code("zero rm        delete the sandbox")
 		code("zero tutorial  this guide again")
 	}
@@ -496,7 +495,7 @@ const tutorialPlainText = `zero: guided start (six steps)
    zero -c NAME up (or zero up here) hands over to the normal command, which
    asks the first-run questions before the sandbox starts.
 6. Next
-   zero (workspace screen), zero opencode (open the agent), zero stop,
+   zero (workspace screen), zero opencode (open the agent), zero down,
    zero rm, zero tutorial (this guide again). The agent's branch is zero/...;
    you review and merge it.
 `

@@ -771,16 +771,6 @@ func (s *Sandbox) Status(out io.Writer) error {
 	return nil
 }
 
-// Stop ends the local forward; the sandbox keeps running.
-func (s *Sandbox) Stop(out io.Writer) error {
-	lk, err := s.acquireLock()
-	if err != nil {
-		return err
-	}
-	defer lk.release()
-	return s.stopForward(out)
-}
-
 // Pause closes the forward, stops the sandbox and revokes its forge token.
 // Files stay; `zero up` starts it again with a new token.
 func (s *Sandbox) Pause(out io.Writer) error {

@@ -27,7 +27,7 @@ type wsRow struct {
 	Current                              bool // remembered choice for this directory (legacy field name)
 }
 
-// overview is the live state behind `zero ls` and `zero switch`.
+// overview is the live state behind `zero ls`.
 type overview struct {
 	c          *workspace.Config
 	rows       []wsRow
