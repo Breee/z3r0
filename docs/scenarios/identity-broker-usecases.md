@@ -196,7 +196,7 @@ sequenceDiagram
 
 1. Agent in `ses_01` starts deleting branches and opening spam MRs in `payments/ledger`.
 2. Detection options: GitLab audit/webhook → evidence sink rule (rate of branch deletions by tokens named `zero/*`); or Dana notices.
-3. Riya runs `zero admin session quarantine ses_01` (or Dana `zero stop`).
+3. Riya runs `zero admin session quarantine ses_01` (or Dana `zero down`).
 4. zero-cp: marks epoch revoked → denies all further grants (effect ≤ cache TTL 60s) → revokes the GitLab child token via API (effect immediate at GitLab) → asks the gateway on the laptop to freeze the sandbox **if reachable**.
 5. Investigation: decision log (every grant: time, session, epoch, SPIFFE ID, audience, resource) + supervisor OCSF log (every request: method, host, path, binary) + GitLab events for token `zero/ses_01.e1`.
 6. Recovery: protected branches untouched ✅ (branch protection); deleted unprotected branches restored from reflog/other clones (C43 remains).

@@ -12,7 +12,7 @@ Tracks run in parallel. Each item becomes a GitHub issue (`track:<name>`).
 
 | Track | Now (done) | Next | Later |
 |---|---|---|---|
-| **Isolation** | Podman sandbox (E1): fs/proc/egress containment, attack suite | | VM sandboxes E3 (F16, blocked upstream #4014), risk class → driver (`--vm`), in-sandbox container build (F18), K8s driver |
+| **Isolation** | Podman sandbox (E1): fs/proc/egress containment, attack suite | | VM sandboxes E3 (F16, blocked upstream #4014), risk class → driver (`--sandbox-backend vm`), in-sandbox container build (F18), K8s driver |
 | **Credentials** | Placeholder secrets, per-sandbox GitLab token, revoke on rm | Token auto-renew | OpenBao-backed issuance, one-shot creds, egress/LLM proxy (F13, postponed #14) |
 | **Forges** | GitLab (git, glab, MCP) | GitHub (`gh`) | other forges via `Forge` strategy |
 | **Evidence & control** | — | Decision/audit log per sandbox | OTel/OCSF trace, revocation (soft/hard/quarantine), Advisor/Prover (OpenAPPA) |
