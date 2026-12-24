@@ -116,6 +116,10 @@ func useScreen(_, plain, terminal bool) bool {
 
 // identity is "on", "off" or empty (keep what the last install chose).
 func Install(runtimes []string, user, identity string, plain bool) error {
+	// identity.enabled in setup.yaml decides when no flag does (#223).
+	if identity == "" {
+		identity = configuredIdentity()
+	}
 	// The screen needs all three: a pipe on stdout (sudo zero install | tee log)
 	// must read plain.
 	screen := useScreen(len(runtimes) > 0 || identity != "", plain,
@@ -194,6 +198,9 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 	cmd.Env = append(os.Environ(), "ZERO_CLI="+paths.CLI, "ZERO_GATEWAY="+paths.Gateway,
 		"ZERO_DRIVER_DIR="+paths.DriverDir, "ZERO_OPENSHELL_VERSION="+version,
 		"ZERO_SPIRE_SERVER="+paths.SpireServer, "ZERO_SPIRE_AGENT="+paths.SpireAgent, "ZERO_TRUST_DOMAIN="+paths.TrustDomain)
+	if paths.External {
+		cmd.Env = append(cmd.Env, externalEnv()...)
+	}
 	if screen {
 		err = installScreen(cmd, lu, exe)
 	} else {
@@ -237,6 +244,30 @@ func resolve(runtimes []string) (p setup.Paths, version, warn string, err error)
 	return p, cv, warn, nil
 }
 
+// configuredIdentity is "on" or "off" when setup.yaml says identity.enabled,
+// else empty (keep what was recorded).
+func configuredIdentity() string {
+	s, err := setup.Load(setup.File)
+	if err != nil || s.Identity.Enabled == nil {
+		return ""
+	}
+	if *s.Identity.Enabled {
+		return "on"
+	}
+	return "off"
+}
+
+// externalEnv hands install the external SPIRE server's address and files (#223).
+func externalEnv() []string {
+	s, err := setup.Load(setup.File)
+	if err != nil || s.Identity.External == nil {
+		return nil
+	}
+	e := s.Identity.External
+	return []string{"ZERO_SPIRE_EXTERNAL=1", "ZERO_SPIRE_ADDR=" + e.Address, "ZERO_SPIRE_BUNDLE=" + e.Bundle,
+		"ZERO_SPIRE_CERT=" + e.AgentCert, "ZERO_SPIRE_KEY=" + e.AgentKey}
+}
+
 // identityMarker is the file that says the identity part is on (ADR 0068).
 const identityMarker = "/var/lib/zero/identity/on"
 
@@ -254,6 +285,7 @@ func resolveIdentity(p setup.Paths) (setup.Paths, error) {
 	p.SpireServer, p.SpireServerFrom = ip.SpireServer, ip.SpireServerFrom
 	p.SpireAgent, p.SpireAgentFrom = ip.SpireAgent, ip.SpireAgentFrom
 	p.TrustDomain = ip.TrustDomain
+	p.External = ip.External
 	return p, nil
 }
 
