@@ -36,4 +36,4 @@ Or, with Redocly CLI: `npx @redocly/cli lint docs/api/openapi.yaml`.
 3. Show errors from the `Error` schema: branch on `code`, show `message`.
 4. Treat `sandbox.status` `unknown` as "cannot tell", not as off.
 
-Auth per deployment, and the Kubernetes plan: ADR 0084.
+Auth per deployment, and the Kubernetes plan: ADR 0085.
