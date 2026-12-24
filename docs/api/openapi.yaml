@@ -7,38 +7,60 @@ info:
     DRAFT. This describes a design, not a running server. Nothing here is
     implemented yet unless the operation has no `x-draft` marker.
 
+    The same paths and schemas serve every deployment. Only the transport,
+    the authentication and the storage behind them change. Deployment-specific
+    behaviour is marked with `x-deployment` on the tags (`local`, `k8s`).
+
     Concepts (docs/spec/workspaces.md, docs/content/docs/commands.md):
-    - A **workspace** is named by the user, holds 1..n host **directories**
+    - A **workspace** is named by the caller, holds 1..n **directory sources**
       and one optional **policy** (ADR 0082). It has one sandbox.
+    - A **directory source** is an opaque string the server resolves. Locally
+      it is an absolute host path; on Kubernetes it is a name the operator
+      registers (for example a volume or repository reference). Clients must
+      not assume either form.
     - A **sandbox** is the running isolated environment of one workspace
       (ADR 0061 runtime: podman, docker-rootless, docker; `--vm` is future).
     - Workspaces are addressed by name. zero's internal IDs (ADR 0077) are not
       exposed.
 
-    Trust boundary: the API is local-only. It is served on a local Unix socket
-    or on 127.0.0.1, and only the local user may connect. There is no
-    authentication in this draft because the socket permissions are the
-    boundary. A remote API (later) needs a bearer token, which must follow the
-    rules of ADR 0075/0076 (zero touches only what it minted) and is out of
-    scope here.
+    Authentication: the `bearerAuth` scheme is declared. A local deployment
+    accepts requests without credentials (the empty alternative in `security`,
+    ADR 0084). A Kubernetes deployment rejects requests without a valid bearer
+    token; the token is validated by the gateway (OIDC or ServiceAccount token)
+    before the request reaches zero. Paths do not change between the two.
 
     Secrets: no response contains tokens, provider keys, passwords or
-    credentials. Host paths are returned as configured; no secret file content
-    is ever returned.
+    credentials. Directory sources are returned as configured; no secret file
+    content is ever returned.
   license:
     name: Project license
     identifier: MIT
 servers:
   - url: http://127.0.0.1:18097/api/v1
-    description: Loopback TCP (x-draft; port is a placeholder, 18097 is the `zero ui` port)
-  - url: http://localhost/api/v1
-    description: Unix socket transport (x-draft; socket path not decided)
+    description: Local loopback (x-draft; port is a placeholder, 18097 is the `zero ui` port). A Unix socket transport is a local option; its path is not decided (ADR 0084).
+    x-deployment: local
+  - url: https://zero.example.internal/api/v1
+    description: Kubernetes, behind an ingress or gateway that terminates TLS and validates the bearer token (x-draft; host is a placeholder).
+    x-deployment: k8s
 tags:
   - name: Workspaces
+    x-deployment:
+      local: Workspace records live in zero's local config; directory sources are host paths.
+      k8s: Workspace records live in a store (database or CRD), not in files. Sources are names the operator registers; the server maps them to volumes. Scope per namespace or owner is an open question (ADR 0084).
   - name: Policy
+    x-deployment:
+      local: Policy is the `policy:` block of the local config file.
+      k8s: Policy is stored in the same store as workspaces and is changed through this API only; it is not edited as a file.
   - name: Sandboxes
+    x-deployment:
+      local: The sandbox is a container on the host runtime (podman, docker-rootless, docker).
+      k8s: The sandbox is a pod created by the server through the Kubernetes API. Runtime values stay the same names; the mapping to pods is the server's concern.
   - name: Health
+    x-deployment:
+      local: Checks the local tools and the sandbox service on the host; fixes are shell commands.
+      k8s: /health is for liveness and readiness probes and is unauthenticated. /doctor checks cluster dependencies; fixes are human text, not shell commands.
 security:
+  - bearerAuth: []
   - {}
 paths:
   /workspaces:
@@ -62,20 +84,21 @@ paths:
                 items:
                   - name: app
                     directories:
-                      - {path: /home/dev/src/app, kind: repo}
+                      - {source: /home/dev/src/app, kind: repo}
                     sandbox: {status: running, runtime: podman}
                     policy: {capabilities: [git.read, git.commit, git.push], network: {allow: []}, tools: []}
         default: {$ref: '#/components/responses/Error'}
     post:
       tags: [Workspaces]
       operationId: createWorkspace
-      summary: Create a workspace (zero workspace new NAME [PATH...])
+      summary: Create a workspace (zero workspace new NAME [PATH...]; PATH is a directory source)
       requestBody:
         required: true
         content:
           application/json:
             schema: {$ref: '#/components/schemas/WorkspaceCreate'}
             example: {name: app, directories: ['/home/dev/src/app']}
+            x-deployment-note: "local example. On k8s the source is a name the operator registered, e.g. {name: app, directories: [app-repo]}."
       responses:
         '201':
           description: Created.
@@ -129,7 +152,8 @@ paths:
       summary: Delete a workspace and its sandbox (zero workspace rm NAME)
       description: |
         Refused with 409 `unpushed_work` when the sandbox has unpushed work,
-        unless `force=true` (the CLI's `-y`). Files on the host stay.
+        unless `force=true` (the CLI's `-y`). The files behind the directory
+        sources stay (local: host files; k8s: the source volume).
       parameters:
         - name: force
           in: query
@@ -146,21 +170,21 @@ paths:
     post:
       tags: [Workspaces]
       operationId: addDirectories
-      summary: Add directories (zero workspace add [PATH...])
+      summary: Add directory sources (zero workspace add [PATH...])
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [paths]
+              required: [sources]
               additionalProperties: false
               properties:
-                paths:
+                sources:
                   type: array
                   minItems: 1
-                  items: {$ref: '#/components/schemas/HostPath'}
-            example: {paths: ['/home/dev/src/web']}
+                  items: {$ref: '#/components/schemas/DirectorySource'}
+            example: {sources: ['/home/dev/src/web']}
       responses:
         '200':
           description: The updated workspace.
@@ -173,13 +197,13 @@ paths:
     delete:
       tags: [Workspaces]
       operationId: dropDirectory
-      summary: Take a directory out of the workspace (zero workspace drop PATH)
-      description: The path is a query parameter so that slashes need no encoding.
+      summary: Take a directory source out of the workspace (zero workspace drop PATH)
+      description: The source is a query parameter so that slashes need no encoding.
       parameters:
-        - name: path
+        - name: source
           in: query
           required: true
-          schema: {$ref: '#/components/schemas/HostPath'}
+          schema: {$ref: '#/components/schemas/DirectorySource'}
       responses:
         '200':
           description: The updated workspace.
@@ -270,7 +294,8 @@ paths:
       description: |
         The first start clones the repositories. Runtime is chosen only at
         creation (ADR 0061). Synchronous in this draft; a long start may need
-        an operation resource later (x-draft).
+        an operation resource later (x-draft). On k8s the start may be
+        accepted while the pod is still scheduling; `status` then says so.
       requestBody:
         required: false
         content:
@@ -285,7 +310,7 @@ paths:
                   type: integer
                   minimum: 1
                   default: 100
-                  description: Size limit for input directories (zero up --max-input).
+                  description: Size limit for input directory sources (zero up --max-input).
             example: {runtime: podman, maxInputMiB: 100}
       responses:
         '200':
@@ -391,13 +416,25 @@ paths:
                 checks:
                   - {id: sandbox-service-podman, status: ok, message: sandbox service answers}
                   - {id: gitlab-signin, status: problem, message: not signed in, fix: 'run: glab auth login'}
+              x-deployment-note: "fix text is the local CLI command. On k8s the same check reports a human instruction (e.g. connect the GitLab secret in the workspace namespace)."
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque or JWT
+      description: |
+        Required on k8s, validated by the gateway (OIDC or ServiceAccount
+        token). zero does not accept an administrator's token as its own
+        (ADR 0075/0076). The local loopback sends no credentials; the empty
+        alternative in the top-level `security` covers it. `/health` sets
+        `security: []` for probes.
   parameters:
     WorkspaceName:
       name: name
       in: path
       required: true
-      description: Workspace name (user-chosen, ADR 0077 rules).
+      description: "Workspace name (user-chosen, ADR 0077 rules). Unique within the deployment's scope (open question for k8s: per namespace or owner)."
       schema: {$ref: '#/components/schemas/WorkspaceName'}
   responses:
     Error:
@@ -416,24 +453,33 @@ components:
       maxLength: 100
       not: {pattern: '^-|^\s|\s$|[\x00-\x1f\x7f]'}
       description: Free text, unique, at most 100 characters, no control characters, no space at either end, not starting with `-` (ADR 0077).
-    HostPath:
+    DirectorySource:
       type: string
-      description: Absolute host path; stored resolved (symlinks resolved), as zero does.
-      pattern: '^/'
-      examples: ['/home/dev/src/app']
+      minLength: 1
+      maxLength: 4096
+      description: |
+        Opaque reference to a directory the workspace may use. The server
+        validates and resolves it; clients must not parse it. Local: absolute
+        host path, stored resolved (symlinks resolved), as zero does.
+        Kubernetes: a name registered by the operator (volume or repository
+        reference). Refused with `invalid_path` when unknown or not allowed.
+      examples: ['/home/dev/src/app', 'app-repo']
     Runtime:
       type: string
       enum: [podman, docker-rootless, docker]
-      description: Sandbox runtime (ADR 0061). `vm` is future (x-draft) and not listed.
+      description: |
+        Sandbox runtime (ADR 0061). `vm` is future (x-draft) and not listed.
+        Local: host container runtime. k8s: same names; the server maps them
+        to a pod spec. No k8s-only runtime value is added until an ADR decides it.
     DirectoryKind:
       type: string
       enum: [repo, input]
       description: '`repo` is a git repository; `input` is a directory without git (ADR 0039, read-only).'
     Directory:
       type: object
-      required: [path, kind]
+      required: [source, kind]
       properties:
-        path: {$ref: '#/components/schemas/HostPath'}
+        source: {$ref: '#/components/schemas/DirectorySource'}
         kind: {$ref: '#/components/schemas/DirectoryKind'}
     WorkspaceCreate:
       type: object
@@ -443,7 +489,7 @@ components:
         name: {$ref: '#/components/schemas/WorkspaceName'}
         directories:
           type: array
-          items: {$ref: '#/components/schemas/HostPath'}
+          items: {$ref: '#/components/schemas/DirectorySource'}
           description: Optional; zero detects the kind of each.
     Workspace:
       type: object
@@ -524,7 +570,9 @@ components:
           description: '`changed` until the next `up` applies a changed policy (ls.go policyState).'
         access:
           type: object
-          description: Forge and model access state. No token values; only states.
+          description: |
+            Forge and model access state. No token values; only states. Local:
+            host sign-in state. k8s: state of the secret the workspace references.
           properties:
             forge: {type: string, enum: [signed-in, not-signed-in, unknown]}
             model: {type: string, enum: [ok, missing, not-needed, unknown]}
@@ -543,10 +591,10 @@ components:
         id: {type: string}
         status: {type: string, enum: [ok, problem, off, unknown]}
         message: {type: string}
-        fix: {type: string, description: The command that fixes a problem.}
+        fix: {type: string, description: "The fix for a problem. Local: a shell command. k8s: a human instruction."}
     Error:
       type: object
-      description: One error shape for every endpoint. Never contains secrets.
+      description: One error shape for every endpoint. Never contains secrets. `unauthorized` and `forbidden` come from the gateway or server on k8s; the local loopback does not return them.
       required: [code, message]
       additionalProperties: false
       properties:
@@ -555,6 +603,8 @@ components:
           description: Stable machine code, snake_case.
           enum:
             - bad_request
+            - unauthorized
+            - forbidden
             - workspace_not_found
             - workspace_exists
             - invalid_name
@@ -572,4 +622,4 @@ components:
           description: Human text; may name the next command.
         field:
           type: ['string', 'null']
-          description: JSON pointer-like field name for validation errors (e.g. `policy.capabilities[2]`), else null.
+          description: JSON pointer-like field name for validation errors (e.g. `policy.capabilities[2]`), else null. For `invalid_path` the field is `directories[i]` or `sources[i]`, never a resolved host path.
