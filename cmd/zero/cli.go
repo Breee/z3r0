@@ -74,7 +74,6 @@ func newRoot() *cobra.Command {
 			},
 		}, func(c *cobra.Command) {
 			c.Flags().Bool("approve", false, "accept wider rules without asking")
-			c.Flags().Bool("vm", false, "a MicroVM sandbox instead of a container")
 			c.Flags().Int("max-input", 0, "size limit for input directories, MiB")
 		}),
 		withRuntime(&cobra.Command{
@@ -221,7 +220,7 @@ func workspaceSub(name, use, short string, args cobra.PositionalArgs, complete f
 }
 
 func withRuntime(c *cobra.Command, more ...func(*cobra.Command)) *cobra.Command {
-	return withFlags(c, append(more, runtimeFlags)...)
+	return withFlags(c, append(more, runtimeFlags, backendFlagOf)...)
 }
 
 func withFlags(c *cobra.Command, set ...func(*cobra.Command)) *cobra.Command {
@@ -234,8 +233,15 @@ func withFlags(c *cobra.Command, set ...func(*cobra.Command)) *cobra.Command {
 // runtimeFlags adds the container tool flags (--podman, --docker-rootless, --docker).
 func runtimeFlags(c *cobra.Command) {
 	for _, rt := range core.Runtimes {
-		c.Flags().Bool(rt, false, "container tool of a new sandbox")
+		if rt != "vm" {
+			c.Flags().Bool(rt, false, "container tool of a new sandbox")
+		}
 	}
+}
+
+// backendFlagOf adds --sandbox-backend: the backend of a new workspace's sandbox.
+func backendFlagOf(c *cobra.Command) {
+	c.Flags().String("sandbox-backend", "", "sandbox backend of a new workspace: podman, docker-rootless, docker or vm")
 }
 
 // given is the command line as the old parser saw it: the flags that were set
@@ -266,6 +272,9 @@ func execute(name string, args []string) error {
 			return err
 		}
 		wantRuntime, args = runtimeFlag(name, args)
+		if name == "up" && wantRuntime == "" && os.Getenv("Z3R0_DRIVER") == "vm" {
+			wantRuntime = "vm"
+		}
 	}
 	return dispatch(name, args, wantRuntime)
 }
@@ -367,11 +376,6 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		if i := slices.Index(args, "--max-input"); i >= 0 {
 			mib, _ := strconv.Atoi(args[i+1])
 			z.MaxInput = int64(mib) << 20
-		}
-		if slices.Contains(args, "--vm") || os.Getenv("Z3R0_DRIVER") == "vm" {
-			if err = z.UseVM(); err != nil {
-				return err
-			}
 		}
 		if _, err = z.Up(os.Stdout); err == nil {
 			fmt.Println("next: zero opencode")
