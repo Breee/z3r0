@@ -66,7 +66,7 @@ A workspace zero creates gets the head comment `# created by zero`. Delete it if
 
 The runtime is fixed by the first `zero up`. To change it, see [Getting started](../getting-started/).
 
-To rename a workspace, use `zero ctx rename OLD NEW`. This also recovers a rename made by hand in the config: run the command with the old name zero still has in its mapping and the new name in the config. zero then keeps the same ID, sandbox, access and state.
+To rename a workspace, use `zero workspace rename OLD NEW`. This also recovers a rename made by hand in the config: run the command with the old name zero still has in its mapping and the new name in the config. zero then keeps the same ID, sandbox, access and state.
 
 ## See also
 

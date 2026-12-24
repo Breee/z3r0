@@ -596,6 +596,8 @@ func TestGatewayPinned(t *testing.T) {
 	}
 }
 
+// TestSelectWorkspace is the resolve table of ADR 0083. Without a terminal a
+// directory that belongs to workspaces stops with the -w hint and never asks.
 func TestSelectWorkspace(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "repo")
 	if err := os.Mkdir(dir, 0o700); err != nil {
@@ -603,25 +605,39 @@ func TestSelectWorkspace(t *testing.T) {
 	}
 	c := &workspace.Config{Workspaces: map[string]*workspace.Workspace{
 		"team": {Directories: []string{dir}}, "hotfix": {Directories: []string{dir}}, "other": {Directories: []string{t.TempDir()}}}}
-	// -w wins and never asks, even at a terminal and in several workspaces.
-	if name, err := selectWorkspace(c, "other", dir, os.Stdin, os.Stderr); err != nil || name != "other" {
-		t.Fatalf("-w: %q %v", name, err)
-	}
-	// Outside any workspace directory: the error names -w NAME and the list.
-	outside := t.TempDir()
-	_, err := selectWorkspace(c, "", outside, os.Stdin, os.Stderr)
-	if err == nil || !strings.Contains(err.Error(), "-w NAME") || !strings.Contains(err.Error(), "zero workspace list") {
-		t.Fatalf("outside: %v", err)
-	}
-	// Inside several workspaces without a terminal: no prompt, error with the hint.
 	null, err := os.Open(os.DevNull)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer null.Close()
-	_, err = selectWorkspace(c, "", dir, null, null)
-	if err == nil || !strings.Contains(err.Error(), "hotfix, team") || !strings.Contains(err.Error(), "-w NAME") {
-		t.Fatalf("no terminal: %v", err)
+	outside := t.TempDir()
+	cases := []struct {
+		name, flag, dir string
+		in              *os.File
+		want            string // the workspace returned when errHas is ""
+		errHas          string // substring the error must contain
+	}{
+		{"-w wins in several workspaces", "other", dir, null, "other", ""},
+		{"-w wins outside any workspace", "other", outside, null, "other", ""},
+		{"-w wins at a terminal too", "team", dir, os.Stdin, "team", ""},
+		{"outside any workspace names -w and the list", "", outside, null, "", "-w NAME"},
+		{"outside any workspace names zero workspace list", "", outside, null, "", "zero workspace list"},
+		{"several workspaces, no terminal: names -w and the matches", "", dir, null, "", "hotfix, team"},
+		{"several workspaces, no terminal: names -w", "", dir, null, "", "-w NAME"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := selectWorkspace(c, tc.flag, tc.dir, tc.in, tc.in)
+			if tc.errHas == "" {
+				if err != nil || got != tc.want {
+					t.Fatalf("selectWorkspace = %q, %v; want %q", got, err, tc.want)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.errHas) {
+				t.Fatalf("selectWorkspace error = %v; want it to contain %q", err, tc.errHas)
+			}
+		})
 	}
 }
 
