@@ -50,149 +50,202 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 	out = stepWriter{out}
 	lap("")
 	s.fresh = false
-	checked := step("checking the sandbox")
-	exists := s.exists()
-	checked(nil)
+	exists := s.checkSandbox()
 	if err := s.syncInputs(out); err != nil {
 		return 0, err
 	}
 	lap("inputs")
 	if !exists {
-		s.fresh = true
-		if err := s.create(); err != nil {
+		if err := s.createSandbox(); err != nil {
 			return 0, err
 		}
-		// Policy markers are sandbox-scoped: a fresh sandbox needs them again.
-		os.Remove(s.path("zen.done"))
-		os.Remove(s.path("copilot.done"))
-		os.Remove(s.path("copilot-auth.done"))
-		os.Remove(s.path("copilot-cli.rule"))
-		if s.read("models.provider") != "" {
-			s.rt().UnbindCredential(s.modelCredential())
-			os.Remove(s.path("models.provider"))
-		}
-	} else {
-		pol, err := s.loadPolicy()
-		if err != nil {
-			return 0, err
-		}
-		ch, err := s.approvePolicy(pol)
-		if err != nil {
-			return 0, err
-		}
-		if err := s.write("caps", strings.Join(pol.Capabilities, " "), 0o600); err != nil {
-			return 0, err
-		}
-		repaths, err := s.syncForgePaths()
-		if err != nil {
-			return 0, err
-		}
-		retools, err := s.syncTools()
-		if err != nil {
-			return 0, err
-		}
-		rerule := repaths
-		if s.rt().Stopped(s.Name) {
-			resumes := s.read("forge.id") == ""
-			if err := s.resumeForge(pol.Capabilities); err != nil {
-				return 0, err
-			}
-			if resumes {
-				s.forgeSynced() // minted for the new paths
-				repaths, retools = false, false
-			}
-			done := step("starting the sandbox")
-			s.fresh = true
-			err := s.rt().Start(s.Name)
-			done(err)
-			if err != nil {
-				return 0, fmt.Errorf("start sandbox: %w", err)
-			}
-			// Placeholders get a new version on start; the one stored in
-			// opencode's credential db is stale.
-			os.Remove(s.path("copilot-auth.done"))
-		}
-		// Rules before token: a failure in between leaves the narrower side.
-		if rerule {
-			if err := s.syncForgeRule(); err != nil {
-				return 0, err
-			}
-		}
-		if len(ch.newHosts) > 0 || ch.goneHosts {
-			if err := s.syncProjectPolicy(pol); err != nil {
-				return 0, err
-			}
-		}
-		if err := s.syncForgeBinding(); err != nil {
-			return 0, err
-		}
-		revoked := s.forge() != nil && s.read("forge.id") == ""
-		if err := s.renewForge(pol.Capabilities, ch.caps || repaths || retools || revoked); err != nil {
-			return 0, err
-		}
-		if repaths || retools {
-			s.forgeSynced()
-			if f := s.forge(); f != nil {
-				tools := ""
-				if len(s.Tools) > 0 {
-					tools = "; tools: " + strings.Join(s.Tools, ", ")
-				}
-				fmt.Fprintf(out, "%s access: rotated (%s%s)\n", f.Name(), strings.Join(s.forgePaths(), ", "), tools)
-			}
-		}
-		if s.forge() != nil && !s.forgeGrant() && !core.FileExists(s.path("forge.rule")) {
-			fmt.Fprintln(out, "GitLab: this sandbox can reach the whole GitLab host, not only its projects, until: zero rm && zero up")
-		}
-		if err := s.saveApproved(pol); err != nil {
-			return 0, err
-		}
-		if err := s.recordPolicy(); err != nil {
-			return 0, err
-		}
+	} else if err := s.syncPolicy(out); err != nil {
+		return 0, err
 	}
 	if err := s.syncIdentity(); err != nil {
 		return 0, err
 	}
 	lap("rules, GitLab access")
+	if err := s.syncModelHosts(); err != nil {
+		return 0, err
+	}
+	lap("model host rules")
+	if err := s.connect(); err != nil {
+		return 0, err
+	}
+	lap("ssh config, zero-cp")
+	if err := s.checkoutRepos(out); err != nil {
+		return 0, err
+	}
+	lap("checkout")
+	if err := s.setupModels(out); err != nil {
+		return 0, err
+	}
+	port, err := s.forward()
+	if err != nil {
+		return 0, err
+	}
+	lap("forward")
+	if err := s.startWeb(port); err != nil {
+		return 0, err
+	}
+	s.finish(out, port)
+	return port, nil
+}
+
+// checkSandbox reports whether the sandbox already exists.
+func (s *Sandbox) checkSandbox() bool {
+	checked := step("checking the sandbox")
+	exists := s.exists()
+	checked(nil)
+	return exists
+}
+
+// createSandbox makes a fresh sandbox and clears the sandbox-scoped markers.
+func (s *Sandbox) createSandbox() error {
+	s.fresh = true
+	if err := s.create(); err != nil {
+		return err
+	}
+	// Policy markers are sandbox-scoped: a fresh sandbox needs them again.
+	os.Remove(s.path("zen.done"))
+	os.Remove(s.path("copilot.done"))
+	os.Remove(s.path("copilot-auth.done"))
+	os.Remove(s.path("copilot-cli.rule"))
+	if s.read("models.provider") != "" {
+		s.rt().UnbindCredential(s.modelCredential())
+		os.Remove(s.path("models.provider"))
+	}
+	return nil
+}
+
+// syncPolicy reconciles an existing sandbox with its approved policy.
+func (s *Sandbox) syncPolicy(out io.Writer) error {
+	pol, err := s.loadPolicy()
+	if err != nil {
+		return err
+	}
+	ch, err := s.approvePolicy(pol)
+	if err != nil {
+		return err
+	}
+	if err := s.write("caps", strings.Join(pol.Capabilities, " "), 0o600); err != nil {
+		return err
+	}
+	repaths, err := s.syncForgePaths()
+	if err != nil {
+		return err
+	}
+	retools, err := s.syncTools()
+	if err != nil {
+		return err
+	}
+	rerule := repaths
+	if s.rt().Stopped(s.Name) {
+		resumes := s.read("forge.id") == ""
+		if err := s.resumeForge(pol.Capabilities); err != nil {
+			return err
+		}
+		if resumes {
+			s.forgeSynced() // minted for the new paths
+			repaths, retools = false, false
+		}
+		done := step("starting the sandbox")
+		s.fresh = true
+		err := s.rt().Start(s.Name)
+		done(err)
+		if err != nil {
+			return fmt.Errorf("start sandbox: %w", err)
+		}
+		// Placeholders get a new version on start; the one stored in
+		// opencode's credential db is stale.
+		os.Remove(s.path("copilot-auth.done"))
+	}
+	// Rules before token: a failure in between leaves the narrower side.
+	if rerule {
+		if err := s.syncForgeRule(); err != nil {
+			return err
+		}
+	}
+	if len(ch.newHosts) > 0 || ch.goneHosts {
+		if err := s.syncProjectPolicy(pol); err != nil {
+			return err
+		}
+	}
+	if err := s.syncForgeBinding(); err != nil {
+		return err
+	}
+	revoked := s.forge() != nil && s.read("forge.id") == ""
+	if err := s.renewForge(pol.Capabilities, ch.caps || repaths || retools || revoked); err != nil {
+		return err
+	}
+	if repaths || retools {
+		s.forgeSynced()
+		if f := s.forge(); f != nil {
+			tools := ""
+			if len(s.Tools) > 0 {
+				tools = "; tools: " + strings.Join(s.Tools, ", ")
+			}
+			fmt.Fprintf(out, "%s access: rotated (%s%s)\n", f.Name(), strings.Join(s.forgePaths(), ", "), tools)
+		}
+	}
+	if s.forge() != nil && !s.forgeGrant() && !core.FileExists(s.path("forge.rule")) {
+		fmt.Fprintln(out, "GitLab: this sandbox can reach the whole GitLab host, not only its projects, until: zero rm && zero up")
+	}
+	if err := s.saveApproved(pol); err != nil {
+		return err
+	}
+	return s.recordPolicy()
+}
+
+// syncModelHosts leaves only the model proxy open when models are configured,
+// otherwise applies the zen policy once.
+func (s *Sandbox) syncModelHosts() error {
 	if len(s.Models) > 0 {
 		// Models come through the proxy only: no other model host stays open.
 		if core.FileExists(s.path("zen.done")) || core.FileExists(s.path("copilot.done")) {
 			if err := s.rt().SetRule(s.Name, "zen", nil); err != nil {
-				return 0, err
+				return err
 			}
 			if err := s.rt().SetRule(s.Name, "copilot", nil); err != nil {
-				return 0, err
+				return err
 			}
 			os.Remove(s.path("zen.done"))
 			os.Remove(s.path("copilot.done"))
 		}
 	} else if !core.FileExists(s.path("zen.done")) {
 		if err := s.applyZenPolicy(); err != nil {
-			return 0, err
+			return err
 		}
 		if err := s.write("zen.done", "1", 0o600); err != nil {
-			return 0, err
+			return err
 		}
 	}
-	lap("model host rules")
+	return nil
+}
+
+// connect writes the SSH config and starts zero-cp when forge is in use.
+func (s *Sandbox) connect() error {
 	done := step("connecting to the sandbox")
 	err := s.writeSSHConfig()
 	if err == nil && s.read("forge") != "" {
 		err = ensureServe()
 	}
 	done(err)
-	if err != nil {
-		return 0, err
-	}
-	lap("ssh config, zero-cp")
-	done = step("copying the repositories in")
-	err = s.ensureCheckout(out)
+	return err
+}
+
+// checkoutRepos copies the repositories into the sandbox.
+func (s *Sandbox) checkoutRepos(out io.Writer) error {
+	done := step("copying the repositories in")
+	err := s.ensureCheckout(out)
 	done(err)
-	if err != nil {
-		return 0, err
-	}
-	lap("checkout")
-	done = step("setting up models and instructions")
+	return err
+}
+
+// setupModels syncs models and instructions, and imports the Copilot login once.
+func (s *Sandbox) setupModels(out io.Writer) error {
+	done := step("setting up models and instructions")
 	models, err := s.syncModels(out, s.Providers)
 	lap("models")
 	if err == nil {
@@ -201,35 +254,43 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 	lap("instructions")
 	done(err)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if s.read("copilot") != "" && len(s.Models) == 0 && !core.FileExists(s.path("copilot-auth.done")) {
 		if err := s.importCopilotAuth(); err != nil {
-			return 0, err
+			return err
 		}
 		if err := s.write("copilot-auth.done", "1", 0o600); err != nil {
-			return 0, err
+			return err
 		}
 	}
 	os.Remove(s.path("password")) // left by versions that ran serve with a password
-	var port int
+	return nil
+}
+
+// forward returns the port of the current forward, starting one if needed.
+func (s *Sandbox) forward() (int, error) {
 	if f := s.currentForward(); f != nil {
-		port = f.port
-	} else {
-		if port, err = s.port(); err != nil {
-			return 0, err
-		}
-		if err := s.startForward(port); err != nil {
-			return 0, err
-		}
+		return f.port, nil
 	}
-	lap("forward")
-	running, err := s.serveRunning()
+	port, err := s.port()
 	if err != nil {
 		return 0, err
 	}
+	if err := s.startForward(port); err != nil {
+		return 0, err
+	}
+	return port, nil
+}
+
+// startWeb starts opencode in the sandbox if it is not running and waits until it is ready.
+func (s *Sandbox) startWeb(port int) error {
+	running, err := s.serveRunning()
+	if err != nil {
+		return err
+	}
 	lap("web service running?")
-	done = step("starting opencode in the sandbox")
+	done := step("starting opencode in the sandbox")
 	var startErr error
 	if !running {
 		startErr = s.startServe()
@@ -237,9 +298,11 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 	err = s.waitReady(port, startErr)
 	done(err)
 	lap("web service ready")
-	if err != nil {
-		return 0, err
-	}
+	return err
+}
+
+// finish prints the ready line and any access notices.
+func (s *Sandbox) finish(out io.Writer, port int) {
 	fmt.Fprintf(out, "%s ready: %s dir %s\n", s.Name, link(out, s.url(port)), strings.Join(s.dirs(), " "))
 	if s.forge() == nil {
 		fmt.Fprintln(out, noForge)
@@ -250,7 +313,6 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 	if s.read("copilot") != "" && len(s.Models) > 0 {
 		fmt.Fprintln(out, "models: this sandbox still holds its own Copilot login from before; to drop it: zero rm && zero up")
 	}
-	return port, nil
 }
 
 // create makes the sandbox from the dev image with the embedded filesystem
