@@ -38,9 +38,9 @@ zero does not enforce these; `zero doctor` reports them.
 
 Reference: project `corewire/technology-and-research/developer` has all of the above except CODEOWNERS (MR !2 pipeline green).
 
-## 3. Project policy `.zero/policy.yaml` (planned, §7a)
+## 3. Workspace policy: the `policy:` block (ADR 0082, §7a)
 
-Read by zero from the host checkout, never from the sandbox. For this case:
+Read by zero from the workspace config on the host, never from the sandbox. A repo's `.zero/policy.yaml` is refused by `zero up`. For this case:
 
 ```yaml
 network:
