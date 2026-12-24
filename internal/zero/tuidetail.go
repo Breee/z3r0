@@ -449,8 +449,14 @@ type kindView struct {
 	cur   int
 }
 
-// kindFlag is the zero up flag of a kind.
-func kindFlag(kind string) string { return "--" + kind }
+// kindFlag is the zero up flag of a kind: a container backend has its own
+// flag, a MicroVM is --sandbox-backend=vm (ADR 0061, amended).
+func kindFlag(kind string) string {
+	if kind == "vm" {
+		return "--sandbox-backend=vm"
+	}
+	return "--" + kind
+}
 
 // kindLabel is the user word of a kind.
 func kindLabel(kind string) string {
@@ -481,7 +487,7 @@ func (m home) kindQuestion(r *wsRow) *kindView {
 	k := &kindView{name: r.Name, kinds: kinds}
 	configured := ""
 	if w := m.ws[r.Name]; w != nil {
-		configured = w.Runtime
+		configured = w.SandboxBackend
 	}
 	if def, err := chooseRuntime(r.Name, "", configured, "", m.runtimes); err == nil {
 		k.cur = max(slices.Index(kinds, def), 0)

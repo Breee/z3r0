@@ -49,7 +49,7 @@ func TestInstalledRuntimes(t *testing.T) {
 	if got := installedGateways(); !slices.Equal(got, []string{openshell.VMGateway}) {
 		t.Fatalf("recorded VM gateway: %v", got)
 	}
-	if _, err := chooseRuntime("api", "", "", "", installedRuntimes()); err == nil || !strings.Contains(err.Error(), "zero up --vm") {
+	if _, err := chooseRuntime("api", "", "", "", installedRuntimes()); err == nil || !strings.Contains(err.Error(), "zero up --sandbox-backend vm") {
 		t.Errorf("VM is not a container runtime: %v", err)
 	}
 	s := &Sandbox{gw: openshell.VMGateway}
@@ -76,12 +76,12 @@ func TestChooseRuntime(t *testing.T) {
 		{name: "flag wins", flag: "docker", config: "podman", installed: all, want: "docker"},
 		{name: "config", config: "docker-rootless", installed: all, want: "docker-rootless"},
 		{name: "kept", recorded: "docker", installed: all, want: "docker"},
-		{name: "kept with flag", flag: "podman", recorded: "docker", installed: all, wantErr: "workspace api runs on docker; zero rm first to change the runtime"},
-		{name: "kept with config", config: "docker", recorded: "podman", installed: all, wantErr: "workspace api runs on podman; zero rm first to change the runtime"},
-		{name: "flag not installed", flag: "docker", installed: []string{"podman"}, wantErr: "runtime docker is not set up; run: sudo zero install --docker"},
-		{name: "config not installed", config: "docker-rootless", installed: []string{"podman"}, wantErr: "runtime docker-rootless is not set up; run: sudo zero install --docker-rootless"},
+		{name: "kept with flag", flag: "podman", recorded: "docker", installed: all, wantErr: "workspace api runs on docker; zero rm first to change the sandbox backend"},
+		{name: "kept with config", config: "docker", recorded: "podman", installed: all, wantErr: "workspace api runs on podman; zero rm first to change the sandbox backend"},
+		{name: "flag not installed", flag: "docker", installed: []string{"podman"}, wantErr: "sandbox backend docker is not set up; run: sudo zero install --docker"},
+		{name: "config not installed", config: "docker-rootless", installed: []string{"podman"}, wantErr: "sandbox backend docker-rootless is not set up; run: sudo zero install --docker-rootless"},
 		{name: "nothing installed", installed: nil, wantErr: "no container tool is set up; run: sudo zero install"},
-		{name: "recorded not installed", recorded: "docker", installed: []string{"podman"}, wantErr: "runtime docker is not set up; run: sudo zero install --docker"},
+		{name: "recorded not installed", recorded: "docker", installed: []string{"podman"}, wantErr: "sandbox backend docker is not set up; run: sudo zero install --docker"},
 	}
 	for _, c := range cases {
 		got, err := chooseRuntime("api", c.flag, c.config, c.recorded, c.installed)

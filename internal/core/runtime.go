@@ -6,15 +6,14 @@ import (
 	"strings"
 )
 
-// Runtimes are the container runtimes zero can use, in install order (ADR 0061).
-// Parts that only import core (not sandbox/openshell) use this list.
-var Runtimes = []string{"podman", "docker-rootless", "docker"}
+// Runtimes are the sandbox backends zero can use, in install order (ADR 0061,
+// amended: vm is a backend). Parts that only import core use this list.
+var Runtimes = []string{"podman", "docker-rootless", "docker", "vm"}
 
-// Services are the sandbox services install can manage. A MicroVM is a service,
-// not a container runtime, so it is not valid in a workspace's runtime: setting.
-var Services = []string{"podman", "docker-rootless", "docker", "vm"}
+// Services are the sandbox services install can manage. Same list as Runtimes.
+var Services = Runtimes
 
-// DefaultRuntime is the runtime of a workspace that does not choose one.
+// DefaultRuntime is the backend of a workspace that does not choose one.
 const DefaultRuntime = "podman"
 
 // SystemUserFile is where install records the name of the user it created.
