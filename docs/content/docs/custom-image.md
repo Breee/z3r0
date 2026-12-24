@@ -40,6 +40,29 @@ To go back to the published image, unset the variable:
 unset Z3R0_IMAGE
 ```
 
+## Per workspace
+
+A workspace can name its own image with the `image:` key in `~/.config/zero/config.yaml` (or in its `workspaces.d/<name>.yaml` file):
+
+```yaml
+workspaces:
+  api:
+    directories: [/home/me/src/api]
+    image: localhost/z3r0-dev:latest
+```
+
+The key is checked when zero loads the config: a value with spaces is refused, and the error names the workspace. It applies at the next sandbox creation, like `Z3R0_IMAGE`.
+
+## Precedence
+
+The first of these that is set wins:
+
+1. the workspace's `image:` key
+2. the `Z3R0_IMAGE` environment variable
+3. the built-in published dev image
+
+So a workspace with `image:` keeps its image even when `Z3R0_IMAGE` is set in the shell.
+
 ## Check
 
 ```sh
