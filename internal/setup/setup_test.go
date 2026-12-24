@@ -348,3 +348,94 @@ func TestPathsRecord(t *testing.T) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }
+
+func TestLoadIdentity(t *testing.T) {
+	h := newHost(t)
+	f := h.file(t, "etc/zero/setup.yaml", "identity:\n  spire_server: /opt/spire/bin/spire-server\n  spire_agent: /opt/spire/bin/spire-agent\n  trust_domain: corp.example\n", 0o644)
+	s, err := Load(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Identity{SpireServer: "/opt/spire/bin/spire-server", SpireAgent: "/opt/spire/bin/spire-agent", TrustDomain: "corp.example"}
+	if s.Identity != want {
+		t.Fatalf("got %+v, want %+v", s.Identity, want)
+	}
+}
+
+func TestLoadIdentityRefuses(t *testing.T) {
+	for name, body := range map[string]string{
+		"relative server": "identity:\n  spire_server: spire-server\n",
+		"relative agent":  "identity:\n  spire_agent: bin/spire-agent\n",
+		"bad domain":      "identity:\n  trust_domain: Corp.Example/x\n",
+		"unknown key":     "identity:\n  spire_bin: /x\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHost(t)
+			if _, err := Load(h.file(t, "etc/zero/setup.yaml", body, 0o644)); err == nil {
+				t.Fatal("want refusal")
+			}
+		})
+	}
+}
+
+func TestResolveIdentityDefaults(t *testing.T) {
+	h := newHost(t)
+	srv := h.file(t, "usr/bin/spire-server", "", 0o755)
+	agt := h.file(t, "usr/bin/spire-agent", "", 0o755)
+	p, err := (&Setup{}).ResolveIdentity(noEnv, lookIn(h.path("usr/bin")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Paths{SpireServer: srv, SpireServerFrom: "PATH", SpireAgent: agt, SpireAgentFrom: "PATH", TrustDomain: "openshell.local"}
+	if p != want {
+		t.Fatalf("got %+v, want %+v", p, want)
+	}
+}
+
+func TestResolveIdentityConfiguredAndOverride(t *testing.T) {
+	h := newHost(t)
+	cfgSrv := h.file(t, "opt/spire/spire-server", "", 0o755)
+	agt := h.file(t, "opt/spire/spire-agent", "", 0o755)
+	envSrv := h.file(t, "opt/other/spire-server", "", 0o755)
+	s := &Setup{Identity: Identity{SpireServer: cfgSrv, SpireAgent: agt, TrustDomain: "corp.example"}}
+	env := func(k string) string {
+		if k == "ZERO_SPIRE_SERVER_BIN" {
+			return envSrv
+		}
+		return ""
+	}
+	p, err := s.ResolveIdentity(env, lookIn(h.path("usr/bin")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.SpireServer != envSrv || p.SpireServerFrom != "ZERO_SPIRE_SERVER_BIN" ||
+		p.SpireAgent != agt || p.SpireAgentFrom != File || p.TrustDomain != "corp.example" {
+		t.Fatalf("got %+v", p)
+	}
+}
+
+func TestResolveIdentityRefuses(t *testing.T) {
+	h := newHost(t)
+	h.file(t, "usr/bin/spire-agent", "", 0o755)
+	if _, err := (&Setup{}).ResolveIdentity(noEnv, lookIn(h.path("usr/bin"))); err == nil || !strings.Contains(err.Error(), "spire-server not found") {
+		t.Fatalf("want spire-server not found, got %v", err)
+	}
+	bad := h.file(t, "opt/spire-server", "", 0o755)
+	h.notRoot[bad] = true
+	s := &Setup{Identity: Identity{SpireServer: bad, SpireAgent: h.path("usr/bin/spire-agent")}}
+	if _, err := s.ResolveIdentity(noEnv, nil); err == nil || !strings.Contains(err.Error(), "not owned by root") {
+		t.Fatalf("want root-owner refusal, got %v", err)
+	}
+}
+
+func TestPathsRecordIdentity(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "paths")
+	want := Paths{SpireServer: "/usr/bin/spire-server", SpireServerFrom: "PATH", SpireAgent: "/usr/bin/spire-agent",
+		SpireAgentFrom: File, TrustDomain: "corp.example"}
+	if err := WritePaths(f, want); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadPaths(f); err != nil || got != want {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
