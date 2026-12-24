@@ -337,50 +337,26 @@ func Name(base string) string {
 	return n
 }
 
-// At lists the workspaces that have a directory containing dir.
+// Holds reports whether dir is one of the workspace's directories or inside one.
+func (w *Workspace) Holds(dir string) bool {
+	for _, f := range w.Directories {
+		if dir == f || strings.HasPrefix(dir, f+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+// At lists the workspaces that have a directory containing dir, by name.
 func (c *Config) At(dir string) []string {
 	var names []string
 	for name, w := range c.Workspaces {
-		for _, f := range w.Directories {
-			if dir == f || strings.HasPrefix(dir, f+string(filepath.Separator)) {
-				names = append(names, name)
-				break
-			}
+		if w.Holds(dir) {
+			names = append(names, name)
 		}
 	}
 	sort.Strings(names)
 	return names
-}
-
-// Resolve picks the workspace: -c, ZERO_CONTEXT, the one workspace holding
-// cwd, then the workspace remembered for that directory. Several unremembered
-// workspaces need an interactive choice by Open; an empty name without error
-// means there is none.
-func (c *Config) Resolve(flag, env, cwd string) (name, source string, err error) {
-	for _, pick := range []struct{ name, source string }{{flag, "flag"}, {env, "env"}} {
-		if pick.name == "" {
-			continue
-		}
-		if c.Workspaces[pick.name] == nil {
-			return "", "", fmt.Errorf("no workspace %q (zero workspace lists them)", pick.name)
-		}
-		return pick.name, pick.source, nil
-	}
-	here := c.At(cwd)
-	switch len(here) {
-	case 0:
-		return "", "", nil
-	case 1:
-		return here[0], "cwd", nil
-	}
-	remembered, err := DirectoryChoice(cwd)
-	if err != nil {
-		return "", "", err
-	}
-	if slices.Contains(here, remembered) {
-		return remembered, "remembered", nil
-	}
-	return "", "", fmt.Errorf("%s is in workspaces %s; name one: zero -c NAME …", cwd, strings.Join(here, ", "))
 }
 
 // Adopt registers a sandbox made before workspaces existed: state for the
