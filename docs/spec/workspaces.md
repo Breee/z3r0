@@ -22,9 +22,9 @@ workspaces:
   team:
     sandbox_backend: docker-rootless
     directories:
-      - /home/bree/src/api
-      - /home/bree/src/web
-      - /home/bree/notes/specs
+      - ~/src/api
+      - ~/src/web
+      - ~/notes/specs
   developer:
     directories:
       - /tmp/opencode/developer
@@ -205,7 +205,7 @@ Use git worktrees on the host: `~/src/api` and `~/src/api-hotfix` are different 
 ```
 $ zero up
 workspace: team (cwd)
-zero: directory /home/bree/src/web missing; zero workspace drop it or restore it
+zero: directory ~/src/web missing; zero workspace drop it or restore it
 ```
 
 No silent drop.
