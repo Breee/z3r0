@@ -14,7 +14,7 @@ Status: draft (#185). PoC 31. ADR 0058. Runtime per workspace: #180. Styled outp
 Rules:
 
 - One spelling per action. There is no `zero up --opencode`.
-- The workspace comes from `-c`, else `ZERO_CONTEXT`, else the current directory, else the current context (workspaces spec, section 4).
+- The workspace comes from `-w NAME`. Without it, a directory in workspaces asks at a terminal (this command only, nothing remembered); without a terminal or outside any workspace directory the command stops and names `-w NAME` (ADR 0083).
 - A second run asks nothing.
 - The identity part is opt-in: `sudo zero install --identity` adds SPIRE and makes the gate hold each sandbox's forge token; without it zero keeps the old stored credentials path.
 
@@ -66,12 +66,12 @@ The table loads in the background and reloads every 5 seconds and after each act
 | Key | Does |
 |---|---|
 | `↑` `↓` `j` `k`, `g` `G` | Move; first, last |
-| `enter`, `o` | Leaves the screen and runs `zero -c NAME opencode` |
-| `v` | Leaves the screen and runs `zero -c NAME vscode` |
+| `enter`, `o` | Leaves the screen and runs `zero -w NAME opencode` |
+| `v` | Leaves the screen and runs `zero -w NAME vscode` |
 | `u` | Starts the workspace inside the screen: the child runs without a terminal and the screen shows each step as it is reported, with a tick or a cross and its time, plus the last output lines wrapped to the window. `ctrl+c` stops a running start (SIGTERM, then SIGKILL after two seconds) and leaves the view; on a finished start it leaves the view like `enter`. `enter` closes a finished start and goes back to a freshly loaded list. If the rules widened, `a` asks in the terminal |
 | `enter`, `o`, `v`, `u` on a new workspace | A workspace without a sandbox whose repo directory has no policy file: the first run (section 2) opens first |
-| `s` | `zero -c NAME stop`, back to the screen |
-| `r` | `zero -c NAME rm` (asks as `zero rm` does), back to the screen |
+| `s` | `zero -w NAME stop`, back to the screen |
+| `r` | `zero -w NAME rm` (asks as `zero rm` does), back to the screen |
 | `n` | New workspace: name and directory, then back to the screen |
 | `d` | Describe: status, access, rules, model, directories, permissions, allowed hosts, tools, models |
 | `/` | Filter by name; `esc` clears it |
@@ -119,14 +119,14 @@ A person who has never used zero gets from `sudo zero install` to a running agen
 | 2. Checks | One line each, green or red, with the command that fixes a red one: sandbox service per container tool, zero's helper, the AI model service, GitLab sign-in, model sign-in. `r` checks again. Red does not block going on; the step says what will not work. |
 | 3. First workspace | The current Git repository, with its GitLab origin or the plain note that the agent cannot push. Existing workspaces are listed for `j`/`k`. Else: go to a Git repository and run `zero tutorial`, or press `n` in the workspace screen. |
 | 4. What the agent may do | Plain words: the next start asks which package sites and permissions the agent gets. The first-run view of section 2 asks this at the start of `zero up`; the guide does not duplicate it. |
-| 5. Start | Enter hands over to the normal command (`zero -c NAME up`, or `zero up` for the current directory) and ends the guide; the first-run questions are asked there. It has no timed steps of its own. The timed steps in the screen come from `u` in section 3, not from the guide. |
+| 5. Start | Enter hands over to the normal command (`zero -w NAME up`, or `zero up` for the current directory) and ends the guide; the first-run questions are asked there. It has no timed steps of its own. The timed steps in the screen come from `u` in section 3, not from the guide. |
 | 6. Next | Commands: `zero`, `zero opencode`, `zero down`, `zero rm`, `zero tutorial`; the agent's branch `zero/...` is reviewed and merged by the person. Enter ends and remembers `done`. |
 
 Steps 4 to 6 were built as in the table: the guide explains and hands over instead of repeating the first-run view or running the start itself.
 
 **Top block of the workspace screen.** It shows the state of zero's parts in plain words and colour: sandbox service per container tool, zero's helper, model service, GitLab sign-in, model sign-in. Cheap checks run with every reload; sign-in checks run in the background and are kept for a minute.
 
-**Progress.** `u` in the workspace screen starts the workspace inside the screen: one line per step with a tick or a cross and its time, the last output lines below, and a key line. The child has no terminal and the screen never adds an approval flag. `ctrl+c` stops the child's process group (SIGTERM, then SIGKILL after two seconds) and leaves the view; `enter` closes a finished start. Leaving the screen stops and waits for a start that is still running. If the output says the rules widened, the screen shows the lines the command printed and offers `a approve in the terminal`: `a` runs `zero -c NAME up` with the terminal attached, where a person answers the question. Lines too long for the window wrap.
+**Progress.** `u` in the workspace screen starts the workspace inside the screen: one line per step with a tick or a cross and its time, the last output lines below, and a key line. The child has no terminal and the screen never adds an approval flag. `ctrl+c` stops the child's process group (SIGTERM, then SIGKILL after two seconds) and leaves the view; `enter` closes a finished start. Leaving the screen stops and waits for a start that is still running. If the output says the rules widened, the screen shows the lines the command printed and offers `a approve in the terminal`: `a` runs `zero -w NAME up` with the terminal attached, where a person answers the question. Lines too long for the window wrap.
 
 **Words.** zero's screens, messages and help say: container tool (not runtime), sandbox service (not gateway), GitLab sign-in (not forge login), access (not token), rules (not policy), AI model service (not model proxy). Config keys, flags and file names keep their names.
 

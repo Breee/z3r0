@@ -1,6 +1,6 @@
 # Spec: workspaces and contexts
 
-Status: draft (#71). Built: config, context resolution, `zero workspace`, `-c`, `ZERO_CONTEXT`, migration (#75); multi-directory sandbox with repo directories, workspace policy block (ADR 0082, replaces the union of repo policies), one token for all projects (#76). input directories (#77, ADR 0039); `zero ls`, unpushed check and typed name on `rm` (#79); bash completion (#80); `tools` per workspace (#132).
+Status: draft (#71). Built: config, context resolution, `zero workspace`, `-w` (ADR 0083, replaces `-c`/`ZERO_CONTEXT`), migration (#75); multi-directory sandbox with repo directories, workspace policy block (ADR 0082, replaces the union of repo policies), one token for all projects (#76). input directories (#77, ADR 0039); `zero ls`, unpushed check and typed name on `rm` (#79); bash completion (#80); `tools` per workspace (#132).
 
 ## 1. Concepts
 
@@ -60,35 +60,32 @@ Without `tools` nothing changes for the workspace. A name without an entry in ze
 
 Names: free text chosen by the user, unique, at most 100 characters, no control characters, no space at either end, not starting with `-` (ADR 0077). `zero workspace rename OLD NEW` keeps the ID. It also recovers a rename made by hand: OLD is the mapped name zero still knows and NEW is the new name in the config. Directory paths stored as resolved absolute paths (symlinks resolved).
 
-## 3. Context resolution
+## 3. Which workspace a command acts on
 
-First match wins:
+`-w NAME` names it and never asks (ADR 0083). Without `-w`:
 
-1. `-c NAME` / `--context NAME`
-2. `ZERO_CONTEXT`
-3. cwd: the workspace whose directory contains the resolved cwd
-4. `current` in config.yaml
-5. none → commands that need a workspace fail with a hint; `zero up` creates one (§5.1).
+1. a directory that belongs to workspaces (the git repo around cwd, or cwd) asks at a terminal, listing the matching workspaces; the answer is used for this command only and nothing is remembered
+2. without a terminal, or outside any workspace directory: the command stops and names `-w NAME` (zero workspace list lists them)
 
-Exception (built in #75): `zero up|opencode|vscode|web|run` inside a git repo that belongs to no workspace creates a new workspace for that repo instead of acting on `current`.
+There is no current workspace, no `ZERO_CONTEXT`, and no remembered choice per directory (ADR 0080 is superseded).
+
+Exception (built in #75): `zero up` inside a git repo that belongs to no workspace creates a new workspace for that repo, only when it runs at a terminal or with `-w NAME`.
 
 Every command that acts on a workspace prints its first line to stderr:
-`workspace: team (cwd)` — source is one of `flag`, `env`, `cwd`, `current`, `new`.
+`workspace: team` names the workspace the command acts on.
 
-cwd ambiguity (directory in several workspaces): if `current` is one of them use it, else fail and list them.
 
 ## 4. Commands
 
 ```
-zero workspace                         list; * = current, + = matches cwd
-zero completion bash             bash completion, completes workspace names for switch, -c
-zero workspace new NAME [PATH...]      create (default PATH = cwd), set current. No sandbox yet.
+zero workspace                         list the workspaces and their directories
+zero completion bash             bash completion, completes workspace names for -w
+zero workspace new NAME [PATH...]      create (default PATH = cwd). No sandbox yet.
 zero workspace add [PATH...]           add directories to context (default cwd)
 zero workspace drop [PATH...]        remove directories from context
 zero workspace rm NAME                 = zero rm + delete config entry
-zero workspace --prompt                print name only (for PS1), empty if none
 
-zero up | web | code | status | stop | logs | rm    act on context
+zero -w NAME up | web | code | status | down | logs | rm    act on the named workspace (or the one asked for)
 zero ls                          all workspaces + live status + orphans
 ```
 
@@ -114,7 +111,7 @@ workspace: api (new)
 zero-api ready: http://127.0.0.1:31234 dir /tmp/zero/api
 ```
 
-No context matched → workspace `api` created from cwd, set current. Same as today.
+No workspace matched → workspace `api` created from cwd. Same as today.
 
 ### 5.2 Multi-repo workspace
 
@@ -170,11 +167,11 @@ gitlab access: rotated (api, web)
 
 Token narrowing is immediate; the push gate refuses the removed repo at once. Egress narrowing is immediate too: `zero up` replaces the forge rule (#52) and the rule for `network.allow` (#141). Built in #76: the checkout of a removed directory stays in the sandbox; the unpushed line is printed if the sandbox is running (#79). All repo directories of a workspace must be on the same forge host.
 
-### 5.6 cwd wins over current
+### 5.6 -w names the workspace
 
 ```
-$ zero status
-workspace: developer (cwd)
+$ zero -w developer status
+workspace: developer
 ```
 
 ### 5.7 Destructive command
@@ -196,7 +193,7 @@ A sandbox created again starts from the host checkout. If the forge still has `z
 
 ```
 $ zero workspace new hotfix ~/src/api
-zero: ~/src/api is in workspaces team, hotfix; name one: zero -c NAME …
+zero: ~/src/api is in workspaces team, hotfix; name one with -w NAME (zero workspace list lists them)
 ```
 
 ### 5.9 Two branches of one repo in parallel
@@ -261,8 +258,8 @@ Decisions:
 
 | # | Flaw | Decision in this spec |
 |---|---|---|
-| F1 | Hidden current context → wrong `rm` | cwd first, `workspace:` line, type-name confirm (5.7) |
-| F2 | Directory in several workspaces | ambiguity error unless current matches (5.8) |
+| F1 | A hidden choice → wrong `rm` | no hidden choice: `-w NAME` or the question in this directory; `workspace:` line, type-name confirm (5.7) |
+| F2 | Directory in several workspaces | asks at a terminal, else names `-w NAME` (ADR 0083) |
 | F3 | Input directories leak host secrets (`.env`) into sandbox | **decided**: secret patterns (`.env*` etc.) never copied, not overridable; extra excludes via `.zeroignore`; file summary on `up` (5.3) |
 | F4 | Permission union: capability for repo A applies to repo B | **decided**: accepted, one token per forge per workspace; `zero status` prints its projects and capabilities (#117) |
 | F5 | Egress narrowing not live | closed: `zero up` replaces the rules (#52, #141) |
