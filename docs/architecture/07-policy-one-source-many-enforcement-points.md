@@ -2,7 +2,7 @@
 
 Z3R0 policy is semantic and opinionated. OpenShell policy is the main runtime representation, while target systems retain their own native policy.
 
-Example high-level Z3R0 policy:
+Example high-level Z3R0 policy (target, not built: the built format is the policy: block in 07a):
 
 ```yaml
 agent: go-developer
@@ -43,18 +43,18 @@ The Z3R0 adapter/compiler renders that intent into existing enforcement systems:
 | **OpenShell filesystem/process** | Landlock/process/seccomp sandbox policy |
 | **OpenShell network policy** | destination, port, binary and optional L7 rules |
 | **OpenShell providers** | credential placeholder/substitution, endpoint binding |
-| **OpenShell middleware** | Z3R0 response sanitization / Phantom Proxy behavior |
+| **OpenShell middleware** | Z3R0 response sanitization / Phantom Proxy behavior (target, not built) |
 | **LiteLLM** | model/MCP visibility, permissions, budgets and guardrails |
 | **Credential authority** | credential role, resource scope and TTL |
 | **GitLab** | protected branches, repository permissions, MR approvals, CI policy |
 | **Kubernetes** | RBAC, admission and namespace/resource scoping |
-| **Cilium/Kyverno/Tetragon** | native network/admission/runtime enforcement |
+| **Cilium/Kyverno/Tetragon** | native network/admission/runtime enforcement (target, not built) |
 
 ### Native controls first
 
 Z3R0 does not attempt to reproduce GitLab branch protection, Kubernetes RBAC, admission control, network policy or runtime security. It expects organizations to use mature DevOps/GitOps/cloud-native controls and adds the agent-specific session, capability, mediation and audit layers around them.
 
-### OpenShell Policy Advisor / Prover
+### OpenShell Policy Advisor / Prover (target, not built)
 
 Where OpenShell's Policy Advisor or Policy Prover applies, Z3R0 should reuse it rather than build competing low-level policy machinery.
 

@@ -1,4 +1,4 @@
-## 18. Observability and evidence
+## 18. Observability and evidence (target, not built as a sink; built log lines: internal/zero/gate.go:161, internal/zero/token.go:168)
 
 Every session gets a trace/session ID.
 

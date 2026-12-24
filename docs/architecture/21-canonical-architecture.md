@@ -48,7 +48,7 @@ OpenCode/VS Code provide UX and context. OpenShell provides the agent execution/
       CI/MR/GitOps             Cilium/Kyverno/
                                Tetragon
 
-     Everything → OCSF / OpenTelemetry / Z3R0 Audit / Langfuse
+     Everything → OCSF / OpenTelemetry / Z3R0 Audit / Langfuse (target, not built)
 ```
 
 ### Stronger-risk execution
@@ -68,7 +68,7 @@ all network forced through supervisor
 ```text
 same Z3R0 session/capability model
             ↓
-OpenShell Kubernetes driver
+OpenShell Kubernetes driver (target, not built)
             ↓
 Kubernetes sandbox workload
             ↓
