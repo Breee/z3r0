@@ -7,6 +7,8 @@ requirements: [Z-INV-1]
 
 # 0058 — Guided first run and a workspace list, built with Charm
 
+> Superseded by ADR 0082 for policy source: the workspace config holds the policy, not `.zero/policy.yaml`.
+
 ## Context
 
 A new repo started with the default policy and no hint that a policy file exists; a person learned about `.zero/policy.yaml` from the guide or from a refused download. `zero` alone printed help. The user asked for the best everyday experience: `zero` opens a list to pick from, the agent commands start at once, and a repo without config is guided, with permissions asked and reasonable defaults offered (#185).

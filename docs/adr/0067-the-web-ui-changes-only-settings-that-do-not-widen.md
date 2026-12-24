@@ -7,6 +7,8 @@ requirements: [Z-INV-1]
 
 # 0067 — The web UI changes only settings that do not widen
 
+> Superseded by ADR 0082 for policy source: the workspace config holds the policy, not `.zero/policy.yaml`.
+
 ## Context
 
 ADR 0049 names editing in the UI as its fifth step (#165). Today the UI

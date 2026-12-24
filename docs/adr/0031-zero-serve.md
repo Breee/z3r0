@@ -6,6 +6,8 @@ requirements: [Z-INV-4, Z-INV-6]
 ---
 # 0031 — zero serve: one host process for push gate and token upkeep
 
+> Superseded by ADR 0082 for policy source: the workspace config holds the policy, not `.zero/policy.yaml`.
+
 Naming superseded by [ADR 0040](0040-zero-cp-service-binary.md): the process is the binary `zero-cp` with unit `zero-cp.service`, log `journalctl --user -u zero-cp`. The rest stands.
 
 ## Context
