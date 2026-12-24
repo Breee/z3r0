@@ -35,7 +35,7 @@ var CapText = map[string]string{
 	"gitlab.mr.read":       "read merge requests and their comments",
 	"gitlab.pipeline.read": "read pipelines and job logs",
 	core.CapCIRun:          "pipelines run on the agent's pushes (off: skipped, you start them)",
-	core.CapMRCreate:       "open merge requests (ci.run must be on: a merge request starts a pipeline)",
+	core.CapMRCreate:       "zero mr may open merge requests of this workspace (with ci.run off, their title gets [skip ci])",
 }
 
 const (
@@ -65,9 +65,6 @@ func DetectPresets(dir string) []Preset {
 func CheckChosenCaps(caps []string) error {
 	if len(caps) == 0 {
 		return errors.New("choose at least one permission")
-	}
-	if slices.Contains(caps, core.CapMRCreate) && !slices.Contains(caps, core.CapCIRun) {
-		return fmt.Errorf("%s needs %s: a merge request starts a pipeline; tick %s above", core.CapMRCreate, core.CapCIRun, core.CapCIRun)
 	}
 	return nil
 }

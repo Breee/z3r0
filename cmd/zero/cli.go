@@ -21,6 +21,9 @@ import (
 // workspaceName is -w: the workspace the command acts on; it never asks.
 var workspaceName string
 
+// mrTitle is the --title of zero mr.
+var mrTitle string
+
 // newRoot is the whole command line: Cobra parses, shows help and completes;
 // every command runs through execute.
 func newRoot() *cobra.Command {
@@ -109,6 +112,23 @@ func newRoot() *cobra.Command {
 		withFlags(&cobra.Command{Use: "logs", Short: "agent log of the sandbox", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("logs", given(c, a...)) }},
 			func(c *cobra.Command) { c.Flags().BoolP("follow", "f", false, "keep printing new lines") }),
+		withFlags(&cobra.Command{Use: "mr [workspace]", Short: "open a merge request of the workspace's branch (host only; the agent cannot)", Args: cobra.MaximumNArgs(1),
+			Example: `  zero mr team --title "fix parser"
+  zero -w team mr --title "fix parser" --target develop`,
+			RunE: func(c *cobra.Command, a []string) error {
+				if strings.TrimSpace(mrTitle) == "" {
+					return usageError("zero mr: --title needs a title")
+				}
+				if len(a) == 1 {
+					workspaceName = a[0]
+				}
+				return execute("mr", given(c))
+			}},
+			func(c *cobra.Command) {
+				c.Flags().StringVar(&mrTitle, "title", "", "merge request title (required)")
+				c.Flags().String("target", "main", "branch the merge request merges into")
+				c.MarkFlagRequired("title")
+			}),
 		&cobra.Command{Use: "down", Short: "stop the sandbox and revoke its access; files stay; zero up continues", Aliases: []string{"pause"}, Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("down", given(c, a...)) }},
 		withFlags(&cobra.Command{Use: "rm", Short: "delete the sandbox, after listing work not pushed", Args: cobra.NoArgs,
@@ -400,6 +420,16 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		err = z.Status(os.Stdout)
 	case "logs":
 		err = z.Logs(os.Stdout, len(args) > 0)
+	case "mr":
+		target := "main"
+		if i := slices.Index(args, "--target"); i >= 0 && i+1 < len(args) {
+			target = args[i+1]
+		}
+		title := ""
+		if i := slices.Index(args, "--title"); i >= 0 && i+1 < len(args) {
+			title = args[i+1]
+		}
+		err = z.MR(os.Stdout, title, target)
 	case "down":
 		err = z.Pause(os.Stdout)
 	case "rm":
