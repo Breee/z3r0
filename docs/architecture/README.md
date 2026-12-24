@@ -33,8 +33,8 @@ C4Container
       Container(agent, "Agent", "untrusted process tree")
     }
   }
-  Container(phantom, "Phantom Proxy", "authenticated remote access, credential binding")
-  System_Ext(bao, "OpenBao", "real secrets")
+  Container(phantom, "Phantom Proxy", "authenticated remote access, credential binding") (target, not built)
+  System_Ext(bao, "OpenBao", "real secrets") (target, not built)
   System_Ext(llm, "AI control plane", "LLM gateway")
   System_Ext(forge, "GitLab", "branches, MRs, CI")
   Rel(dev, cli, "uses")

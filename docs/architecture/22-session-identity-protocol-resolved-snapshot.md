@@ -1,4 +1,4 @@
-## 22. Session & identity protocol — resolved snapshot
+## 22. Session & identity protocol — resolved snapshot (target, not built: no epoch or sender-constrained token code in internal/ or cmd/)
 
 This section captures the currently resolved Z3R0 session and identity decisions. It is intentionally explicit about what is settled and leaves still-open protocol details to later refinement.
 

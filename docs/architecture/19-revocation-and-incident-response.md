@@ -5,13 +5,13 @@ The stack must support remote response while the workstation or agent is comprom
 Actions should include:
 
 - disable agent/session identity;
-- revoke OpenBao leases;
+- revoke OpenBao leases; (target, not built)
 - disable LiteLLM key/team/session;
 - block a tool/capability;
 - destroy sandbox/VM;
 - revoke device registration;
 - stop cluster agent workload;
-- terminate A2A task.
+- terminate A2A task. (target, not built)
 
 The security objective is a measurable **time-to-effect** budget defined by the maximum relevant TTL/cache duration.
 

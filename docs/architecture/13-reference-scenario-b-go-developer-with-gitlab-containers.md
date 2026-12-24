@@ -14,7 +14,7 @@ Branch:
 feature/add-refund-endpoint
 ```
 
-### 13.1 Default capabilities
+### 13.1 Default capabilities (target, not built: built defaults are in internal/policy/policy.go:23-25)
 
 ```yaml
 workspace:
@@ -147,7 +147,7 @@ The developer's host Docker socket is never mounted into the agent environment.
 
 ### 14.5 Build network and base images
 
-Example policy:
+Example policy (target, not built: container, host_mounts and privileged keys are not in internal/policy/policy.go):
 
 ```yaml
 container:

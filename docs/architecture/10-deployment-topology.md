@@ -46,13 +46,13 @@ The developer workstation runs the UX integration plus a local OpenShell gateway
 - OpenShell Gateway;
 - Podman compute driver for normal rootless sandboxing;
 - optional MicroVM driver for stronger isolation;
-- Z3R0 OpenShell middleware implementing Phantom Proxy sanitization;
+- Z3R0 OpenShell middleware implementing Phantom Proxy sanitization; (target, not built)
 - local signed policy/session cache as needed;
 - optional local telemetry forwarder.
 
 The IDE/plugin is not the security boundary. The OpenShell sandbox/supervisor plus downstream native controls are.
 
-### 10.2 Kubernetes / shared remote execution
+### 10.2 Kubernetes / shared remote execution (target, not built)
 
 For remote or fleet execution, deploy OpenShell Gateway with the Kubernetes compute driver. Each agent workload starts without ambient application/cluster/cloud credentials. Existing Kubernetes controls remain authoritative:
 
@@ -65,7 +65,7 @@ Tetragon
 
 Z3R0 should avoid inventing a mandatory extra cluster proxy if OpenShell plus native Kubernetes controls already provide the required enforcement. Add a Z3R0 cluster-side component only where a concrete semantic/sanitization requirement cannot be satisfied by those layers.
 
-### 10.3 Central/shared services
+### 10.3 Central/shared services (target, not built)
 
 Central services provide:
 
@@ -73,7 +73,7 @@ Central services provide:
 - semantic capability policy and approvals;
 - Organization Context / service map integration;
 - LiteLLM;
-- OpenBao or another credential backend;
+- OpenBao or another credential backend; (target, not built)
 - SPIRE Server / trust infrastructure;
 - audit correlation, OpenTelemetry, Langfuse and SIEM;
 - policy/signing infrastructure.

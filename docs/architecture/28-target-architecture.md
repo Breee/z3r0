@@ -10,10 +10,10 @@ The agent works in a sandbox, sees no secret, can only reach what the project al
 
 | Component | Runs | Job |
 |---|---|---|
-| `zero` CLI | laptop | `zero up/attach/web/code/status/pause/rm/ls/switch/doctor/install` (all commands: `docs/content/docs/commands.md`); reads the workspace's `policy:` block from its config on the host (ADR 0082) |
+| `zero` CLI | laptop | `zero up/attach/web/code/status/down/rm/ls/doctor/install/workspace` (all commands: `docs/content/docs/commands.md`); reads the workspace's `policy:` block from its config on the host (ADR 0082) |
 | `zero-cp` | laptop (user unit `zero-cp.service`) or cluster | the service (control plane): mints/renews/revokes credentials, push gate, decision log. Not a command: `zero up` starts it. Same binary in both places; the laptop instance serves one user |
 | OpenShell (dependency) | laptop / cluster | gateway + supervisor: sandbox, egress policy, placeholder substitution |
-| optional: OpenBao, SPIRE | laptop (SPIRE, opt-in part, ADR 0068) or cluster | credential storage off the laptop, workload identity |
+| optional: OpenBao, SPIRE | laptop (SPIRE, opt-in part, ADR 0068) or cluster | credential storage off the laptop, workload identity (OpenBao: target, not built) |
 
 Built (#97, ADR 0031; own binary since #119, ADR 0040): `zero-cp` hosts the push gate and the token upkeep loop (renew before expiry, revoke orphans); `zero up` starts it, `zero install` makes it a user unit. Creating and removing a sandbox still mint and revoke in the CLI. Not yet in it: the token endpoint for supervisor identities (PoC 09) and a central deployment.
 
@@ -69,8 +69,8 @@ An addition names its seam to the core (sandbox identity, workspace config, sess
 sudo zero install          # once: OpenShell + zero-cp, one sudo
 zero doctor                # checks the host, the model login and, in a repo, the forge guardrails
 zero up                    # in any repo: workspace, sandbox, token, policy, push gate
-zero opencode              # work with the agent (or: zero web, zero vscode)
-zero pause                 # stop the sandbox, revoke the token; zero up continues
+zero opencode              # work with the agent (or: zero web, zero vscode; aliases attach, code)
+zero down                  # (alias: pause) stop the sandbox, revoke the token; zero up continues
 zero rm                    # revoke + delete the sandbox
 ```
 
@@ -83,7 +83,7 @@ The workspace owner sets the `policy:` block (hosts, capabilities) in zero's con
 | | Laptop | Team |
 |---|---|---|
 | zero-cp | user unit on laptop | in cluster behind HTTPS |
-| credential source | developer's glab/OAuth login | GitLab OAuth app, refresh token in OpenBao |
+| credential source | developer's glab/OAuth login | GitLab OAuth app, refresh token in OpenBao (target, not built) |
 | identity | SPIFFE per sandbox when the identity part is on (ADR 0068, PoC 40); else local session with keys held by OpenShell | SPIFFE per sandbox (L7) |
 | revocation | `zero rm` / orphan sweep | central, without laptop |
 
@@ -97,7 +97,7 @@ The CLI, policy file and layers are identical; only where `zero-cp` runs changes
 | What a merged change does in a cluster (e.g. a lower environment pointed at live data, P37, #124) | cluster policies: NetworkPolicy, admission policies (Kyverno, OPA); zero only decides what is in the sandbox |
 | The sandbox itself: isolation, egress proxy, credential placeholders | OpenShell |
 | The agent and the model | opencode and the model provider; zero does not read or filter model traffic |
-| Secret storage for a team, workload identity | OpenBao, SPIRE (additions) |
+| Secret storage for a team, workload identity | OpenBao, SPIRE (additions) (target, not built) |
 | Human login to the forge | glab (ADR 0038) |
 
 ## 28.7 Open points and their issues
