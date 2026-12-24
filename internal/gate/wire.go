@@ -102,15 +102,13 @@ func CheckCaps(caps string) error {
 	return nil
 }
 
-// CheckOptions refuses the agent's push options: the forge acts on them with
-// only push permission (merge_request.create opens a merge request, whose
-// pipeline ci.skip does not prevent, #134). merge_request.* passes when
-// gitlab.mr.create and ci.run are granted (ADR 0044).
-func CheckOptions(opts []string, mrCreate bool) error {
-	for _, o := range opts {
-		if !mrCreate || !strings.HasPrefix(o, "merge_request.") || strings.ContainsAny(o, "\n\x00") {
-			return fmt.Errorf("push option %q not allowed", o)
-		}
+// CheckOptions refuses every push option the agent sends. The forge acts on
+// push options with only push permission (merge_request.create opens a merge
+// request, whose pipeline ci.skip does not prevent, #134). Merge requests are
+// opened by `zero mr` on the host (#189), so no option passes.
+func CheckOptions(opts []string) error {
+	if len(opts) > 0 {
+		return fmt.Errorf("push option %q not allowed", opts[0])
 	}
 	return nil
 }
