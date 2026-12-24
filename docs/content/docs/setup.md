@@ -71,8 +71,8 @@ Keys: `cli`, `gateway`, `driver_dir` under `openshell`. Each path must be owned 
 uniget cannot replace a running driver. Stop zero's gateways first:
 
 ```sh
-# in each workspace with a running sandbox:
-zero down
+# for each workspace with a running sandbox:
+zero -w NAME down
 sudo uniget update openshell
 sudo zero install
 zero doctor
@@ -80,4 +80,4 @@ zero doctor
 
 ## Next
 
-[Getting started](../getting-started/): your first workspace.
+[Getting started](../getting-started/): your first workspace (`zero workspace new NAME`, then `zero -w NAME up`).
