@@ -4,35 +4,39 @@ weight: 30
 description: "Take one repository from a fresh install to an agent working on a branch."
 ---
 
-This page takes one Git repository through the whole flow: start the sandbox, let the agent work, and review what it pushed. [Install](../install/) comes first.
+**Outcome:** after this page, one repository runs in its own sandbox, an agent works on it there, and its work lands on the branch `zero/app` for you to review.
 
-```mermaid
-flowchart LR
-    up["zero -w NAME up"] --> agent["zero -w NAME opencode"]
-    agent --> push[git push zero/NAME]
-    push --> review[you fetch, review, open the MR]
-```
+## Prerequisites
 
-## 0. Set up the host
+- Linux on x86_64 with systemd, and `sudo`
+- `go` 1.27 and `make`
+- `podman` (or Docker)
+- OpenShell 0.1.12 or newer; `openshell --version` and `openshell-gateway --version` print the same version. See [Install](../install/).
+- `glab`, signed in to your GitLab host: `glab auth login --hostname HOST --use-keyring`
+- `opencode`, signed in to GitHub Copilot: `opencode auth login`
+- A Git repository whose `origin` is on GitLab
 
-Install zero's dependencies and wire the host first. [Setup](../setup/) lists the steps; the one-command path is:
+## Install
 
 ```sh
 git clone https://github.com/Breee/z3r0 && cd z3r0
-scripts/setup.sh
+make build
+sudo install -m 0755 bin/zero /usr/local/bin/zero
+sudo zero install --podman
 ```
 
-Custom OpenShell paths go in `/etc/zero/setup.yaml`; see [Setup](../setup/#custom-paths-etczerosetupyaml). To update OpenShell on a running host, stop each running sandbox first, then:
+Use `--docker-rootless` or `--docker` instead of `--podman` if that is your container tool. Add `--vm` only if your machine has KVM and you want MicroVM sandboxes.
+
+Check the binary:
 
 ```sh
-zero -w NAME down
-sudo uniget update openshell
-sudo zero install
+zero version
+zero help
 ```
 
-## 1. Start the sandbox
+## First workspace
 
-Go to a Git repository that has a GitLab `origin`. Create a workspace for it, then start the sandbox:
+Go to the repository, record it as a workspace, and start its sandbox:
 
 ```sh
 cd ~/repos/app
@@ -40,43 +44,52 @@ zero workspace new app
 zero -w app up
 ```
 
-`zero workspace new app` records this directory as workspace `app`. `zero -w app up` creates the sandbox and clones the repository into it. For the sandbox, zero uses your `glab` login to mint a fine-grained token for the projects of the workspace. The permissions come from the [policy](../policy/). The token expires after 2 days and is renewed while the sandbox runs. zero revokes it when the sandbox is removed.
+- `zero workspace new app` records this directory as workspace `app`.
+- `zero -w app up` creates the sandbox and clones the repository into it. Access to the GitLab project is minted from your `glab` login, lasts 2 days, and is renewed while the sandbox runs.
+- `-w NAME` selects the workspace. `zero workspace list` lists them all; `zero ls` also shows status.
 
-Check it:
+The first `up` asks a few policy questions. Enter keeps the safe default. Use `--approve` to accept the defaults without asking. Rules are in [Policy](../policy/).
+
+To use a MicroVM for this workspace, add `--sandbox-backend vm` to its first `up`.
+
+Start the agent:
+
+```sh
+zero -w app opencode   # in this terminal, inside the sandbox
+zero -w app web        # in the browser
+```
+
+The agent commits in the sandbox and pushes to `zero/app`. Only that branch is writable from the sandbox.
+
+## Check
 
 ```sh
 zero -w app status
+zero doctor
 ```
 
-Expected: the sandbox shows `running`, and the access shows `gitlab` with the time left. Run `zero ls` to list all workspaces.
+`status` should show the sandbox as `running` and the access as `gitlab` with the time left. `doctor` checks the setup and, inside the repository, its GitLab project settings.
 
-## 2. Accept the first-run policy
+## Review the work
 
-If the workspace has no `policy:` block yet, zero asks two things:
-
-- which package hosts the agent may reach. zero finds them from files such as `go.mod` or `package.json`.
-- what the agent may do. Reading, committing and pushing are on. Running CI (`ci.run`) and creating merge requests (`gitlab.mr.create`) are off.
-
-Enter on each question keeps the safe default. zero writes the `policy:` block into the workspace's config when you confirm. Without a terminal, or with `--approve`, zero uses the defaults and asks nothing. The rules are in [Policy](../policy/).
-
-## 3. Open the agent
+On the host, fetch the branch, review it, and open the merge request yourself:
 
 ```sh
-zero -w app opencode   # opencode in this terminal, running inside the sandbox
-zero -w app web        # opencode in the browser
-zero -w app vscode     # VS Code connected to the sandbox
+git fetch origin zero/app
+git log --oneline origin/zero/app
 ```
 
-To use a MicroVM instead of a container, add `--sandbox-backend vm` to the first `up` of a new workspace (needs KVM; see [Install](../install/)).
+## Stop and clean up
 
-## 4. Review the branch
+```sh
+zero -w app down   # stop the sandbox and revoke its access; files stay
+zero -w app up     # continue later
+zero -w app rm     # delete the sandbox; lists work not pushed first
+```
 
-The agent commits in the sandbox and pushes to `zero/app`. On the host, fetch that branch, review it, and open the merge request yourself.
+## Next steps
 
-## Next
-
-- [Workspace screen](../commands/#the-workspace-screen): run and watch workspaces from one screen.
-- [Workspace files](../workspace-files/): several repositories in one workspace, and editing workspaces by hand.
 - [Commands](../commands/): every command and its flags.
-- Stop and remove: `zero -w app down` stops the sandbox and revokes its access (files stay; `zero -w app up` continues). `zero -w app rm` deletes the sandbox after listing work not pushed.
-
+- [Workspace files](../workspace-files/): several repositories in one workspace.
+- [Setup](../setup/): custom OpenShell paths in `/etc/zero/setup.yaml`.
+- [Policy](../policy/): what the agent may reach and do.
