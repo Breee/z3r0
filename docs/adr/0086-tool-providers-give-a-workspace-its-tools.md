@@ -5,7 +5,7 @@ deciders: bree
 requirements: [Z-OS-3]
 ---
 
-# 0084 — tool providers give a workspace its tools
+# 0086 — tool providers give a workspace its tools
 
 ## Context
 
