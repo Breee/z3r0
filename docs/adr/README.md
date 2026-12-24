@@ -83,4 +83,5 @@ MADR format. One file per decision: `NNNN-<slug>.md`, front matter `status`, `da
 | [79](0079-cobra-for-the-command-line.md) | 2026-12-16 | accepted: the command line uses Cobra; Viper is not used; zero keeps its pass-through and help rules | — |
 | [80](0080-the-directory-picks-the-workspace-by-a-remembered-choice.md) | 2026-12-18 | superseded by 83: the directory picks its workspace by a remembered choice | 0077 (current) |
 | [83](0083-the-workspace-is-named-with-w.md) | 2026-12-24 | accepted: the workspace is named with -w; a directory in several workspaces asks once per command, nothing remembered | Z-OS-3 |
+| [84](0084-tool-providers-give-a-workspace-its-tools.md) | 2026-12-26 | Tool providers give a workspace its tools; the tool credential stays outside the sandbox | Z-OS-3 |
 | [81](0081-zero-install-manages-the-microvm-gateway.md) | 2026-12-18 | zero install manages the opt-in MicroVM gateway; interactive install always asks for sandbox services | Z-OS-3, Z-INV-1 |
