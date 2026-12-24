@@ -273,7 +273,7 @@ func uiAllowed(r *http.Request) (int, string) {
 // something; zero's own pages and API only read.
 const uiProxyPath = "/litellm"
 
-var uiProxy = httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: fmt.Sprintf("127.0.0.1:%d", litellm.Port)})
+var uiProxy = httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: litellm.Host()})
 
 // uiPassOn hands a request below uiProxyPath to the model proxy, without
 // zero's session cookie.
