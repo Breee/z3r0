@@ -2,7 +2,6 @@ package zero
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/Breee/z3r0/internal/core"
@@ -23,14 +22,13 @@ type firstItem struct {
 // firstView is the first run of a workspace, asked inside the screen.
 type firstView struct {
 	name, action string
-	repos, dirs  []string
+	repos        []string
 	found        map[string][]policy.Preset
 	items        []firstItem
 	cur          int
 	preview      bool
 	top          int
 	more         bool // the preview has lines below the window
-	files        map[string][]byte
 	shown        *policy.Policy
 	err          string
 }
@@ -43,7 +41,9 @@ func (m home) firstSandbox(name string) *Sandbox {
 	if sb != "" {
 		state = filepath.Join(core.StateRoot(), sb)
 	}
-	return &Sandbox{Name: sb, Workspace: name, Directories: m.ws[name].Directories, State: state}
+	w := m.ws[name]
+	return &Sandbox{Name: sb, Workspace: name, Directories: w.Directories, State: state,
+		Caps: w.Policy.Capabilities, Allow: w.Policy.Network.Allow}
 }
 
 // first opens the first run when the workspace has no sandbox yet and a
@@ -52,12 +52,13 @@ func (m home) first(r *wsRow, action string) *firstView {
 	if r.Status != "none" || m.ws[r.Name] == nil {
 		return nil
 	}
-	repos := m.firstSandbox(r.Name).repos()
-	dirs, found, names := policy.FirstRunPlan(repos)
-	if len(dirs) == 0 {
+	fs := m.firstSandbox(r.Name)
+	repos := fs.repos()
+	needed, found, names := policy.FirstRunPlan(repos, fs.workspacePolicy())
+	if !needed {
 		return nil
 	}
-	f := &firstView{name: r.Name, action: action, repos: repos, dirs: dirs, found: found}
+	f := &firstView{name: r.Name, action: action, repos: repos, found: found}
 	for _, p := range policy.Presets {
 		for _, n := range names {
 			if n == p.Name {
@@ -105,12 +106,7 @@ func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			// what was shown must still be what gets written
-			if dirs, _, _ := policy.FirstRunPlan(f.repos); !slices.Equal(dirs, f.dirs) {
-				m.mode, m.fr = m.base(), nil
-				m.msg = "first run: the directories changed meanwhile; nothing more written, start again"
-				return m, nil
-			}
-			if err := policy.WriteFirstRun(f.dirs, f.files); err != nil {
+			if err := policy.WriteFirstRun(f.name, f.shown); err != nil {
 				m.fr.err = err.Error()
 				return m, nil
 			}
@@ -155,12 +151,8 @@ func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
 			m.fr.err = err.Error()
 			return m, nil
 		}
-		files, shown, err := policy.FirstRunFiles(f.repos, f.dirs, f.found, hosts, caps)
-		if err != nil {
-			m.fr.err = err.Error()
-			return m, nil
-		}
-		m.fr.files, m.fr.shown, m.fr.preview, m.fr.top, m.fr.more = files, shown, true, 0, false
+		shown := policy.FirstRunPolicy(f.found, hosts, caps)
+		m.fr.shown, m.fr.preview, m.fr.top, m.fr.more = shown, true, 0, false
 	}
 	return m, nil
 }
@@ -212,14 +204,8 @@ func (m home) firstLines(w, h int) []string {
 	}
 	if f.preview {
 		foot = "enter write and start · esc back"
-		for _, d := range f.dirs {
-			lines = append(lines, " "+cTitle.Render(filepath.Join(d, ".zero", "policy.yaml")))
-			code(string(f.files[d]))
-		}
-		if len(f.repos) > 1 {
-			lines = append(lines, " "+cTitle.Render("the rules for all directories together"))
-			code(string(policy.Render(f.shown)))
-		}
+		lines = append(lines, " "+cTitle.Render("workspace "+f.name+", policy:"))
+		code(string(policy.Render(f.shown)))
 	} else {
 		head := func(host bool) {
 			if len(lines) > 0 {

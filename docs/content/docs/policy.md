@@ -4,35 +4,38 @@ weight: 3
 description: "The rules of a workspace: hosts, capabilities, GitLab tools, instructions, skills and models."
 ---
 
-A workspace has rules. They decide which hosts the sandbox can reach and what the agent's GitLab access may do. Rules that belong to a project live in the repository. Rules that belong to your setup live in zero's configuration.
+A workspace has rules. They decide which hosts the sandbox can reach and what the agent's GitLab access may do. All of them live in one place: the workspace's `policy:` block in zero's configuration.
 
 | Rule | Where it is set | Applies at |
 |---|---|---|
-| hosts and capabilities | `.zero/policy.yaml` in the repository | `zero up` |
-| GitLab tools | zero's config, `tools:` | `zero up` |
+| hosts, capabilities and GitLab tools | the workspace's `policy:` block | `zero up` |
 | instructions and skills | zero's config | `zero up` |
 | models and the AI model service | zero's config | `zero up` |
 
-## Hosts and capabilities
+## Hosts, capabilities and tools
 
-The file `.zero/policy.yaml` in a repository looks like this:
+A workspace's policy is set in zero's configuration:
 
-```yaml {filename=".zero/policy.yaml"}
-network:
-  allow:
-    - proxy.golang.org
-    - sum.golang.org
-
-capabilities:
-  - git.read
-  - git.commit
-  - git.push
-  - gitlab.issue.read
-  - gitlab.mr.read
-  - gitlab.pipeline.read
+```yaml {filename="~/.config/zero/config.yaml"}
+workspaces:
+  app:
+    directories: [...]
+    policy:
+      network:
+        allow:
+          - proxy.golang.org
+          - sum.golang.org
+      capabilities:
+        - git.read
+        - git.commit
+        - git.push
+        - gitlab.issue.read
+        - gitlab.mr.read
+        - gitlab.pipeline.read
+      tools: [default]
 ```
 
-Without the file, a project gets the capabilities above and no extra host. The GitLab host and the model endpoint are always reachable.
+Without a `policy:` block, a workspace gets the capabilities above and no extra host and no tools. The GitLab host and the model endpoint are always reachable.
 
 Each entry under `network.allow` opens HTTPS (port 443) to that host, read-only. Everything else is blocked.
 
@@ -49,17 +52,15 @@ Each entry under `network.allow` opens HTTPS (port 443) to that host, read-only.
 
 An unknown key or capability stops `zero up`. zero never falls back to a wider policy.
 
-### Who can change the file
+### Who can change it
 
-zero reads the file from your checkout on the host, never from the sandbox. The agent can edit its copy and push it, but that has no effect until you check out the branch on the host and run `zero up`.
-
-A workspace with several repositories gets the union of their policies.
+Only you change the policy, in zero's configuration on your machine. The sandbox cannot read or change it. A repository's own `.zero/policy.yaml` is not read: `zero up` refuses to start while one is present and names the setting to move.
 
 ### Changes take effect at `zero up`
 
 A change applies at the next `zero up`, also on a running sandbox. A new host is reachable after you approve it. A removed host is refused from then on.
 
-When the file allows more than before (a new host or capability), `zero up` prints what is new and asks:
+When the policy allows more than before (a new host or capability), `zero up` prints what is new and asks:
 
 ```
 policy widens for zero-app:
@@ -70,7 +71,7 @@ approve? [y/N]
 - `zero up --approve` prints the same lines and answers yes.
 - Without a terminal and without `--approve`, `zero up` refuses.
 - A policy that allows less is applied without a question.
-- At the first run of a new workspace, zero shows the policy it is about to write. Your yes there approves what was shown; anything beyond it still asks.
+- A workspace without a `policy:` block gets a first-run question. zero shows the policy it is about to write. Your yes there approves what was shown; anything beyond it still asks.
 
 ### ci.run
 
@@ -85,24 +86,28 @@ With `ci.run`, a push starts the pipeline, with one exception. While the agent's
 A merge request starts a merge request pipeline, and GitLab offers no way to skip it. That is why zero refuses this capability without `ci.run`:
 
 ```
-.zero/policy.yaml: gitlab.mr.create needs ci.run: a merge request opened by the agent starts a pipeline; add ci.run or take gitlab.mr.create out
+policy: gitlab.mr.create needs ci.run: a merge request opened by the agent starts a pipeline; add ci.run or take gitlab.mr.create out
 ```
 
 With the default policy you open the merge request yourself.
 
 ## GitLab tools
 
-The GitLab MCP tools of a workspace are set in zero's configuration, not in the repository:
+The GitLab MCP tools of a workspace are its `policy.tools`:
 
 ```yaml {filename="~/.config/zero/config.yaml"}
 workspaces:
   team:
     directories: [...]
-    tools: [default]
+    policy:
+      tools: [default]
   small:
     directories: [...]
-    tools: [get_project, list_branches]
+    policy:
+      tools: [get_project, list_branches]
 ```
+
+A top-level `tools:` key is refused; move it into `policy:`.
 
 `default` stands for 15 read tools: projects, files, branches, tags, commits, merge requests, pipelines, jobs, work items and labels. The GitLab access gets the permissions these tools need, on top of the capabilities. A changed list applies at the next `zero up`. An unknown tool name stops every zero command until you correct it.
 

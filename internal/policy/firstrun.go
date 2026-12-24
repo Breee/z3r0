@@ -3,12 +3,12 @@ package policy
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/workspace"
 )
 
 // Preset is a set of hosts a kind of project needs, found by a file in it.
@@ -72,13 +72,42 @@ func CheckChosenCaps(caps []string) error {
 	return nil
 }
 
-// FirstRunPolicy is the policy file for one directory: the chosen presets
-// that were found in it, and the chosen permissions in their usual order.
-func FirstRunPolicy(found []Preset, chosen, caps []string) *Policy {
+// FirstRunPlan reports whether the workspace still needs its policy (its
+// policy block is empty) and the presets found in its directories.
+func FirstRunPlan(repos []string, wsPolicy Policy) (needed bool, found map[string][]Preset, names []string) {
+	found = map[string][]Preset{}
+	for _, top := range repos {
+		found[top] = DetectPresets(top)
+	}
+	for _, p := range Presets {
+		for _, top := range repos {
+			if slices.ContainsFunc(found[top], func(f Preset) bool { return f.Name == p.Name }) {
+				names = append(names, p.Name)
+				break
+			}
+		}
+	}
+	needed = len(wsPolicy.Capabilities) == 0 && len(wsPolicy.Network.Allow) == 0
+	return needed, found, names
+}
+
+// FirstRunPolicy builds the workspace policy from the chosen presets that
+// were found in its directories, and the chosen permissions in their usual
+// order.
+func FirstRunPolicy(found map[string][]Preset, chosen, caps []string) *Policy {
 	p := &Policy{}
-	for _, pr := range found {
-		if slices.Contains(chosen, pr.Name) {
-			p.Network.Allow = append(p.Network.Allow, pr.Hosts...)
+	seen := map[string]bool{}
+	for _, presets := range found {
+		for _, pr := range presets {
+			if !slices.Contains(chosen, pr.Name) {
+				continue
+			}
+			for _, h := range pr.Hosts {
+				if !seen[h] {
+					seen[h] = true
+					p.Network.Allow = append(p.Network.Allow, h)
+				}
+			}
 		}
 	}
 	for _, c := range append(slices.Clone(DefaultCaps), core.CapCIRun, core.CapMRCreate) {
@@ -89,84 +118,39 @@ func FirstRunPolicy(found []Preset, chosen, caps []string) *Policy {
 	return p
 }
 
-func Render(p *Policy) []byte {
-	var b strings.Builder
-	if len(p.Network.Allow) > 0 {
-		b.WriteString("network:\n  allow:\n")
-		for _, h := range p.Network.Allow {
-			b.WriteString("    - " + h + "\n")
-		}
-		b.WriteString("\n")
+// WriteFirstRun saves the chosen permissions into the workspace's policy
+// block (ADR 0082). Save keeps the comments of the config file.
+func WriteFirstRun(workspaceName string, p *Policy) error {
+	cfg, err := workspace.Load()
+	if err != nil {
+		return fmt.Errorf("first run: %w; nothing written", err)
 	}
-	b.WriteString("capabilities:\n")
-	for _, c := range p.Capabilities {
-		b.WriteString("  - " + c + "\n")
+	ws, ok := cfg.Workspaces[workspaceName]
+	if !ok {
+		return fmt.Errorf("first run: workspace %q not found; nothing written", workspaceName)
 	}
-	return []byte(b.String())
-}
-
-// FirstRunPlan finds the directories without a policy file and the presets
-// in them.
-func FirstRunPlan(repos []string) (dirs []string, found map[string][]Preset, names []string) {
-	found = map[string][]Preset{}
-	for _, top := range repos {
-		if core.FileExists(filepath.Join(top, ".zero", "policy.yaml")) {
-			continue
-		}
-		dirs = append(dirs, top)
-		found[top] = DetectPresets(top)
-	}
-	for _, p := range Presets {
-		for _, top := range dirs {
-			if slices.ContainsFunc(found[top], func(f Preset) bool { return f.Name == p.Name }) {
-				names = append(names, p.Name)
-				break
-			}
-		}
-	}
-	return dirs, found, names
-}
-
-// FirstRunFiles makes the policy file of every directory in dirs and the
-// workspace policy: these files and the existing ones together.
-func FirstRunFiles(repos, dirs []string, found map[string][]Preset, chosen, caps []string) (map[string][]byte, *Policy, error) {
-	files := map[string][]byte{}
-	var all []*Policy
-	for _, top := range repos {
-		if !slices.Contains(dirs, top) {
-			p, err := LoadDir(top)
-			if err != nil {
-				return nil, nil, err
-			}
-			all = append(all, p)
-			continue
-		}
-		files[top] = Render(FirstRunPolicy(found[top], chosen, caps))
-		p, err := Parse(files[top])
-		if err != nil {
-			return nil, nil, fmt.Errorf("first run: policy for %s: %w", top, err)
-		}
-		all = append(all, p)
-	}
-	return files, Union(all...), nil
-}
-
-func WriteFirstRun(dirs []string, files map[string][]byte) error {
-	var written []string
-	for _, top := range dirs {
-		f := filepath.Join(top, ".zero", "policy.yaml")
-		err := os.MkdirAll(filepath.Dir(f), 0o755)
-		if err == nil {
-			err = os.WriteFile(f, files[top], 0o644)
-		}
-		if err != nil {
-			done := "nothing written"
-			if len(written) > 0 {
-				done = "already written: " + strings.Join(written, ", ")
-			}
-			return fmt.Errorf("first run: %w (%s); make the directory writable, or go on without the file: the default rules apply (read, commit and push only to its own branch)", err, done)
-		}
-		written = append(written, f)
+	ws.Policy.Capabilities = slices.Clone(p.Capabilities)
+	ws.Policy.Network.Allow = slices.Clone(p.Network.Allow)
+	cfg.Workspaces[workspaceName] = ws
+	if err := cfg.Save(); err != nil {
+		return fmt.Errorf("first run: %w; nothing written", err)
 	}
 	return nil
+}
+
+// Render shows a policy as the policy: block of a workspace (ADR 0082).
+func Render(p *Policy) []byte {
+	var b strings.Builder
+	b.WriteString("  policy:\n")
+	if len(p.Network.Allow) > 0 {
+		b.WriteString("    network:\n      allow:\n")
+		for _, h := range p.Network.Allow {
+			b.WriteString("        - " + h + "\n")
+		}
+	}
+	b.WriteString("    capabilities:\n")
+	for _, c := range p.Capabilities {
+		b.WriteString("      - " + c + "\n")
+	}
+	return []byte(b.String())
 }

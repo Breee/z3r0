@@ -144,27 +144,26 @@ func TestLinkPlainWhenNotTerminal(t *testing.T) {
 	}
 }
 
-func TestLoadPolicyUnion(t *testing.T) {
-	a, b := t.TempDir(), t.TempDir()
-	os.MkdirAll(filepath.Join(a, ".zero"), 0o700)
-	os.WriteFile(filepath.Join(a, ".zero", "policy.yaml"),
-		[]byte("network:\n  allow: [proxy.golang.org]\ncapabilities: [git.read, ci.run]\n"), 0o600)
-	// The input directory c is no policy source.
-	c := t.TempDir()
-	os.MkdirAll(filepath.Join(a, ".git"), 0o700)
-	os.MkdirAll(filepath.Join(b, ".git"), 0o700)
-	os.MkdirAll(filepath.Join(c, ".zero"), 0o700)
-	os.WriteFile(filepath.Join(c, ".zero", "policy.yaml"), []byte("network:\n  allow: [evil.example]\ncapabilities: [git.read]\n"), 0o600)
-	p, err := (&Sandbox{Directories: []string{a, b, c}}).loadPolicy()
+func TestLoadPolicyFromWorkspace(t *testing.T) {
+	s := &Sandbox{Caps: []string{"git.read", "ci.run"}, Allow: []string{"proxy.golang.org"}}
+	p, err := s.loadPolicy()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(p.Network.Allow, []string{"proxy.golang.org"}) {
 		t.Errorf("allow = %v", p.Network.Allow)
 	}
-	// a's file plus the default of b, which has no file
-	if want := append([]string{"git.read", "ci.run"}, policy.DefaultCaps[1:]...); !slices.Equal(p.Capabilities, want) {
-		t.Errorf("caps = %v, want %v", p.Capabilities, want)
+	if !slices.Equal(p.Capabilities, []string{"git.read", "ci.run"}) {
+		t.Errorf("caps = %v", p.Capabilities)
+	}
+}
+
+func TestRepoPolicyFileRefused(t *testing.T) {
+	a := t.TempDir()
+	os.MkdirAll(filepath.Join(a, ".zero"), 0o700)
+	os.WriteFile(filepath.Join(a, ".zero", "policy.yaml"), []byte("capabilities: [git.read]\n"), 0o600)
+	if err := checkNoRepoPolicy([]string{a}); err == nil || !strings.Contains(err.Error(), "ADR 0082") {
+		t.Fatalf("err = %v, want refusal naming policy.capabilities", err)
 	}
 }
 
@@ -177,11 +176,11 @@ func TestMRCreateNeedsCIRun(t *testing.T) {
 		"[git.read, gitlab.mr.create, ci.run]": true,
 		"[git.read]":                           true,
 	} {
-		a := t.TempDir()
-		os.MkdirAll(filepath.Join(a, ".zero"), 0o700)
-		os.MkdirAll(filepath.Join(a, ".git"), 0o700)
-		os.WriteFile(filepath.Join(a, ".zero", "policy.yaml"), []byte("capabilities: "+caps+"\n"), 0o600)
-		_, err := (&Sandbox{Directories: []string{a}}).loadPolicy()
+		_ = caps
+		var list []string
+		yaml.Unmarshal([]byte(caps), &list)
+		s := &Sandbox{Caps: list}
+		_, err := s.loadPolicy()
 		if (err == nil) != ok {
 			t.Errorf("%s: err = %v, want ok %v", caps, err, ok)
 		}
@@ -729,7 +728,7 @@ func TestWorkspaceTools(t *testing.T) {
 		os.MkdirAll(filepath.Join(dir, "zero"), 0o700)
 		os.WriteFile(workspace.Path(), []byte("workspaces:\n    a:\n        directories: ["+dir+"]\n"+tools), 0o600)
 	}
-	write("        tools: [default, nope]\n")
+	write("        policy:\n            tools: [default, nope]\n")
 	if _, err := loadConfig(); err == nil || !strings.Contains(err.Error(), `"nope"`) {
 		t.Fatalf("config with unknown tool: %v", err)
 	}
@@ -738,7 +737,7 @@ func TestWorkspaceTools(t *testing.T) {
 	if err != nil || sandboxOf(c, "a").Tools != nil {
 		t.Fatalf("config without tools: %v", err)
 	}
-	write("        tools: [list_branches, get_project]\n")
+	write("        policy:\n            tools: [list_branches, get_project]\n")
 	if c, err = loadConfig(); err != nil {
 		t.Fatal(err)
 	}
@@ -762,7 +761,7 @@ func TestWorkspaceTools(t *testing.T) {
 	if err := c.Save(); err != nil {
 		t.Fatal(err)
 	}
-	if c, _ = loadConfig(); len(c.Workspaces["a"].Tools) != 2 {
+	if c, _ = loadConfig(); len(c.Workspaces["a"].Policy.Tools) != 2 {
 		t.Fatal("tools lost on save")
 	}
 }
@@ -1117,13 +1116,11 @@ func TestPolicyState(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", top).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
-	s := &Sandbox{Name: "zero-x", State: t.TempDir(), Directories: []string{top}}
+	s := &Sandbox{Name: "zero-x", State: t.TempDir(), Directories: []string{top}, Caps: policy.DefaultCaps}
 	if got := s.policyState(); got != "ok" {
-		t.Errorf("no file, nothing approved: got %s, want ok", got)
+		t.Errorf("nothing approved, no network.allow: got %s, want ok", got)
 	}
-	os.MkdirAll(filepath.Join(top, ".zero"), 0o755)
-	file := filepath.Join(top, ".zero", "policy.yaml")
-	os.WriteFile(file, []byte("network:\n  allow: [a.example]\n"), 0o644)
+	s.Allow = []string{"a.example"}
 	if got := s.policyState(); got != "changed" {
 		t.Errorf("host not approved: got %s, want changed", got)
 	}
@@ -1137,9 +1134,9 @@ func TestPolicyState(t *testing.T) {
 	if got := s.policyState(); got != "ok" {
 		t.Errorf("approved: got %s, want ok", got)
 	}
-	os.WriteFile(file, []byte("nonsense: 1\n"), 0o644)
+	s.Allow = []string{"a.example", "b.example"}
 	if got := s.policyState(); got != "changed" {
-		t.Errorf("file that cannot be read: got %s, want changed", got)
+		t.Errorf("widened policy: got %s, want changed", got)
 	}
 }
 
@@ -1792,16 +1789,13 @@ func TestFirstRunPolicy(t *testing.T) {
 	if got := policy.DetectPresets(t.TempDir()); len(got) != 0 {
 		t.Fatalf("empty directory: %v", got)
 	}
-	p := policy.FirstRunPolicy(found, []string{"Go modules"}, policy.DefaultCaps)
+	found2 := map[string][]policy.Preset{d: found}
+	p := policy.FirstRunPolicy(found2, []string{"Go modules"}, policy.DefaultCaps)
 	if !slices.Equal(p.Network.Allow, []string{"proxy.golang.org", "sum.golang.org"}) {
 		t.Fatalf("hosts = %v", p.Network.Allow)
 	}
-	back, err := policy.Parse(policy.Render(p))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(back.Network.Allow, p.Network.Allow) || !slices.Equal(back.Capabilities, p.Capabilities) {
-		t.Fatalf("round trip: %+v != %+v", back, p)
+	if !strings.HasPrefix(string(policy.Render(p)), "  policy:\n") {
+		t.Fatalf("render is not a policy: block: %s", policy.Render(p))
 	}
 	if strings.Contains(string(policy.Render(policy.FirstRunPolicy(nil, nil, policy.DefaultCaps))), "network") {
 		t.Fatal("network block without hosts")
@@ -1867,8 +1861,8 @@ func TestHomeKeys(t *testing.T) {
 		return regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(m.frame(), "")
 	}
 	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{
-		"apps": {Directories: []string{"/src/apps"}},
-		"dev":  {Directories: []string{"/src/one", "/src/two"}, Model: "m1"},
+		"apps": {Directories: []string{"/src/apps"}, Policy: workspace.Policy{Capabilities: []string{"git.read"}}},
+		"dev":  {Directories: []string{"/src/one", "/src/two"}, Model: "m1", Policy: workspace.Policy{Capabilities: []string{"git.read", "git.push"}}},
 	}}, rows: []wsRow{
 		{Name: "apps", Status: "none", Token: "-", Policy: "-", Directories: 1},
 		{Name: "dev", Status: "running", Token: "ok", Policy: "default", Directories: 2, Current: true},
@@ -2027,6 +2021,7 @@ func TestHomeKeys(t *testing.T) {
 
 func TestHomeFirstRun(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	repo := t.TempDir()
 	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
 		t.Fatal(err)
@@ -2051,7 +2046,14 @@ func TestHomeFirstRun(t *testing.T) {
 	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{"new": {Directories: []string{repo}}}},
 		rows: []wsRow{{Name: "new", Status: "none", Token: "-", Policy: "-", Directories: 1, Current: true}}}
 	n, _ := home{w: 80, h: 24}.Update(homeLoaded{o: o})
-	file := filepath.Join(repo, ".zero", "policy.yaml")
+	file := workspace.Path()
+	if err := (&workspace.Config{Workspaces: map[string]*workspace.Workspace{"new": {Directories: []string{repo}}}}).Save(); err != nil {
+		t.Fatal(err)
+	}
+	hasPolicy := func() bool {
+		c, err := workspace.Load()
+		return err == nil && len(c.Workspaces["new"].Policy.Capabilities) > 0
+	}
 
 	m, _ := press(n, 'o')
 	m, _ = press(m, tea.KeyEnter)
@@ -2096,30 +2098,31 @@ func TestHomeFirstRun(t *testing.T) {
 
 	// esc writes nothing
 	x, _ := press(m, tea.KeyEnter, tea.KeyEscape, tea.KeyEscape)
-	if x.mode != homeList || core.FileExists(file) {
-		t.Errorf("esc: mode %v, file written %v", x.mode, core.FileExists(file))
+	if x.mode != homeList || hasPolicy() {
+		t.Errorf("esc: mode %v, policy written %v", x.mode, hasPolicy())
 	}
 
-	// space unticks the host; the preview shows the file; enter writes and starts
+	// space unticks the host; the preview shows the workspace policy; enter writes and starts
 	p, _ := press(m, ' ', tea.KeyEnter)
-	if !p.fr.preview || !strings.Contains(plain(p), file) || strings.Contains(plain(p), "proxy.golang.org") {
+	if !p.fr.preview || !strings.Contains(plain(p), "policy:") || strings.Contains(plain(p), "proxy.golang.org") {
 		t.Fatalf("preview:\n%s", plain(p))
 	}
-	if core.FileExists(file) {
-		t.Fatal("file written before the yes")
+	if hasPolicy() {
+		t.Fatal("policy written before the yes")
 	}
 	d, ran := press(p, tea.KeyEnter)
 	if d.mode != homeList || !ran {
 		t.Fatalf("after yes: mode %v msg %q", d.mode, d.msg)
 	}
-	b, err := os.ReadFile(file)
+	cfg, err := workspace.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	pol, err := policy.Parse(b)
-	if err != nil || len(pol.Network.Allow) != 0 || !slices.Equal(pol.Capabilities, policy.DefaultCaps) {
-		t.Errorf("written policy: %v %+v", err, pol)
+	wp := cfg.Workspaces["new"].Policy
+	if len(wp.Network.Allow) != 0 || !slices.Equal(wp.Capabilities, policy.DefaultCaps) {
+		t.Errorf("written policy: %+v", wp)
 	}
+	pol := &policy.Policy{Capabilities: wp.Capabilities}
 
 	// the yes is handed to the child once, and covers only what was shown
 	s := d.firstSandbox("new")
@@ -2154,24 +2157,34 @@ func TestHomeFirstRun(t *testing.T) {
 	}
 
 	// a small window: enter pages through the preview before it writes
-	os.RemoveAll(filepath.Dir(file))
+	if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := (&workspace.Config{Workspaces: map[string]*workspace.Workspace{"new": {Directories: []string{repo}}}}).Save(); err != nil {
+		t.Fatal(err)
+	}
 	sm, _ := m.Update(tea.WindowSizeMsg{Width: 50, Height: 12})
 	q, _ := press(sm.(home), tea.KeyEnter)
 	if !strings.Contains(plain(q), "enter more") {
 		t.Fatalf("cut preview does not say so:\n%s", plain(q))
 	}
-	for i := 0; i < 10 && !core.FileExists(file); i++ {
+	for i := 0; i < 10 && !hasPolicy(); i++ {
 		if !strings.Contains(plain(q), "enter more") && !strings.Contains(plain(q), "gitlab.pipeline.read") {
 			t.Errorf("enter would write without the end shown:\n%s", plain(q))
 		}
 		q, _ = press(q, tea.KeyEnter)
 	}
-	if !core.FileExists(file) {
+	if !hasPolicy() {
 		t.Error("paged preview never wrote")
 	}
 
 	// with the file in place the screen starts at once
 	fakeZero(t)
+	if c, err := workspace.Load(); err == nil {
+		h := n.(home)
+		h.ws = c.Workspaces
+		n = h
+	}
 	picked, _ := press(n, 'o')
 	picked, _ = press(picked, 'j')
 	g, ran := press(picked, tea.KeyEnter)

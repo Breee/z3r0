@@ -1,0 +1,17 @@
+# Workspace entry in ~/.config/zero/config.yaml (the policy block replaces .zero/policy.yaml)
+workspaces:
+  rust-project:
+    directories: [...]
+    policy:
+      network:
+        allow:
+          - crates.io
+          - index.crates.io
+          - static.crates.io
+      capabilities:
+        - git.read
+        - git.commit
+        - git.push
+        - gitlab.issue.read
+        - gitlab.mr.read
+        - gitlab.pipeline.read
