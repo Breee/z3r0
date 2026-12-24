@@ -344,3 +344,19 @@ func TestStepBeforeFirstTick(t *testing.T) {
 		t.Fatalf("negative time: %q", s)
 	}
 }
+
+// A plain install with no identity must not need a trust domain: the script
+// reads it as optional and requires it only when the identity part is on.
+func TestTrustDomainOnlyWithIdentity(t *testing.T) {
+	if strings.Contains(installScript, `TD="${ZERO_TRUST_DOMAIN:?`) {
+		t.Fatal("install.sh requires ZERO_TRUST_DOMAIN even without identity")
+	}
+	if !strings.Contains(installScript, `TD="${ZERO_TRUST_DOMAIN:-}"`) {
+		t.Fatal("install.sh does not read ZERO_TRUST_DOMAIN as optional")
+	}
+	want := `[ -n "$TD" ] ||`
+	i := strings.Index(installScript, want)
+	if i < 0 || !strings.Contains(installScript[:i], `if [ "$IDENT" = on ]; then`) {
+		t.Errorf("trust domain check is not inside the identity-on branch")
+	}
+}
