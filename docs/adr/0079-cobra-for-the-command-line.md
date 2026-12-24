@@ -1,6 +1,9 @@
-# 0079 — Cobra for the command line
+---
+status: accepted
+date: 2026-12-16
+---
 
-Status: accepted (2026-12-16, #243)
+# 0079 — Cobra for the command line
 
 ## Context
 
