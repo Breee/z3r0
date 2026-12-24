@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (Superseded by ADR 0061 for point 1, the install-wide runtime switch)
 date: 2026-11-27
 deciders: bree
 requirements: [Z-OS-3]

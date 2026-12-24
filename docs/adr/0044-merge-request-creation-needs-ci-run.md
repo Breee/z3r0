@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (Superseded by ADR 0082 for policy source)
 date: 2026-11-23
 deciders: bree
 requirements: [Z-INV-1, Z-INV-2]
@@ -34,3 +34,13 @@ GitLab has no option that opens a merge request without its pipeline.
 - The option names are GitLab's; other forges need their own check.
 - Not covered: a merge request the person opened for the session branch. Later agent pushes carry `ci.skip` and skip its pipeline (tested), but the person starting that pipeline runs the agent's code (ADR 0035, unchanged).
 - Checked by `tests/attacks/forge.sh` (REST, push option, MCP `save_merge_request`).
+
+## Amendment (final rule, 2026): `ci.run` decides which pipelines run
+
+Amends the Decision above. The rule the gate applies now:
+
+- `gitlab.mr.create` together with `ci.run`: no `ci.skip` is sent. Pipelines run for that branch only (the session branch), as ADR 0045 describes.
+- `gitlab.mr.create` alone: the gateway would always send `ci.skip` on created merge requests so that no merge request pipeline runs. **Not built.** Today nothing in the gateway enforces this; the rule is a caveat until #189 is done. See `ai-docs/caveats.md` (ci.skip gateway gap, #189).
+- Verified on gitlab.com: a title containing `[skip ci]` skipped the merge request pipeline (MR !19, !22). A description containing `[skip ci]` did not skip it (MR !20). Other ways to set `ci.skip` were not tested here.
+
+The original decision text above is kept as the record of 2026-11-23.
