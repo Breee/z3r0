@@ -31,7 +31,7 @@ var Caps = map[string][]string{
 	core.CapCIRun:          {"read_repository"}, // the gate compares the pushed commit with the default branch (#126)
 	"gitlab.issue.read":    {"read_work_item"},
 	"gitlab.mr.read":       {"read_merge_request"},
-	"gitlab.mr.create":     {"create_merge_request"},
+	"gitlab.mr.create":     {}, // the agent never gets it: zero mr opens merge requests with its own token (#189)
 	"gitlab.pipeline.read": {"read_pipeline", "read_job"},
 }
 
@@ -498,6 +498,40 @@ const MaxCompareFiles = 300
 // DefinitionChanged compares sha with the project's default branch from
 // their merge base, so the definition the pipeline starts from was on the
 // default branch once.
+// CreateMRPermissions are the permissions of the short-lived token zero mr
+// opens a merge request with. The agent never receives this token (#189).
+var CreateMRPermissions = []string{"read_project", "create_merge_request"}
+
+// CreateMR opens a merge request on project path with token and returns its
+// web URL. The title is sent as given.
+func CreateMR(api, token, path, source, target, title string) (string, error) {
+	body, _ := json.Marshal(map[string]string{"source_branch": source, "target_branch": target, "title": title})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, api+"/projects/"+url.PathEscape(path)+"/merge_requests", strings.NewReader(string(body)))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("forge not reached")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return "", fmt.Errorf("forge answered %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
+	}
+	var mr struct {
+		WebURL string `json:"web_url"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&mr); err != nil || mr.WebURL == "" {
+		return "", fmt.Errorf("bad response: no web_url")
+	}
+	return mr.WebURL, nil
+}
+
 func DefinitionChanged(api, token, path, sha string) (string, error) {
 	get := func(rest string, v any) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
