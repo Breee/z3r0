@@ -14,7 +14,7 @@ Install zero and one sandbox provider. Other providers are on [Sandbox providers
 | `go` 1.27 and `make` | builds zero |
 | `podman` | runs the sandbox containers |
 | OpenShell 0.1.12 or newer | runs the sandboxes |
-| `glab`, signed in to GitLab | lets the agent open merge requests |
+| `glab`, signed in to GitLab | mints the agent's short-lived GitLab token |
 | `opencode`, signed in to GitHub Copilot | gives the agent its model |
 
 Install OpenShell with uniget:
@@ -29,13 +29,15 @@ Both must print the same version.
 
 ## Sign in
 
-Sign in to GitLab. zero uses this login to open merge requests for the agent:
+Sign in to GitLab. zero uses this login to create the agent's access. It does not give the agent this login:
 
 ```sh
 glab auth login --hostname HOST --use-keyring
 ```
 
 Replace `HOST` with your GitLab host. `--use-keyring` keeps the token out of plain text.
+
+For each sandbox, zero uses this login to mint a short-lived fine-grained project token. The token expires after 2 days, and zero revokes it when the sandbox is removed. The agent only gets that token.
 
 Sign in to GitHub Copilot. This is the model the agent uses. It runs `opencode auth login`, so choose GitHub Copilot in the prompt:
 

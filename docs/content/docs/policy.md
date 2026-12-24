@@ -1,6 +1,6 @@
 ---
 title: Policy
-weight: 3
+weight: 50
 description: "The rules of a workspace: hosts, capabilities, GitLab tools, instructions, skills and models."
 ---
 
@@ -35,7 +35,11 @@ workspaces:
       tools: [default]
 ```
 
-Without a `policy:` block, a workspace gets the capabilities above and no extra host and no tools. The GitLab host and the model endpoint are always reachable.
+Without a `policy:` block, a workspace gets the capabilities above and no extra host and no tools.
+
+**GitLab.** The sandbox can reach the GitLab host, but only the projects of its workspace. zero mints the agent's access for those projects only, and its egress rules refuse other projects, the user and group API, GraphQL, MCP and snippets. The agent cannot read the rest of gitlab.com.
+
+**Model endpoint.** Always reachable.
 
 Each entry under `network.allow` opens HTTPS (port 443) to that host, read-only. Everything else is blocked.
 
