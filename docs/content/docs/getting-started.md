@@ -8,7 +8,7 @@ This page takes one Git repository through the whole flow: start the sandbox, le
 
 ```mermaid
 flowchart LR
-    up[zero up] --> agent[zero opencode]
+    up["zero -w NAME up"] --> agent["zero -w NAME opencode"]
     agent --> push[git push zero/NAME]
     push --> review[you fetch, review, open the MR]
 ```
