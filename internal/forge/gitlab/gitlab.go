@@ -31,7 +31,6 @@ var Caps = map[string][]string{
 	core.CapCIRun:          {"read_repository"}, // the gate compares the pushed commit with the default branch (#126)
 	"gitlab.issue.read":    {"read_work_item"},
 	"gitlab.mr.read":       {"read_merge_request"},
-	"gitlab.mr.create":     {"create_merge_request"},
 	"gitlab.pipeline.read": {"read_pipeline", "read_job"},
 }
 

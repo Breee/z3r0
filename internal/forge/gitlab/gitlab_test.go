@@ -265,3 +265,16 @@ func TestHTTPStatus(t *testing.T) {
 		t.Error("HTTP 401 not recognised, or nil was")
 	}
 }
+
+// The agent's token never carries create_merge_request: zero mr adds it on
+// the host for one call (#189). gitlab.mr.create is no longer a capability
+// the forge maps to a token permission.
+func TestMRCreateNotInAgentToken(t *testing.T) {
+	if _, ok := Caps["gitlab.mr.create"]; ok {
+		t.Fatal("gitlab.mr.create maps to token permissions: the agent could open merge requests")
+	}
+	perms, err := Forge{}.Permissions([]string{"gitlab.mr.create", "git.read"}, nil)
+	if err == nil {
+		t.Fatalf("gitlab.mr.create accepted as a capability: %v", perms)
+	}
+}
