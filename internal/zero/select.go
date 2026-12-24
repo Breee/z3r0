@@ -14,7 +14,7 @@ import (
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
-// Which workspace a command acts on (ADR 0084): -w NAME always wins and never
+// Which workspace a command acts on (ADR 0083): -w NAME always wins and never
 // asks. Without it, a directory that belongs to workspaces asks at a terminal,
 // once for this command only; nothing is remembered. Without a terminal, or
 // outside any workspace directory, the command stops and names -w NAME.
