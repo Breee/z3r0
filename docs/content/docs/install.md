@@ -74,6 +74,19 @@ zero doctor
 
 `ok` means the check passed. `FAIL` names the fix. Run `zero doctor` again after each fix.
 
+## Identity (SPIRE) from setup config
+
+zero installs no SPIRE. For the identity part (`sudo zero install --identity`) it reads the SPIRE binaries and trust domain from the root-owned `/etc/zero/setup.yaml`:
+
+```yaml
+identity:
+  spire_server: /usr/local/bin/spire-server   # default: spire-server from PATH
+  spire_agent:  /usr/local/bin/spire-agent    # default: spire-agent from PATH
+  trust_domain: openshell.local               # default: openshell.local
+```
+
+Each key is optional. Absent keys take the default shown; an absent file is the same as all defaults. The overrides `ZERO_SPIRE_SERVER_BIN` and `ZERO_SPIRE_AGENT_BIN` win over the file. The resolved values are recorded in `/var/lib/zero/paths`. Paths must be absolute and owned by root.
+
 ## Next
 
 [Start here](../start-here/): run your first sandbox.

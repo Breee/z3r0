@@ -151,7 +151,7 @@ func verifySVID(token, audience string, key func(kid string) (crypto.PublicKey, 
 
 // tokenSandbox finds the state directory of the sandbox with that SPIFFE ID.
 func tokenSandbox(spiffeID string) string {
-	id, ok := strings.CutPrefix(spiffeID, "spiffe://"+identityDomain+"/openshell/sandbox/")
+	id, ok := strings.CutPrefix(spiffeID, "spiffe://"+identityPaths().TrustDomain+"/openshell/sandbox/")
 	if !ok || id == "" {
 		return ""
 	}
