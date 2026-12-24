@@ -7,6 +7,8 @@ requirements: [Z-INV-1, Z-INV-2, Z-INV-3, Z-INV-4, Z-INV-6]
 
 # 0049 — zero-cp is the one front door; agents and workspaces are defined in one config file
 
+> Superseded by ADR 0082 for policy source: the workspace config holds the policy, not `.zero/policy.yaml`.
+
 ## Context
 
 zero today isolates an agent and gates its pushes. The goal is wider: people define agents and workspaces with models, instructions, skills and tools in one place, and zero applies them with the same security rules. PoC 15 (tools behind agentgateway), PoC 17 and 18 (models, tools and guardrails through LiteLLM) and the evaluations in `ai-docs/tool-eval-litellm.md` and `ai-docs/tool-eval-k8s-agent-runtimes.md` showed what the parts can do. This ADR fixes the shape for the local version (#157). Nothing in it is built except what the core already has.

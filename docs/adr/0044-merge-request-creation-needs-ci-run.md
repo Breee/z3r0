@@ -6,6 +6,8 @@ requirements: [Z-INV-1, Z-INV-2]
 ---
 # 0044 — The agent opens merge requests only where `ci.run` is granted; the push gate refuses push options
 
+> Superseded by ADR 0082 for policy source: the workspace config holds the policy, not `.zero/policy.yaml`.
+
 Amends ADR 0035.
 
 ## Context
