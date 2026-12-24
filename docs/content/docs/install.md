@@ -47,32 +47,33 @@ opencode auth login
 
 ## Build and install
 
-Run as your normal user, not with `sudo`:
+Build as your normal user, in the checkout:
 
 ```sh
 git clone https://github.com/Breee/z3r0 && cd z3r0
-make install
+make build
 ```
 
-`make install` asks for your password for the setup step. It sets up the sandbox service for the container tool it finds.
-
-After that, `zero` works from any directory. The install copies the binary to `/usr/local/bin/zero`, so you do not need to stay in the checkout. Re-run `sudo bin/zero install` from the checkout after you update zero.
-
-If `make install` stops with `openshell not found`, install OpenShell first and run it again:
+Copy the binary to a directory on your `PATH`, then set up the computer (asks for your password):
 
 ```sh
-uniget install openshell
+sudo install -m 0755 bin/zero /usr/local/bin/zero
+sudo zero install
 ```
 
-Or follow [uniget](https://docs.uniget.dev) to install uniget itself.
+`zero` now works from any directory. `scripts/setup.sh` does these steps and installs the missing tools in one run; see [Setup](../setup/).
+
+After you update zero, rebuild and run `sudo zero install` again.
+
+If `zero install` reports a missing `openshell`, install OpenShell (see the table above) and run `sudo zero install` again.
 
 ## Check
 
 ```sh
-zero doctor
+cd /tmp && zero doctor
 ```
 
-`ok` means the check passed. `FAIL` names the fix. Run `zero doctor` again after each fix.
+`ok` means the check passed. `FAIL` names the fix. Run `zero doctor` again after each fix. Outside a repository, the GitLab project checks are skipped.
 
 ## Identity (SPIRE) from setup config
 
