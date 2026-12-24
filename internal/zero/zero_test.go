@@ -596,64 +596,45 @@ func TestGatewayPinned(t *testing.T) {
 	}
 }
 
-func rememberedDir(dir string) string {
-	name, err := workspace.DirectoryChoice(dir)
-	if err != nil {
-		panic(err)
-	}
-	return name
-}
-
-func TestStandaloneWorkspaceChoices(t *testing.T) {
+func TestSelectWorkspace(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "repo")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	c := &workspace.Config{Workspaces: map[string]*workspace.Workspace{
+		"team": {Directories: []string{dir}}, "hotfix": {Directories: []string{dir}}, "other": {Directories: []string{t.TempDir()}}}}
+	// -w wins and never asks, even at a terminal and in several workspaces.
+	if name, err := selectWorkspace(c, "other", dir, os.Stdin, os.Stderr); err != nil || name != "other" {
+		t.Fatalf("-w: %q %v", name, err)
+	}
+	// Outside any workspace directory: the error names -w NAME and the list.
+	outside := t.TempDir()
+	_, err := selectWorkspace(c, "", outside, os.Stdin, os.Stderr)
+	if err == nil || !strings.Contains(err.Error(), "-w NAME") || !strings.Contains(err.Error(), "zero workspace list") {
+		t.Fatalf("outside: %v", err)
+	}
+	// Inside several workspaces without a terminal: no prompt, error with the hint.
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	_, err = selectWorkspace(c, "", dir, null, null)
+	if err == nil || !strings.Contains(err.Error(), "hotfix, team") || !strings.Contains(err.Error(), "-w NAME") {
+		t.Fatalf("no terminal: %v", err)
+	}
+}
+
+func TestWorkspaceDirsMarksOwnRepo(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "repo")
 	var dirs []string
 	for i := 0; i < 6; i++ {
-		dirs = append(dirs, filepath.Join(dir, fmt.Sprintf("repo%d", i)))
+		dirs = append(dirs, filepath.Join("/src", fmt.Sprintf("repo%d", i)))
 	}
 	dirs = append(dirs, dir)
-	c := &workspace.Config{Workspaces: map[string]*workspace.Workspace{
-		"team": {Directories: dirs}, "hotfix": {Directories: []string{dir}}, "repo-2": {Directories: []string{dir}}}}
-	_, opts := workspaceChoices(dir, []string{"team", "hotfix"}, c)
-	if len(opts) != 3 || opts[0].Value != newWorkspaceChoice || !strings.Contains(opts[1].Key, "+3") || !strings.Contains(opts[1].Key, "*"+filepath.Base(dir)) {
-		t.Fatalf("choices: %+v", opts)
-	}
-	name, err := standaloneName(c, dir)
-	if err != nil || name != "repo" {
-		t.Fatalf("standalone name: %q %v", name, err)
-	}
-	c.Workspaces[name] = &workspace.Workspace{}
-	name, err = standaloneName(c, dir)
-	if err != nil || name != "repo-3" {
-		t.Fatalf("standalone suffix: %q %v", name, err)
-	}
-}
-
-func TestStandaloneChoice(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "repo")
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	c := &workspace.Config{Workspaces: map[string]*workspace.Workspace{
-		"team": {Directories: []string{dir}}, "hotfix": {Directories: []string{dir}}}}
-	name, err := rememberChoice(c, dir, newWorkspaceChoice)
-	if err != nil || name != "repo" {
-		t.Fatalf("standalone choice: %q %v", name, err)
-	}
-	if got := c.Workspaces[name].Directories; len(got) != 1 || got[0] != dir || rememberedDir(dir) != name {
-		t.Fatalf("standalone state: %v %q", got, rememberedDir(dir))
-	}
-	loaded, err := workspace.Load()
-	if err != nil || loaded.Workspaces[name] == nil {
-		t.Fatalf("standalone config: %v %v", loaded, err)
-	}
-	name, err = rememberChoice(c, dir, "team")
-	if err != nil || name != "team" || rememberedDir(dir) != "team" {
-		t.Fatalf("existing choice: %q %q %v", name, rememberedDir(dir), err)
+	got := workspaceDirs(dirs, dir)
+	if !strings.HasPrefix(got, "*repo") || !strings.Contains(got, "+3") {
+		t.Fatalf("workspaceDirs: %q", got)
 	}
 }
 
@@ -979,7 +960,7 @@ func TestCtxRemoveMissingDirectory(t *testing.T) {
 		t.Fatalf("directories = %v, %v", c.Workspaces["w"], err)
 	}
 	err = Workspace(&out, "w", []string{"drop", filepath.Join(root, "c")})
-	if err == nil || !strings.Contains(err.Error(), "zero -c w workspace drop PATH") {
+	if err == nil || !strings.Contains(err.Error(), "zero -w w workspace drop PATH") {
 		t.Errorf("unknown directory: %v", err)
 	}
 	// A directory that was replaced by a link to another directory of the
@@ -1868,13 +1849,13 @@ func TestHomeKeys(t *testing.T) {
 		"dev":  {Directories: []string{"/src/one", "/src/two"}, Model: "m1", Policy: workspace.Policy{Capabilities: []string{"git.read", "git.push"}}},
 	}}, rows: []wsRow{
 		{Name: "apps", Status: "none", Token: "-", Policy: "-", Directories: 1},
-		{Name: "dev", Status: "running", Token: "ok", Policy: "default", Directories: 2, Current: true},
+		{Name: "dev", Status: "running", Token: "ok", Policy: "default", Directories: 2},
 		{Name: "docs", Status: "stopped", Token: "-", Policy: "-", Directories: 1},
 	}}
 	n, _ := home{w: 100, h: 24}.Update(homeLoaded{o: o})
 	m := n.(home)
-	if r := m.cur(); r == nil || r.Name != "dev" {
-		t.Fatalf("first load selects the directory workspace: %+v", r)
+	if r := m.cur(); r == nil || r.Name != "apps" {
+		t.Fatalf("first load opens on the first row without a workspace here: %+v", r)
 	}
 
 	for _, size := range [][2]int{{100, 24}, {80, 24}, {50, 18}} {
@@ -1885,7 +1866,7 @@ func TestHomeKeys(t *testing.T) {
 				t.Errorf("%dx%d: line wider than the window: %q", m.w, m.h, l)
 			}
 		}
-		for _, want := range []string{"NAME", "workspaces(all)[3]", "dev*"} {
+		for _, want := range []string{"NAME", "workspaces(all)[3]", "dev"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%dx%d: no %q in\n%s", m.w, m.h, want, out)
 			}
@@ -1917,18 +1898,12 @@ func TestHomeKeys(t *testing.T) {
 	if _, quit := press(m, ':', 'q', tea.KeyEnter); !quit {
 		t.Error(":q does not quit")
 	}
+	m.selectName("dev")
 	if d, _ := press(m, 'd'); !strings.Contains(plain(d), "workspaces > dev > overview") || !strings.Contains(plain(d), "/src/two") {
 		t.Errorf("describe:\n%s", plain(d))
 	}
 	if d, _ := press(m, 'd'); !strings.Contains(plain(d), "Permissions") || !strings.Contains(plain(d), "git.push") {
 		t.Errorf("describe without permissions:\n%s", plain(d))
-	}
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	if c, _ := m.Update(tea.KeyPressMsg{Code: 'w', Text: "w"}); c.(home).mode != homeList || rememberedDir("/src/one") != "dev" {
-		t.Errorf("switch did not remember the selected workspace: %+v", c)
-	}
-	if got := rememberedDir("/src/apps"); got != "" {
-		t.Errorf("switch changed another directory: %q", got)
 	}
 	if h, _ := press(m, '?'); !strings.Contains(plain(h), "help") || !strings.Contains(plain(h), "zero tutorial") {
 		t.Error("no help, or the guided start is not named in it")
@@ -2047,7 +2022,7 @@ func TestHomeFirstRun(t *testing.T) {
 		return regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(m.frame(), "")
 	}
 	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{"new": {Directories: []string{repo}}}},
-		rows: []wsRow{{Name: "new", Status: "none", Token: "-", Policy: "-", Directories: 1, Current: true}}}
+		rows: []wsRow{{Name: "new", Status: "none", Token: "-", Policy: "-", Directories: 1}}}
 	n, _ := home{w: 80, h: 24}.Update(homeLoaded{o: o})
 	file := workspace.Path()
 	if err := (&workspace.Config{Workspaces: map[string]*workspace.Workspace{"new": {Directories: []string{repo}}}}).Save(); err != nil {
@@ -2246,7 +2221,7 @@ func TestLsRuntimeColumn(t *testing.T) {
 func TestStyleRows(t *testing.T) {
 	rows := []wsRow{
 		{Name: "apps", Status: "none", Token: "-", Policy: "-", Directories: 1},
-		{Name: "running", Status: "running", Token: "gitlab 16h", Policy: "ok", Directories: 2, Current: true},
+		{Name: "running", Status: "running", Token: "gitlab 16h", Policy: "ok", Directories: 2},
 		{Name: "old", Status: "paused", Token: "-", Policy: "changed", Directories: 1},
 		{Name: "none", Status: "running", Token: "none", Policy: "-", Directories: 1},
 		{Name: "näme-ü", Status: "none", Token: "-", Policy: "-", Directories: 1},
@@ -2263,7 +2238,7 @@ func TestStyleRows(t *testing.T) {
 	if got := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(styled, ""); got != plain {
 		t.Errorf("styled table differs from the plain one:\n%s\n%s", got, plain)
 	}
-	for _, want := range []string{"\x1b[1;32mrunning\x1b[0m", "\x1b[33mpaused\x1b[0m", "  none       \x1b[32mrunning\x1b[0m", "\x1b[2mnone\x1b[0m", "\x1b[1m* running"} {
+	for _, want := range []string{"\x1b[32mrunning\x1b[0m", "\x1b[33mpaused\x1b[0m", "  none       \x1b[32mrunning\x1b[0m", "\x1b[2mnone\x1b[0m"} {
 		if !strings.Contains(styled, want) {
 			t.Errorf("styled table lacks %q:\n%q", want, styled)
 		}

@@ -157,7 +157,7 @@ func TestStartFrames(t *testing.T) {
 	}{
 		{"running", "start(demo)", running, []string{"check gateway", "✓", "0.3s", "sandbox ready on port 41000", "ctrl+c stop"}, []string{"enter back"}},
 		{"success", "start(demo)", success, []string{"✓", "start sandbox", "0.4s", "demo is running.", "enter back"}, []string{"ctrl+c stop"}},
-		{"failure", "start(demo)", failed, []string{"✗", "The start failed.", "Check: zero -c demo logs, then press u again.", "enter back"}, []string{"old line that scrolls away"}},
+		{"failure", "start(demo)", failed, []string{"✗", "The start failed.", "Check: zero -w demo logs, then press u again.", "enter back"}, []string{"old line that scrolls away"}},
 		{"widening", "start(demo)", widened, []string{"+ network example.org", "The rules widened.", "a approve and start again · enter back"}, []string{"--approve"}},
 	}
 	for _, size := range [][2]int{{80, 24}, {50, 18}} {
@@ -197,7 +197,8 @@ func TestStartLongLinesWrap(t *testing.T) {
 	}
 }
 
-// startScript writes a small sh child; beginStart runs it as `sh -c FILE up`.
+// startScript writes a small sh child; it is the executable of the start, so
+// zero's arguments (-w NAME up) go to the script, which ignores them.
 func startScript(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "child.sh")
@@ -263,8 +264,8 @@ func TestStartLifecycle(t *testing.T) {
 sleep 0.01
 echo 'check gateway: done (0.0s)'
 echo 'sandbox ready on port 41000'`)
-		m := home{exe: "/bin/sh", w: 80, h: 24}
-		m.beginStart(script, nil)
+		m := home{exe: script, w: 80, h: 24}
+		m.beginStart("demo", nil)
 		if ex := pumpStart(t, &m); ex.err != nil {
 			t.Fatalf("exit: %v", ex.err)
 		}
@@ -283,8 +284,8 @@ echo 'sandbox ready on port 41000'`)
 		script := startScript(t, `echo 'start sandbox ...'
 echo 'start sandbox: failed (0.0s)'
 exit 3`)
-		m := home{exe: "/bin/sh", w: 80, h: 24}
-		m.beginStart(script, nil)
+		m := home{exe: script, w: 80, h: 24}
+		m.beginStart("demo", nil)
 		if ex := pumpStart(t, &m); ex.err == nil {
 			t.Fatal("a failing child reported no error")
 		}
@@ -296,8 +297,8 @@ exit 3`)
 	t.Run("SIGTERM ends the child", func(t *testing.T) {
 		script := startScript(t, `echo 'ready ...'
 sleep 30`)
-		m := home{exe: "/bin/sh", w: 80, h: 24}
-		m.beginStart(script, nil)
+		m := home{exe: script, w: 80, h: 24}
+		m.beginStart("demo", nil)
 		firstStartLine(t, &m)
 		begin := time.Now()
 		m.stopStart()
@@ -314,8 +315,8 @@ sleep 30`)
 		script := startScript(t, `trap '' TERM
 echo 'ready ...'
 while :; do sleep 1; done`)
-		m := home{exe: "/bin/sh", w: 80, h: 24}
-		m.beginStart(script, nil)
+		m := home{exe: script, w: 80, h: 24}
+		m.beginStart("demo", nil)
 		firstStartLine(t, &m)
 		m.stopStart()
 		pumpStart(t, &m)
@@ -327,8 +328,8 @@ while :; do sleep 1; done`)
 	t.Run("stop is a no-op once finished", func(t *testing.T) {
 		script := startScript(t, `echo 'check gateway ...'
 echo 'check gateway: done (0.0s)'`)
-		m := home{exe: "/bin/sh", w: 80, h: 24}
-		m.beginStart(script, nil)
+		m := home{exe: script, w: 80, h: 24}
+		m.beginStart("demo", nil)
 		pumpStart(t, &m)
 		state := m.sp.cmd.ProcessState
 		m.stopStart()
@@ -360,8 +361,8 @@ func TestStaleStartMessageIgnored(t *testing.T) {
 func TestStartEnvOnlyInChild(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "env.txt")
 	script := startScript(t, `printf '%s|%s' "$Z3R0_TEST_EXTRA" "$Z3R0_TEST_OUT" > "$Z3R0_TEST_OUT"`)
-	m := home{exe: "/bin/sh", w: 80, h: 24}
-	m.beginStart(script, []string{"Z3R0_TEST_EXTRA=hello", "Z3R0_TEST_OUT=" + out})
+	m := home{exe: script, w: 80, h: 24}
+	m.beginStart("demo", []string{"Z3R0_TEST_EXTRA=hello", "Z3R0_TEST_OUT=" + out})
 	pumpStart(t, &m)
 	got, err := os.ReadFile(out)
 	if err != nil {
@@ -401,7 +402,7 @@ func TestStartKeys(t *testing.T) {
 	m.exe = "/bin/true"
 	if n, cmd := m.Update(key('a', "a")); n.(home).mode != homeStart || cmd == nil || n.(home).st.ended {
 		t.Error("a did not start again in the start view")
-	} else if got := n.(home).sp.cmd.Args[1:]; !slices.Equal(got, []string{"-c", "demo", "up", "--docker", "--approve"}) || !slices.Equal(n.(home).st.kind, []string{"--docker"}) {
+	} else if got := n.(home).sp.cmd.Args[1:]; !slices.Equal(got, []string{"-w", "demo", "up", "--docker", "--approve"}) || !slices.Equal(n.(home).st.kind, []string{"--docker"}) {
 		t.Errorf("approved start: %v kind %v", got, n.(home).st.kind)
 	} else {
 		x := n.(home)
@@ -438,7 +439,7 @@ func TestStartExitReloads(t *testing.T) {
 func TestUOpensStartView(t *testing.T) {
 	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{
 		"dev": {Directories: []string{"/src/dev"}},
-	}}, rows: []wsRow{{Name: "dev", Status: "running", Current: true}}}
+	}}, rows: []wsRow{{Name: "dev", Status: "running"}}}
 	n, _ := home{w: 80, h: 24}.Update(homeLoaded{o: o})
 	m := n.(home)
 	m.exe = "" // no binary here: the view opens and reports a failed start
@@ -451,7 +452,7 @@ func TestUOpensStartView(t *testing.T) {
 
 func TestStartNeverApproves(t *testing.T) {
 	args := startArgs("demo")
-	if !slices.Equal(args, []string{"-c", "demo", "up"}) {
+	if !slices.Equal(args, []string{"-w", "demo", "up"}) {
 		t.Fatalf("start args: %v", args)
 	}
 	cmd := startCommand("/bin/true", "demo", nil)
