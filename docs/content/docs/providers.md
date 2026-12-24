@@ -101,6 +101,6 @@ When the service starts, zero asks `<base_url>/v1/models` with the key and adds 
 
 ## Tools without the model proxy
 
-A workspace's MCP tools come from a tool provider (ADR 0084). With the model proxy on, the tools go through the proxy's MCP entry. Without it, the workspace gets exactly the tools it lists, and no server is started for tools it does not list. The tool credential stays outside the sandbox; the sandbox only sees the server name and URL.
+A workspace's MCP tools come from a tool provider (ADR 0086). With the model proxy on, the tools go through the proxy's MCP entry. Without it, the workspace gets exactly the tools it lists, and no server is started for tools it does not list. The tool credential stays outside the sandbox; the sandbox only sees the server name and URL.
 
 Status: the grant model is built; the agentgateway identity without SPIRE is not proven yet (issue #178, PoC open). Attack paths P40 and P41 in [Attack paths](../../attack-paths) track this.
