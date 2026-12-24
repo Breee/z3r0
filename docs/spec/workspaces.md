@@ -1,6 +1,6 @@
 # Spec: workspaces and contexts
 
-Status: draft (#71). Built: config, context resolution, `zero ctx`, `-c`, `ZERO_CONTEXT`, migration (#75); multi-directory sandbox with repo directories, union policy, one token for all projects (#76). input directories (#77, ADR 0039); `zero ls`, unpushed check and typed name on `rm` (#79); `zero switch`, bash completion (#80); `tools` per workspace (#132).
+Status: draft (#71). Built: config, context resolution, `zero ctx`, `-c`, `ZERO_CONTEXT`, migration (#75); multi-directory sandbox with repo directories, workspace policy block (ADR 0082, replaces the union of repo policies), one token for all projects (#76). input directories (#77, ADR 0039); `zero ls`, unpushed check and typed name on `rm` (#79); `zero switch`, bash completion (#80); `tools` per workspace (#132).
 
 ## 1. Concepts
 
@@ -129,7 +129,7 @@ $ zero status
 gitlab access: group/api, group/web; rules: git.read, git.commit, git.push, ...
 ```
 
-Sandbox layout: `/tmp/zero/api`, `/tmp/zero/web`. One GitLab access with `project_ids: [api, web]`. The policy is the union of the `.zero/policy.yaml` of every repo directory (default where a directory has none); `zero ls` shows its hash.
+Sandbox layout: `/tmp/zero/api`, `/tmp/zero/web`. One GitLab access with `project_ids: [api, web]`. The policy is the workspace's `policy:` block in zero's config (ADR 0082). A repo directory's `.zero/policy.yaml` is not read; `zero up` refuses to start while one is present. `zero ls` shows the policy's hash.
 
 ### 5.3 Add an input directory
 
@@ -142,7 +142,7 @@ input specs: 14 files, 220 KiB, read-only
 zero-team ready: http://127.0.0.1:31240 dir /tmp/zero/api /tmp/zero/web /tmp/zero-input/specs
 ```
 
-zero copies the directory, filtered, to `/var/lib/zero/input/<sandbox>/specs` on the host. The sandbox sees it at `/tmp/zero-input/specs` through a read-only bind mount (ADR 0039). Refreshed on every `up`; a directory added later needs no new sandbox. Agent edits impossible → nothing to lose. A sandbox created before #77 has no mount: `zero rm && zero up` once. Podman gateway only.
+zero copies the directory, filtered, to `/var/lib/zero/input/<ID>/specs` on the host (ID is the sandbox name, the file is named after the directory's base name). The sandbox sees it at `/tmp/zero-input/specs` through a read-only bind mount (ADR 0039). Refreshed on every `up`; a directory added later needs no new sandbox. Agent edits impossible → nothing to lose. A sandbox created before #77 has no mount: `zero rm && zero up` once. Podman gateway only.
 
 ### 5.4 Add a repo to a running workspace (widening)
 
@@ -157,7 +157,7 @@ approve? [y/N] y
 gitlab access: rotated (api, web, infra)
 ```
 
-Live: clone, new token (#70 rotate flow), egress added. The prompt lists new hosts and capabilities of the union policy; the added project itself is not asked for again, `zero ctx add` is the user's decision. Non-interactive (`up` from script) refuses widening unless `--approve`.
+Live: clone, new token (#70 rotate flow), egress added. The prompt lists the new hosts and capabilities the workspace policy gains; the added project itself is not asked for again, `zero ctx add` is the user's decision. Non-interactive (`up` from script) refuses widening unless `--approve`.
 
 ### 5.5 Remove a repo (narrowing)
 
@@ -231,7 +231,7 @@ Existing `~/.local/state/zero/zero-<repo>/` without config entry: the first comm
 | Uncommitted host changes | not included (warn) | included |
 | Excluded | gitignored by nature | always (not overridable): the secret patterns of 6.1, symlinks, special files; plus `.zeroignore` (one pattern per line: file name or path relative to the directory, shell wildcards) |
 | Exit | `git push` via forge token | none |
-| Policy source | `<directory>/.zero/policy.yaml` on host | none (no network grants) |
+| Policy source | none: input directories carry no policy (the workspace's `policy:` block applies) | none (no network grants) |
 | Size limit | — | 100 MiB for all input directories together, override `zero up --max-input <MiB>` |
 
 ### 6.1 Secret patterns (#72)
@@ -257,8 +257,8 @@ Decisions:
 
 ## 7. Policy and credentials
 
-- Workspace policy = union of repo directories' policies (network.allow ∪, capabilities ∪ per project).
-- Token permissions are per workspace, not per project (GitLab granular token: one permission set, many project_ids) → union applies to all repos. Recorded in `zero ls` / `status`.
+- Workspace policy = the workspace's `policy:` block (ADR 0082). There is no union of repo directories' policies; a repo's `.zero/policy.yaml` is refused.
+- Token permissions are per workspace, not per project (GitLab granular token: one permission set, many project_ids) → the one workspace policy applies to all repos. Recorded in `zero ls` / `status`.
 - Widening vs last approved (stored `state/<name>/policy.approved`) → prompt. Narrowing → no prompt.
 - One token per forge per workspace. Name `<ID>@<hostname>/<machine id>/<nonce>` (ADR 0076, 0077).
 
