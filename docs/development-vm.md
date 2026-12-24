@@ -32,7 +32,7 @@ The first run clones `Breee/stack` into `~/.local/state/zero/dev-vm/stack`; `ZER
 
 Each VM has a dedicated SSH key and no password login. SSH goes through the Kubernetes API; no public port or ingress is created. Root and scratch disks are ephemeral: **deleting the VM deletes its packages, files, disks and key**. Keep work elsewhere and delete the VM when finished.
 
-Nested MicroVM tests require `/dev/kvm` inside the guest; this is not currently provided. Do not claim `zero up --vm` proof without it. Ordinary rootless Podman sandboxes work.
+Nested MicroVM tests require `/dev/kvm` inside the guest; this is not currently provided. Do not claim `zero up --sandbox-backend vm` proof without it. Ordinary rootless Podman sandboxes work.
 
 ## Recreate the cluster
 
