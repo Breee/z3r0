@@ -448,7 +448,7 @@ func (m home) typed(k, text string) (tea.Model, tea.Cmd) {
 		}
 		if to := strings.TrimSpace(c); mode == homeRename && to != "" && to != m.renameFrom {
 			m.pick = to
-			return m.bg(m.renameFrom, "renaming "+m.renameFrom+" ...", "rename "+m.renameFrom, nil, "workspace", "rename", m.renameFrom, to)
+			return m.bg(m.renameFrom, "renaming "+m.renameFrom+" ...", "rename "+m.renameFrom, nil, cmdWorkspaceRename(m.renameFrom, to)...)
 		}
 		return m, nil
 	default:
@@ -578,7 +578,7 @@ func (m home) open(name, action string, env []string) (tea.Model, tea.Cmd) {
 	if action == "opencode" {
 		return m.runAgent(name, env)
 	}
-	return m.bg(name, "opening VS Code for "+name+" ...", "vscode "+name, env, "-w", name, "vscode")
+	return m.bg(name, "opening VS Code for "+name+" ...", "vscode "+name, env, cmdVSCode(name)...)
 }
 
 func pad(s string, w int) string {

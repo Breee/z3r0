@@ -174,7 +174,7 @@ func (m home) removeKey(k, text string) (tea.Model, tea.Cmd) {
 			m.mode, m.rv, m.msg = m.base(), nil, "remove "+v.name+": cancelled"
 		case v.name:
 			m.mode, m.rv = m.base(), nil
-			return m.bg(v.name, "removing "+v.name+" ...", "rm "+v.name, nil, "-w", v.name, "rm", "-y")
+			return m.bg(v.name, "removing "+v.name+" ...", "rm "+v.name, nil, cmdWorkspaceRm(v.name)...)
 		default:
 			v.err = "the name typed is not " + v.name + "; nothing removed"
 		}
@@ -257,14 +257,10 @@ func (m home) dirKey(k string) (tea.Model, tea.Cmd) {
 		m.mode, m.dv, m.msg = m.base(), nil, "remove directory: cancelled"
 	case is(k, dk.Choose):
 		m.mode, m.dv = m.base(), nil
-		return m.bg(v.name, "removing a directory from "+v.name+" ...", "remove from "+v.name, nil, dirRemoveArgs(v.name, v.dirs[v.cur])...)
+		return m.bg(v.name, "removing a directory from "+v.name+" ...", "remove from "+v.name, nil, cmdWorkspaceDrop(v.name, v.dirs[v.cur])...)
 	}
 	return m, nil
 }
-
-// dirRemoveArgs is the command that drops dir from the workspace; the files
-// stay where they are.
-func dirRemoveArgs(name, dir string) []string { return []string{"-w", name, "workspace", "drop", dir} }
 
 func (m home) dirLines(w, h int) []string {
 	v := m.dv

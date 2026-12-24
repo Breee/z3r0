@@ -319,9 +319,9 @@ func (v *newView) createArgs() []string {
 		dirs = []string{v.rows[v.cur].n.path}
 	}
 	if v.add != "" {
-		return append([]string{"-w", v.add, "workspace", "add"}, dirs...)
+		return cmdWorkspaceAdd(v.add, dirs)
 	}
-	return append([]string{"workspace", "new", v.name}, dirs...)
+	return cmdWorkspaceNew(v.name, dirs)
 }
 
 // clipLeft keeps the end of s in w cells.
