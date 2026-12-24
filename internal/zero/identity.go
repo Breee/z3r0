@@ -12,21 +12,30 @@ import (
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/sandbox/openshell"
+	"github.com/Breee/z3r0/internal/setup"
 )
 
 // The identity part (ADR 0068): `zero install --identity` runs a SPIRE server
 // under the login user and one SPIRE agent per runtime under the system
 // user. zero registers one entry per sandbox, so the sandbox supervisor, not
 // the agent in it, can prove which sandbox it is.
-const (
-	identityDomain = "openshell.local"
-	identityTTL    = "300"
-)
+const identityTTL = "300"
 
-var (
-	identityMarker = "/var/lib/zero/identity/on"
-	spireServer    = "/usr/local/lib/zero/spire-1.12.4/spire-server"
-)
+var identityMarker = "/var/lib/zero/identity/on"
+
+// identityPaths is the SPIRE part install recorded (setup.yaml, ADR 0073).
+// A missing record means identity was never installed: PATH and the default
+// trust domain.
+func identityPaths() setup.Paths {
+	p, err := setup.ReadPaths(setup.PathsFile)
+	if err != nil || p.SpireServer == "" {
+		p.SpireServer = "spire-server"
+	}
+	if p.TrustDomain == "" {
+		p.TrustDomain = setup.DefaultTrustDomain
+	}
+	return p
+}
 
 func identityOn() bool { return core.FileExists(identityMarker) }
 
@@ -34,7 +43,7 @@ func identityDir() string { return filepath.Join(core.StateRoot(), "identity") }
 
 func spire(args ...string) (string, error) {
 	args = append(args, "-socketPath", filepath.Join(identityDir(), "api.sock"))
-	return core.Sh(spireServer, args...)
+	return core.Sh(identityPaths().SpireServer, args...)
 }
 
 // identityAgent is the SPIFFE ID of the SPIRE agent of a runtime. SPIRE
@@ -49,7 +58,7 @@ func identityAgent(runtime string) (string, error) {
 		return "", fmt.Errorf("identity: agent certificate of runtime %s is not PEM", runtime)
 	}
 	sum := sha1.Sum(block.Bytes)
-	return "spiffe://" + identityDomain + "/spire/agent/x509pop/" + hex.EncodeToString(sum[:]), nil
+	return "spiffe://" + identityPaths().TrustDomain + "/spire/agent/x509pop/" + hex.EncodeToString(sum[:]), nil
 }
 
 // identitySelectors match the supervisor container of one sandbox. The
@@ -63,7 +72,7 @@ func identitySelectors(runtime, sandboxID string) []string {
 }
 
 func identityID(sandboxID string) string {
-	return "spiffe://" + identityDomain + "/openshell/sandbox/" + sandboxID
+	return "spiffe://" + identityPaths().TrustDomain + "/openshell/sandbox/" + sandboxID
 }
 
 type identityEntry struct {
@@ -189,7 +198,7 @@ func identityOrphans(dirs []string) ([]string, error) {
 	for _, e := range entries {
 		if strings.HasPrefix(e.SpiffeID.Path, "/openshell/sandbox/") && !known[e.ID] {
 			out = append(out, fmt.Sprintf("identity entry %s %s (no sandbox); to remove it: %s entry delete -entryID %s -socketPath %s",
-				e.ID, e.SpiffeID.Path, spireServer, e.ID, filepath.Join(identityDir(), "api.sock")))
+				e.ID, e.SpiffeID.Path, identityPaths().SpireServer, e.ID, filepath.Join(identityDir(), "api.sock")))
 		}
 	}
 	return out, nil
