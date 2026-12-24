@@ -29,6 +29,7 @@ Work in the workspace
   logs        agent log of the sandbox; -f follows it
   down        stop the sandbox and revoke its access; files stay
   rm          delete the sandbox, after listing work not pushed
+  mr          open a merge request: zero mr --title T --source B --target B
 
 Workspaces
   ls          all workspaces with status, access and rules; leftovers

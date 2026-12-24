@@ -265,3 +265,52 @@ func TestHTTPStatus(t *testing.T) {
 		t.Error("HTTP 401 not recognised, or nil was")
 	}
 }
+
+// TestMRCreateCapGrantsNoAgentToken: the agent never receives a token that opens
+// merge requests (#189); zero mr uses CreateMRPermissions with a short token.
+func TestMRCreateCapGrantsNoAgentToken(t *testing.T) {
+	got, err := Forge{}.Permissions([]string{"git.read", "gitlab.mr.create"}, nil)
+	if err != nil || slices.Contains(got, "create_merge_request") {
+		t.Fatalf("agent perms = %v, %v", got, err)
+	}
+	if !slices.Equal(CreateMRPermissions, []string{"read_project", "create_merge_request"}) {
+		t.Fatalf("zero mr perms = %v", CreateMRPermissions)
+	}
+}
+
+func TestCreateMR(t *testing.T) {
+	type req struct{ method, path, auth, body string }
+	cases := []struct {
+		name    string
+		status  int
+		resp    string
+		want    string
+		wantErr bool
+	}{
+		{"created", http.StatusCreated, `{"web_url":"https://gl/g/p/-/merge_requests/7"}`, "https://gl/g/p/-/merge_requests/7", false},
+		{"forbidden", http.StatusForbidden, `{"message":"403 Forbidden"}`, "", true},
+		{"no web url", http.StatusCreated, `{"iid":7}`, "", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got req
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				got = req{r.Method, r.URL.EscapedPath(), r.Header.Get("Authorization"), string(b)}
+				w.WriteHeader(tc.status)
+				io.WriteString(w, tc.resp)
+			}))
+			defer srv.Close()
+			web, err := CreateMR(srv.URL, "tok", "g/p", "zero/x", "main", "[skip ci] T")
+			if (err != nil) != tc.wantErr || web != tc.want {
+				t.Fatalf("CreateMR = %q, %v", web, err)
+			}
+			if got.method != http.MethodPost || got.path != "/projects/g%2Fp/merge_requests" || got.auth != "Bearer tok" {
+				t.Fatalf("request = %+v", got)
+			}
+			if !strings.Contains(got.body, `"title":"[skip ci] T"`) || !strings.Contains(got.body, `"source_branch":"zero/x"`) {
+				t.Fatalf("body = %s", got.body)
+			}
+		})
+	}
+}

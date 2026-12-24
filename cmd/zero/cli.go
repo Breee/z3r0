@@ -114,6 +114,13 @@ func newRoot() *cobra.Command {
 		withFlags(&cobra.Command{Use: "rm", Short: "delete the sandbox, after listing work not pushed", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("rm", given(c, a...)) }},
 			func(c *cobra.Command) { c.Flags().BoolP("y", "y", false, "do not ask") }),
+		withFlags(&cobra.Command{Use: "mr", Short: "open a merge request on the workspace's project, through the gate's token (#189)", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("mr", given(c, a...)) }},
+			func(c *cobra.Command) {
+				c.Flags().String("title", "", "merge request title")
+				c.Flags().String("source", "", "source branch")
+				c.Flags().String("target", "", "target branch")
+			}),
 		&cobra.Command{Use: "ls", Short: "all workspaces with status, access and rules; leftovers", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("ls", given(c, a...)) }},
 		&cobra.Command{Use: "ui", Short: "web page: workspaces, what each agent may reach, decisions", Args: cobra.NoArgs,
@@ -396,6 +403,12 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		err = z.Code(os.Stdout)
 	case "web":
 		err = z.Web(os.Stdout)
+	case "mr":
+		o, perr := mrOptions(args)
+		if perr != nil {
+			return perr
+		}
+		err = z.MR(os.Stdout, o)
 	case "status":
 		err = z.Status(os.Stdout)
 	case "logs":
@@ -409,4 +422,17 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		}
 	}
 	return err
+}
+
+// mrOptions reads the flags of zero mr from the command line given by given().
+func mrOptions(args []string) (zero.MROpts, error) {
+	var o zero.MROpts
+	fs := pflag.NewFlagSet("mr", pflag.ContinueOnError)
+	fs.StringVar(&o.Title, "title", "", "")
+	fs.StringVar(&o.Source, "source", "", "")
+	fs.StringVar(&o.Target, "target", "", "")
+	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
+		return o, usageError("zero mr: needs --title, --source and --target; see: zero mr --help")
+	}
+	return o, nil
 }

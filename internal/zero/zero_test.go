@@ -172,7 +172,7 @@ func TestMRCreateNeedsCIRun(t *testing.T) {
 		t.Error("gitlab.mr.create is in the default capabilities")
 	}
 	for caps, ok := range map[string]bool{
-		"[git.read, gitlab.mr.create]":         false,
+		"[git.read, gitlab.mr.create]":         true,
 		"[git.read, gitlab.mr.create, ci.run]": true,
 		"[git.read]":                           true,
 	} {
@@ -1800,11 +1800,13 @@ func TestFirstRunPolicy(t *testing.T) {
 	if strings.Contains(string(policy.Render(policy.FirstRunPolicy(nil, nil, policy.DefaultCaps))), "network") {
 		t.Fatal("network block without hosts")
 	}
-	if policy.CheckChosenCaps(nil) == nil || policy.CheckChosenCaps([]string{core.CapMRCreate}) == nil {
-		t.Fatal("empty set or mr.create without ci.run accepted")
+	if policy.CheckChosenCaps(nil) == nil {
+		t.Fatal("empty set accepted")
 	}
-	if err := policy.CheckChosenCaps([]string{"git.read", core.CapMRCreate, core.CapCIRun}); err != nil {
-		t.Fatal(err)
+	for _, caps := range [][]string{{core.CapMRCreate}, {"git.read", core.CapMRCreate}, {"git.read", core.CapMRCreate, core.CapCIRun}} {
+		if err := policy.CheckChosenCaps(caps); err != nil {
+			t.Errorf("%v: %v", caps, err)
+		}
 	}
 	for f, want := range map[string]string{"requirements.txt": "Python", "pyproject.toml": "Python", "Cargo.toml": "Rust"} {
 		d := t.TempDir()
@@ -2078,16 +2080,6 @@ func TestHomeFirstRun(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
-	}
-
-	// gitlab.mr.create alone is refused
-	last, fr := m, *m.fr
-	fr.items = slices.Clone(fr.items)
-	fr.cur = len(fr.items) - 1
-	last.fr = &fr
-	e, _ := press(last, ' ', tea.KeyEnter)
-	if e.fr == nil || e.fr.preview || !strings.Contains(plain(e), core.CapMRCreate+" needs "+core.CapCIRun) {
-		t.Errorf("gitlab.mr.create without ci.run got through:\n%s", plain(e))
 	}
 
 	// esc writes nothing
