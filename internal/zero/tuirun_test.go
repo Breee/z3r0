@@ -145,7 +145,7 @@ func TestDirectories(t *testing.T) {
 	if y.mode != homeDetail || cmd == nil || isQuit(cmd()) {
 		t.Fatal("Remove did not run")
 	}
-	if !slices.Equal((*ran)[0], []string{"-c", "developer", "ctx", "remove", dirs[1]}) {
+	if !slices.Equal((*ran)[0], []string{"-c", "developer", "ctx", "drop", dirs[1]}) {
 		t.Errorf("remove ran %v", *ran)
 	}
 }

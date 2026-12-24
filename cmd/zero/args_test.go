@@ -99,7 +99,7 @@ func cli(t *testing.T, args ...string) (string, error) {
 func TestWrongCommandLineExits2(t *testing.T) {
 	for _, args := range [][]string{
 		{"up", "--nope"}, {"up", "extra"}, {"ctx", "rename", "a"}, {"ctx", "bogus"},
-		{"nonsense"}, {"run"}, {"up", "--max-input", "0"}, {"up", "--podman", "--docker"},
+		{"nonsense"}, {"stop"}, {"switch", "web"}, {"ctx", "use", "web"}, {"run"}, {"up", "--max-input", "0"}, {"up", "--podman", "--docker"},
 		{"-c"}, {"opencode", "--tui", "--web"}, {"completion", "zsh"},
 	} {
 		_, err := cli(t, args...)
