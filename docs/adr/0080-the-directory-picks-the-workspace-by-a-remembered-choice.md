@@ -1,6 +1,11 @@
+---
+status: superseded
+date: 2026-12-16
+---
+
 # 0080 — the directory picks the workspace, by a remembered choice
 
-Status: superseded by ADR 0083 (2026-12-24)
+Superseded by [ADR 0083](0083-the-workspace-is-named-with-w.md) (2026-12-24).
 
 ## Context
 

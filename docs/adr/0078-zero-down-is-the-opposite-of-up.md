@@ -1,6 +1,9 @@
-# 0078 — zero down is the opposite of zero up
+---
+status: accepted
+date: 2026-12-16
+---
 
-Status: accepted (2026-12-16, #242)
+# 0078 — zero down is the opposite of zero up
 
 ## Context
 
