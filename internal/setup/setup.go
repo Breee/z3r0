@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,8 +41,21 @@ type OpenShell struct {
 	DriverDir string `yaml:"driver_dir,omitempty"`
 }
 
+// Identity configures the SPIRE part (ADR 0068, 0073). zero installs no SPIRE;
+// absent spire_server/spire_agent means the binary on PATH, and an absent
+// trust_domain means DefaultTrustDomain.
+type Identity struct {
+	SpireServer string `yaml:"spire_server,omitempty"`
+	SpireAgent  string `yaml:"spire_agent,omitempty"`
+	TrustDomain string `yaml:"trust_domain,omitempty"`
+}
+
+// DefaultTrustDomain is the SPIFFE trust domain when setup.yaml names none.
+const DefaultTrustDomain = "openshell.local"
+
 type Setup struct {
 	OpenShell OpenShell `yaml:"openshell,omitempty"`
+	Identity  Identity  `yaml:"identity,omitempty"`
 }
 
 // Paths is what install resolved and checked, and where each came from.
@@ -49,6 +63,10 @@ type Paths struct {
 	CLI, CLIFrom             string
 	Gateway, GatewayFrom     string
 	DriverDir, DriverDirFrom string
+	// Identity part; empty when not resolved (identity off).
+	SpireServer, SpireServerFrom string
+	SpireAgent, SpireAgentFrom   string
+	TrustDomain                  string
 }
 
 // stat is os.Stat; tests replace it.
@@ -84,7 +102,43 @@ func Load(file string) (*Setup, error) {
 			return nil, fmt.Errorf("%s: %s must be an absolute path, got %q", file, p.key, p.val)
 		}
 	}
+	for _, p := range []struct{ key, val string }{
+		{"identity.spire_server", s.Identity.SpireServer},
+		{"identity.spire_agent", s.Identity.SpireAgent},
+	} {
+		if p.val != "" && !filepath.IsAbs(p.val) {
+			return nil, fmt.Errorf("%s: %s must be an absolute path, got %q", file, p.key, p.val)
+		}
+	}
+	if td := s.Identity.TrustDomain; td != "" && !validTrustDomain.MatchString(td) {
+		return nil, fmt.Errorf("%s: identity.trust_domain must be a lowercase SPIFFE trust domain, got %q", file, td)
+	}
 	return s, nil
+}
+
+// validTrustDomain is the SPIFFE trust domain form: lowercase letters, digits,
+// '.', '-' and '_'.
+var validTrustDomain = regexp.MustCompile(`^[a-z0-9._-]{1,255}$`)
+
+// ResolveIdentity finds the SPIRE server and agent (ADR 0073): the override
+// variable, then the setup file, then PATH; the trust domain from the setup
+// file, else DefaultTrustDomain.
+func (s *Setup) ResolveIdentity(env func(string) string, look func(string) (string, error)) (Paths, error) {
+	var p Paths
+	var err error
+	if p.SpireServer, p.SpireServerFrom, err = pick("spire-server", "identity.spire_server", "ZERO_SPIRE_SERVER_BIN", env, s.Identity.SpireServer, look,
+		"install SPIRE (distro package, release tarball or container)"); err != nil {
+		return p, err
+	}
+	if p.SpireAgent, p.SpireAgentFrom, err = pick("spire-agent", "identity.spire_agent", "ZERO_SPIRE_AGENT_BIN", env, s.Identity.SpireAgent, look,
+		"install SPIRE (distro package, release tarball or container)"); err != nil {
+		return p, err
+	}
+	p.TrustDomain = s.Identity.TrustDomain
+	if p.TrustDomain == "" {
+		p.TrustDomain = DefaultTrustDomain
+	}
+	return p, nil
 }
 
 // Trusted refuses a path unless root owns it and every directory above it,
@@ -316,8 +370,10 @@ func compare(a, b string) (int, error) {
 
 // WritePaths records what install resolved; it replaces the file at once.
 func WritePaths(file string, p Paths) error {
-	body := fmt.Sprintf("cli=%s\ncli_from=%s\ngateway=%s\ngateway_from=%s\ndriver_dir=%s\ndriver_dir_from=%s\n",
-		p.CLI, p.CLIFrom, p.Gateway, p.GatewayFrom, p.DriverDir, p.DriverDirFrom)
+	body := fmt.Sprintf("cli=%s\ncli_from=%s\ngateway=%s\ngateway_from=%s\ndriver_dir=%s\ndriver_dir_from=%s\n"+
+		"spire_server=%s\nspire_server_from=%s\nspire_agent=%s\nspire_agent_from=%s\ntrust_domain=%s\n",
+		p.CLI, p.CLIFrom, p.Gateway, p.GatewayFrom, p.DriverDir, p.DriverDirFrom,
+		p.SpireServer, p.SpireServerFrom, p.SpireAgent, p.SpireAgentFrom, p.TrustDomain)
 	f, err := os.CreateTemp(filepath.Dir(file), ".paths-*")
 	if err != nil {
 		return err
@@ -365,6 +421,16 @@ func ReadPaths(file string) (Paths, error) {
 			p.DriverDir = v
 		case "driver_dir_from":
 			p.DriverDirFrom = v
+		case "spire_server":
+			p.SpireServer = v
+		case "spire_server_from":
+			p.SpireServerFrom = v
+		case "spire_agent":
+			p.SpireAgent = v
+		case "spire_agent_from":
+			p.SpireAgentFrom = v
+		case "trust_domain":
+			p.TrustDomain = v
 		}
 	}
 	return p, nil

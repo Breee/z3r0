@@ -19,10 +19,11 @@ USER_IN="${4:-}"
 RT_FILE=/var/lib/zero/runtimes
 UFILE=/var/lib/zero/user
 ID_DIR=/var/lib/zero/identity
-SPIRE_VER=1.12.4
-SPIRE="/usr/local/lib/zero/spire-$SPIRE_VER"
 SPIRE_PORT=17680
-TD=openshell.local
+# SPIRE is the host's (ADR 0073): install.go resolves it from /etc/zero/setup.yaml.
+SPIRE_SERVER="${ZERO_SPIRE_SERVER:-}"
+SPIRE_AGENT="${ZERO_SPIRE_AGENT:-}"
+TD="${ZERO_TRUST_DOMAIN:?run through: sudo zero install}"
 IDENT=${5:-}
 if [ -z "$IDENT" ]; then IDENT=off; [ ! -f "$ID_DIR/on" ] || IDENT=on; fi
 DOWN=
@@ -161,18 +162,7 @@ fi
 
 if [ "$IDENT" = on ]; then
   command -v openssl >/dev/null || { echo "zero install: missing openssl (Debian/Ubuntu: apt install openssl)" >&2; exit 1; }
-  if [ ! -x "$SPIRE/spire-agent" ]; then
-    step "Downloading SPIRE (gives each sandbox an identity)"
-    T=$(mktemp -d)
-    curl -fsSL -o "$T/spire.tgz" "https://github.com/spiffe/spire/releases/download/v$SPIRE_VER/spire-$SPIRE_VER-linux-amd64-musl.tar.gz"
-    sha256sum -c - <<SUM
-fb1f04c7dd82422e1d8cc55e2dedff65eda3d1f1fb40a787c5b1b6309d46436f  $T/spire.tgz
-SUM
-    mkdir -p "$SPIRE"
-    tar -xzf "$T/spire.tgz" -C "$SPIRE" --strip-components=2 "spire-$SPIRE_VER/bin/spire-server" "spire-$SPIRE_VER/bin/spire-agent"
-    chmod 755 "$SPIRE/spire-server" "$SPIRE/spire-agent"
-    rm -rf "$T"
-  fi
+  [ -n "$SPIRE_SERVER" ] && [ -n "$SPIRE_AGENT" ] || { echo "zero install: SPIRE is not configured; set identity.spire_server and identity.spire_agent in /etc/zero/setup.yaml, then run: sudo zero install --identity" >&2; exit 1; }
 fi
 
 # 2. dedicated user with subuids, lingering user manager
@@ -535,7 +525,7 @@ Description=Sandbox identities for $name (SPIRE agent, zero)
 After=$a_after
 
 [Service]
-ExecStart=$SPIRE/spire-agent run -config $a_dir/agent.conf
+ExecStart=$SPIRE_AGENT run -config $a_dir/agent.conf
 Restart=on-failure
 RestartSec=5s
 UMask=0022
@@ -668,7 +658,7 @@ CONF
 Description=Sandbox identities (SPIRE server, zero)
 
 [Service]
-ExecStart=$SPIRE/spire-server run -config $S_DIR/server.conf
+ExecStart=$SPIRE_SERVER run -config $S_DIR/server.conf
 Restart=on-failure
 RestartSec=5s
 UMask=0077
@@ -680,13 +670,13 @@ UNIT
     lu systemctl --user daemon-reload
     lu systemctl --user enable zero-identity.service
     lu systemctl --user restart zero-identity.service
-    i=0; until sudo -u "$LU" "$SPIRE/spire-server" healthcheck -socketPath "$S_DIR/api.sock" >/dev/null 2>&1; do
+    i=0; until sudo -u "$LU" "$SPIRE_SERVER" healthcheck -socketPath "$S_DIR/api.sock" >/dev/null 2>&1; do
       i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: the identity service did not start; check: journalctl --user -u zero-identity, then run: sudo zero install" >&2; exit 1; }; sleep 1
     done
   else
     echo "zero install: no user session bus for $LU; start the identity service after login: systemctl --user enable --now zero-identity"
   fi
-  echo "zero install: sandbox identities on (SPIRE $SPIRE_VER)"
+  echo "zero install: sandbox identities on (SPIRE, trust domain $TD)"
 elif [ -f "$LH/.config/systemd/user/zero-identity.service" ]; then
   [ ! -S "/run/user/$LUID/bus" ] || lu systemctl --user disable --now zero-identity.service 2>/dev/null || true
   rm -f "$LH/.config/systemd/user/zero-identity.service"

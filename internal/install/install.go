@@ -176,6 +176,10 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 		rts = core.ReadRuntimes(core.RuntimesFile)
 	}
 	paths, version, warn, err := resolve(rts)
+	// An empty identity keeps the recorded choice (the marker file).
+	if on := identity == "on" || (identity == "" && core.FileExists(identityMarker)); err == nil && on {
+		paths, err = resolveIdentity(paths)
+	}
 	if err != nil {
 		return err
 	}
@@ -188,7 +192,8 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 	cmd := exec.Command("sh", "-s", lu, exe, strings.Join(runtimes, " "), user, identity)
 	cmd.Stdin = strings.NewReader(installScript)
 	cmd.Env = append(os.Environ(), "ZERO_CLI="+paths.CLI, "ZERO_GATEWAY="+paths.Gateway,
-		"ZERO_DRIVER_DIR="+paths.DriverDir, "ZERO_OPENSHELL_VERSION="+version)
+		"ZERO_DRIVER_DIR="+paths.DriverDir, "ZERO_OPENSHELL_VERSION="+version,
+		"ZERO_SPIRE_SERVER="+paths.SpireServer, "ZERO_SPIRE_AGENT="+paths.SpireAgent, "ZERO_TRUST_DOMAIN="+paths.TrustDomain)
 	if screen {
 		err = installScreen(cmd, lu, exe)
 	} else {
@@ -230,6 +235,26 @@ func resolve(runtimes []string) (p setup.Paths, version, warn string, err error)
 		return p, "", "", fmt.Errorf("zero install: %w", err)
 	}
 	return p, cv, warn, nil
+}
+
+// identityMarker is the file that says the identity part is on (ADR 0068).
+const identityMarker = "/var/lib/zero/identity/on"
+
+// resolveIdentity finds SPIRE for the identity part (#223); it is called only
+// when the part is on, so a host without SPIRE installs without identity.
+func resolveIdentity(p setup.Paths) (setup.Paths, error) {
+	s, err := setup.Load(setup.File)
+	if err != nil {
+		return p, fmt.Errorf("zero install: %w", err)
+	}
+	ip, err := s.ResolveIdentity(os.Getenv, exec.LookPath)
+	if err != nil {
+		return p, fmt.Errorf("zero install: identity: %w", err)
+	}
+	p.SpireServer, p.SpireServerFrom = ip.SpireServer, ip.SpireServerFrom
+	p.SpireAgent, p.SpireAgentFrom = ip.SpireAgent, ip.SpireAgentFrom
+	p.TrustDomain = ip.TrustDomain
+	return p, nil
 }
 
 // userName is what install accepts as a name for the system user.
