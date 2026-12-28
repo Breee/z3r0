@@ -283,7 +283,7 @@ func clientKey() string {
 // hostLoginNeeded reports whether a workspace takes its model login from the
 // host's opencode: not when every workspace goes through the model proxy.
 func hostLoginNeeded(c *workspace.Config) bool {
-	if c == nil || c.Parts.Models != workspace.PartLiteLLM || len(c.Workspaces) == 0 {
+	if c == nil || c.Parts.Models != workspace.PartLLM || len(c.Workspaces) == 0 {
 		return true
 	}
 	for _, w := range c.Workspaces {

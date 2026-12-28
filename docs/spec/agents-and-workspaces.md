@@ -9,7 +9,7 @@ Status: design (#157, ADR 0049). Built: `directories`, `tools` (#132), `instruct
 ```yaml
 
 parts:                       # opt-in containers behind zero-cp; none is needed for the core
-  models: litellm            # model proxy and guardrails
+  models: llm            # model proxy and guardrails
   tools: agentgateway        # MCP gateway (ADR 0043)
   secrets: keyring           # or: openbao
 

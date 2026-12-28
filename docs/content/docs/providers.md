@@ -70,7 +70,7 @@ In opencode the models appear as `litellm/github_copilot/...` in `/models`.
 You can put a LiteLLM you run yourself (on the LAN or the internet) behind the AI model service ([ADR 0072](https://github.com/Breee/z3r0/blob/main/docs/adr/0072-own-litellm-endpoint-behind-the-model-proxy.md)). In `~/.config/zero/config.yaml`:
 
 ```yaml
-parts: {models: litellm}
+parts: {models: llm}
 endpoints:
   - name: mine
     base_url: https://llm.example.org
