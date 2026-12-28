@@ -16,7 +16,7 @@ The workspace config holds each workspace's policy (ADR 0082). Today it lives on
 ## Decision
 
 1. The team config is a git repo at `~/.config/zero`. It holds `config.yaml` and `workspaces.d/`. A `.gitignore` excludes backups.
-2. A zero command that changes config (a) pulls the repo, (b) makes the change, (c) commits it, (d) pushes it to a branch `zero/config-<user>-<date>`, and (e) opens a merge request for that branch. The change is not live for the team until the MR is merged.
+2. A zero command that changes config (a) pulls the repo, (b) makes the change, (c) commits it, (d) pushes it to a branch `zero/config-<user>-<date>`, and (e) opens a merge request for that branch on the host where the config repo lives. The first version supports GitLab only, the first forge zero builds. The change is not live for the team until the MR is merged.
 3. Pull rule (fail closed): zero pulls before each change. If the pull conflicts or fails, zero does not change the config. Conflicts are resolved git-style, by the user, with rebase. zero never auto-resolves a conflict and never force-pushes. zero prints the exact commands:
 
    ```
@@ -34,7 +34,7 @@ The workspace config holds each workspace's policy (ADR 0082). Today it lives on
    - Secrets are never committed. Tokens and keys stay out of the repo.
    - Machine state is not committed. It lives under `~/.local/state/zero`.
    - Backups are excluded by `.gitignore`.
-6. Pull frequency (proposed, open point): zero pulls on config-changing commands and on `zero up`. It does not pull on every command. Reason: read-only commands do not depend on a fresh policy, `zero up` starts a workspace under the current policy and must see the latest, and a pull on every command adds latency and network use to commands that never touch the config.
+6. Pull frequency (decided): zero pulls before every config-changing command and on `zero up`. Read commands (`zero ls`, `status`) stay offline. Reason: read-only commands do not depend on a fresh policy, `zero up` starts a workspace under the current policy and must see the latest, and a pull on every command adds latency and network use to commands that never touch the config.
 
 ## Consequences
 
@@ -42,7 +42,7 @@ The workspace config holds each workspace's policy (ADR 0082). Today it lives on
 * (+) A stale or conflicting local config cannot silently overwrite the team's policy (fail closed). The user resolves conflicts with rebase; zero never force-pushes.
 * (+) A secret cannot reach the team repo by accident, because the commit excludes it.
 * (-) A change needs a reachable forge and an MR review before it is live, which slows urgent fixes.
-* (-) Pulling only on config-changing commands and `zero up` means a long-running session can run on an older policy until its next `zero up`.
+* (-) A long-running session can run on an older policy until its next `zero up`.
 * (~) The build steps are tracked in an issue (see More Information).
 
 ## Confirmation
@@ -73,7 +73,3 @@ The workspace config holds each workspace's policy (ADR 0082). Today it lives on
 * ADR 0082 (workspace config holds the policy), ADR 0074 (workspaces in own files), ADR 0088 (custom config paths, feat/config-custom-paths).
 * Related branch-per-MR rule: ADR 0085 (proposed, PR #334).
 * Build tracking: issue "Team config as a git repo with MR-reviewed changes (build)" (link added when created).
-* Open points for the user:
-  1. Pull frequency: confirm config-changing commands plus `zero up` (proposed), or every command.
-  2. MR host: GitLab or GitHub. The forge is not yet decided for the team config repo.
-  3. Branch cap: how many open `zero/config-*` branches per user before zero refuses a new change.
