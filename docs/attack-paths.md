@@ -3,7 +3,7 @@ title: Attack paths
 weight: 100
 ---
 
-This page lists every attack path we found for zero that is not fully blocked. Each path has a number (P01 to P41). Numbers are never reused: a new path gets the next number, a row in the index and a row in its section.
+This page lists every attack path we found for zero that is not fully blocked. Each path has a number (P01 to P46). Numbers are never reused: a new path gets the next number, a row in the index and a row in its section.
 
 The design-level threat model is `docs/architecture/14-threat-model-and-attack-paths.md`; the target layers are in `docs/architecture/28-target-architecture.md`. Caveats (C numbers) are in `ai-docs/caveats.md`. The attack tests that check these paths are in `tests/attacks/`. The catalog of attack sources (A, X) is `F07 catalog.md`; the practices zero assumes around it are in `gitops-manifesto.md`.
 
@@ -71,7 +71,7 @@ Effort: what it takes to exploit the path, from least to most. Classified by jud
 | E4 | a foothold or preparation outside the sandbox (process on the host, published package or image, tampered provider) | malicious Go module |
 | E5 | an exploit or a bug in a dependency (kernel/container CVE, forge permission bug) | sandbox breakout |
 
-By effort: E1 P12 P30 P31 P34 P35 · E2 P02 P04 P06 P07 P08 P09 P15 P23 P25 P26 P27 · E3 P01 P05 P10 P13 P14 P16 P18 P36 P37 · E4 P11 P17 P21 P22 P24 P28 P29 P32 P33 P38 · E5 P03 P19 P20.
+By effort: E1 P12 P30 P31 P34 P35 P44 · E2 P02 P04 P06 P07 P08 P09 P15 P23 P25 P26 P27 P46 · E3 P01 P05 P10 P13 P14 P16 P18 P36 P37 P42 P45 · E4 P11 P17 P21 P22 P24 P28 P29 P32 P33 P38 P43 · E5 P03 P19 P20.
 
 "Practice: F1, C1, …" in a mitigation cell names the rules in [gitops-manifesto.md](https://github.com/Breee/z3r0/blob/main/docs/gitops-manifesto.md) that close or narrow the path. They are practices of the team or platform, not controls zero enforces, unless the manifesto says so.
 P14 was E2 before the push gate added `ci.skip` (#102) and is E2 again where `ci.run` is approved; there the gate still skips the pipeline while the branch changes a pipeline definition file (#126, ADR 0045).
@@ -119,6 +119,11 @@ P14 was E2 before the push gate added `ci.skip` (#102) and is E2 again where `ci
 | <a id="p39"></a>P39 | med | E4 | Look-alike token names: a copied or edited state (same hostname and machine id) makes zero's orphan sweep revoke the user's live tokens of another machine | open (#236) | 4 |
 | <a id="p40"></a>P40 | med | E3 | A tool grant of one workspace stays after the workspace has no tool, or a tool server is reachable from a workspace that did not list it (ToolProvider Grant/Revoke, ADR 0084) | Tools of another workspace; a tool credential left outside its grant | unit test of Grant/Revoke planned (#178 PoC pending) | 4 |
 | <a id="p41"></a>P41 | med | E4 | Without the model proxy the tool credential would have to enter the sandbox to reach an MCP server (agentgateway path without SPIRE) | Tool credential readable by the agent | ADR 0084 rule 2 forbids it; PoC not run (#178) | 4 |
+| <a id="p42"></a>P42 | med | E3 | A repo branch carries an opencode MCP block (`.opencode/`); the sandbox opencode starts that server when the repo config is loaded | Process or remote server chosen by the repo, not the workspace policy | open (#297); zero does not read the file; sandbox load not proven (PoC 1 NOT RUN) | 4 |
+| <a id="p43"></a>P43 | med | E4 | A global MCP definition in `~/.config/zero` has the same name as a workspace server and silently replaces it | Workspace uses another server than its policy lists | open (#297); no clash check yet (PoC 2 NOT RUN) | 4 |
+| <a id="p44"></a>P44 | low | E1 | A token value is pasted into `policy.mcp` instead of an env var name | Secret in a policy file that is committed or shown | open (#297); no lint yet | 4 |
+| <a id="p45"></a>P45 | med | E3 | A role lists an MCP server that the workspace policy does not allow | Role reaches a server outside the policy | open (#297); fail-closed rule not built (PoC 3 NOT RUN) | 4 |
+| <a id="p46"></a>P46 | med | E2 | A remote https MCP server returns hostile tool descriptions or results that the agent follows | Prompt injection through a tool, under an allowed server | open (#297); https does not help; same as P26 | 4 |
 
 ## 2. Sandbox runtime and host
 
@@ -169,6 +174,11 @@ Recorded 2026-11-10 for the zero workflow, not proven unless noted. Recorded, no
 | P39 | med | zero decides "this machine's token" by the name suffix `@<hostname>/<machine-id>` (ADR 0075 rule 3). Neither part is secret: the hostname repeats across machines, the machine id is a state file that a backup restore, a state sync, a cloned VM or any process of the login user can copy or change. Two machines with the same suffix each sweep the other's live sandbox tokens as orphans | The user's own live sandbox tokens on another machine revoked (pushes fail); other users' tokens not reached (owner check, ADR 0075 rule 2) | reasoning (2026-12-16) | open: a random part per mint, recorded before the mint; zero acts only on exact recorded names, never on a pattern (#236) | #236, ADR 0075 |
 | P40 | med | Grant of one workspace leaves its tool access after the workspace has no tool, or a server of another workspace is listed (ADR 0084). Proof planned, not run (#178). Mitigation: grant per workspace name, revoke on drop; tool credential outside the sandbox (ADR 0084 rules 2, 4) | Tools of another workspace; stale tool credential | reasoning | ADR 0084 | #178 |
 | P41 | med | Without the model proxy the tool path needs an identity for the sandbox at agentgateway; a copied or shared identity lets another sandbox call the tools (ADR 0084 rule 3) | Tool calls under another workspace's identity | reasoning; PoC not run | ADR 0084 rule 3: identity per sandbox, checked by the gateway; open until PoC | #178 |
+| P42 | med | A repo branch carries an opencode MCP block (`.opencode/`). zero does not read or copy it (ADR 0087 rule 1); the sandbox opencode may still start a server named there if the repo file is loaded (unverified) | Process or remote server chosen by the repo, not the workspace policy | reasoning; PoC 1 NOT RUN (needs live sandbox) | ADR 0087 rule 1; P27, P28; repo file reported as not approved | #297 |
+| P43 | med | A global MCP definition in `~/.config/zero` has the same name as a workspace server. Without a clash check the global one can replace the workspace entry | Workspace uses a server its policy did not list | reasoning; PoC 2 NOT RUN (needs `zero config check`) | ADR 0087 rule 3: clash is an error, no override; open: local-only vs ADR 0049 control plane | #297 |
+| P44 | low | A token value is written into `policy.mcp` instead of the env var name | Secret in a policy file | reasoning | ADR 0087 rule 4: env var name only; lint not built | #297 |
+| P45 | med | A role lists an MCP server that the workspace policy does not allow, so the role widens access | Role reaches a server outside the policy | reasoning; PoC 3 NOT RUN (needs live LiteLLM) | ADR 0087 rule 5: role subset, fail closed; LiteLLM key intersection | #297 |
+| P46 | med | A remote https MCP server returns hostile tool descriptions or results. https does not make content trusted | Prompt injection through a tool of an allowed server | reasoning (same class as P26) | P26 controls; no MCP-specific control yet | #297 |
 
 ## 5. Gateway bind mounts and input directories
 
