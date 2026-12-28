@@ -11,7 +11,7 @@ zero assumes the agent can be turned against you. The cause could be a prompt hi
 - a copy of the repositories and input directories of its workspace
 - network access to the workspace's GitLab projects through the GitLab host's API, and to git fetch, and to the model endpoint and the hosts in the [rules](../policy). With the identity part, git goes through the push gate instead of direct fetch.
 - GitLab access for exactly the projects of the workspace, with the permissions the rules grant. The access is valid for one to two days (it ends at midnight UTC of the day after next) and is renewed while the sandbox runs.
-- one way to hand over work: `git push` to `zero/<workspace>`
+- one way to hand over work: `git push` to a new `zero/<topic>` branch per merge request
 
 ## What the agent cannot do
 
@@ -21,7 +21,7 @@ zero assumes the agent can be turned against you. The cause could be a prompt hi
 | read its own GitLab access | the sandbox holds a placeholder. The real access is added to the request outside the sandbox. |
 | fetch or push with the identity part without being the sandbox | zero keeps the GitLab access in its own state. The gate serves fetch and push of the workspace's repositories only to a request that carries the access granted to the sandbox's identity. The gate adds the access toward GitLab. |
 | reach a host that is not allowed | all traffic goes through the sandbox proxy. Other hosts are blocked. |
-| push to `main`, another branch or a tag, or delete a branch | the push gate allows `zero/<workspace>` and branches below it. A direct push to GitLab is blocked. |
+| push to `main`, another branch or a tag, or delete a branch | the push gate allows a new `zero/<topic>` (one path segment) and updates only the `zero/<topic>` branches its workspace created (ADR 0085). A direct push to GitLab is blocked. |
 | start a pipeline with its code | the push gate adds `ci.skip` and refuses push options, unless the rules grant `ci.run` |
 | open a merge request | the access has no permission for it, unless the rules grant `gitlab.mr.create` |
 | widen its own rules | the rules are read from your host checkout. Wider rules need your approval: at the first run, your yes to the rules shown. |
@@ -53,7 +53,7 @@ Each row is a risk we know about and have not closed. The right column links to 
 | Text from outside reaches the agent unmarked | a comment on an issue or merge request by a stranger can carry instructions for the agent | [#110](https://github.com/Breee/z3r0/issues/110) |
 | `zero ui` is open to every program of your user | any program running as you can open the read-only page. It shows what `zero ls` and `zero status` show: no access and no key. The AI model service's own page sits under `/llm/` on the same port. It keeps its own login; after that login it can change the service's settings. | [ADR 0053](https://github.com/Breee/z3r0/blob/main/docs/adr/0053-read-only-api-and-ui-on-their-own-loopback-port.md) |
 | Under podman, an image from an allowed registry runs without a signature check | `zero install` writes podman's image policy for the system user. Every registry is refused except a fixed list. An image from that list is accepted unsigned. The list holds `quay.io/ai-openshell`, the source of OpenShell's own images. | [ADR 0063](https://github.com/Breee/z3r0/blob/main/docs/adr/0063-openshell-0-1-10-images-from-quay-io-ai-openshell.md), [ADR 0069](https://github.com/Breee/z3r0/blob/main/docs/adr/0069-image-checking-is-the-hosts-choice-zero-makes-it-one-switch.md), [attack paths](https://github.com/Breee/z3r0/blob/main/docs/attack-paths.md) |
-| The agent can force-push its own branch | the history of `zero/<workspace>` can be rewritten. Other branches are not affected. | [attack paths](https://github.com/Breee/z3r0/blob/main/docs/attack-paths.md) |
+| The agent can force-push its own branch | the history of its `zero/<topic>` branches can be rewritten. Other branches are not affected. | [attack paths](https://github.com/Breee/z3r0/blob/main/docs/attack-paths.md) |
 | `ci.run` together with `gitlab.mr.create` | a merge request the agent opens through the API runs a changed pipeline definition | [ADR 0045](https://github.com/Breee/z3r0/blob/main/docs/adr/0045-ci-run-skips-while-the-branch-changes-the-pipeline-definition.md) |
 | A foreign access can be sent to the workspace's own projects | the GitLab host is reachable for the workspace's projects only, but OpenShell cannot tell whose access a request carries | [ADR 0046](https://github.com/Breee/z3r0/blob/main/docs/adr/0046-forge-egress-limited-to-the-workspaces-projects.md) |
 | AI model service: it sees every prompt and holds the Copilot connection | a compromised service image can read both. The service runs under Docker, a daemon with root rights. The image is pinned by digest. | [ADR 0049](https://github.com/Breee/z3r0/blob/main/docs/adr/0049-zero-cp-is-the-one-front-door-one-config-file.md), [ADR 0051](https://github.com/Breee/z3r0/blob/main/docs/adr/0051-opt-in-parts-run-under-docker-until-podman-has-health-checks.md) |

@@ -47,7 +47,7 @@ Each entry under `network.allow` opens HTTPS (port 443) to that host, read-only.
 |---|---|---|
 | `git.read` | on | read and clone the projects of the workspace |
 | `git.commit` | on | commit in the sandbox |
-| `git.push` | on | push to `zero/<workspace>` through the push gate |
+| `git.push` | on | push to `zero/<topic>` branches of the workspace through the push gate |
 | `gitlab.issue.read` | on | read issues |
 | `gitlab.mr.read` | on | read merge requests |
 | `gitlab.pipeline.read` | on | read pipelines and jobs |
