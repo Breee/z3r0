@@ -22,6 +22,8 @@ import (
 // the model proxy's MCP entry (Grant syncs the token, Revoke removes it).
 type mcpProvider struct{ s *Sandbox }
 
+var _ core.ToolProvider = mcpProvider{}
+
 func (m mcpProvider) Name() string { return "litellm" }
 
 // Grant makes the workspace's tool token match its tool list. Without the
