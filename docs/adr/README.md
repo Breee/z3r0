@@ -88,3 +88,4 @@ New ADRs start from [template.md](template.md) (MADR 4.0). Append-only: supersed
 | 0082 | the workspace config holds the policy | accepted | [0082-the-workspace-config-holds-the-policy.md](0082-the-workspace-config-holds-the-policy.md) |
 | 0083 | the workspace is named with -w | accepted | [0083-the-workspace-is-named-with-w.md](0083-the-workspace-is-named-with-w.md) |
 | 0084 | tool providers give a workspace its tools | proposed | [0084-tool-providers-give-a-workspace-its-tools.md](0084-tool-providers-give-a-workspace-its-tools.md) |
+| 0086 | Decide the shared workspace source format | proposed | [0086-shared-workspace-sources-are-read-only-git-directories.md](0086-shared-workspace-sources-are-read-only-git-directories.md) |
