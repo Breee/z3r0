@@ -28,3 +28,7 @@ ADR 0049 wants one place to see every workspace and what its agent may reach. ze
 - The user types the LiteLLM login on its page until C59 is decided (licence, zero-cp as OpenID provider for LiteLLM, or as is).
 - Editing (#165) needs its own decision: this port then no longer only reads.
 - `/api/` is what a terminal UI would use; the CLI still reads the same data directly.
+
+## Note (#190, 2026-12-28)
+
+The model proxy path `/litellm/` is now `/llm/` (the name of the model entry, `parts.models: llm`), and the key env var is `LLM_API_KEY`. The decision above is unchanged; the old names in this record are history.
