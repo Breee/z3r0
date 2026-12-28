@@ -623,9 +623,14 @@ func (g Forge) Guardrails(path string) ([]string, error) {
 // a git checkout whose origin is on this host, and returns its URL. The
 // branch must already be pushed. zero never merges it (ADR 0089).
 func (g Forge) OpenMR(dir, branch, title, body string) (string, error) {
-	cmd := exec.Command("glab", "mr", "create", "--repo", g.HostName+"/"+repoPath(dir),
+	path := repoPath(dir)
+	if path == "" {
+		return "", fmt.Errorf("the origin of %s is not a GitLab repo zero can read; check: git -C %s remote get-url origin", dir, dir)
+	}
+	cmd := exec.Command("glab", "mr", "create", "--repo", g.HostName+"/"+path,
 		"--source-branch", branch, "--target-branch", "main",
 		"--title", title, "--description", body, "--push=false", "--yes", "--remove-source-branch=false")
+	cmd.Dir = dir
 	var out, errBuf strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &errBuf
 	if err := cmd.Run(); err != nil {
