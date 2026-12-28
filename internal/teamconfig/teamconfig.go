@@ -336,9 +336,12 @@ func rebaseRefusal(dir string) error {
 	return fmt.Errorf("pull of %s conflicts; config not changed.\nResolve, then retry:\n  git -C %s status\n  git -C %s rebase --continue   # after fixing and git add\n  git -C %s rebase --abort      # to give up the rebase", dir, dir, dir, dir)
 }
 
+// runGit runs one command. Tests replace it to record the git arguments.
+var runGit = core.Sh
+
 // git runs git in dir and returns its trimmed stdout.
 func git(dir string, args ...string) (string, error) {
-	return core.Sh("git", append([]string{"-C", dir}, args...)...)
+	return runGit("git", append([]string{"-C", dir}, args...)...)
 }
 
 // SetList sets the string list at path in the YAML file to values, keeping

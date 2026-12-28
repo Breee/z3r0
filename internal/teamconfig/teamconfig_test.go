@@ -144,13 +144,88 @@ func TestDirtyTreeRefuses(t *testing.T) {
 	}
 }
 
+// fakeGit replaces runGit for one test: it records every git call and answers
+// the calls Run makes, so the arguments are checked, not the source text.
+// failPush makes the push fail, to walk the leave path.
+func fakeGit(t *testing.T, failPush bool) *[][]string {
+	t.Helper()
+	var calls [][]string
+	orig := runGit
+	t.Cleanup(func() { runGit = orig })
+	runGit = func(name string, args ...string) (string, error) {
+		if name != "git" || len(args) < 2 {
+			return "", errors.New("unexpected command " + name)
+		}
+		calls = append(calls, args)
+		a := strings.Join(args[2:], " ")
+		switch {
+		case a == "rev-parse --is-inside-work-tree":
+			return "true", nil
+		case a == "rev-parse --absolute-git-dir":
+			return t.TempDir(), nil
+		case a == "rev-parse --abbrev-ref HEAD":
+			return Main, nil
+		case a == "status --porcelain", a == "ls-files --others --exclude-standard", a == "diff --cached -U0":
+			return "", nil
+		case a == "diff --cached --name-only":
+			return "config.yaml", nil
+		case strings.HasPrefix(a, "rev-parse --verify"):
+			return "", errors.New("no such ref")
+		case a == "ls-remote --heads origin":
+			return "", nil
+		case strings.HasPrefix(a, "push ") && failPush:
+			return "", errors.New("rejected")
+		}
+		return "", nil
+	}
+	return &calls
+}
+
+// forcing reports whether a git call can rewrite a ref or discard work.
+func forcing(args []string) bool {
+	for _, a := range args {
+		if a == "-f" || a == "--force" || a == "--force-with-lease" || a == "--hard" || a == "-D" || strings.HasPrefix(a, "+") || strings.HasPrefix(a, "--force=") {
+			return true
+		}
+	}
+	return false
+}
+
 func TestNeverForcePushes(t *testing.T) {
-	// The package source must not contain a force push; the flag would be the
-	// only way to rewrite origin's history.
-	src, err := os.ReadFile("teamconfig.go")
-	must(t, err)
-	if strings.Contains(string(src), "--force") || strings.Contains(string(src), "push -f") {
-		t.Fatal("teamconfig must never force-push")
+	for _, failPush := range []bool{false, true} {
+		dir := t.TempDir()
+		must(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("workspaces: {}\n"), 0o600))
+		calls := fakeGit(t, failPush)
+		c := Change{
+			Dir: dir, Branch: "zero/config-alice-f", Title: "t",
+			Edit:     func() error { return nil },
+			Validate: func() error { return nil },
+			OpenMR:   okMR,
+		}
+		_, _ = Run(c)
+		var pushes int
+		for _, args := range *calls {
+			if len(args) > 2 && args[2] == "push" {
+				pushes++
+			}
+			if forcing(args) {
+				t.Fatalf("failPush=%v: forcing git call: %v", failPush, args)
+			}
+		}
+		if pushes != 1 {
+			t.Fatalf("failPush=%v: %d pushes, want 1", failPush, pushes)
+		}
+		if failPush {
+			var back bool
+			for _, args := range *calls {
+				if strings.Join(args[2:], " ") == "checkout -q "+Main {
+					back = true
+				}
+			}
+			if !back {
+				t.Fatal("failed push must return to main with a plain checkout")
+			}
+		}
 	}
 }
 
