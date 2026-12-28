@@ -17,7 +17,18 @@ The workspace config holds each workspace's policy (ADR 0082). Today it lives on
 
 1. The team config is a git repo at `~/.config/zero`. It holds `config.yaml` and `workspaces.d/`. A `.gitignore` excludes backups.
 2. A zero command that changes config (a) pulls the repo, (b) makes the change, (c) commits it, (d) pushes it to a branch `zero/config-<user>-<date>`, and (e) opens a merge request for that branch. The change is not live for the team until the MR is merged.
-3. Pull rule (fail closed): zero pulls before each change. If the pull conflicts or fails, zero refuses the change and names the conflict. It does not merge or overwrite.
+3. Pull rule (fail closed): zero pulls before each change. If the pull conflicts or fails, zero does not change the config. Conflicts are resolved git-style, by the user, with rebase. zero never auto-resolves a conflict and never force-pushes. zero prints the exact commands:
+
+   ```
+   $ zero config set workspaces.dev.policy.capabilities ci.run
+   zero: pull of ~/.config/zero conflicts; config not changed.
+   Resolve, then retry:
+     git -C ~/.config/zero status
+     git -C ~/.config/zero rebase --continue   # after fixing and git add
+     git -C ~/.config/zero rebase --abort      # to give up the rebase
+   ```
+
+   The user runs `git rebase` by hand, then repeats the zero command. A rebase that is still in progress makes zero refuse again, with the same commands.
 4. MR rule: one branch and one MR per change. zero never pushes to `main` and never merges the MR.
 5. Refused, always:
    - Secrets are never committed. Tokens and keys stay out of the repo.
@@ -28,7 +39,7 @@ The workspace config holds each workspace's policy (ADR 0082). Today it lives on
 ## Consequences
 
 * (+) Policy changes have history, an author, and a review step (the MR).
-* (+) A stale or conflicting local config cannot silently overwrite the team's policy (fail closed).
+* (+) A stale or conflicting local config cannot silently overwrite the team's policy (fail closed). The user resolves conflicts with rebase; zero never force-pushes.
 * (+) A secret cannot reach the team repo by accident, because the commit excludes it.
 * (-) A change needs a reachable forge and an MR review before it is live, which slows urgent fixes.
 * (-) Pulling only on config-changing commands and `zero up` means a long-running session can run on an older policy until its next `zero up`.
@@ -36,7 +47,7 @@ The workspace config holds each workspace's policy (ADR 0082). Today it lives on
 
 ## Confirmation
 
-* Tests: a change with a clean pull commits, pushes to `zero/config-<user>-<date>` and opens an MR; a conflicting pull refuses the change and writes nothing; a backup file is not committed; a secret in the config is not committed.
+* Tests: a change with a clean pull commits, pushes to `zero/config-<user>-<date>` and opens an MR; a conflicting pull refuses the change, prints the rebase commands, and writes nothing; zero never runs `git push --force`; a backup file is not committed; a secret in the config is not committed.
 * `make adr-check` passes for this ADR.
 * Review of the MR flow against this ADR before the build issue is closed.
 
