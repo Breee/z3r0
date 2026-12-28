@@ -322,12 +322,19 @@ func mapValue(m *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
+// write saves doc with a two-space indent, the layout of zero's config, so a
+// change shows as the lines it changes and not a re-indent of the file.
 func write(file string, doc *yaml.Node) error {
-	b, err := yaml.Marshal(doc)
-	if err != nil {
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(doc); err != nil {
 		return err
 	}
-	return os.WriteFile(file, b, 0o600)
+	if err := enc.Close(); err != nil {
+		return err
+	}
+	return os.WriteFile(file, buf.Bytes(), 0o600)
 }
 
 // User is the login name a branch is named after.

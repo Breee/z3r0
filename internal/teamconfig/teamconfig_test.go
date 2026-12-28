@@ -241,3 +241,17 @@ func TestSetListKeepsOtherKeysAndComments(t *testing.T) {
 		t.Errorf("old value kept:\n%s", s)
 	}
 }
+
+func TestSetListKeepsTwoSpaceIndent(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "config.yaml")
+	must(t, os.WriteFile(file, []byte("workspaces:\n  dev:\n    directories:\n      - /a\n"), 0o600))
+	must(t, SetList(file, []string{"workspaces", "dev", "policy", "capabilities"}, []string{"ci.run"}))
+	b, _ := os.ReadFile(file)
+	// The untouched lines keep their two-space indent.
+	for _, want := range []string{"workspaces:\n  dev:\n    directories:\n      - /a\n"} {
+		if !strings.HasPrefix(string(b), want) {
+			t.Fatalf("indent changed:\n%s", b)
+		}
+	}
+}
