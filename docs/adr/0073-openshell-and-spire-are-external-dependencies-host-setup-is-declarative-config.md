@@ -19,7 +19,7 @@ Facts (checked 2026-12-14):
 
 - uniget's `openshell` package has only the CLI, no `openshell-gateway` (C67, uniget-org/backlog#189). uniget has no SPIRE package.
 - The `openshell` CLI already reads `OPENSHELL_GATEWAY` to pick a gateway; zero passes `--gateway` on every call to stay independent of it (`internal/sandbox/openshell/openshell.go`).
-- Gateway names are fixed and recorded in sandbox state: `openshell` (podman, 17670), `openshell-docker` (docker-rootless, 17672), `openshell-docker-root` (docker, 17673); `openshell-vm` is set up by `scripts/gateway-vm.sh`, not by install. SPIRE's server port is 17680.
+- Gateway names are fixed and recorded in sandbox state: `openshell` (podman, 17670), `openshell-docker` (docker-rootless, 17672), `openshell-docker-root` (docker, 17673); `openshell-vm` (17671) is set up by `sudo zero install --vm`, see ADR 0081 (supersedes the former `scripts/gateway-vm.sh`). SPIRE's server port is 17680.
 - `/var/lib/zero/{runtimes,user,identity/on}` are today the authority for the chosen runtimes, the system user and the identity part.
 - `sudo` resets the environment and `$HOME`-based paths resolve to root's home under sudo.
 

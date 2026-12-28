@@ -52,9 +52,10 @@ type ForgeHost interface {
 	Guardrails(path string) (missing []string, err error)
 }
 
-// CapMRCreate is not in the default set. It lets `zero mr` open merge requests
-// of the workspace from the host; no token of the agent can create them (#189).
-// Without CapCIRun their title gets [skip ci].
+// CapMRCreate is not in the default set. It lets a push open a merge request of
+// the workspace: the agent asks with a push option, the gate opens it with its
+// own token; no token of the agent can create one (#189). Without CapCIRun the
+// title gets [skip ci].
 const CapMRCreate = "gitlab.mr.create"
 
 // CapCIRun lets pipelines start on the agent's pushes. Without it (default)
