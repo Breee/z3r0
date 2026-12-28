@@ -2,6 +2,7 @@ package setup
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -437,5 +438,87 @@ func TestPathsRecordIdentity(t *testing.T) {
 	}
 	if got, err := ReadPaths(f); err != nil || got != want {
 		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+const externalBody = "identity:\n  enabled: true\n  spire_agent: %s\n  external:\n    address: spire.corp.example:8081\n    trust_domain: corp.example\n    bundle: %s\n    agent_cert: %s\n    agent_key: %s\n"
+
+func TestLoadIdentityEnabled(t *testing.T) {
+	h := newHost(t)
+	s, err := Load(h.file(t, "etc/zero/setup.yaml", "identity:\n  enabled: false\n", 0o644))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Identity.Enabled == nil || *s.Identity.Enabled {
+		t.Fatalf("want enabled=false, got %v", s.Identity.Enabled)
+	}
+	s, err = Load(h.file(t, "etc/zero/other.yaml", "identity:\n  spire_agent: /x\n", 0o644))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Identity.Enabled != nil {
+		t.Fatal("absent enabled must stay nil: keep what was recorded")
+	}
+}
+
+func TestLoadExternal(t *testing.T) {
+	h := newHost(t)
+	agt := h.file(t, "usr/bin/spire-agent", "", 0o755)
+	body := fmt.Sprintf(externalBody, agt, h.path("etc/zero/spire/bundle.crt"), h.path("etc/zero/spire/agent.crt"), h.path("etc/zero/spire/agent.key"))
+	s, err := Load(h.file(t, "etc/zero/setup.yaml", body, 0o644))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := s.Identity.External; e == nil || e.Address != "spire.corp.example:8081" || e.TrustDomain != "corp.example" {
+		t.Fatalf("got %+v", s.Identity.External)
+	}
+}
+
+func TestLoadExternalRefuses(t *testing.T) {
+	for name, ext := range map[string]string{
+		"no port":         "    address: spire.corp.example\n    trust_domain: corp.example\n    bundle: /b\n    agent_cert: /c\n    agent_key: /k\n",
+		"relative bundle": "    address: spire.corp.example:8081\n    trust_domain: corp.example\n    bundle: b.crt\n    agent_cert: /c\n    agent_key: /k\n",
+		"bad domain":      "    address: spire.corp.example:8081\n    trust_domain: Corp/x\n    bundle: /b\n    agent_cert: /c\n    agent_key: /k\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHost(t)
+			body := "identity:\n  external:\n" + ext
+			if _, err := Load(h.file(t, "etc/zero/setup.yaml", body, 0o644)); err == nil {
+				t.Fatal("want refusal")
+			}
+		})
+	}
+}
+
+func TestResolveExternal(t *testing.T) {
+	h := newHost(t)
+	agt := h.file(t, "usr/bin/spire-agent", "", 0o755)
+	bundle := h.file(t, "etc/zero/spire/bundle.crt", "", 0o644)
+	cert := h.file(t, "etc/zero/spire/agent.crt", "", 0o644)
+	key := h.file(t, "etc/zero/spire/agent.key", "", 0o600)
+	s := &Setup{Identity: Identity{SpireAgent: agt, External: &External{Address: "spire.corp.example:8081", TrustDomain: "corp.example", Bundle: bundle, AgentCert: cert, AgentKey: key}}}
+	p, err := s.ResolveIdentity(noEnv, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.External || p.SpireAgent != agt || p.SpireServer != "" || p.TrustDomain != "corp.example" {
+		t.Fatalf("got %+v", p)
+	}
+}
+
+func TestResolveExternalRefuses(t *testing.T) {
+	h := newHost(t)
+	agt := h.file(t, "usr/bin/spire-agent", "", 0o755)
+	bundle := h.file(t, "etc/zero/spire/bundle.crt", "", 0o644)
+	cert := h.file(t, "etc/zero/spire/agent.crt", "", 0o644)
+	key := h.file(t, "etc/zero/spire/agent.key", "", 0o644)
+	ext := &External{Address: "spire.corp.example:8081", TrustDomain: "corp.example", Bundle: bundle, AgentCert: cert, AgentKey: key}
+	if _, err := (&Setup{Identity: Identity{SpireAgent: agt, External: ext}}).ResolveIdentity(noEnv, nil); err == nil || !strings.Contains(err.Error(), "must be 0600") {
+		t.Fatalf("want 0600 refusal, got %v", err)
+	}
+	ext.AgentKey = bundle
+	h.notRoot[cert] = true
+	if _, err := (&Setup{Identity: Identity{SpireAgent: agt, External: ext}}).ResolveIdentity(noEnv, nil); err == nil || !strings.Contains(err.Error(), "not owned by root") {
+		t.Fatalf("want root-owner refusal, got %v", err)
 	}
 }

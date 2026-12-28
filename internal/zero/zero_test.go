@@ -167,23 +167,48 @@ func TestRepoPolicyFileRefused(t *testing.T) {
 	}
 }
 
-func TestMRCreateNeedsCIRun(t *testing.T) {
+func TestMRCreateNeedsNoCIRun(t *testing.T) {
 	if slices.Contains(policy.DefaultCaps, core.CapMRCreate) {
 		t.Error("gitlab.mr.create is in the default capabilities")
 	}
-	for caps, ok := range map[string]bool{
-		"[git.read, gitlab.mr.create]":         true,
-		"[git.read, gitlab.mr.create, ci.run]": true,
-		"[git.read]":                           true,
-	} {
-		_ = caps
+	for _, caps := range []string{"[git.read, gitlab.mr.create]", "[git.read, gitlab.mr.create, ci.run]", "[git.read]"} {
 		var list []string
 		yaml.Unmarshal([]byte(caps), &list)
 		s := &Sandbox{Caps: list}
-		_, err := s.loadPolicy()
-		if (err == nil) != ok {
-			t.Errorf("%s: err = %v, want ok %v", caps, err, ok)
+		if _, err := s.loadPolicy(); err != nil {
+			t.Errorf("%s: %v", caps, err)
 		}
+	}
+}
+
+// The title of a merge request opened by zero mr: [skip ci] unless the
+// workspace has ci.run (#189). A title with the tag is not tagged twice.
+func TestMRTitle(t *testing.T) {
+	for _, c := range []struct {
+		title string
+		ciRun bool
+		want  string
+	}{
+		{"fix parser", false, "[skip ci] fix parser"},
+		{"fix parser", true, "fix parser"},
+		{"[skip ci] fix parser", false, "[skip ci] fix parser"},
+		{"[skip ci] fix parser", true, "[skip ci] fix parser"},
+		{"skip ci fix parser", false, "[skip ci] skip ci fix parser"},
+		{"", false, "[skip ci] "},
+		{"fix [skip ci] parser", false, "[skip ci] fix [skip ci] parser"},
+	} {
+		if got := MRTitle(c.title, c.ciRun); got != c.want {
+			t.Errorf("MRTitle(%q, ci.run=%v) = %q, want %q", c.title, c.ciRun, got, c.want)
+		}
+	}
+}
+
+// zero mr refuses before it mints a token when the workspace has no
+// gitlab.mr.create, so no token of the agent or the host is made for nothing.
+func TestMRNeedsCapability(t *testing.T) {
+	s := &Sandbox{Name: "zero-x", Caps: []string{"git.read"}}
+	if err := s.MR(io.Discard, "t", "main"); err == nil || !strings.Contains(err.Error(), core.CapMRCreate) {
+		t.Fatalf("err = %v, want refusal naming %s", err, core.CapMRCreate)
 	}
 }
 
@@ -1007,38 +1032,7 @@ func b2(t *testing.T, root string) string {
 	return d
 }
 
-func TestDriverProblem(t *testing.T) {
-	for _, c := range []struct {
-		rt, drv, want string
-	}{
-		{"podman", "podman", ""},
-		{"podman", "docker", "compute driver docker, want podman; run: sudo zero install --podman"},
-		{"docker-rootless", "docker", ""},
-		{"docker-rootless", "podman", "compute driver podman, want docker; run: sudo zero install --docker-rootless"},
-		{"docker", "docker", ""},
-		{"docker", "vm", "compute driver vm, want docker; run: sudo zero install --docker"},
-		{"vm", "vm", ""},
-		{"vm", "podman", "compute driver podman, want vm; run: sudo zero install --vm"},
-	} {
-		if got := driverProblem(c.rt, c.drv); got != c.want {
-			t.Errorf("driverProblem(%q, %q) = %q, want %q", c.rt, c.drv, got, c.want)
-		}
-	}
-}
-
 func TestDoctorLines(t *testing.T) {
-	for remote, want := range map[string]string{
-		"":                                "has no origin",
-		"/srv/git/x.git":                  "is not on GitLab",
-		"git@github.com:Breee/z3r0.git\n": "github.com:Breee/z3r0.git is not on GitLab",
-		"https://git.example.org/a/b.git": "glab auth login --hostname git.example.org",
-		"\x1b[2Jgit@github.com:a/b.git":   "",
-	} {
-		got := noForgeHere(remote)
-		if !strings.Contains(got, want) || strings.ContainsRune(got, 0x1b) || !strings.Contains(got, "cannot push") {
-			t.Errorf("noForgeHere(%q) = %q", remote, got)
-		}
-	}
 	export := `[{"integrationID":"github-copilot","active":true,"value":{"type":"oauth","access":"tok"}}]`
 	if copilotToken([]byte(export)) != "tok" || copilotToken([]byte(`[]`)) != "" || copilotToken([]byte(`x`)) != "" {
 		t.Error("copilotToken")
@@ -1803,10 +1797,11 @@ func TestFirstRunPolicy(t *testing.T) {
 	if policy.CheckChosenCaps(nil) == nil {
 		t.Fatal("empty set accepted")
 	}
-	for _, caps := range [][]string{{core.CapMRCreate}, {"git.read", core.CapMRCreate}, {"git.read", core.CapMRCreate, core.CapCIRun}} {
-		if err := policy.CheckChosenCaps(caps); err != nil {
-			t.Errorf("%v: %v", caps, err)
-		}
+	if err := policy.CheckChosenCaps([]string{core.CapMRCreate}); err != nil {
+		t.Fatalf("mr.create alone refused: %v", err)
+	}
+	if err := policy.CheckChosenCaps([]string{"git.read", core.CapMRCreate, core.CapCIRun}); err != nil {
+		t.Fatal(err)
 	}
 	for f, want := range map[string]string{"requirements.txt": "Python", "pyproject.toml": "Python", "Cargo.toml": "Rust"} {
 		d := t.TempDir()

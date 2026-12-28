@@ -97,7 +97,7 @@ func TestPushOptions(t *testing.T) {
 		t.Errorf("written %q", got)
 	}
 	if CheckOptions(opts) == nil {
-		t.Error("push option merge_request.create passes: the agent holds no MR token (#189)")
+		t.Error("merge_request.create passes: merge requests are opened by zero mr (#189)")
 	}
 	for _, o := range []string{"ci.variable=A=b", "ci.skip", "merge_request.title=x\nci.variable=A=b", ""} {
 		if CheckOptions([]string{o}) == nil {
@@ -154,25 +154,5 @@ func TestReadCommandsLimits(t *testing.T) {
 	long := PktLine(a + " " + a + " refs/heads/zero/" + strings.Repeat("x", MaxCommandLine) + "\n")
 	if _, _, err := ReadCommands(bufio.NewReader(strings.NewReader(long + "0000"))); err == nil {
 		t.Error("overlong command accepted")
-	}
-}
-
-// TestMRTitle is the title rule of zero mr (#189): with ci.run off the title
-// starts with [skip ci] once; with ci.run on it is sent as given.
-func TestMRTitle(t *testing.T) {
-	for _, tc := range []struct {
-		title string
-		ciRun bool
-		want  string
-	}{
-		{"Add x", false, "[skip ci] Add x"},
-		{"Add x", true, "Add x"},
-		{"[skip ci] Add x", false, "[skip ci] Add x"},
-		{"[skip ci] Add x", true, "[skip ci] Add x"},
-		{"", false, "[skip ci] "},
-	} {
-		if got := MRTitle(tc.title, tc.ciRun); got != tc.want {
-			t.Errorf("MRTitle(%q, %v) = %q, want %q", tc.title, tc.ciRun, got, tc.want)
-		}
 	}
 }
