@@ -88,3 +88,4 @@ New ADRs start from [template.md](template.md) (MADR 4.0). Append-only: supersed
 | 0082 | the workspace config holds the policy | accepted | [0082-the-workspace-config-holds-the-policy.md](0082-the-workspace-config-holds-the-policy.md) |
 | 0083 | the workspace is named with -w | accepted | [0083-the-workspace-is-named-with-w.md](0083-the-workspace-is-named-with-w.md) |
 | 0084 | tool providers give a workspace its tools | proposed | [0084-tool-providers-give-a-workspace-its-tools.md](0084-tool-providers-give-a-workspace-its-tools.md) |
+| 0085 | One branch per merge request: zero/<topic>, updated only by the workspace that created it | proposed | [0085-one-branch-per-merge-request.md](0085-one-branch-per-merge-request.md) |
