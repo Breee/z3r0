@@ -9,42 +9,58 @@ import (
 	"testing"
 )
 
-func TestSessionBranchUsesWorkspaceID(t *testing.T) {
-	for _, tc := range []struct{ id, want string }{
-		{"z-0123456789ab", "refs/heads/zero/z-0123456789ab"},
-		{"zero-old", "refs/heads/zero/old"},
-	} {
-		if got := SessionBranch(tc.id); got != tc.want {
-			t.Errorf("SessionBranch(%q) = %q, want %q", tc.id, got, tc.want)
+func TestTopic(t *testing.T) {
+	ok := []string{"refs/heads/zero/fix-login", "refs/heads/zero/a", "refs/heads/zero/" + strings.Repeat("a", 63)}
+	bad := []string{"refs/heads/zero/", "refs/heads/zero/Fix", "refs/heads/zero/-x", "refs/heads/zero/a/b",
+		"refs/heads/zero/" + strings.Repeat("a", 64), "refs/heads/main", "refs/tags/zero/a", "refs/heads/zero/a..b"}
+	for _, r := range ok {
+		if _, got := Topic(r); !got {
+			t.Errorf("Topic(%q) refused", r)
+		}
+	}
+	for _, r := range bad {
+		if _, got := Topic(r); got {
+			t.Errorf("Topic(%q) accepted", r)
 		}
 	}
 }
 
+// owners is a fake ownership record: ref -> workspace ID.
+func owners(m map[string]string) Owner { return func(ref string) string { return m[ref] } }
+
 func TestCheckRefs(t *testing.T) {
-	b := SessionBranch("zero-dev")
 	a, n := strings.Repeat("a", 40), strings.Repeat("b", 40)
-	ok := [][]Update{
-		{{a, n, "refs/heads/zero/dev"}},
-		{{ZeroSHA, n, "refs/heads/zero/dev/fix"}, {a, n, "refs/heads/zero/dev"}},
+	ws := "z-0123456789ab"
+	other := "z-ba9876543210"
+	mine := owners(map[string]string{"refs/heads/zero/mine": ws})
+	theirs := owners(map[string]string{"refs/heads/zero/theirs": other})
+	type tc struct {
+		name string
+		ups  []Update
+		own  Owner
+		ok   bool
 	}
-	bad := [][]Update{
-		nil,
-		{{a, n, "refs/heads/main"}},
-		{{a, n, "refs/heads/zero/developer"}},
-		{{a, n, "refs/heads/zero/other"}},
-		{{a, n, "refs/tags/v1"}},
-		{{a, ZeroSHA, "refs/heads/zero/dev"}},
-		{{a, n, "refs/heads/zero/dev"}, {a, n, "refs/heads/main"}},
-		{{a, n, "refs/heads/zero/dev/../../main"}},
+	cases := []tc{
+		{"create a free topic", []Update{{ZeroSHA, n, "refs/heads/zero/fix-a"}}, owners(nil), true},
+		{"create two topics", []Update{{ZeroSHA, n, "refs/heads/zero/a"}, {ZeroSHA, n, "refs/heads/zero/b"}}, owners(nil), true},
+		{"update own", []Update{{a, n, "refs/heads/zero/mine"}}, mine, true},
+		{"update own with a create", []Update{{a, n, "refs/heads/zero/mine"}, {ZeroSHA, n, "refs/heads/zero/new"}}, mine, true},
+		{"update a foreign topic", []Update{{a, n, "refs/heads/zero/theirs"}}, theirs, false},
+		{"update a branch with no record", []Update{{a, n, "refs/heads/zero/free"}}, owners(nil), false},
+		{"create a topic another workspace owns", []Update{{ZeroSHA, n, "refs/heads/zero/theirs"}}, theirs, false},
+		{"second path segment", []Update{{ZeroSHA, n, "refs/heads/zero/mine/fix"}}, mine, false},
+		{"delete own", []Update{{a, ZeroSHA, "refs/heads/zero/mine"}}, mine, false},
+		{"tag", []Update{{ZeroSHA, n, "refs/tags/v1"}}, owners(nil), false},
+		{"main", []Update{{a, n, "refs/heads/main"}}, owners(nil), false},
+		{"zero/<name> without a record", []Update{{a, n, "refs/heads/zero/developer"}}, owners(nil), false},
+		{"mixed own and main", []Update{{a, n, "refs/heads/zero/mine"}, {a, n, "refs/heads/main"}}, mine, false},
+		{"path traversal", []Update{{ZeroSHA, n, "refs/heads/zero/../../main"}}, owners(nil), false},
+		{"no updates", nil, owners(nil), false},
 	}
-	for _, u := range ok {
-		if err := CheckRefs(u, b); err != nil {
-			t.Errorf("%v: %v", u, err)
-		}
-	}
-	for _, u := range bad {
-		if CheckRefs(u, b) == nil {
-			t.Errorf("%v allowed", u)
+	for _, c := range cases {
+		err := CheckRefs(c.ups, ws, c.own)
+		if (err == nil) != c.ok {
+			t.Errorf("%s: err = %v, want ok=%v", c.name, err, c.ok)
 		}
 	}
 }
@@ -127,7 +143,7 @@ func FuzzGateCommands(f *testing.F) {
 		if len(ups) > MaxRefUpdates {
 			t.Fatalf("%d updates accepted", len(ups))
 		}
-		CheckRefs(ups, "refs/heads/zero/dev")
+		CheckRefs(ups, "z-0123456789ab", func(string) string { return "" })
 		for _, skip := range []bool{false, true} {
 			again, _, err := ReadCommands(bufio.NewReader(strings.NewReader(WriteCommands(ups, caps, skip))))
 			if err != nil || !slices.Equal(again, ups) {

@@ -293,8 +293,9 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		rc.SetReadDeadline(time.Now().Add(commandTimeout))
 		br := bufio.NewReader(lim)
 		ups, caps, err := gate.ReadCommands(br)
+		var claimed []string // refs this push creates (ADR 0085)
 		if err == nil {
-			err = gate.CheckRefs(ups, gate.SessionBranch(gs.name))
+			claimed, err = checkBranches(gs.name, ups)
 		}
 		hasOpts := slices.Contains(strings.Fields(caps), "push-options")
 		var opts []string
@@ -309,6 +310,7 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		sent.touch = func() { rc.SetReadDeadline(time.Now().Add(pushIdle)) }
 		sent.touch()
 		if err != nil {
+			releaseAll(gs.name, claimed)
 			for _, u := range ups {
 				gateRecord(gs, u, "deny", err.Error())
 			}
@@ -328,6 +330,7 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 				defer gs.dropRef(r, repo, ups[0].New, tmp)
 			}
 			if err != nil {
+				releaseAll(gs.name, claimed)
 				if tooLarge() {
 					err = errPushTooLarge
 				}
@@ -361,6 +364,17 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		if mr.Create {
 			proxy.ModifyResponse = gateMR(proxy.ModifyResponse, gs, caps, repo, ups[0].Ref, mr)
 		}
+		// a claim stands only if the forge took the push
+		prevModify := proxy.ModifyResponse
+		proxy.ModifyResponse = func(resp *http.Response) error {
+			if resp.StatusCode != http.StatusOK {
+				releaseAll(gs.name, claimed)
+			}
+			if prevModify != nil {
+				return prevModify(resp)
+			}
+			return nil
+		}
 		for _, u := range ups {
 			gateRecord(gs, u, "allow", note)
 		}
@@ -368,6 +382,7 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		r.ContentLength = -1
 		r.Header.Del("Content-Length")
 		proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+			releaseAll(gs.name, claimed)
 			if tooLarge() {
 				gateRecord(gs, gate.Update{}, "deny", errPushTooLarge.Error())
 				gateDeny(w, errPushTooLarge.Error())
@@ -394,13 +409,17 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 // session branch with an empty pack and drops tmp (also on error: the forge
 // may have created it). Every failure before the pack is sent skips the
 // pipeline; a pack the forge refuses is an error.
+func isTopic(ref string) bool { _, ok := gate.Topic(ref); return ok }
+
 func (gs *gateSession) checkDefinition(r *http.Request, repo string, ups []gate.Update, pack io.Reader) (tmp, why string, err error) {
 	_, token, ok := r.BasicAuth()
 	u := ups[0]
 	f := forgeOf(gs.state)
 	switch {
-	case len(ups) != 1 || u.Ref != gate.SessionBranch(gs.name):
-		return "", "the check needs a push of " + gate.SessionBranch(gs.name) + " alone", nil
+	case len(ups) != 1:
+		return "", "the check needs a push of one branch alone", nil
+	case !isTopic(u.Ref):
+		return "", "the check needs a push of refs/heads/zero/<topic>", nil
 	case !ok || token == "" || len(u.New) != len(gate.ZeroSHA):
 		return "", "the check needs a token and a sha1 repository", nil
 	}

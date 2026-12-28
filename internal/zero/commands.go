@@ -17,7 +17,6 @@ import (
 	"github.com/Breee/z3r0/internal/agent/copilot"
 	"github.com/Breee/z3r0/internal/agent/opencode"
 	"github.com/Breee/z3r0/internal/core"
-	"github.com/Breee/z3r0/internal/gate"
 	"github.com/Breee/z3r0/internal/guidance/hostfiles"
 	"github.com/Breee/z3r0/internal/model/litellm"
 )
@@ -470,7 +469,6 @@ func (s *Sandbox) ensureCheckout(w io.Writer) error {
 		if err := s.checkout(top, dir, paths[top]); err != nil {
 			return err
 		}
-		s.noteSessionBranch(w, dir, paths[top])
 		if n := uncommitted(top); n > 0 {
 			fmt.Fprintf(w, "note: %s has %d uncommitted or untracked files; they are not in %s (the sandbox gets commits only)\n", top, n, dir)
 		}
@@ -502,23 +500,6 @@ func (s *Sandbox) checkout(top, dir, path string) error {
 		return fmt.Errorf("clone in sandbox: %w", err)
 	}
 	return s.configureRemote(top, path)
-}
-
-// noteSessionBranch tells the user when the forge still has the session
-// branch of an earlier sandbox with commits the new checkout lacks: a push
-// is then rejected (the gate allows no delete), the old work stays.
-func (s *Sandbox) noteSessionBranch(out io.Writer, dir, path string) {
-	if path == "" {
-		return
-	}
-	branch := strings.TrimPrefix(gate.SessionBranch(s.Name), "refs/heads/")
-	n, err := s.ssh("cd " + core.ShellQuote(dir) + " && git fetch -q origin " + core.ShellQuote(branch) +
-		" 2>/dev/null && git rev-list --count HEAD..FETCH_HEAD")
-	if err != nil || n == "" || n == "0" {
-		return
-	}
-	fmt.Fprintf(out, "note: %s has branch %s with %s commits that are not in this checkout; in %s: git pull origin %s, or delete the branch on GitLab\n",
-		path, branch, n, dir, branch)
 }
 
 func (s *Sandbox) serveRunning() (bool, error) {
@@ -814,7 +795,7 @@ func (s *Sandbox) Status(out io.Writer) error {
 	}
 	if s.read("gate.key") != "" {
 		if gateUp() {
-			fmt.Fprintf(out, "push gate: on (%s and below)\n", strings.TrimPrefix(gate.SessionBranch(s.Name), "refs/heads/"))
+			fmt.Fprintln(out, "push gate: on (refs/heads/zero/<topic>: create a new branch per merge request, update only the ones this workspace created)")
 		} else {
 			fmt.Fprintln(out, "push gate: off (zero-cp not running; pushes fail until the next zero up)")
 		}
