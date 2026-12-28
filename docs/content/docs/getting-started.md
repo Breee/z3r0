@@ -47,7 +47,7 @@ zero -w app up
 ```
 
 - `zero workspace new app` records this directory as workspace `app`.
-- `zero -w app up` creates the sandbox and clones the repository into it. Access to the GitLab project is minted from your `glab` login, lasts 2 days, and is renewed while the sandbox runs.
+- `zero -w app up` creates the sandbox and clones the repository into it. Access to the GitLab project is minted from your `glab` login, lasts up to 2 days, and is renewed only by `zero -w app up`.
 - `-w NAME` selects the workspace. `zero workspace list` lists them all; `zero ls` also shows status.
 
 The first `up` asks a few policy questions. Enter keeps the safe default. Use `--approve` to accept the defaults without asking. Rules are in [Policy](../policy/).
@@ -70,7 +70,7 @@ zero -w app status
 zero doctor
 ```
 
-`status` should show the sandbox as `running` and the access as `gitlab` with the time left. `doctor` checks the setup and, inside the repository, its GitLab project settings.
+`zero ls` should show the workspace as `running` with `gitlab` access and the time left. `status` shows the sandbox as `up`, the GitLab project the access covers, and the rules. `doctor` checks the setup and, inside the repository, its GitLab project settings.
 
 ## Review the work
 
