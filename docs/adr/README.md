@@ -93,3 +93,4 @@ New ADRs start from [template.md](template.md) (MADR 4.0). Append-only: supersed
 | 0087 | MCP servers are owned by zero, per workspace policy | proposed | [0087-mcp-servers-are-owned-by-zero-per-workspace.md](0087-mcp-servers-are-owned-by-zero-per-workspace.md) |
 | 0088 | The forge sits behind one interface; GitHub uses a GitHub App installation token | proposed | [0088-forge-behind-one-interface-github-token-model.md](0088-forge-behind-one-interface-github-token-model.md) |
 | 0089 | the team config is a git repo with MR-reviewed changes | proposed | [0089-team-config-is-a-git-repo.md](0089-team-config-is-a-git-repo.md) |
+| 0090 | Review of #178: tools without the model proxy need the SPIRE part (ADR 0068); the no-SPIRE path stays a caveat | proposed | [0090-identity-without-spire-review-for-tools-without-the-model-proxy.md](0090-identity-without-spire-review-for-tools-without-the-model-proxy.md) |
