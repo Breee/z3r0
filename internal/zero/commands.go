@@ -632,7 +632,15 @@ func (s *Sandbox) Attach(out io.Writer) error {
 	if _, err := s.Up(out); err != nil {
 		return err
 	}
-	return core.Passthrough("ssh", "-t", "-F", s.path("ssh.conf"), s.Host, "cd "+core.ShellQuote(s.Dir)+" && exec opencode")
+	return core.Passthrough("ssh", "-t", "-F", s.path("ssh.conf"), s.Host, "cd "+core.ShellQuote(s.Dir)+" && "+opencodeCmd(""))
+}
+
+// opencodeCmd is the sandbox opencode command line. OPENCODE_DISABLE_PROJECT_CONFIG
+// stops opencode from loading the checkout's opencode.json and .opencode/ (repo
+// config is untrusted: it can start MCP servers, PoC for #153/#297). Verified
+// against the pinned opencode 2.2.6: a repo mcp block starts without it, not with it.
+func opencodeCmd(args string) string {
+	return "OPENCODE_DISABLE_PROJECT_CONFIG=1 exec opencode" + args
 }
 
 // copilotHost is the Copilot API, reached only by the Copilot CLI (ADR 0050).
@@ -746,7 +754,7 @@ func (s *Sandbox) Run(out io.Writer, prompt []string) error {
 	if _, err := s.Up(io.Discard); err != nil {
 		return err
 	}
-	script := "cd " + core.ShellQuote(s.Dir) + " && exec opencode run --"
+	script := "cd " + core.ShellQuote(s.Dir) + " && " + opencodeCmd(" run --")
 	for _, p := range prompt {
 		script += " " + core.ShellQuote(p)
 	}
