@@ -53,7 +53,7 @@ category: inference
 credentials:
   - name: key
     description: Model proxy key
-    env_vars: [LITELLM_API_KEY]
+    env_vars: [LLM_API_KEY]
     required: true
     auth_style: bearer
     header_name: authorization

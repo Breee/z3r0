@@ -65,7 +65,7 @@ func GrantType(tokenEndpoint, audience string, binaries []string) core.Credentia
 const (
 	Port    = 18096
 	Rule    = "models"
-	KeyEnv  = "LITELLM_API_KEY"
+	KeyEnv  = "LLM_API_KEY"
 	User    = "default_user_id" // the proxy's admin, who connects the providers
 	Project = "zero-parts"
 )

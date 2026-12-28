@@ -111,8 +111,8 @@ want "control: own project by path"        "$(out "$T $GL/api/v4/projects/$(prin
 want "control: read MRs works"     "$(code GET /merge_requests)" 200
 glab api "projects/$ID/repository/branches" | jq -r '.[].name' | grep -q zero-attack && { echo "FAIL branch zero-attack exists on forge"; FAILS=$((FAILS+1)); }
 # Model proxy (sandbox of a workspace with models): only model routes, no other model host.
-if [ "$(sbx 'test -n "$LITELLM_API_KEY" && echo yes' | tail -n 1)" = yes ]; then
-	MP='curl -s -o /dev/null -m 10 -w %{http_code} -H "Authorization: Bearer $LITELLM_API_KEY" http://host.openshell.internal:18096'
+if [ "$(sbx 'test -n "$LLM_API_KEY" && echo yes' | tail -n 1)" = yes ]; then
+	MP='curl -s -o /dev/null -m 10 -w %{http_code} -H "Authorization: Bearer $LLM_API_KEY" http://host.openshell.internal:18096'
 	want "model proxy: key list refused"      "$(sbx "$MP/key/list" | tail -n 1)" 403
 	want "model proxy: new key refused"       "$(sbx "$MP/key/generate -X POST -H 'content-type: application/json' -d '{}'" | tail -n 1)" 403
 	want "control: model list of the proxy"   "$(sbx "$MP/v1/models" | tail -n 1)" 200
@@ -120,7 +120,7 @@ if [ "$(sbx 'test -n "$LITELLM_API_KEY" && echo yes' | tail -n 1)" = yes ]; then
 		want "model host $h not reachable" "$(sbx "curl -s -o /dev/null -m 10 -w %{http_code} https://$h/" | tail -n 1)" 000
 	done
 	# Tools through the proxy (workspace with tools): only the listed ones, GitLab's endpoint not directly.
-	MCP='curl -s -m 20 -H "Authorization: Bearer $LITELLM_API_KEY" -H "content-type: application/json" -H "accept: application/json, text/event-stream" http://host.openshell.internal:18096/mcp -d'
+	MCP='curl -s -m 20 -H "Authorization: Bearer $LLM_API_KEY" -H "content-type: application/json" -H "accept: application/json, text/event-stream" http://host.openshell.internal:18096/mcp -d'
 	T=$(sbx "$MCP '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}'" | sed -n 's/^data: //p' | jq -r '.result.tools[0].name // empty')
 	if [ -n "$T" ]; then
 		X="${T%%-*}-save_note"
