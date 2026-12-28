@@ -369,3 +369,20 @@ func TestSyncLocalOnlyRepoIsLeftAlone(t *testing.T) {
 		t.Fatalf("not a repo: warn=%q err=%v", warn, err)
 	}
 }
+
+func TestPushFailureReturnsToMainWithoutForce(t *testing.T) {
+	f := newFixture(t)
+	// origin refuses the push: a pre-receive hook rejects every ref.
+	hook := filepath.Join(f.origin, "hooks", "pre-receive")
+	must(t, os.WriteFile(hook, []byte("#!/bin/sh\necho no >&2\nexit 1\n"), 0o755))
+	_, err := Run(f.change("zero/config-alice-p", okMR))
+	if err == nil || !strings.Contains(err.Error(), "push of") || !strings.Contains(err.Error(), "stays on") {
+		t.Fatalf("push failure: %v", err)
+	}
+	if head := run(t, f.dir, "git", "rev-parse", "--abbrev-ref", "HEAD"); head != Main {
+		t.Fatalf("checkout = %s, want %s", head, Main)
+	}
+	if run(t, f.dir, "git", "branch", "--list", "zero/config-alice-p") == "" {
+		t.Fatal("the commit's branch must stay for a retry")
+	}
+}

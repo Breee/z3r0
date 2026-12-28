@@ -245,8 +245,12 @@ func (c Change) abort(err error) error {
 
 // leave ends a change that failed after its commit: the checkout goes back to
 // main so the config stays as the team has it; the branch stays for a retry.
+// The checkout is not forced: after the commit the tracked tree is clean (only
+// allowed files were staged, and a stray untracked file was refused before the
+// commit), so a plain checkout never discards work. If git refuses, the error
+// says so and nothing is reset.
 func (c Change) leave(err error) error {
-	if _, rerr := git(c.Dir, "checkout", "-q", "-f", Main); rerr != nil {
+	if _, rerr := git(c.Dir, "checkout", "-q", Main); rerr != nil {
 		return fmt.Errorf("%w; zero could not return to %s: %v", err, Main, rerr)
 	}
 	return err
