@@ -167,22 +167,8 @@ func TestRepoPolicyFileRefused(t *testing.T) {
 	}
 }
 
-func TestMRCreateNeedsNoCIRun(t *testing.T) {
-	if slices.Contains(policy.DefaultCaps, core.CapMRCreate) {
-		t.Error("gitlab.mr.create is in the default capabilities")
-	}
-	for _, caps := range []string{"[git.read, gitlab.mr.create]", "[git.read, gitlab.mr.create, ci.run]", "[git.read]"} {
-		var list []string
-		yaml.Unmarshal([]byte(caps), &list)
-		s := &Sandbox{Caps: list}
-		if _, err := s.loadPolicy(); err != nil {
-			t.Errorf("%s: %v", caps, err)
-		}
-	}
-}
-
-// The title of a merge request opened by zero mr: [skip ci] unless the
-// workspace has ci.run (#189). A title with the tag is not tagged twice.
+// The title of a merge request the gate opens: [skip ci] unless the workspace
+// has ci.run (#189). A title with the tag is not tagged twice.
 func TestMRTitle(t *testing.T) {
 	for _, c := range []struct {
 		title string
@@ -203,12 +189,15 @@ func TestMRTitle(t *testing.T) {
 	}
 }
 
-// zero mr refuses before it mints a token when the workspace has no
-// gitlab.mr.create, so no token of the agent or the host is made for nothing.
-func TestMRNeedsCapability(t *testing.T) {
-	s := &Sandbox{Name: "zero-x", Caps: []string{"git.read"}}
-	if err := s.MR(io.Discard, "t", "main"); err == nil || !strings.Contains(err.Error(), core.CapMRCreate) {
-		t.Fatalf("err = %v, want refusal naming %s", err, core.CapMRCreate)
+// The agent's token never carries create_merge_request: the gate opens merge
+// requests with a token minted for one call (#189).
+func TestMRCreateNotInAgentPerms(t *testing.T) {
+	perms, err := gitlab.Forge{}.Permissions([]string{"git.read", core.CapMRCreate, core.CapCIRun}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(perms, "create_merge_request") {
+		t.Errorf("agent perms = %v, carry create_merge_request", perms)
 	}
 }
 
