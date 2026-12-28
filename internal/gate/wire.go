@@ -103,27 +103,14 @@ func CheckCaps(caps string) error {
 }
 
 // CheckOptions refuses every push option the agent sends. The forge acts on
-// merge_request.* options with the push token, which may open a merge request
-// (#134); the agent holds no token that can, so merge requests come from zero
-// mr only (#189).
+// push options with only push permission (merge_request.create opens a merge
+// request, whose pipeline ci.skip does not prevent, #134). Merge requests are
+// opened by `zero mr` on the host (#189), so no option passes.
 func CheckOptions(opts []string) error {
 	if len(opts) > 0 {
 		return fmt.Errorf("push option %q not allowed", opts[0])
 	}
 	return nil
-}
-
-// SkipCIPrefix marks a merge request title so the forge skips its pipeline
-// when the workspace does not grant ci.run (#189). The prefix is added once.
-const SkipCIPrefix = "[skip ci]"
-
-// MRTitle is the title zero mr sends: with ci.run off it starts with
-// SkipCIPrefix.
-func MRTitle(title string, ciRun bool) string {
-	if ciRun || strings.HasPrefix(title, SkipCIPrefix) {
-		return title
-	}
-	return SkipCIPrefix + " " + title
 }
 
 func PktLine(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }

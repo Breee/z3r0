@@ -21,6 +21,9 @@ import (
 // workspaceName is -w: the workspace the command acts on; it never asks.
 var workspaceName string
 
+// mrTitle is the --title of zero mr.
+var mrTitle string
+
 // newRoot is the whole command line: Cobra parses, shows help and completes;
 // every command runs through execute.
 func newRoot() *cobra.Command {
@@ -109,18 +112,28 @@ func newRoot() *cobra.Command {
 		withFlags(&cobra.Command{Use: "logs", Short: "agent log of the sandbox", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("logs", given(c, a...)) }},
 			func(c *cobra.Command) { c.Flags().BoolP("follow", "f", false, "keep printing new lines") }),
+		withFlags(&cobra.Command{Use: "mr [workspace]", Short: "open a merge request of the workspace's branch (host only; the agent cannot)", Args: cobra.MaximumNArgs(1),
+			Example: `  zero mr team --title "fix parser"
+  zero -w team mr --title "fix parser" --target develop`,
+			RunE: func(c *cobra.Command, a []string) error {
+				if strings.TrimSpace(mrTitle) == "" {
+					return usageError("zero mr: --title needs a title")
+				}
+				if len(a) == 1 {
+					workspaceName = a[0]
+				}
+				return execute("mr", given(c))
+			}},
+			func(c *cobra.Command) {
+				c.Flags().StringVar(&mrTitle, "title", "", "merge request title (required)")
+				c.Flags().String("target", "main", "branch the merge request merges into")
+				c.MarkFlagRequired("title")
+			}),
 		&cobra.Command{Use: "down", Short: "stop the sandbox and revoke its access; files stay; zero up continues", Aliases: []string{"pause"}, Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("down", given(c, a...)) }},
 		withFlags(&cobra.Command{Use: "rm", Short: "delete the sandbox, after listing work not pushed", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("rm", given(c, a...)) }},
 			func(c *cobra.Command) { c.Flags().BoolP("y", "y", false, "do not ask") }),
-		withFlags(&cobra.Command{Use: "mr", Short: "open a merge request on the workspace's project, through the gate's token (#189)", Args: cobra.NoArgs,
-			RunE: func(c *cobra.Command, a []string) error { return execute("mr", given(c, a...)) }},
-			func(c *cobra.Command) {
-				c.Flags().String("title", "", "merge request title")
-				c.Flags().String("source", "", "source branch")
-				c.Flags().String("target", "", "target branch")
-			}),
 		&cobra.Command{Use: "ls", Short: "all workspaces with status, access and rules; leftovers", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("ls", given(c, a...)) }},
 		&cobra.Command{Use: "ui", Short: "web page: workspaces, what each agent may reach, decisions", Args: cobra.NoArgs,
@@ -403,16 +416,20 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		err = z.Code(os.Stdout)
 	case "web":
 		err = z.Web(os.Stdout)
-	case "mr":
-		o, perr := mrOptions(args)
-		if perr != nil {
-			return perr
-		}
-		err = z.MR(os.Stdout, o)
 	case "status":
 		err = z.Status(os.Stdout)
 	case "logs":
 		err = z.Logs(os.Stdout, len(args) > 0)
+	case "mr":
+		target := "main"
+		if i := slices.Index(args, "--target"); i >= 0 && i+1 < len(args) {
+			target = args[i+1]
+		}
+		title := ""
+		if i := slices.Index(args, "--title"); i >= 0 && i+1 < len(args) {
+			title = args[i+1]
+		}
+		err = z.MR(os.Stdout, title, target)
 	case "down":
 		err = z.Pause(os.Stdout)
 	case "rm":
@@ -422,17 +439,4 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		}
 	}
 	return err
-}
-
-// mrOptions reads the flags of zero mr from the command line given by given().
-func mrOptions(args []string) (zero.MROpts, error) {
-	var o zero.MROpts
-	fs := pflag.NewFlagSet("mr", pflag.ContinueOnError)
-	fs.StringVar(&o.Title, "title", "", "")
-	fs.StringVar(&o.Source, "source", "", "")
-	fs.StringVar(&o.Target, "target", "", "")
-	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
-		return o, usageError("zero mr: needs --title, --source and --target; see: zero mr --help")
-	}
-	return o, nil
 }
