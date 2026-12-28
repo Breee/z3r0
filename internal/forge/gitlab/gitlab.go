@@ -623,10 +623,9 @@ func (g Forge) Guardrails(path string) ([]string, error) {
 // a git checkout whose origin is on this host, and returns its URL. The
 // branch must already be pushed. zero never merges it (ADR 0089).
 func (g Forge) OpenMR(dir, branch, title, body string) (string, error) {
-	cmd := exec.Command("glab", "mr", "create", "--hostname", g.HostName,
+	cmd := exec.Command("glab", "mr", "create", "--repo", g.HostName+"/"+repoPath(dir),
 		"--source-branch", branch, "--target-branch", "main",
 		"--title", title, "--description", body, "--push=false", "--yes", "--remove-source-branch=false")
-	cmd.Dir = dir
 	var out, errBuf strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &errBuf
 	if err := cmd.Run(); err != nil {
@@ -642,4 +641,15 @@ func (g Forge) OpenMR(dir, branch, title, body string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("glab mr create did not print a merge request URL: %s", strings.TrimSpace(out.String()))
+}
+
+// repoPath is the project path of the origin of the checkout in dir, as
+// glab's --repo takes it. Only a GitLab origin is read (ParseRemote).
+func repoPath(dir string) string {
+	out, err := core.Sh("git", "-C", dir, "remote", "get-url", "origin")
+	if err != nil {
+		return ""
+	}
+	_, p, _ := ParseRemote(out)
+	return p
 }
