@@ -24,7 +24,7 @@ type mcpProvider struct{ s *Sandbox }
 
 var _ core.ToolProvider = mcpProvider{}
 
-func (m mcpProvider) Name() string { return "litellm" }
+func (m mcpProvider) Name() string { return "mcp" }
 
 // Grant makes the workspace's tool token match its tool list. Without the
 // proxy path the tools are revoked and no server is returned.
