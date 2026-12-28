@@ -92,7 +92,7 @@ uniget cannot replace a running driver. Stop zero's gateways first:
 ```sh
 # for each workspace with a running sandbox:
 zero -w NAME down
-sudo uniget update openshell
+sudo uniget upgrade
 sudo zero install
 zero doctor
 ```
