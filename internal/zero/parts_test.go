@@ -18,7 +18,7 @@ func plainHome(m home) string {
 }
 
 func testProbes() partProbes {
-	cfg := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLiteLLM},
+	cfg := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLLM},
 		Workspaces: map[string]*workspace.Workspace{"a": {Models: []string{"m"}}}}
 	return partProbes{
 		runtimes: func() []string { return []string{"podman", "docker-rootless", "docker"} },
@@ -74,7 +74,7 @@ func TestCheapParts(t *testing.T) {
 		t.Errorf("fallback: %d calls, first part %+v", called, parts[0])
 	}
 	// No workspace uses the AI model service: the part is off, not probed.
-	cfg := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLiteLLM},
+	cfg := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLLM},
 		Workspaces: map[string]*workspace.Workspace{"a": {}}}
 	p.config = func() *workspace.Config { return cfg }
 	parts = cheapParts(o, p)

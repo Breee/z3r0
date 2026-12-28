@@ -1477,7 +1477,7 @@ func TestUI(t *testing.T) {
 func TestHostLoginNeeded(t *testing.T) {
 	proxy := &workspace.Workspace{Directories: []string{"/a"}, Models: []string{"github_copilot/*"}}
 	plain := &workspace.Workspace{Directories: []string{"/b"}}
-	on := workspace.Parts{Models: workspace.PartLiteLLM}
+	on := workspace.Parts{Models: workspace.PartLLM}
 	for _, tc := range []struct {
 		name string
 		c    *workspace.Config
@@ -1508,7 +1508,7 @@ func TestDefaultModel(t *testing.T) {
 	if core.ModelListed("github_copilot/b", []string{"github_copilot/a"}) {
 		t.Error("a model outside a list without wildcard counts")
 	}
-	c := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLiteLLM}, Providers: []string{"github_copilot"},
+	c := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLLM}, Providers: []string{"github_copilot"},
 		Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: []string{"github_copilot/a"}, Model: "github_copilot/b"}}}
 	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "is not one of its models") {
 		t.Errorf("default model outside the list: %v", err)
@@ -1644,7 +1644,7 @@ func TestMCPProxy(t *testing.T) {
 }
 
 func TestProviderKeys(t *testing.T) {
-	c := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLiteLLM}, Providers: []string{"openrouter"},
+	c := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLLM}, Providers: []string{"openrouter"},
 		Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: []string{"openrouter/*"}}}}
 	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "provider_keys.openrouter") {
 		t.Errorf("key provider without a command: %v", err)
