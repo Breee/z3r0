@@ -266,15 +266,14 @@ func TestHTTPStatus(t *testing.T) {
 	}
 }
 
-// The agent's token never carries create_merge_request: zero mr adds it on
-// the host for one call (#189). gitlab.mr.create is no longer a capability
-// the forge maps to a token permission.
+// The agent's token never carries create_merge_request: gitlab.mr.create maps
+// to no permission, the gate opens merge requests with a token of its own (#189).
 func TestMRCreateNotInAgentToken(t *testing.T) {
-	if _, ok := Caps["gitlab.mr.create"]; ok {
-		t.Fatal("gitlab.mr.create maps to token permissions: the agent could open merge requests")
-	}
 	perms, err := Forge{}.Permissions([]string{"gitlab.mr.create", "git.read"}, nil)
-	if err == nil {
-		t.Fatalf("gitlab.mr.create accepted as a capability: %v", perms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(perms, "create_merge_request") {
+		t.Fatalf("agent perms = %v", perms)
 	}
 }

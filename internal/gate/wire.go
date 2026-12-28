@@ -102,15 +102,57 @@ func CheckCaps(caps string) error {
 	return nil
 }
 
-// CheckOptions refuses every push option the agent sends. The forge acts on
-// push options with only push permission (merge_request.create opens a merge
-// request, whose pipeline ci.skip does not prevent, #134). Merge requests are
-// opened by `zero mr` on the host (#189), so no option passes.
-func CheckOptions(opts []string) error {
-	if len(opts) > 0 {
-		return fmt.Errorf("push option %q not allowed", opts[0])
+// MROptions is the merge request the agent asks for with push options (#189):
+// merge_request.create opens it on the gate's side, title and target are its
+// values. Without create nothing is opened.
+type MROptions struct {
+	Create        bool
+	Title, Target string
+}
+
+// CheckOptions refuses the agent's push options unless they ask for a merge
+// request the workspace may have (gitlab.mr.create): only merge_request.create,
+// merge_request.title=X and merge_request.target=X pass, with non-empty values
+// and no control characters. Every other option (ci.variable, merge when
+// pipeline succeeds, remove source branch, ...) is refused, because the forge
+// would act on it with only push permission (#134). The gate forwards none of
+// them; it opens the merge request itself (#189).
+func CheckOptions(opts []string, mrCreate bool) error {
+	for _, o := range opts {
+		if !mrCreate || strings.ContainsAny(o, "\n\x00") || !allowedOption(o) {
+			return fmt.Errorf("push option %q not allowed", o)
+		}
 	}
 	return nil
+}
+
+// allowedOption: the three merge request options with a value.
+func allowedOption(o string) bool {
+	if o == "merge_request.create" {
+		return true
+	}
+	for _, p := range []string{"merge_request.title=", "merge_request.target="} {
+		if v, ok := strings.CutPrefix(o, p); ok {
+			return strings.TrimSpace(v) != ""
+		}
+	}
+	return false
+}
+
+// ParseMR reads the merge request options of a push; Create is false when
+// none asks for one. Call it only after CheckOptions passed.
+func ParseMR(opts []string) MROptions {
+	var m MROptions
+	for _, o := range opts {
+		if o == "merge_request.create" {
+			m.Create = true
+		} else if v, ok := strings.CutPrefix(o, "merge_request.title="); ok {
+			m.Title = v
+		} else if v, ok := strings.CutPrefix(o, "merge_request.target="); ok {
+			m.Target = v
+		}
+	}
+	return m
 }
 
 func PktLine(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }

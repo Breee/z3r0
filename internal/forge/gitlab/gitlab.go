@@ -25,12 +25,14 @@ import (
 // Caps maps policy capabilities to fine-grained token permissions
 // (D20, docs/architecture/07a). git.commit is local only.
 var Caps = map[string][]string{
-	"git.read":             {"read_project", "read_code", "download_code"},
-	"git.commit":           {},
-	"git.push":             {"push_code"},
-	core.CapCIRun:          {"read_repository"}, // the gate compares the pushed commit with the default branch (#126)
-	"gitlab.issue.read":    {"read_work_item"},
-	"gitlab.mr.read":       {"read_merge_request"},
+	"git.read":          {"read_project", "read_code", "download_code"},
+	"git.commit":        {},
+	"git.push":          {"push_code"},
+	core.CapCIRun:       {"read_repository"}, // the gate compares the pushed commit with the default branch (#126)
+	"gitlab.issue.read": {"read_work_item"},
+	"gitlab.mr.read":    {"read_merge_request"},
+	// no permission: the gate opens merge requests with its own token (#189)
+	"gitlab.mr.create":     {},
 	"gitlab.pipeline.read": {"read_pipeline", "read_job"},
 }
 
