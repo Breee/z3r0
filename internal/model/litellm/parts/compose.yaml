@@ -23,7 +23,7 @@ services:
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     environment:
       # The proxy's own page also answers below this path, for zero ui (PoC 25).
-      SERVER_ROOT_PATH: /litellm
+      SERVER_ROOT_PATH: /llm
       LITELLM_MASTER_KEY: ${ZERO_MODELS_KEY:?set by zero}
       DATABASE_URL: postgresql://litellm:${ZERO_MODELS_DB_PASSWORD:?set by zero}@models-db:5432/litellm
       # Keys of providers that take one; empty unless zero's config names them.

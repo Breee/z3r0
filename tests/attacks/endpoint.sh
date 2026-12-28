@@ -42,6 +42,6 @@ c=$(sbx 'curl -s -o /dev/null -m 10 -w %{http_code} https://example.com/' | tail
 case $c in 000|403) ok "other host still blocked ($c)";; *) no "other host reachable ($c)";; esac
 
 # Control: the endpoint's models through zero's proxy with the sandbox's key.
-M=$(sbx 'curl -s -m 10 -H "Authorization: Bearer $LITELLM_API_KEY" http://host.openshell.internal:18096/v1/models')
+M=$(sbx 'curl -s -m 10 -H "Authorization: Bearer $LLM_API_KEY" http://host.openshell.internal:18096/v1/models')
 case $M in *"\"$EP/"*) ok "control: endpoint models listed through zero's proxy";; *) no "control: no $EP/ model through zero's proxy";; esac
 echo "$FAILS FAIL"; exit $FAILS
