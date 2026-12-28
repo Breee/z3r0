@@ -90,3 +90,5 @@ New ADRs start from [template.md](template.md) (MADR 4.0). Append-only: supersed
 | 0084 | tool providers give a workspace its tools | proposed | [0084-tool-providers-give-a-workspace-its-tools.md](0084-tool-providers-give-a-workspace-its-tools.md) |
 | 0085 | One branch per merge request: zero/<topic>, updated only by the workspace that created it | proposed | [0085-one-branch-per-merge-request.md](0085-one-branch-per-merge-request.md) |
 | 0086 | Decide the shared workspace source format | proposed | [0086-shared-workspace-sources-are-read-only-git-directories.md](0086-shared-workspace-sources-are-read-only-git-directories.md) |
+| 0091 | the zero API is described by OpenAPI and is transport-neutral | proposed | [0091-zero-api-is-local-and-described-by-openapi.md](0091-zero-api-is-local-and-described-by-openapi.md) |
+| 0092 | the API authenticates principals and authorizes per workspace with roles | proposed | [0092-api-authentication-and-authorization.md](0092-api-authentication-and-authorization.md) |
