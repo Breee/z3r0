@@ -1,0 +1,243 @@
+package teamconfig
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// fixture is a team config repo whose origin is a local bare repo.
+type fixture struct{ dir, origin string }
+
+func newFixture(t *testing.T) fixture {
+	t.Helper()
+	root := t.TempDir()
+	origin := filepath.Join(root, "origin.git")
+	dir := filepath.Join(root, "config")
+	run(t, root, "git", "init", "-q", "--bare", "-b", Main, origin)
+	run(t, root, "git", "init", "-q", "-b", Main, dir)
+	run(t, dir, "git", "config", "user.email", "t@example.com")
+	run(t, dir, "git", "config", "user.name", "t")
+	must(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("workspaces:\n  dev:\n    directories: [/tmp/dev]\n"), 0o600))
+	run(t, dir, "git", "add", "-A")
+	run(t, dir, "git", "commit", "-q", "-m", "init")
+	run(t, dir, "git", "remote", "add", "origin", origin)
+	run(t, dir, "git", "push", "-q", "-u", "origin", Main)
+	return fixture{dir: dir, origin: origin}
+}
+
+func run(t *testing.T, dir string, name string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s %v: %v\n%s", name, args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// change sets capabilities in config.yaml on the change branch.
+func (f fixture) change(branch string, mr func(branch, title, body string) (string, error)) Change {
+	file := filepath.Join(f.dir, "config.yaml")
+	return Change{
+		Dir:    f.dir,
+		Branch: branch,
+		Title:  "zero: test",
+		Edit: func() error {
+			return SetList(file, []string{"workspaces", "dev", "policy", "capabilities"}, []string{"ci.run"})
+		},
+		Validate: func() error { return nil },
+		OpenMR:   mr,
+	}
+}
+
+func okMR(branch, title, body string) (string, error) {
+	return "https://gitlab.example.com/g/config/-/merge_requests/1", nil
+}
+
+func TestCleanChangePushesBranchAndOpensMR(t *testing.T) {
+	f := newFixture(t)
+	url, err := Run(f.change("zero/config-alice-2026-01-02", okMR))
+	must(t, err)
+	if !strings.HasSuffix(url, "/merge_requests/1") {
+		t.Fatalf("url = %q", url)
+	}
+	if got := run(t, f.origin, "git", "branch", "--list", "zero/config-alice-2026-01-02"); !strings.Contains(got, "zero/config-alice") {
+		t.Fatalf("branch not pushed: %q", got)
+	}
+	if got := run(t, f.origin, "git", "rev-parse", Main); got == "" {
+		t.Fatal("origin main missing")
+	}
+	if head := run(t, f.dir, "git", "rev-parse", "--abbrev-ref", "HEAD"); head != Main {
+		t.Fatalf("checkout = %s, want %s", head, Main)
+	}
+	// main on origin is unchanged: the change is not live until merged.
+	mainCfg := run(t, f.origin, "git", "show", Main+":config.yaml")
+	if strings.Contains(mainCfg, "ci.run") {
+		t.Fatal("change reached main")
+	}
+}
+
+func TestConflictingPullRefusesAndWritesNothing(t *testing.T) {
+	f := newFixture(t)
+	// A second clone pushes a conflicting change to main.
+	other := t.TempDir()
+	run(t, other, "git", "clone", "-q", f.origin, "o")
+	o := filepath.Join(other, "o")
+	run(t, o, "git", "config", "user.email", "t@example.com")
+	run(t, o, "git", "config", "user.name", "t")
+	must(t, os.WriteFile(filepath.Join(o, "config.yaml"), []byte("workspaces:\n  dev:\n    directories: [/tmp/other]\n"), 0o600))
+	run(t, o, "git", "commit", "-qam", "remote edit")
+	run(t, o, "git", "push", "-q", "origin", Main)
+	// Local commit on main touching the same line: the pull will conflict.
+	must(t, os.WriteFile(filepath.Join(f.dir, "config.yaml"), []byte("workspaces:\n  dev:\n    directories: [/tmp/local]\n"), 0o600))
+	run(t, f.dir, "git", "commit", "-qam", "local edit")
+
+	called := false
+	_, err := Run(f.change("zero/config-alice-x", func(b, t, body string) (string, error) {
+		called = true
+		return "", nil
+	}))
+	if err == nil {
+		t.Fatal("conflicting pull must refuse")
+	}
+	if called {
+		t.Fatal("MR opened after a failed pull")
+	}
+	if !strings.Contains(err.Error(), "config not changed") {
+		t.Fatalf("refusal does not say config is unchanged: %v", err)
+	}
+}
+
+func TestRebaseInProgressRefusesWithCommands(t *testing.T) {
+	f := newFixture(t)
+	gd := run(t, f.dir, "git", "rev-parse", "--absolute-git-dir")
+	must(t, os.MkdirAll(filepath.Join(gd, "rebase-merge"), 0o700))
+	_, err := Run(f.change("zero/config-alice-x", okMR))
+	if err == nil {
+		t.Fatal("rebase in progress must refuse")
+	}
+	for _, want := range []string{"rebase --continue", "rebase --abort", "git -C " + f.dir + " status"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("refusal lacks %q: %v", want, err)
+		}
+	}
+}
+
+func TestDirtyTreeRefuses(t *testing.T) {
+	f := newFixture(t)
+	must(t, os.WriteFile(filepath.Join(f.dir, "scratch.txt"), []byte("x"), 0o600))
+	if _, err := Run(f.change("zero/config-alice-x", okMR)); err == nil || !strings.Contains(err.Error(), "local changes") {
+		t.Fatalf("dirty tree: %v", err)
+	}
+}
+
+func TestNeverForcePushes(t *testing.T) {
+	// The package source must not contain a force push; the flag would be the
+	// only way to rewrite origin's history.
+	src, err := os.ReadFile("teamconfig.go")
+	must(t, err)
+	if strings.Contains(string(src), "--force") || strings.Contains(string(src), "push -f") {
+		t.Fatal("teamconfig must never force-push")
+	}
+}
+
+func TestBackupIsNotCommitted(t *testing.T) {
+	f := newFixture(t)
+	c := f.change("zero/config-alice-b", okMR)
+	inner := c.Edit
+	c.Edit = func() error {
+		must(t, os.WriteFile(filepath.Join(f.dir, "config.yaml.bak-1"), []byte("old"), 0o600))
+		return inner()
+	}
+	_, err := Run(c)
+	must(t, err)
+	files := run(t, f.origin, "git", "ls-tree", "-r", "--name-only", "zero/config-alice-b")
+	if strings.Contains(files, "bak") {
+		t.Fatalf("backup committed: %s", files)
+	}
+}
+
+func TestSecretIsNotCommitted(t *testing.T) {
+	f := newFixture(t)
+	c := f.change("zero/config-alice-s", okMR)
+	inner := c.Edit
+	c.Edit = func() error {
+		must(t, inner())
+		// A fake token shape; it must be refused and never printed.
+		return os.WriteFile(filepath.Join(f.dir, "config.yaml"), []byte("workspaces:\n  dev:\n    directories: [/tmp/dev]\n    token: glpat-AAAAAAAAAAAAAAAAAAAAAAAA\n"), 0o600)
+	}
+	_, err := Run(c)
+	if err == nil || !strings.Contains(err.Error(), "secret") {
+		t.Fatalf("secret not refused: %v", err)
+	}
+	if strings.Contains(err.Error(), "glpat-") {
+		t.Fatal("refusal printed the secret")
+	}
+	branches := run(t, f.origin, "git", "branch", "--list", "zero/config-alice-s")
+	if branches != "" {
+		t.Fatal("branch with a secret was pushed")
+	}
+}
+
+func TestNonAllowedFileRefused(t *testing.T) {
+	f := newFixture(t)
+	c := f.change("zero/config-alice-f", okMR)
+	inner := c.Edit
+	c.Edit = func() error {
+		must(t, inner())
+		return os.WriteFile(filepath.Join(f.dir, "notes.txt"), []byte("hi"), 0o600)
+	}
+	if _, err := Run(c); err == nil || !strings.Contains(err.Error(), "notes.txt") {
+		t.Fatalf("non-allowed file: %v", err)
+	}
+}
+
+func TestMRFailureLeavesBranchAndSaysSo(t *testing.T) {
+	f := newFixture(t)
+	_, err := Run(f.change("zero/config-alice-m", func(b, t, body string) (string, error) {
+		return "", errors.New("no permission")
+	}))
+	if err == nil || !strings.Contains(err.Error(), "merge request failed") {
+		t.Fatalf("mr failure: %v", err)
+	}
+	if head := run(t, f.dir, "git", "rev-parse", "--abbrev-ref", "HEAD"); head != Main {
+		t.Fatalf("checkout = %s", head)
+	}
+}
+
+func TestBranchName(t *testing.T) {
+	got := Branch("alice", time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
+	if got != "zero/config-alice-2026-01-02" {
+		t.Fatalf("Branch = %q", got)
+	}
+}
+
+func TestSetListKeepsOtherKeysAndComments(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "config.yaml")
+	must(t, os.WriteFile(file, []byte("# team\nparts:\n  models: llm\nworkspaces:\n  dev:\n    directories: [/a]\n    policy:\n      capabilities: [git.read]\n"), 0o600))
+	must(t, SetList(file, []string{"workspaces", "dev", "policy", "capabilities"}, []string{"ci.run", "git.push"}))
+	b, _ := os.ReadFile(file)
+	s := string(b)
+	for _, want := range []string{"# team", "models: llm", "directories:", "- ci.run", "- git.push"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("result lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "git.read") {
+		t.Errorf("old value kept:\n%s", s)
+	}
+}

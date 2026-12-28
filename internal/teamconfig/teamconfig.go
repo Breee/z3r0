@@ -1,0 +1,343 @@
+// Package teamconfig makes a change to the team config, a git repo at
+// ~/.config/zero (ADR 0089). A change is pulled, made on its own branch,
+// committed, pushed and offered as a merge request. The change is not live
+// until the merge request is merged: the checkout goes back to main.
+//
+// Fail closed: a dirty tree, a failed or conflicting pull, a rebase in
+// progress, a secret in the change or a file outside the team config leaves
+// the config as it was. zero never force-pushes and never pushes to main.
+package teamconfig
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/workspace"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// Main is the branch the team config is changed from and reverts to.
+const Main = "main"
+
+// Ignore is the .gitignore written into the team config when it has none:
+// backups zero makes of config.yaml are never committed (ADR 0089).
+const Ignore = "*.bak*\n*.tmp\n"
+
+// Dir is the team config repo: the directory of zero's config file.
+func Dir() string { return filepath.Dir(workspace.Path()) }
+
+// Branch names the branch of one change: zero/config-<user>-<date>.
+func Branch(user string, now time.Time) string {
+	return "zero/config-" + user + "-" + now.Format("2006-01-02")
+}
+
+// Change is one config change: the edit runs on the change branch, validate
+// checks the edited config, and openMR opens the merge request for the pushed
+// branch and returns its URL.
+type Change struct {
+	Dir    string
+	Branch string
+	Title  string
+	Edit   func() error
+	// Validate checks the whole config after Edit; an error refuses the change.
+	Validate func() error
+	OpenMR   func(branch, title, body string) (url string, err error)
+}
+
+// Run makes the change and returns the merge request URL.
+func Run(c Change) (string, error) {
+	if err := repoOK(c.Dir); err != nil {
+		return "", err
+	}
+	if rebaseInProgress(c.Dir) {
+		return "", rebaseRefusal(c.Dir)
+	}
+	if err := clean(c.Dir); err != nil {
+		return "", err
+	}
+	if err := onMain(c.Dir); err != nil {
+		return "", err
+	}
+	if _, err := git(c.Dir, "pull", "--rebase", "origin", Main); err != nil {
+		if rebaseInProgress(c.Dir) {
+			return "", rebaseRefusal(c.Dir)
+		}
+		return "", fmt.Errorf("pull of %s failed: %w\nzero: config not changed", c.Dir, err)
+	}
+	if _, err := git(c.Dir, "rev-parse", "--verify", "--quiet", c.Branch); err == nil {
+		return "", fmt.Errorf("branch %s already exists in %s; zero does not reuse it: delete it with: git -C %s branch -D %s", c.Branch, c.Dir, c.Dir, c.Branch)
+	}
+	if _, err := git(c.Dir, "checkout", "-b", c.Branch); err != nil {
+		return "", err
+	}
+	if err := c.apply(); err != nil {
+		return "", c.abort(err)
+	}
+	staged, err := c.stage()
+	if err != nil {
+		return "", c.abort(err)
+	}
+	if _, err := git(c.Dir, "commit", "-q", "-m", c.Title); err != nil {
+		return "", c.abort(err)
+	}
+	if _, err := git(c.Dir, "push", "-u", "origin", c.Branch); err != nil {
+		return "", c.leave(fmt.Errorf("push of %s failed: %w\nzero: config not changed; the commit stays on %s", c.Branch, err, c.Branch))
+	}
+	body := "Changed files: " + strings.Join(staged, ", ") + "\n\nOpened by zero (ADR 0089). Not live for the team until merged."
+	url, err := c.OpenMR(c.Branch, c.Title, body)
+	if err != nil {
+		return "", c.leave(fmt.Errorf("branch %s is pushed but its merge request failed: %w\nzero: config not changed", c.Branch, err))
+	}
+	if _, err := git(c.Dir, "checkout", "-q", Main); err != nil {
+		return url, fmt.Errorf("merge request %s is open, but could not return to %s: %w", url, Main, err)
+	}
+	return url, nil
+}
+
+func (c Change) apply() error {
+	if err := c.Edit(); err != nil {
+		return err
+	}
+	if err := ensureIgnore(c.Dir); err != nil {
+		return err
+	}
+	return c.Validate()
+}
+
+// stage adds the change and checks what it adds: only config.yaml, .gitignore
+// and workspaces.d/*.yaml, and no secret in the added lines.
+func (c Change) stage() ([]string, error) {
+	// Only the paths the team config may hold are staged; an untracked backup
+	// or scratch file is left alone, never added and never deleted.
+	var add []string
+	for _, p := range []string{"config.yaml", ".gitignore", "workspaces.d"} {
+		if _, err := os.Stat(filepath.Join(c.Dir, p)); err == nil {
+			add = append(add, p)
+		}
+	}
+	if len(add) > 0 {
+		if _, err := git(c.Dir, append([]string{"add", "--"}, add...)...); err != nil {
+			return nil, err
+		}
+	}
+	untracked, err := git(c.Dir, "ls-files", "--others", "--exclude-standard")
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range strings.Split(untracked, "\n") {
+		if f != "" && !allowed(f) {
+			return nil, fmt.Errorf("%s is not in the team config's allowed files (config.yaml, .gitignore, workspaces.d/*.yaml); move it out or ignore it, then retry (ADR 0089)", f)
+		}
+	}
+	names, err := git(c.Dir, "diff", "--cached", "--name-only")
+	if err != nil {
+		return nil, err
+	}
+	if names == "" {
+		return nil, fmt.Errorf("the change has no effect on the team config; nothing to commit")
+	}
+	files := strings.Split(names, "\n")
+	for _, f := range files {
+		if !allowed(f) {
+			return nil, fmt.Errorf("%s would be committed; only config.yaml, .gitignore and workspaces.d/*.yaml belong in the team config (ADR 0089)", f)
+		}
+	}
+	diff, err := git(c.Dir, "diff", "--cached", "-U0")
+	if err != nil {
+		return nil, err
+	}
+	if file, ok := secretIn(diff); ok {
+		return nil, fmt.Errorf("the change holds a secret in %s; secrets are never committed to the team config (ADR 0089); remove it and retry", file)
+	}
+	return files, nil
+}
+
+// abort ends a change that failed before its commit: the tracked edits and
+// the branch go, the checkout is main again, and err is returned. Untracked
+// files are not touched.
+func (c Change) abort(err error) error {
+	if _, rerr := git(c.Dir, "reset", "-q", "--hard"); rerr != nil {
+		return fmt.Errorf("%w; zero could not reset %s: %v; fix it by hand", err, c.Dir, rerr)
+	}
+	if _, rerr := git(c.Dir, "checkout", "-q", Main); rerr != nil {
+		return fmt.Errorf("%w; zero could not return to %s: %v", err, Main, rerr)
+	}
+	_, _ = git(c.Dir, "branch", "-D", c.Branch)
+	return fmt.Errorf("%w\nzero: config not changed", err)
+}
+
+// leave ends a change that failed after its commit: the checkout goes back to
+// main so the config stays as the team has it; the branch stays for a retry.
+func (c Change) leave(err error) error {
+	if _, rerr := git(c.Dir, "checkout", "-q", "-f", Main); rerr != nil {
+		return fmt.Errorf("%w; zero could not return to %s: %v", err, Main, rerr)
+	}
+	return err
+}
+
+var allowedRe = regexp.MustCompile(`^(config\.yaml|\.gitignore|workspaces\.d/[a-z0-9-]{1,40}\.yaml)$`)
+
+func allowed(file string) bool { return allowedRe.MatchString(file) }
+
+var secretRe = regexp.MustCompile(`glpat-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----`)
+
+// secretIn reports the file of the first added line that looks like a secret.
+// The value itself is never returned.
+func secretIn(diff string) (string, bool) {
+	file := ""
+	for _, line := range strings.Split(diff, "\n") {
+		if name, ok := strings.CutPrefix(line, "+++ b/"); ok {
+			file = name
+			continue
+		}
+		if strings.HasPrefix(line, "+") && secretRe.MatchString(line) {
+			return file, true
+		}
+	}
+	return "", false
+}
+
+// ensureIgnore writes the .gitignore of the team config when it has none.
+func ensureIgnore(dir string) error {
+	p := filepath.Join(dir, ".gitignore")
+	if _, err := os.Stat(p); err == nil {
+		return nil
+	}
+	return os.WriteFile(p, []byte(Ignore), 0o600)
+}
+
+func repoOK(dir string) error {
+	out, err := git(dir, "rev-parse", "--is-inside-work-tree")
+	if err != nil || out != "true" {
+		return fmt.Errorf("%s is not a git repo; the team config must be one (ADR 0089): clone the team config to %s", dir, dir)
+	}
+	return nil
+}
+
+func onMain(dir string) error {
+	cur, err := git(dir, "rev-parse", "--abbrev-ref", "HEAD")
+	if err != nil {
+		return err
+	}
+	if cur != Main {
+		return fmt.Errorf("%s is on branch %s, not %s; check out %s by hand, then retry", dir, cur, Main, Main)
+	}
+	return nil
+}
+
+func clean(dir string) error {
+	out, err := git(dir, "status", "--porcelain")
+	if err != nil {
+		return err
+	}
+	if out != "" {
+		return fmt.Errorf("%s has local changes; commit or discard them by hand, then retry: git -C %s status\nzero: config not changed", dir, dir)
+	}
+	return nil
+}
+
+// rebaseInProgress reports whether a rebase of the team config is still open.
+func rebaseInProgress(dir string) bool {
+	gd, err := git(dir, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return false
+	}
+	for _, d := range []string{"rebase-merge", "rebase-apply"} {
+		if _, err := os.Stat(filepath.Join(gd, d)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// rebaseRefusal is the refusal of ADR 0089 with the commands the user runs.
+func rebaseRefusal(dir string) error {
+	return fmt.Errorf("pull of %s conflicts; config not changed.\nResolve, then retry:\n  git -C %s status\n  git -C %s rebase --continue   # after fixing and git add\n  git -C %s rebase --abort      # to give up the rebase", dir, dir, dir, dir)
+}
+
+// git runs git in dir and returns its trimmed stdout.
+func git(dir string, args ...string) (string, error) {
+	return core.Sh("git", append([]string{"-C", dir}, args...)...)
+}
+
+// SetList sets the string list at path in the YAML file to values, keeping
+// the comments and every other key. Missing mappings are created. An empty
+// values list writes an empty list.
+func SetList(file string, path []string, values []string) error {
+	var doc yaml.Node
+	if b, err := os.ReadFile(file); err == nil && len(bytes.TrimSpace(b)) > 0 {
+		if err := yaml.Unmarshal(b, &doc); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+	}
+	if doc.Kind != yaml.DocumentNode {
+		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
+	}
+	cur := doc.Content[0]
+	if cur.Kind != yaml.MappingNode {
+		return fmt.Errorf("%s: the top level is not a mapping", file)
+	}
+	for _, key := range path[:len(path)-1] {
+		next := mapValue(cur, key)
+		if next == nil {
+			next = &yaml.Node{Kind: yaml.MappingNode}
+			cur.Content = append(cur.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, next)
+		}
+		if next.Kind != yaml.MappingNode {
+			return fmt.Errorf("%s: %s is not a mapping", file, key)
+		}
+		cur = next
+	}
+	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	for _, v := range values {
+		seq.Content = append(seq.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v})
+	}
+	last := path[len(path)-1]
+	for i := 0; i+1 < len(cur.Content); i += 2 {
+		if cur.Content[i].Value == last {
+			seq.HeadComment = cur.Content[i+1].HeadComment
+			seq.LineComment = cur.Content[i+1].LineComment
+			cur.Content[i+1] = seq
+			return write(file, &doc)
+		}
+	}
+	cur.Content = append(cur.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: last}, seq)
+	return write(file, &doc)
+}
+
+func mapValue(m *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
+}
+
+func write(file string, doc *yaml.Node) error {
+	b, err := yaml.Marshal(doc)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(file, b, 0o600)
+}
+
+// User is the login name a branch is named after.
+func User() string {
+	if u := os.Getenv("USER"); u != "" {
+		return u
+	}
+	out, err := exec.Command("id", "-un").Output()
+	if err != nil {
+		return "unknown"
+	}
+	return strings.TrimSpace(string(out))
+}
