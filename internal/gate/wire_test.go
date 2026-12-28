@@ -96,20 +96,12 @@ func TestPushOptions(t *testing.T) {
 	if got := WriteOptions(opts); got != PktLine("merge_request.create\n")+PktLine("merge_request.target=main\n")+"0000" {
 		t.Errorf("written %q", got)
 	}
-	if CheckOptions(opts) == nil {
-		t.Error("merge_request.create passes: merge requests are opened by zero mr (#189)")
-	}
-	for _, o := range []string{"ci.variable=A=b", "ci.skip", "merge_request.title=x\nci.variable=A=b", ""} {
-		if CheckOptions([]string{o}) == nil {
-			t.Errorf("option %q passes", o)
-		}
-	}
 	for caps, ok := range map[string]bool{"report-status push-options": true, "report-status": true, "push-options=1": false, "a Push-Options": false, "push-options-x": false} {
 		if (CheckCaps(caps) == nil) != ok {
 			t.Errorf("CheckCaps(%q) ok = %v", caps, !ok)
 		}
 	}
-	if CheckOptions(nil) != nil {
+	if CheckOptions(nil, false) != nil {
 		t.Error("no options refused")
 	}
 	for _, bad := range []string{"", "0003", "zzzz", "0009ab"} {
@@ -154,5 +146,53 @@ func TestReadCommandsLimits(t *testing.T) {
 	long := PktLine(a + " " + a + " refs/heads/zero/" + strings.Repeat("x", MaxCommandLine) + "\n")
 	if _, _, err := ReadCommands(bufio.NewReader(strings.NewReader(long + "0000"))); err == nil {
 		t.Error("overlong command accepted")
+	}
+}
+
+// The agent may ask for a merge request only when gitlab.mr.create is granted;
+// every other push option is refused (#189, #134).
+func TestCheckOptions(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		opts     []string
+		mrCreate bool
+		ok       bool
+	}{
+		{"create granted", []string{"merge_request.create"}, true, true},
+		{"title and target", []string{"merge_request.create", "merge_request.title=fix parser", "merge_request.target=develop"}, true, true},
+		{"create not granted", []string{"merge_request.create"}, false, false},
+		{"title not granted", []string{"merge_request.title=x"}, false, false},
+		{"empty title", []string{"merge_request.create", "merge_request.title="}, true, false},
+		{"empty target", []string{"merge_request.target= "}, true, false},
+		{"ci.variable", []string{"ci.variable=A=b"}, true, false},
+		{"ci.skip", []string{"ci.skip"}, true, false},
+		{"merge when pipeline succeeds", []string{"merge_request.merge_when_pipeline_succeeds"}, true, false},
+		{"newline in value", []string{"merge_request.title=x\nci.variable=A=b"}, true, false},
+		{"nul in value", []string{"merge_request.title=x\x00"}, true, false},
+		{"one bad among good", []string{"merge_request.create", "ci.skip"}, true, false},
+		{"empty option", []string{""}, true, false},
+		{"none", nil, false, true},
+	} {
+		err := CheckOptions(c.opts, c.mrCreate)
+		if (err == nil) != c.ok {
+			t.Errorf("%s: CheckOptions(%q, %v) = %v", c.name, c.opts, c.mrCreate, err)
+		}
+	}
+}
+
+// ParseMR reads the title and target the agent sent; neither is forwarded.
+func TestParseMR(t *testing.T) {
+	for _, c := range []struct {
+		opts []string
+		want MROptions
+	}{
+		{nil, MROptions{}},
+		{[]string{"merge_request.create"}, MROptions{Create: true}},
+		{[]string{"merge_request.create", "merge_request.title=fix parser", "merge_request.target=develop"}, MROptions{true, "fix parser", "develop"}},
+		{[]string{"merge_request.title=a=b"}, MROptions{Title: "a=b"}},
+	} {
+		if got := ParseMR(c.opts); got != c.want {
+			t.Errorf("ParseMR(%q) = %+v, want %+v", c.opts, got, c.want)
+		}
 	}
 }
