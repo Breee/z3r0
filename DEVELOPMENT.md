@@ -141,7 +141,7 @@ After you change `cmd/zero-cp` or the code it runs, the installed service keeps 
 | unit | `*_test.go` next to the code | `go test ./...` | no |
 | gate and token | `internal/zero/zero_test.go`, `token_test.go` | `go test ./internal/zero` | no (fake state dirs) |
 | TUI frames | `internal/zero/*_test.go` (`parts_test.go`, `tui*_test.go`) | `go test ./internal/zero` | no; they check text in ANSI-stripped frames at 120x30, 80x24, 50x18 |
-| attacks | `tests/attacks/*.sh` (`forge.sh`, `egress.sh`, `exfil.sh`, `gateway.sh`, `resources.sh`, `info.sh`, `run.sh`) | `tests/attacks/forge.sh <ID>` | yes; PASS means blocked; prints `fails: 0` |
+| attacks | `tests/attacks/*.sh` (`forge.sh`, `egress.sh`, `exfil.sh`, `gateway.sh`, `resources.sh`, `info.sh`, `run.sh`) | `tests/attacks/forge.sh <sandbox-name>` | yes; PASS means blocked; prints `fails: 0` |
 | containment | `tests/containment/run.sh`, `tests/breakout/blast-radius.sh` | by hand | yes |
 | k8s | `tests/k8s/` | by hand, see its README | yes |
 | PoCs | `pocs/NN-name/run.sh` | per PoC | depends; each README says |
@@ -219,7 +219,7 @@ Agents are in `internal/agent/<name>` (reference: `internal/agent/opencode`). Th
 These areas touch the security invariants. Before you change them:
 
 - read ADR 0030 (push gate), 0068 (identity), 0070 (git through the gate),
-- run `tests/attacks/forge.sh <ID>` before and after; the result must stay `fails: 0`,
+- run `tests/attacks/forge.sh <sandbox-name>` before and after; the result must stay `fails: 0`,
 - add rows for the new behaviour to `tests/attacks/forge.sh` when a path is closed,
 - update `docs/content/docs/security.md` and `docs/attack-paths.md` (next free P-number for a new path).
 
