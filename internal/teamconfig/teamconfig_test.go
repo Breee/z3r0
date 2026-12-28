@@ -255,3 +255,30 @@ func TestSetListKeepsTwoSpaceIndent(t *testing.T) {
 		}
 	}
 }
+
+func TestFreeBranchSkipsTakenNames(t *testing.T) {
+	f := newFixture(t)
+	name := "zero/config-alice-2026-01-02"
+	// A branch of the same name exists on origin: the next free name is -2.
+	run(t, f.dir, "git", "push", "-q", "origin", Main+":refs/heads/"+name)
+	got, err := freeBranch(f.dir, name)
+	must(t, err)
+	if got != name+"-2" {
+		t.Fatalf("freeBranch = %q, want %s-2", got, name)
+	}
+	// A local branch of the -2 name pushes it to -3.
+	run(t, f.dir, "git", "branch", name+"-2")
+	got, err = freeBranch(f.dir, name)
+	must(t, err)
+	if got != name+"-3" {
+		t.Fatalf("freeBranch = %q, want %s-3", got, name)
+	}
+}
+
+func TestRefNames(t *testing.T) {
+	out := "aaa\trefs/heads/main\nbbb\trefs/heads/zero/config-a-1\n"
+	got := refNames(out)
+	if len(got) != 2 || got[0] != "main" || got[1] != "zero/config-a-1" {
+		t.Fatalf("refNames = %v", got)
+	}
+}

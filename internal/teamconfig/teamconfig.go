@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,9 +73,11 @@ func Run(c Change) (string, error) {
 		}
 		return "", fmt.Errorf("pull of %s failed: %w\nzero: config not changed", c.Dir, err)
 	}
-	if _, err := git(c.Dir, "rev-parse", "--verify", "--quiet", c.Branch); err == nil {
-		return "", fmt.Errorf("branch %s already exists in %s; zero does not reuse it: delete it with: git -C %s branch -D %s", c.Branch, c.Dir, c.Dir, c.Branch)
+	branch, err := freeBranch(c.Dir, c.Branch)
+	if err != nil {
+		return "", err
 	}
+	c.Branch = branch
 	if _, err := git(c.Dir, "checkout", "-b", c.Branch); err != nil {
 		return "", err
 	}
@@ -100,6 +103,41 @@ func Run(c Change) (string, error) {
 		return url, fmt.Errorf("merge request %s is open, but could not return to %s: %w", url, Main, err)
 	}
 	return url, nil
+}
+
+// freeBranch returns name, or name-2, name-3, ... when that name is taken
+// locally or on origin. zero never reuses a branch: an earlier change's branch
+// may hold its own pending merge request.
+func freeBranch(dir, name string) (string, error) {
+	remote, err := git(dir, "ls-remote", "--heads", "origin")
+	if err != nil {
+		return "", err
+	}
+	for n := 1; n < 100; n++ {
+		cand := name
+		if n > 1 {
+			cand = fmt.Sprintf("%s-%d", name, n)
+		}
+		if _, err := git(dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+cand); err == nil {
+			continue
+		}
+		if slices.Contains(refNames(remote), cand) {
+			continue
+		}
+		return cand, nil
+	}
+	return "", fmt.Errorf("no free branch name from %s; delete an old zero/config branch", name)
+}
+
+// refNames is the branch names of ls-remote --heads output.
+func refNames(out string) []string {
+	var names []string
+	for _, line := range strings.Split(out, "\n") {
+		if _, ref, ok := strings.Cut(line, "\t"); ok {
+			names = append(names, strings.TrimPrefix(ref, "refs/heads/"))
+		}
+	}
+	return names
 }
 
 func (c Change) apply() error {
