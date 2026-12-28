@@ -111,6 +111,7 @@ type gateSession struct {
 	repos                 []string // /<group/project>.git of every workspace repo
 	ciRun                 bool     // capability ci.run: pipelines start on push
 	fetch                 bool     // the gate holds the forge token: it serves fetch too (ADR 0070)
+	mrCreate              bool     // capability gitlab.mr.create: a push may ask for a merge request (#189)
 }
 
 // gateLookup finds the sandbox owning key by scanning the state dirs, so a
@@ -140,7 +141,7 @@ func gateLookup(key string) *gateSession {
 		}
 		caps := strings.Fields(read("caps"))
 		return &gateSession{filepath.Base(dir), dir, "https://" + f.Host(), repos,
-			slices.Contains(caps, core.CapCIRun), false}
+			slices.Contains(caps, core.CapCIRun), false, slices.Contains(caps, core.CapMRCreate)}
 	}
 	return nil
 }
@@ -302,7 +303,7 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil && hasOpts {
 			if opts, err = gate.ReadOptions(br); err == nil {
-				err = gate.CheckOptions(opts)
+				err = gate.CheckOptions(opts, gs.mrCreate)
 			}
 		}
 		sent.touch = func() { rc.SetReadDeadline(time.Now().Add(pushIdle)) }
@@ -350,9 +351,15 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// the merge request options are not forwarded: the gate opens the
+		// merge request itself, after the forge has taken the push (#189)
+		mr := gate.ParseMR(opts)
 		cmds := gate.WriteCommands(ups, caps, skip)
 		if hasOpts {
-			cmds += gate.WriteOptions(opts)
+			cmds += gate.WriteOptions(nil)
+		}
+		if mr.Create {
+			proxy.ModifyResponse = gateMR(proxy.ModifyResponse, gs, caps, repo, ups[0].Ref, mr)
 		}
 		for _, u := range ups {
 			gateRecord(gs, u, "allow", note)
@@ -442,6 +449,30 @@ func (gs *gateSession) dropRef(r *http.Request, repo, sha, ref string) {
 	cmds := gate.WriteCommands([]gate.Update{{Old: sha, New: gate.ZeroSHA, Ref: ref}}, "report-status delete-refs", false)
 	if err := gs.push(r.WithContext(ctx), repo, ref, strings.NewReader(cmds)); err != nil {
 		gateRecord(gs, gate.Update{Old: sha, New: gate.ZeroSHA, Ref: ref}, "error", "temporary branch not deleted (or never created): "+err.Error())
+	}
+}
+
+// gateMR opens the merge request of a push the forge took (#189): when the
+// forge answers 200, the gate opens the merge request and tells the client its
+// URL, or why it could not. The push itself stands either way.
+func gateMR(prev func(*http.Response) error, gs *gateSession, caps, repo, ref string, mr gate.MROptions) func(*http.Response) error {
+	return func(resp *http.Response) error {
+		if prev != nil {
+			if err := prev(resp); err != nil {
+				return err
+			}
+		}
+		if resp.StatusCode != http.StatusOK {
+			return nil
+		}
+		msg := "zero: merge request opened: "
+		if web, err := gs.openMR(repo, ref, mr); err != nil {
+			msg = "zero: merge request not opened: " + err.Error()
+			gateRecord(gs, gate.Update{Ref: ref}, "error", msg)
+		} else {
+			msg += web
+		}
+		return gateNote(caps, msg)(resp)
 	}
 }
 

@@ -6,21 +6,21 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
+	"os"
 	"strings"
 	"time"
 
-	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/gate"
 )
 
 // SkipCITag is the title prefix that tells GitLab not to start the pipeline of
 // a merge request (verified on gitlab.com: the title skipped the pipeline, the
-// description did not). zero adds it when the workspace has no ci.run (#189).
+// description did not). The gate adds it when the workspace has no ci.run (#189).
 const SkipCITag = "[skip ci] "
 
-// MRTitle is the title zero opens a merge request with. Without ci.run the
-// merge request's pipeline must not start, so the title carries SkipCITag
-// (#189). A title that already has it is not changed twice.
+// MRTitle is the title of a merge request the gate opens. Without ci.run the
+// merge request's pipeline must not start, so the title carries SkipCITag.
+// A title that already has it is not changed twice.
 func MRTitle(title string, ciRun bool) string {
 	if ciRun || strings.HasPrefix(title, SkipCITag) {
 		return title
@@ -28,54 +28,40 @@ func MRTitle(title string, ciRun bool) string {
 	return SkipCITag + title
 }
 
-// MR opens a merge request from the workspace's session branch and prints its
-// URL. Only the host runs it: the token that creates the merge request is
-// minted for this call, never given to the agent, and revoked after (#189).
-func (s *Sandbox) MR(out io.Writer, title, target string) error {
-	if !slices.Contains(s.Caps, core.CapMRCreate) {
-		return fmt.Errorf("the workspace has no %s: add it to policy.capabilities to open merge requests", core.CapMRCreate)
-	}
-	if !s.exists() {
-		return s.errNoSandbox()
-	}
-	f, paths, err := s.dirForge()
-	if err != nil {
-		return err
-	}
+// openMR opens the merge request the agent asked for with push options
+// (#189), from the branch just pushed to the project of repo. The gate holds
+// no token that creates merge requests: a token with create_merge_request is
+// minted for this one call and revoked after it. It returns the merge
+// request's web URL.
+func (gs *gateSession) openMR(repo, ref string, m gate.MROptions) (string, error) {
+	f := forgeOf(gs.state)
 	if f == nil {
-		return fmt.Errorf("no directory of the workspace is on a forge: zero mr needs a GitLab project")
+		return "", fmt.Errorf("no forge")
 	}
-	if len(s.Directories) == 0 || paths[s.Directories[0]] == "" {
-		return fmt.Errorf("the first directory of the workspace is not a forge project: zero mr opens merge requests of the first one")
+	project := strings.TrimSuffix(strings.TrimPrefix(repo, "/"), ".git")
+	source := strings.TrimPrefix(ref, "refs/heads/")
+	title, target := m.Title, m.Target
+	if title == "" {
+		title = source
 	}
-	project := paths[s.Directories[0]]
-	if err := f.LoggedIn(); err != nil {
-		return err
+	if target == "" {
+		target = "main"
 	}
-	// the agent's permissions never include merge request creation: the host
-	// token adds it for this one call (#189)
-	var caps []string
-	for _, c := range s.Caps {
-		if c != core.CapMRCreate {
-			caps = append(caps, c)
-		}
-	}
-	perms, err := f.Permissions(caps, s.tokenTools())
+	// read_project and the merge request permission only: no push, no read of
+	// the agent's other capabilities
+	perms, err := f.Permissions(nil, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	perms = append(perms, "create_merge_request")
-	tok, id, name, err := s.mint(f, s.orderedPaths(paths), perms)
+	s := &Sandbox{Name: gs.name, State: gs.state}
+	tok, id, name, err := s.mint(f, []string{project}, perms)
 	if err != nil {
-		return fmt.Errorf("%s: %w", f.Name(), err)
+		return "", fmt.Errorf("%s: %w", f.Name(), err)
 	}
 	defer f.Revoke(id, name)
-	web, err := createMR("https://"+f.Host()+"/api/v4", tok, project, "zero/"+strings.TrimPrefix(s.Name, "zero-"), target, MRTitle(title, slices.Contains(s.Caps, core.CapCIRun)))
-	if err != nil {
-		return err
-	}
-	fmt.Fprintln(out, web)
-	return nil
+	defer os.Remove(s.path("forge.minting"))
+	return createMR("https://"+f.Host()+"/api/v4", tok, project, source, target, MRTitle(title, gs.ciRun))
 }
 
 // createMR posts a merge request and returns its web URL.

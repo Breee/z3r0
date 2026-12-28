@@ -35,7 +35,7 @@ var CapText = map[string]string{
 	"gitlab.mr.read":       "read merge requests and their comments",
 	"gitlab.pipeline.read": "read pipelines and job logs",
 	core.CapCIRun:          "pipelines run on the agent's pushes (off: skipped, you start them)",
-	core.CapMRCreate:       "zero mr may open merge requests of this workspace (with ci.run off, their title gets [skip ci])",
+	core.CapMRCreate:       "a push may open a merge request of this workspace (with ci.run off, its title gets [skip ci])",
 }
 
 const (
