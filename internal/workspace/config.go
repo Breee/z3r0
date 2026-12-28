@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -74,6 +75,9 @@ type Config struct {
 	// IDs maps each workspace name to its fixed ID (ADR 0077); zero keeps
 	// it in its state, not in this file.
 	IDs map[string]string `yaml:"-"`
+	// local names the workspaces that live in the machine-local file (see
+	// LocalPath). They are auto-created by zero, never in the team config.
+	local map[string]bool
 }
 
 var NameRe = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
@@ -84,6 +88,106 @@ func Path() string {
 		dir = filepath.Join(os.Getenv("HOME"), ".config")
 	}
 	return filepath.Join(dir, "zero", "config.yaml")
+}
+
+// LocalPath is the machine-local file that holds the workspaces zero creates
+// by itself (an auto-created or adopted workspace). It is machine state, so it
+// lives in the state dir, outside the team config repo (ADR 0089, point 5).
+// It is not workspaces.yaml: that file is the ID map (ADR 0077).
+func LocalPath() string {
+	return filepath.Join(core.StateRoot(), "local.yaml")
+}
+
+// loadLocal reads the machine-local workspaces. A name also defined in the
+// team config is a hard error naming both paths.
+func (c *Config) loadLocal() error {
+	b, err := os.ReadFile(LocalPath())
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var doc struct {
+		Workspaces map[string]*Workspace `yaml:"workspaces"`
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	if err := dec.Decode(&doc); err != nil && err.Error() != "EOF" {
+		return fmt.Errorf("%s: %w", LocalPath(), err)
+	}
+	for name, w := range doc.Workspaces {
+		if err := ValidName(name); err != nil {
+			return fmt.Errorf("%s: %w", LocalPath(), err)
+		}
+		if w == nil || len(w.Directories) == 0 {
+			return fmt.Errorf("%s: workspace %q needs at least one directory", LocalPath(), name)
+		}
+		if _, dup := c.Workspaces[name]; dup {
+			return fmt.Errorf("workspace %s is defined in %s and in %s; keep one", name, LocalPath(), Path())
+		}
+		if c.local == nil {
+			c.local = map[string]bool{}
+		}
+		c.Workspaces[name] = w
+		c.local[name] = true
+	}
+	return nil
+}
+
+// IsLocal reports whether workspace name lives in the machine-local file.
+func (c *Config) IsLocal(name string) bool { return c.local[name] }
+
+// AddLocal adds a workspace zero created itself; it is saved to LocalPath.
+func (c *Config) AddLocal(name string, w *Workspace) {
+	if c.local == nil {
+		c.local = map[string]bool{}
+	}
+	c.Workspaces[name] = w
+	c.local[name] = true
+}
+
+// RenameLocal moves a machine-local workspace from old to new.
+func (c *Config) RenameLocal(old, new string) {
+	if c.local[old] {
+		delete(c.local, old)
+		c.local[new] = true
+	}
+}
+
+// saveLocal writes the machine-local workspaces. The file is removed when none
+// is left; it is only written when its content changed.
+func (c *Config) saveLocal() error {
+	out := map[string]*Workspace{}
+	for name := range c.local {
+		if w := c.Workspaces[name]; w != nil {
+			out[name] = w
+		}
+	}
+	p := LocalPath()
+	if len(out) == 0 {
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	b, err := yaml.Marshal(struct {
+		Workspaces map[string]*Workspace `yaml:"workspaces"`
+	}{out})
+	if err != nil {
+		return err
+	}
+	if old, err := os.ReadFile(p); err == nil && bytes.Equal(old, b) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
 }
 
 func Load() (*Config, error) {
@@ -106,6 +210,9 @@ func Load() (*Config, error) {
 		c.Workspaces = map[string]*Workspace{}
 	}
 	if err := c.loadDropins(); err != nil {
+		return nil, err
+	}
+	if err := c.loadLocal(); err != nil {
 		return nil, err
 	}
 	if err := c.CheckModels(); err != nil {
@@ -192,25 +299,60 @@ func (c *Config) loadDropins() error {
 	return nil
 }
 
+// Save writes the team config (config.yaml) and the machine-local workspaces
+// (LocalPath). config.yaml is rewritten only when its data changes, so a save
+// that changes only machine-local state leaves the team repo's tree clean
+// (ADR 0089, point 5).
 func (c *Config) Save() error {
 	b, err := c.encode()
 	if err != nil {
 		return err
 	}
 	p := Path()
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return err
+	old, rerr := os.ReadFile(p)
+	if rerr != nil && !os.IsNotExist(rerr) {
+		return rerr
 	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
+	if !sameContent(old, b) && !(rerr != nil && emptyTeam(b)) {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			return err
+		}
+		tmp := p + ".tmp"
+		if err := os.WriteFile(tmp, b, 0o600); err != nil {
+			return err
+		}
+		if err := os.Rename(tmp, p); err != nil {
+			return err
+		}
 	}
-	return os.Rename(tmp, p)
+	return c.saveLocal()
+}
+
+// sameContent reports whether two YAML documents hold the same data. The
+// encoder may re-indent a file the user wrote; a save that changes no data
+// must not rewrite the team config, or the tree goes dirty (ADR 0089).
+func sameContent(a, b []byte) bool {
+	var x, y any
+	if yaml.Unmarshal(a, &x) != nil || yaml.Unmarshal(b, &y) != nil {
+		return bytes.Equal(a, b)
+	}
+	return reflect.DeepEqual(x, y)
+}
+
+// emptyTeam reports whether a config.yaml that does not exist yet would hold
+// nothing: the encoded doc has no keys at all. Then zero writes no file.
+func emptyTeam(b []byte) bool {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(b, &doc); err != nil || len(doc.Content) == 0 {
+		return true
+	}
+	return len(doc.Content[0].Content) == 0
 }
 
 // encode writes the config over the existing file as a node tree: zero sets
 // the keys it owns and leaves every other comment and key where it is
-// (ADR 0074). Workspaces that live in workspaces.d/ are not written here.
+// (ADR 0074). Workspaces that live in workspaces.d/ or in LocalPath are not
+// written here.
 func (c *Config) encode() ([]byte, error) {
 	var doc yaml.Node
 	if old, err := os.ReadFile(Path()); err == nil && len(bytes.TrimSpace(old)) > 0 {
@@ -226,7 +368,7 @@ func (c *Config) encode() ([]byte, error) {
 	fresh := &Config{Parts: c.Parts, Providers: c.Providers, ProviderKeys: c.ProviderKeys, Endpoints: c.Endpoints}
 	ws := map[string]*Workspace{}
 	for name, w := range c.Workspaces {
-		if _, file := dropinOf(name); !file {
+		if _, file := dropinOf(name); !file && !c.local[name] {
 			ws[name] = w
 		}
 	}
@@ -236,12 +378,28 @@ func (c *Config) encode() ([]byte, error) {
 		if err := val.Encode(v); err != nil {
 			return nil, err
 		}
+		// an empty key zero does not own yet is not added: it would dirty the
+		// team config on a save that changed only machine-local state.
+		if mappingValue(root, key) == nil && isEmptyNode(&val) {
+			continue
+		}
 		setKey(root, key, &val)
 	}
 	if err := mergeWorkspaces(root, ws); err != nil {
 		return nil, err
 	}
 	return yaml.Marshal(&doc)
+}
+
+// isEmptyNode reports whether an encoded value is empty: {}, [] or null.
+func isEmptyNode(n *yaml.Node) bool {
+	switch n.Kind {
+	case yaml.MappingNode, yaml.SequenceNode:
+		return len(n.Content) == 0
+	case yaml.ScalarNode:
+		return n.Tag == "!!null"
+	}
+	return false
 }
 
 // FileOf is the file that holds workspace name: its workspaces.d file when it
@@ -282,6 +440,9 @@ func mergeWorkspaces(root *yaml.Node, ws map[string]*Workspace) error {
 		if root.Content[i].Value == "workspaces" {
 			wsNode = root.Content[i+1]
 		}
+	}
+	if wsNode == nil && len(ws) == 0 {
+		return nil
 	}
 	if wsNode == nil || wsNode.Kind != yaml.MappingNode {
 		var val yaml.Node
