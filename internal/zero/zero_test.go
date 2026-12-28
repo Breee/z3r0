@@ -1323,7 +1323,7 @@ func TestModelProxyParts(t *testing.T) {
 	if ms, err := litellm.Models([]byte(`{"data":[]}`)); err != nil || len(ms) != 0 {
 		t.Errorf("empty list: %v %v", ms, err)
 	}
-	for _, want := range []string{`"litellm"`, `"baseURL": "http://host.openshell.internal:18096/v1"`, `"apiKey": "{env:LITELLM_API_KEY}"`, `"cacheFormat": "anthropic"`, `"context": 400000`, `"output": 128000`} {
+	for _, want := range []string{`"llm"`, `"baseURL": "http://host.openshell.internal:18096/v1"`, `"apiKey": "{env:LITELLM_API_KEY}"`, `"cacheFormat": "anthropic"`, `"context": 400000`, `"output": 128000`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("opencode config lacks %s", want)
 		}
@@ -1522,7 +1522,7 @@ func TestDefaultModel(t *testing.T) {
 		t.Error("default model without models accepted")
 	}
 	ms := []core.Model{{ID: "github_copilot/a"}}
-	if got := guidanceConfig(nil, nil, ms, "github_copilot/a", false); !strings.Contains(got, `"model": "litellm/github_copilot/a"`) {
+	if got := guidanceConfig(nil, nil, ms, "github_copilot/a", false); !strings.Contains(got, `"model": "llm/github_copilot/a"`) {
 		t.Errorf("default model not written:\n%s", got)
 	}
 	if got := guidanceConfig(nil, nil, ms, "", false); strings.Contains(got, `"model":`) {
