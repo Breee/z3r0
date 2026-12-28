@@ -393,11 +393,15 @@ func (s *Sandbox) create() error {
 	if !isVM(s.gw) && core.FileExists(s.stage()) {
 		mount = s.stage()
 	}
+	baseRef, err := s.baseImage()
+	if err != nil {
+		return err
+	}
 	done := step("creating the sandbox (the first time downloads its base system)")
-	err = s.rt().Create(s.Name, image(s.Image), policy, creds, env, mount, inputMount)
+	err = s.rt().Create(s.Name, baseRef, policy, creds, env, mount, inputMount)
 	done(err)
 	if err != nil {
-		return fmt.Errorf("create sandbox (base system %s): %w; check: zero doctor", image(s.Image), err)
+		return fmt.Errorf("create sandbox (base system %s): %w; check: zero doctor", baseRef, err)
 	}
 	if mount != "" {
 		if err := s.write("input.mount", mount, 0o600); err != nil {
