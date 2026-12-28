@@ -618,3 +618,28 @@ func (g Forge) Guardrails(path string) ([]string, error) {
 	}
 	return missing, nil
 }
+
+// OpenMR opens a merge request from branch into main of the project in dir,
+// a git checkout whose origin is on this host, and returns its URL. The
+// branch must already be pushed. zero never merges it (ADR 0089).
+func (g Forge) OpenMR(dir, branch, title, body string) (string, error) {
+	cmd := exec.Command("glab", "mr", "create", "--hostname", g.HostName,
+		"--source-branch", branch, "--target-branch", "main",
+		"--title", title, "--description", body, "--push=false", "--yes", "--remove-source-branch=false")
+	cmd.Dir = dir
+	var out, errBuf strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &errBuf
+	if err := cmd.Run(); err != nil {
+		detail := strings.TrimSpace(errBuf.String())
+		if detail == "" {
+			detail = err.Error()
+		}
+		return "", fmt.Errorf("glab mr create: %s", detail)
+	}
+	for _, f := range strings.Fields(out.String()) {
+		if strings.HasPrefix(f, "https://") && strings.Contains(f, "/-/merge_requests/") {
+			return f, nil
+		}
+	}
+	return "", fmt.Errorf("glab mr create did not print a merge request URL: %s", strings.TrimSpace(out.String()))
+}

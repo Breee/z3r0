@@ -244,6 +244,15 @@ func (c *Config) encode() ([]byte, error) {
 	return yaml.Marshal(&doc)
 }
 
+// FileOf is the file that holds workspace name: its workspaces.d file when it
+// has one, else the config file (ADR 0074). dropin reports which.
+func FileOf(name string) (file string, dropin bool) {
+	if f, dropin := dropinOf(name); dropin {
+		return f, true
+	}
+	return Path(), false
+}
+
 // dropinOf reports whether a workspace is in its own file (ADR 0074).
 func dropinOf(name string) (string, bool) {
 	_, err := os.Stat(filepath.Join(DropinDir(), name+".yaml"))
