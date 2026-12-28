@@ -1258,8 +1258,8 @@ func TestModelRoutes(t *testing.T) {
 func TestCopilotProxyScript(t *testing.T) {
 	got := copilot.ProxyScript("/tmp/zero/a", "http://"+gateHost+":18096"+"/v1", litellm.KeyEnv, []string{"--model", "github_copilot/x", "-p", "it's"})
 	for _, w := range []string{
-		`cd '/tmp/zero/a' && [ -n "$LITELLM_API_KEY" ] || `,
-		"COPILOT_OFFLINE=true COPILOT_PROVIDER_BASE_URL=http://host.openshell.internal:18096/v1 COPILOT_PROVIDER_API_KEY=\"$LITELLM_API_KEY\" exec /usr/local/bin/copilot --no-auto-update '--model' 'github_copilot/x' '-p' 'it'\\''s'",
+		`cd '/tmp/zero/a' && [ -n "$LLM_API_KEY" ] || `,
+		"COPILOT_OFFLINE=true COPILOT_PROVIDER_BASE_URL=http://host.openshell.internal:18096/v1 COPILOT_PROVIDER_API_KEY=\"$LLM_API_KEY\" exec /usr/local/bin/copilot --no-auto-update '--model' 'github_copilot/x' '-p' 'it'\\''s'",
 	} {
 		if !strings.Contains(got, w) {
 			t.Errorf("script lacks %q:\n%s", w, got)
@@ -1323,7 +1323,7 @@ func TestModelProxyParts(t *testing.T) {
 	if ms, err := litellm.Models([]byte(`{"data":[]}`)); err != nil || len(ms) != 0 {
 		t.Errorf("empty list: %v %v", ms, err)
 	}
-	for _, want := range []string{`"litellm"`, `"baseURL": "http://host.openshell.internal:18096/v1"`, `"apiKey": "{env:LITELLM_API_KEY}"`, `"cacheFormat": "anthropic"`, `"context": 400000`, `"output": 128000`} {
+	for _, want := range []string{`"llm"`, `"baseURL": "http://host.openshell.internal:18096/v1"`, `"apiKey": "{env:LLM_API_KEY}"`, `"cacheFormat": "anthropic"`, `"context": 400000`, `"output": 128000`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("opencode config lacks %s", want)
 		}
@@ -1338,7 +1338,7 @@ func TestModelProxyParts(t *testing.T) {
 
 func TestClaudeScript(t *testing.T) {
 	got := claude.Script("/tmp/zero/a b", "http://"+gateHost+":18096", litellm.KeyEnv, []string{"--model", "github_copilot/x", "-p", "it's"})
-	for _, want := range []string{"cd '/tmp/zero/a b' &&", `[ -n "$LITELLM_API_KEY" ]`, "ANTHROPIC_BASE_URL=http://host.openshell.internal:18096 ", `ANTHROPIC_AUTH_TOKEN="$LITELLM_API_KEY"`, "DISABLE_AUTOUPDATER=1", "exec " + claude.Bin + " '--model' 'github_copilot/x' '-p' 'it'\\''s'"} {
+	for _, want := range []string{"cd '/tmp/zero/a b' &&", `[ -n "$LLM_API_KEY" ]`, "ANTHROPIC_BASE_URL=http://host.openshell.internal:18096 ", `ANTHROPIC_AUTH_TOKEN="$LLM_API_KEY"`, "DISABLE_AUTOUPDATER=1", "exec " + claude.Bin + " '--model' 'github_copilot/x' '-p' 'it'\\''s'"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("script %q lacks %q", got, want)
 		}
@@ -1422,7 +1422,7 @@ func TestUI(t *testing.T) {
 	want("old code", get("GET", uiAddr(), "/ui/enter?code=abc", nil), 401)
 	os.WriteFile(code, []byte("abc"), 0o600)
 	want("probe of the link", get("HEAD", uiAddr(), "/ui/enter?code=abc", nil), 405)
-	want("model proxy page, no session", get("GET", uiAddr(), "/litellm/ui/", nil), 401)
+	want("model proxy page, no session", get("GET", uiAddr(), "/llm/ui/", nil), 401)
 	w := get("GET", uiAddr(), "/ui/enter?code=abc", nil)
 	want("code", w, 303)
 	c := w.Result().Cookies()
@@ -1432,7 +1432,7 @@ func TestUI(t *testing.T) {
 	want("code twice", get("GET", uiAddr(), "/ui/enter?code=abc", nil), 401)
 	ck := map[string]string{"Cookie": uiCookie + "=" + c[0].Value}
 	want("unknown path", get("GET", uiAddr(), "/api/nope", ck), 404)
-	want("model proxy page, no model proxy", get("GET", uiAddr(), "/litellm/ui/", ck), 404)
+	want("model proxy page, no model proxy", get("GET", uiAddr(), "/llm/ui/", ck), 404)
 	uiMu.Lock()
 	uiSessions["gone"] = time.Now().Add(-time.Minute)
 	uiMu.Unlock()
@@ -1477,7 +1477,7 @@ func TestUI(t *testing.T) {
 func TestHostLoginNeeded(t *testing.T) {
 	proxy := &workspace.Workspace{Directories: []string{"/a"}, Models: []string{"github_copilot/*"}}
 	plain := &workspace.Workspace{Directories: []string{"/b"}}
-	on := workspace.Parts{Models: workspace.PartLiteLLM}
+	on := workspace.Parts{Models: workspace.PartLLM}
 	for _, tc := range []struct {
 		name string
 		c    *workspace.Config
@@ -1508,7 +1508,7 @@ func TestDefaultModel(t *testing.T) {
 	if core.ModelListed("github_copilot/b", []string{"github_copilot/a"}) {
 		t.Error("a model outside a list without wildcard counts")
 	}
-	c := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLiteLLM}, Providers: []string{"github_copilot"},
+	c := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLLM}, Providers: []string{"github_copilot"},
 		Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: []string{"github_copilot/a"}, Model: "github_copilot/b"}}}
 	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "is not one of its models") {
 		t.Errorf("default model outside the list: %v", err)
@@ -1522,7 +1522,7 @@ func TestDefaultModel(t *testing.T) {
 		t.Error("default model without models accepted")
 	}
 	ms := []core.Model{{ID: "github_copilot/a"}}
-	if got := guidanceConfig(nil, nil, ms, "github_copilot/a", false); !strings.Contains(got, `"model": "litellm/github_copilot/a"`) {
+	if got := guidanceConfig(nil, nil, ms, "github_copilot/a", false); !strings.Contains(got, `"model": "llm/github_copilot/a"`) {
 		t.Errorf("default model not written:\n%s", got)
 	}
 	if got := guidanceConfig(nil, nil, ms, "", false); strings.Contains(got, `"model":`) {
@@ -1586,7 +1586,7 @@ func TestMCPProxy(t *testing.T) {
 
 	ms := []core.Model{{ID: "github_copilot/a"}}
 	g := guidanceConfig(nil, nil, ms, "", true)
-	for _, want := range []string{`"mcp"`, `"gitlab"`, "/mcp", "Bearer {env:LITELLM_API_KEY}"} {
+	for _, want := range []string{`"mcp"`, `"gitlab"`, "/mcp", "Bearer {env:LLM_API_KEY}"} {
 		if !strings.Contains(g, want) {
 			t.Errorf("opencode config lacks %q:\n%s", want, g)
 		}
@@ -1644,7 +1644,7 @@ func TestMCPProxy(t *testing.T) {
 }
 
 func TestProviderKeys(t *testing.T) {
-	c := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLiteLLM}, Providers: []string{"openrouter"},
+	c := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLLM}, Providers: []string{"openrouter"},
 		Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: []string{"openrouter/*"}}}}
 	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "provider_keys.openrouter") {
 		t.Errorf("key provider without a command: %v", err)

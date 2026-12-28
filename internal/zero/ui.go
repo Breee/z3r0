@@ -271,7 +271,7 @@ func uiAllowed(r *http.Request) (int, string) {
 // uiProxyPath is where the model proxy's own page sits on the UI port. It is
 // LiteLLM's page with LiteLLM's login, so it is the one place that can change
 // something; zero's own pages and API only read.
-const uiProxyPath = "/litellm"
+const uiProxyPath = "/llm"
 
 var uiProxy = httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: litellm.Host()})
 

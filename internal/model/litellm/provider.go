@@ -33,7 +33,7 @@ type Proxy struct {
 
 var _ core.ModelProvider = Proxy{}
 
-func (Proxy) Name() string { return "litellm" }
+func (Proxy) Name() string { return "llm" }
 
 func (p Proxy) Check() []core.Check {
 	cs := []core.Check{

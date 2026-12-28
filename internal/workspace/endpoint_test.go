@@ -9,7 +9,7 @@ import (
 
 func TestCheckModelsEndpoints(t *testing.T) {
 	ok := func() *Config {
-		return &Config{Parts: Parts{Models: PartLiteLLM},
+		return &Config{Parts: Parts{Models: PartLLM},
 			Endpoints:    []core.Endpoint{{Name: "mine", BaseURL: "https://llm.example.org"}},
 			ProviderKeys: map[string]string{"mine": "pass show mine"},
 			Workspaces:   map[string]*Workspace{"w": {Models: []string{"mine/*"}, Model: "mine/a"}}}

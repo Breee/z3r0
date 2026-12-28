@@ -48,3 +48,7 @@ can be turned off. It is free for up to 5 users.
 - More than 5 users needs LiteLLM Enterprise or another way.
 - Not shown yet: the provider inside zero-cp, the sign-in behind the zero
   UI's `/litellm/` path, the installed proxy.
+
+## Note (#190, 2026-12-28)
+
+The model proxy path `/litellm/` is now `/llm/` (the name of the model entry, `parts.models: llm`), and the key env var is `LLM_API_KEY`. The decision above is unchanged; the old names in this record are history.

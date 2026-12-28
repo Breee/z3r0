@@ -4,7 +4,7 @@ In `~/.config/zero/config.yaml`:
 
 ```yaml
 parts:
-  models: litellm
+  models: llm
 workspaces:
   app:
     models: [github_copilot/*]

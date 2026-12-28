@@ -65,7 +65,7 @@ func GrantType(tokenEndpoint, audience string, binaries []string) core.Credentia
 const (
 	Port    = 18096
 	Rule    = "models"
-	KeyEnv  = "LITELLM_API_KEY"
+	KeyEnv  = "LLM_API_KEY"
 	User    = "default_user_id" // the proxy's admin, who connects the providers
 	Project = "zero-parts"
 )
@@ -79,7 +79,7 @@ func Host() string { return fmt.Sprintf("127.0.0.1:%d", Port) }
 
 // OpencodeID is the opencode provider id of the proxy; models are written as
 // OpencodeID + "/" + model.
-const OpencodeID = "litellm"
+const OpencodeID = "llm"
 
 // BaseURL is the proxy's address as seen from the sandbox through host (the
 // gate host for the tool endpoint, the sandbox host for model clients).
@@ -425,7 +425,7 @@ func OpencodeProvider(ms []core.Model) map[string]any {
 		models[pm.ID] = m
 	}
 	return map[string]any{
-		"name":    "LiteLLM",
+		"name":    "LLM",
 		"env":     []string{KeyEnv},
 		"package": "@opencode/ai/providers/openai-compatible",
 		"settings": map[string]any{
