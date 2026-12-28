@@ -14,7 +14,7 @@ command shown is the proposed exact form.
 1. `git clone <team-config-url> ~/.config/zero` once, then `zero ls`.
 2. `zero workspace new NAME DIR...` to add a workspace (real), which commits and opens an MR (PLANNED behaviour).
 3. `zero -w NAME up` to run a workspace (real).
-4. `zero config pull` to take reviewed changes (PLANNED); on conflict, `zero config resolve` (PLANNED).
+4. `zero config pull` to take reviewed changes (PLANNED); on conflict, resolve with git rebase (`git -C ~/.config/zero rebase --continue` or `--abort`; zero prints these PLANNED).
 5. `zero -w NAME status` to inspect a workspace (real). Backups are ignored by git automatically (PLANNED ignore rule).
 
 ## 1. First time a new member joins (PLANNED clone flow, real `zero ls`)
@@ -48,16 +48,20 @@ $ zero config pull
 PLANNED: fast-forwarded ~/.config/zero to e7f8a9b (1 change)
 ```
 
-## 4. A conflicting pull (PLANNED)
+## 4. A conflicting pull: refused, resolved with rebase (PLANNED)
+
+zero never auto-resolves and never force-pushes.
 
 ```
 $ zero config pull
-PLANNED: refused: ~/.config/zero has local commits that conflict with origin/main
-PLANNED: conflicting file: config.yaml
-PLANNED: resolve with: zero config resolve
+PLANNED: refused: local commit conflicts with origin/main in config.yaml
+PLANNED: rebase in progress; to resolve:
+PLANNED:   git -C ~/.config/zero status
+PLANNED:   edit config.yaml, then: git -C ~/.config/zero add config.yaml
+PLANNED:   git -C ~/.config/zero rebase --continue
+PLANNED:   or abandon with: git -C ~/.config/zero rebase --abort
 ```
-The single command the user runs is `zero config resolve` (PLANNED). It resets the
-conflicting change onto a fresh branch and reopens an MR.
+The user runs the git commands above (`status`, edit, `add`, `rebase --continue`, or `rebase --abort`). The `git` commands are real git; the zero refusal and its printed steps are PLANNED.
 
 ## 5. Backups excluded: `git status` (real git, ignore rule PLANNED)
 
