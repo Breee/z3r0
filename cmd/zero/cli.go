@@ -383,6 +383,11 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 			return err
 		}
 	}
+	if cmd == "up" {
+		if err := zero.SyncTeamConfig(os.Stderr); err != nil {
+			return err
+		}
+	}
 	z, err := zero.Open(workspaceName, create)
 	if err != nil {
 		return err

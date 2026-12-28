@@ -105,6 +105,37 @@ func Run(c Change) (string, error) {
 	return url, nil
 }
 
+// Sync pulls the team config before zero up starts a workspace, so the
+// workspace runs under the team's latest policy (ADR 0089, point 6). It is
+// not a change: an offline pull or a dirty tree is a warning, and zero goes on
+// with the local config. A rebase in progress or a conflicting pull refuses,
+// as for a change. A config dir that is not a git repo, or has no origin, is
+// local-only and is left alone.
+func Sync(dir string) (warning string, err error) {
+	if repoOK(dir) != nil {
+		return "", nil
+	}
+	if rebaseInProgress(dir) {
+		return "", rebaseRefusal(dir)
+	}
+	if _, err := git(dir, "remote", "get-url", "origin"); err != nil {
+		return "", nil
+	}
+	if err := onMain(dir); err != nil {
+		return "not pulled: " + err.Error(), nil
+	}
+	if st, err := git(dir, "status", "--porcelain"); err != nil || st != "" {
+		return "not pulled: " + dir + " has local changes; zero uses the local config", nil
+	}
+	if _, err := git(dir, "pull", "--rebase", "origin", Main); err != nil {
+		if rebaseInProgress(dir) {
+			return "", rebaseRefusal(dir)
+		}
+		return "could not pull " + dir + ", zero uses the local config: " + err.Error(), nil
+	}
+	return "", nil
+}
+
 // freeBranch returns name, or name-2, name-3, ... when that name is taken
 // locally or on origin. zero never reuses a branch: an earlier change's branch
 // may hold its own pending merge request.

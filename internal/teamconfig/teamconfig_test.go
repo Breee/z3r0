@@ -282,3 +282,90 @@ func TestRefNames(t *testing.T) {
 		t.Fatalf("refNames = %v", got)
 	}
 }
+
+func TestSyncPullsLatestMain(t *testing.T) {
+	f := newFixture(t)
+	other := t.TempDir()
+	run(t, other, "git", "clone", "-q", f.origin, "o")
+	o := filepath.Join(other, "o")
+	run(t, o, "git", "config", "user.email", "t@example.com")
+	run(t, o, "git", "config", "user.name", "t")
+	must(t, os.WriteFile(filepath.Join(o, "config.yaml"), []byte("workspaces:\n  dev:\n    directories: [/tmp/new]\n"), 0o600))
+	run(t, o, "git", "commit", "-qam", "remote edit")
+	run(t, o, "git", "push", "-q", "origin", Main)
+
+	warn, err := Sync(f.dir)
+	must(t, err)
+	if warn != "" {
+		t.Fatalf("warning on a clean pull: %q", warn)
+	}
+	if got := run(t, f.dir, "git", "log", "-1", "--format=%s"); got != "remote edit" {
+		t.Fatalf("local main not pulled: %q", got)
+	}
+}
+
+func TestSyncOfflineWarnsAndContinues(t *testing.T) {
+	f := newFixture(t)
+	must(t, os.RemoveAll(f.origin))
+	before := run(t, f.dir, "git", "rev-parse", Main)
+	warn, err := Sync(f.dir)
+	if err != nil {
+		t.Fatalf("offline must not refuse: %v", err)
+	}
+	if !strings.Contains(warn, "could not pull") || !strings.Contains(warn, "local config") {
+		t.Fatalf("offline warning = %q", warn)
+	}
+	if run(t, f.dir, "git", "rev-parse", Main) != before {
+		t.Fatal("local config moved while offline")
+	}
+}
+
+func TestSyncDirtyTreeWarnsAndSkipsPull(t *testing.T) {
+	f := newFixture(t)
+	must(t, os.WriteFile(filepath.Join(f.dir, "scratch.txt"), []byte("x"), 0o600))
+	warn, err := Sync(f.dir)
+	if err != nil || !strings.Contains(warn, "local changes") {
+		t.Fatalf("dirty tree: warn=%q err=%v", warn, err)
+	}
+}
+
+func TestSyncRebaseInProgressRefuses(t *testing.T) {
+	f := newFixture(t)
+	gd := run(t, f.dir, "git", "rev-parse", "--absolute-git-dir")
+	must(t, os.MkdirAll(filepath.Join(gd, "rebase-apply"), 0o700))
+	_, err := Sync(f.dir)
+	if err == nil || !strings.Contains(err.Error(), "rebase --abort") {
+		t.Fatalf("rebase in progress must refuse with the commands: %v", err)
+	}
+}
+
+func TestSyncConflictRefuses(t *testing.T) {
+	f := newFixture(t)
+	other := t.TempDir()
+	run(t, other, "git", "clone", "-q", f.origin, "o")
+	o := filepath.Join(other, "o")
+	run(t, o, "git", "config", "user.email", "t@example.com")
+	run(t, o, "git", "config", "user.name", "t")
+	must(t, os.WriteFile(filepath.Join(o, "config.yaml"), []byte("workspaces:\n  dev:\n    directories: [/tmp/other]\n"), 0o600))
+	run(t, o, "git", "commit", "-qam", "remote edit")
+	run(t, o, "git", "push", "-q", "origin", Main)
+	must(t, os.WriteFile(filepath.Join(f.dir, "config.yaml"), []byte("workspaces:\n  dev:\n    directories: [/tmp/local]\n"), 0o600))
+	run(t, f.dir, "git", "commit", "-qam", "local edit")
+	_, err := Sync(f.dir)
+	if err == nil || !strings.Contains(err.Error(), "config not changed") {
+		t.Fatalf("conflict must refuse: %v", err)
+	}
+}
+
+func TestSyncLocalOnlyRepoIsLeftAlone(t *testing.T) {
+	dir := t.TempDir()
+	run(t, dir, "git", "init", "-q", "-b", Main, ".")
+	warn, err := Sync(dir)
+	if warn != "" || err != nil {
+		t.Fatalf("no origin: warn=%q err=%v", warn, err)
+	}
+	warn, err = Sync(t.TempDir())
+	if warn != "" || err != nil {
+		t.Fatalf("not a repo: warn=%q err=%v", warn, err)
+	}
+}

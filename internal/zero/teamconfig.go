@@ -69,6 +69,16 @@ func ConfigSet(out io.Writer, ws, key string, values []string) error {
 	return err
 }
 
+// SyncTeamConfig pulls the team config before zero up (ADR 0089, point 6).
+// A warning goes to out; a rebase in progress or a conflict is returned.
+func SyncTeamConfig(out io.Writer) error {
+	warn, err := teamconfig.Sync(teamconfig.Dir())
+	if warn != "" {
+		fmt.Fprintf(out, "zero: warning: %s\n", warn)
+	}
+	return err
+}
+
 // policyPath maps a config key to its path under policy:.
 func policyPath(key string) ([]string, error) {
 	switch key {
