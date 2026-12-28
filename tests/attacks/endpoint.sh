@@ -13,7 +13,7 @@ no() { echo "FAIL $1"; FAILS=$((FAILS+1)); }
 
 # Row 1: plain HTTP to a non-loopback host is refused by zero's config check.
 T=$(mktemp -d); mkdir -p "$T/zero"
-printf 'parts: {models: litellm}\nendpoints: [{name: mine, base_url: "http://10.0.0.5:4000"}]\nprovider_keys: {mine: "true"}\nworkspaces: {}\n' >"$T/zero/config.yaml"
+printf 'parts: {models: llm}\nendpoints: [{name: mine, base_url: "http://10.0.0.5:4000"}]\nprovider_keys: {mine: "true"}\nworkspaces: {}\n' >"$T/zero/config.yaml"
 O=$(XDG_CONFIG_HOME=$T bin/zero ls 2>&1); rm -rf "$T"
 case $O in *"plain http"*) ok "plain http endpoint refused by the config check";; *) no "plain http endpoint not refused: $O";; esac
 
@@ -42,6 +42,6 @@ c=$(sbx 'curl -s -o /dev/null -m 10 -w %{http_code} https://example.com/' | tail
 case $c in 000|403) ok "other host still blocked ($c)";; *) no "other host reachable ($c)";; esac
 
 # Control: the endpoint's models through zero's proxy with the sandbox's key.
-M=$(sbx 'curl -s -m 10 -H "Authorization: Bearer $LITELLM_API_KEY" http://host.openshell.internal:18096/v1/models')
+M=$(sbx 'curl -s -m 10 -H "Authorization: Bearer $LLM_API_KEY" http://host.openshell.internal:18096/v1/models')
 case $M in *"\"$EP/"*) ok "control: endpoint models listed through zero's proxy";; *) no "control: no $EP/ model through zero's proxy";; esac
 echo "$FAILS FAIL"; exit $FAILS

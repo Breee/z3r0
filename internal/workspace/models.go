@@ -11,13 +11,13 @@ import (
 // The model path (ADR 0049, #162): with parts.models set, a workspace's
 // agents reach models only through the model proxy.
 
-const PartLiteLLM = "litellm"
+const PartLLM = "llm"
 
 // CheckModels validates parts.models, providers and every workspace's model
 // list. A model is "provider/name" or "provider/*" of a listed provider.
 func (c *Config) CheckModels() error {
-	if m := c.Parts.Models; m != "" && m != PartLiteLLM {
-		return fmt.Errorf("parts.models: unknown value %q (%s, or leave it out)", m, PartLiteLLM)
+	if m := c.Parts.Models; m != "" && m != PartLLM {
+		return fmt.Errorf("parts.models: unknown value %q (%s, or leave it out)", m, PartLLM)
 	}
 	for _, p := range c.Providers {
 		if !slices.Contains(core.ModelProviders, p) {
@@ -51,17 +51,17 @@ func (c *Config) CheckModels() error {
 		}
 	}
 	if c.Parts.Models == "" && len(c.Providers)+len(c.Endpoints) > 0 {
-		return fmt.Errorf("providers needs parts.models: %s", PartLiteLLM)
+		return fmt.Errorf("providers needs parts.models: %s", PartLLM)
 	}
 	if c.Parts.Models != "" && len(c.Providers)+len(c.Endpoints) == 0 {
-		return fmt.Errorf("parts.models: %s needs providers (one of: %s)", PartLiteLLM, strings.Join(core.ModelProviders, ", "))
+		return fmt.Errorf("parts.models: %s needs providers (one of: %s)", PartLLM, strings.Join(core.ModelProviders, ", "))
 	}
 	for name, w := range c.Workspaces {
 		if w == nil {
 			continue
 		}
 		if len(w.Models) > 0 && c.Parts.Models == "" {
-			return fmt.Errorf("workspace %q: models needs parts.models: %s", name, PartLiteLLM)
+			return fmt.Errorf("workspace %q: models needs parts.models: %s", name, PartLLM)
 		}
 		seen := map[string]bool{}
 		for _, m := range w.Models {

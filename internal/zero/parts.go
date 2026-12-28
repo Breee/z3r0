@@ -107,7 +107,7 @@ func partGitLab(c *workspace.Config) (bool, string) {
 // modelsEnabled reports whether a workspace takes its models through zero's
 // AI model service. The same condition decides `zero doctor`'s model sign-in.
 func modelsEnabled(c *workspace.Config) bool {
-	if c == nil || c.Parts.Models != workspace.PartLiteLLM {
+	if c == nil || c.Parts.Models != workspace.PartLLM {
 		return false
 	}
 	for _, w := range c.Workspaces {

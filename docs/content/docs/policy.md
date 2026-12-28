@@ -169,7 +169,7 @@ By default the sandbox uses the Copilot login of the host's opencode. With the A
 ```yaml
 # ~/.config/zero/config.yaml
 parts:
-  models: litellm
+  models: llm
 providers: [github_copilot]
 workspaces:
   app:
