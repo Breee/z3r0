@@ -15,7 +15,7 @@ A tool in the sandbox needs a model. zero offers two setups. In both, the sandbo
 | The sandbox holds | a placeholder for the Copilot sign-in | a placeholder for its own service key |
 | Model hosts the sandbox reaches | `api.githubcopilot.com`, `opencode.ai`, `models.opencode.ai` | none. Only the service on your machine, and of it only the model list and the model calls (chat, responses, messages, token count, embeddings) |
 | `zero opencode`, `zero web` | yes | yes |
-| `zero run` | yes | yes, with `model:` in zero's config, or `model: litellm/github_copilot/...` in the repository's `opencode.json`. opencode's own default model is not reachable here |
+| `zero run` | yes | yes, with `model:` in zero's config, or `model: llm/github_copilot/...` in the repository's `opencode.json`. opencode's own default model is not reachable here |
 | Copilot inside `zero vscode` | yes | no: it has no login and no way out |
 | `zero copilot` | yes | yes, with `--model` or `model:` for the workspace |
 | `zero claude` | no | yes, with `--model` or `model:` for the workspace |
@@ -63,7 +63,7 @@ $ zero -w app claude --model github_copilot/claude-haiku-4.5 -p "what is 17 plus
 42
 ```
 
-In opencode the models appear as `litellm/github_copilot/...` in `/models`.
+In opencode the models appear as `llm/github_copilot/...` in `/models`.
 
 ### Your own LiteLLM
 
