@@ -399,6 +399,13 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 	s.Approve = req.Approve
 	s.MaxInput = req.MaxInputMiB << 20
 	s.WantRuntime = req.Runtime
+	// The client may send the reference it prepared, but never a different one:
+	// a sent imageRef must be the approved image for this workspace (ADR 0096).
+	if req.ImageRef != "" {
+		if err := s.checkSentRef(req.ImageRef); err != nil {
+			return err
+		}
+	}
 	s.preImage = req.ImageRef
 	// An image the user has not approved is asked for first. After the yes
 	// the server prepares it: the CLI's PrepareImage is only the fast path.
