@@ -44,6 +44,7 @@ type Error struct {
 const (
 	FirstRun = "first_run" // the workspace has no policy yet; the policy is shown
 	Widen    = "widen"     // a policy widens; the lines that widen are shown
+	Rm       = "rm"        // the sandbox is removed; what only the sandbox holds is shown
 )
 
 // Result is the question of a needs_confirmation stop (Kind, and the Lines

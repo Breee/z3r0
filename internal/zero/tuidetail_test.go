@@ -447,3 +447,27 @@ func TestIdentityPart(t *testing.T) {
 		}
 	}
 }
+
+// The TUI asked the user before it removes: its rm answers the server's rm
+// question yes. A no here would refuse every removal from the screen.
+func TestTUIRemoveAnswersYes(t *testing.T) {
+	m, _ := detailHome(t)
+	var answers []bool
+	old := actionFn
+	actionFn = func(kind, name string, body any, ask func(Operation) bool, _ func(string)) (string, error) {
+		if kind == "rm" {
+			answers = append(answers, ask(Operation{Result: &Result{Kind: "rm", Lines: []string{"unpushed: x"}}}))
+		}
+		return "done\n", nil
+	}
+	t.Cleanup(func() { actionFn = old })
+	m.bgAPI("developer", "removing developer ...", "rm developer", "rm")
+	// run the command the screen returns
+	_, cmd := m.bgAPI("developer", "removing developer ...", "rm developer", "rm")
+	if cmd != nil {
+		cmd()
+	}
+	if len(answers) != 1 || !answers[0] {
+		t.Fatalf("the TUI's rm answered the question %v, want yes once", answers)
+	}
+}

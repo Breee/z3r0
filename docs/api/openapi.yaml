@@ -57,6 +57,7 @@ paths:
   /v1/workspaces/{id}/rm:
     post:
       operationId: rmWorkspace
+      description: removes the sandbox; stops in needs_confirmation with the unpushed work first (kind rm); the sandbox goes only on a yes
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
         "202": {description: the operation, content: {application/json: {schema: {$ref: "#/components/schemas/Operation"}}}}

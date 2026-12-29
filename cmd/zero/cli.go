@@ -469,12 +469,12 @@ func apiDispatch(cmd string, args []string, runtime string) error {
 		}
 		body = req
 	}
-	if cmd == "rm" && !slices.Contains(args, "-y") {
-		if err := confirmRm(name); err != nil {
-			return err
-		}
-	}
+	// the question of the operation is asked here, once: -y answers rm yes (as
+	// --approve answers up), and without a terminal the answer is No
 	ask := func(op zero.Operation) bool {
+		if op.Result != nil && op.Result.Kind == "rm" {
+			return answerRm(os.Stdin, os.Stderr, op, slices.Contains(args, "-y"))
+		}
 		return askQuestion(os.Stdin, os.Stderr, op, slices.Contains(args, "--approve"))
 	}
 	out, err := zero.Action(cmd, name, body, ask, func(line string) { fmt.Fprintln(os.Stderr, line) })
@@ -510,29 +510,38 @@ func upRequest(args []string, runtime string) (zero.UpRequest, error) {
 	return req, nil
 }
 
-// confirmRm asks y or n for the removal of workspace name; the default is No.
-// It shows what only the sandbox holds first.
-func confirmRm(name string) error {
-	if !core.IsTerminal(os.Stdin) {
-		return fmt.Errorf("not removed: nothing changed (zero rm -y skips the question)")
-	}
-	if un, err := zero.UnpushedOf(name); err == nil {
-		fmt.Fprintf(os.Stderr, "unpushed: %s\n", un)
-	}
-	fmt.Fprintf(os.Stderr, "remove workspace %s and its sandbox? [y/N] ", name)
-	ans, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-	if t := strings.ToLower(strings.TrimSpace(ans)); t != "y" && t != "yes" {
-		return fmt.Errorf("not removed: nothing changed (zero rm -y skips the question)")
-	}
-	return nil
-}
-
 // askQuestion asks the user the question of an operation and returns the
 // answer: a first run shows the policy, a widened stop the lines that widen.
 // Only y or yes is a yes. --approve answers yes to both; without a terminal
 // the answer is No.
 func askQuestion(in *os.File, out io.Writer, op zero.Operation, approve bool) bool {
 	return answerQuestion(core.IsTerminal(in), in, out, op, approve)
+}
+
+// answerRm asks the rm question: the unpushed work, then y or n. -y answers
+// yes; without a terminal the answer is No.
+func answerRm(in *os.File, out io.Writer, op zero.Operation, yes bool) bool {
+	return answerRmIn(core.IsTerminal(in), in, out, op, yes)
+}
+
+// answerRmIn is answerRm with the terminal given.
+func answerRmIn(tty bool, in io.Reader, out io.Writer, op zero.Operation, yes bool) bool {
+	if op.Result == nil {
+		return false
+	}
+	if yes {
+		return true
+	}
+	if !tty {
+		return false
+	}
+	for _, l := range op.Result.Lines {
+		fmt.Fprintln(out, l)
+	}
+	fmt.Fprint(out, "remove the sandbox? [y/N] ")
+	ans, _ := bufio.NewReader(in).ReadString('\n')
+	t := strings.ToLower(strings.TrimSpace(ans))
+	return t == "y" || t == "yes"
 }
 
 // answerQuestion is askQuestion with the terminal given: tty says whether the
