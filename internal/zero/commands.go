@@ -890,7 +890,7 @@ func (s *Sandbox) Pause(out io.Writer) error {
 }
 
 // Rm stops the forward and deletes the sandbox, after it printed what only
-// the sandbox holds and the user typed the workspace name (yes skips that). If the delete fails the state
+// the sandbox holds and the user answers y (yes skips that; the default is No). If the delete fails the state
 // dir is kept so the command can be retried.
 func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 	lk, err := s.acquireLock()
@@ -900,7 +900,7 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 	defer lk.release()
 	fmt.Fprintf(out, "unpushed: %s\n", s.unpushed())
 	if !yes {
-		if err := confirmName(s.workspace()); err != nil {
+		if err := confirmRemove(s.workspace()); err != nil {
 			return err
 		}
 	}
