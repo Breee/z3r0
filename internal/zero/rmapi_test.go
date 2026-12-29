@@ -24,3 +24,21 @@ func TestWorkspaceRmNeedsServer(t *testing.T) {
 		t.Error("the workspace was removed with no server")
 	}
 }
+
+// The unpushed summary is printed once. The API's rm (yes=true) is answered
+// by the client before the operation starts, so the server does not print it
+// again; the in-process rm (yes=false) prints it before its own question.
+func TestRmPrintsUnpushedOnce(t *testing.T) {
+	isolateHome(t)
+	s := &Sandbox{Name: "z-test", State: t.TempDir()}
+	var api strings.Builder
+	_ = s.Rm(&api, true)
+	if strings.Contains(api.String(), "unpushed:") {
+		t.Errorf("API rm printed the unpushed summary again: %q", api.String())
+	}
+	var in strings.Builder
+	_ = s.Rm(&in, false) // no answer on stdin: refused after the summary
+	if n := strings.Count(in.String(), "unpushed:"); n != 1 {
+		t.Errorf("in-process rm printed the summary %d times, want 1: %q", n, in.String())
+	}
+}

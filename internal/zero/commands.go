@@ -908,8 +908,8 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 		return err
 	}
 	defer lk.release()
-	fmt.Fprintf(out, "unpushed: %s\n", s.unpushed())
 	if !yes {
+		fmt.Fprintf(out, "unpushed: %s\n", s.unpushed())
 		if err := confirmRemove(s.workspace()); err != nil {
 			return err
 		}
