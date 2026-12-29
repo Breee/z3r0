@@ -612,6 +612,14 @@ func answerRmIn(tty bool, in io.Reader, out io.Writer, op zero.Operation, yes bo
 	return t == "y" || t == "yes"
 }
 
+// questionKind names the question for the no-terminal message.
+func questionKind(op zero.Operation) string {
+	if op.Result.Kind == "first_run" {
+		return "the first run's policy"
+	}
+	return "the policy widening"
+}
+
 // answerQuestion is askQuestion with the terminal given: tty says whether the
 // answer can be read from in at all.
 func answerQuestion(tty bool, in io.Reader, out io.Writer, op zero.Operation, approve bool) bool {
@@ -622,6 +630,8 @@ func answerQuestion(tty bool, in io.Reader, out io.Writer, op zero.Operation, ap
 	case approve:
 		return true
 	case !tty:
+		// No terminal: the answer is No (the default), and the way to say yes is named.
+		fmt.Fprintf(out, "%s needs an answer and this run has no terminal; to accept, run again with --approve\n", questionKind(op))
 		return false
 	}
 	if op.Result.Kind == "first_run" {
