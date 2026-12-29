@@ -11,7 +11,7 @@
 # GitLab login: `glab auth login` inside the VM, prompted if not signed in) for `zero -w app up` (GLAB_HOST, default gitlab.com).
 # GLAB_HOST=gitlab.localhost (stack GitLab behind Traefik): the script creates a throwaway
 # user and public project with a root PAT (gitlab-toolbox rails runner), sets PHASE1_REPO,
-# maps gitlab.localhost to Traefik in the VM, trusts the stack mkcert CA, logs glab in with the
+# forwards loopback 443 to the Traefik NodePort in the VM, trusts the stack mkcert CA, logs glab in with the
 # user's PAT, and deletes the user, project and PATs on exit.
 set -uo pipefail
 
@@ -122,17 +122,30 @@ else
 fi
 rm -f "$log"
 
-# GLAB_HOST=gitlab.localhost: the VM reaches Traefik (ClusterIP) and trusts the stack mkcert CA.
+# GLAB_HOST=gitlab.localhost: curl resolves *.localhost to loopback itself, so the VM forwards
+# loopback 443 to the Traefik NodePort on the kind node (socat systemd unit), and trusts the stack mkcert CA.
 if [[ $local_gitlab == 1 ]]; then
-	traefik_ip=$("${kube[@]}" -n traefik get svc traefik -o jsonpath='{.spec.clusterIP}')
+	node_ip=$("${kube[@]}" get node -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+	node_port=$("${kube[@]}" -n traefik get svc traefik -o jsonpath='{.spec.ports[?(@.name=="websecure")].nodePort}')
 	ca_file=$(mkcert -CAROOT)/rootCA.pem
 	ca_b64=$(base64 -w0 "$ca_file")
-	step "gitlab.localhost resolves to Traefik and is trusted in the VM" "
-		sudo sed -i '/gitlab.localhost/d' /etc/hosts && echo '$traefik_ip gitlab.localhost' | sudo tee -a /etc/hosts >/dev/null &&
+	step "gitlab.localhost reaches Traefik via loopback forward and is trusted in the VM" "
+		sudo apt-get update >/dev/null && sudo apt-get install -y socat >/dev/null &&
+		sudo tee /etc/systemd/system/traefik-forward.service >/dev/null <<UNIT
+[Unit]
+Description=forward loopback 443 to the Traefik NodePort
+After=network-online.target
+
+[Service]
+ExecStart=/bin/sh -c 'socat TCP-LISTEN:443,fork,reuseaddr,bind=127.0.0.1 TCP:$node_ip:$node_port & socat TCP-LISTEN:443,fork,reuseaddr,bind=[::1] TCP:$node_ip:$node_port; wait'
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+		sudo systemctl daemon-reload && sudo systemctl enable --now traefik-forward.service &&
 		sudo install -d /usr/local/share/ca-certificates && echo '$ca_b64' | base64 -d | sudo tee /usr/local/share/ca-certificates/stack-mkcert.crt >/dev/null &&
 		sudo update-ca-certificates >/dev/null &&
-		getent ahosts gitlab.localhost | awk '{print \$1}' | sort -u | grep -qx '$traefik_ip' &&
-		! getent ahosts gitlab.localhost | grep -qE '^(127\.|::1)' &&
 		curl -fsS -o /dev/null https://gitlab.localhost/users/sign_in" || finish
 fi
 
@@ -179,7 +192,8 @@ step "install zero and zero-cp to /usr/local/bin" '
 step "sudo zero install" '
 	sudo zero install' || finish
 
-# Sign-in steps. Copilot is a known manual step (opencode auth login, interactive).
+# install.md "You need": opencode (uniget) is the model runtime; its GitHub Copilot sign-in is the known manual step.
+step "opencode installed (uniget)" 'sudo uniget install opencode && opencode --version' || finish
 skip "opencode auth login (GitHub Copilot)"
 step "glab installed" 'sudo uniget install glab && glab --version' || finish
 
@@ -189,7 +203,7 @@ glab_status() {
 }
 if [[ -n ${GLAB_PAT:-} ]]; then
 	step "glab logged in to $glab_host with the throwaway user PAT" "
-		printf '%s' '$GLAB_PAT' | glab auth login --hostname $glab_host --with-token >/dev/null" || finish
+		printf '%s' '$GLAB_PAT' | glab auth login --hostname $glab_host --stdin >/dev/null" || finish
 elif ! glab_status; then
 	if [[ ! -t 0 ]]; then
 		fail=$((fail + 1))
@@ -212,7 +226,8 @@ step "zero -w app up --approve" '
 	cd /home/ubuntu/app && zero -w app up --approve' || finish
 
 # install.md "Check": cd /tmp && zero doctor, must be green (no FAIL line).
-step "zero doctor green" '
-	cd /tmp && out=$(zero doctor 2>&1); echo "$out"; ! grep -q "FAIL" <<<"$out"' || finish
+# The only allowed FAIL is the known manual GitHub Copilot sign-in (skipped above, install.md "You need").
+step "zero doctor green (except the manual Copilot sign-in)" '
+	cd /tmp && out=$(zero doctor 2>&1); echo "$out"; ! grep "FAIL" <<<"$out" | grep -qv "model sign-in: opencode"' || finish
 
 finish
