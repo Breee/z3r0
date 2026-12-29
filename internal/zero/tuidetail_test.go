@@ -294,6 +294,28 @@ func fakeZero(t *testing.T) *[][]string {
 	return ran
 }
 
+// fakeAPI replaces the API call of the screen: it records op, workspace and
+// body of each call and answers with a line.
+type apiCallRec struct {
+	Method, Op, Name string
+	Body             any
+}
+
+func fakeAPI(t *testing.T) *[]apiCallRec {
+	t.Helper()
+	var mu sync.Mutex
+	calls := &[]apiCallRec{}
+	old := apiCallFn
+	apiCallFn = func(method, op, name string, body any) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		*calls = append(*calls, apiCallRec{method, op, name, body})
+		return "done\n", nil
+	}
+	t.Cleanup(func() { apiCallFn = old })
+	return calls
+}
+
 // fakeEnv is the extra environment of the last child fakeZero saw.
 var fakeEnv []string
 

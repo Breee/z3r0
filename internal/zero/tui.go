@@ -86,7 +86,6 @@ type home struct {
 	kv             *kindView         // the sandbox kind being asked (mode homeKind)
 	op             *openView         // the agent or IDE to open (mode homeOpen)
 	sv             *stopView         // the stop being asked (mode homeStop)
-	pauseName      string            // set while a teardown is being started
 	renameFrom     string            // the workspace being renamed (mode homeRename), or the old name asked about (homeRenamed)
 	renameTo       string            // the name in the config the start found (mode homeRenamed)
 	st             *startView        // the start being watched (mode homeStart)

@@ -84,6 +84,29 @@ func (m home) bg(name, note, what string, env []string, args ...string) (home, t
 	}
 }
 
+// apiCallFn is the API call of the screen; tests replace it.
+var apiCallFn = apiCall
+
+// bgAPI runs an operation of the API for the workspace in the background. The
+// screen asked the question itself; the API does not ask (ADR 0096).
+func (m home) bgAPI(name, note, what, op string, body any) (home, tea.Cmd) {
+	if b := m.busy[name]; b != "" {
+		m.msg = name + ": wait, " + b
+		return m, nil
+	}
+	m.busy = maps.Clone(m.busy)
+	if m.busy == nil {
+		m.busy = map[string]string{}
+	}
+	m.busy[name] = note
+	m.msg = note
+	pick := m.pick == name
+	return m, func() tea.Msg {
+		out, err := apiCallFn("POST", op, name, body)
+		return bgDone{name: name, what: what, out: out, err: err, pick: pick}
+	}
+}
+
 func (m home) bgEnded(msg bgDone) (home, tea.Cmd) {
 	m.busy = maps.Clone(m.busy)
 	delete(m.busy, msg.name)
@@ -167,7 +190,7 @@ func (m home) removeKey(k string) (tea.Model, tea.Cmd) {
 	case is(k, rk.Yes):
 		v := m.rv
 		m.mode, m.rv = m.base(), nil
-		return m.bg(v.name, "removing "+v.name+" ...", "rm "+v.name, nil, cmdWorkspaceRm(v.name)...)
+		return m.bgAPI(v.name, "removing "+v.name+" ...", "rm "+v.name, "rm", map[string]any{"confirm": true})
 	case is(k, rk.No), k == "enter":
 		m.mode, m.rv, m.msg = m.base(), nil, "remove "+m.rv.name+": cancelled"
 	}
