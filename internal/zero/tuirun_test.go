@@ -39,16 +39,20 @@ func sizes(t *testing.T, name string, m home, want ...string) {
 
 func TestBackgroundAction(t *testing.T) {
 	m, _ := detailHome(t)
-	ran := fakeZero(t)
-	// s asks first; y starts the teardown in the start view. While it runs
+	calls := fakeAPI(t)
+	// s asks first; y starts the teardown through the API. While it runs
 	// the workspace is busy, and another workspace is not held up.
 	asked, _ := keys(m, "s")
 	if asked.mode != homeStop {
 		t.Fatalf("s did not ask: mode %v", asked.mode)
 	}
-	s, _ := keys(asked, "y")
-	if s.mode != homeStart || s.st == nil || s.st.verb != "pause" {
-		t.Fatalf("y did not start the teardown: mode %v", s.mode)
+	s, cmd := keys(asked, "y")
+	if cmd == nil {
+		t.Fatal("y returned no command")
+	}
+	cmd()
+	if len(*calls) != 1 || (*calls)[0].Op != "down" || (*calls)[0].Name != "developer" {
+		t.Fatalf("y did not call down through the API: %v", *calls)
 	}
 	// Back on the list, the busy workspace refuses a second action.
 	s, _ = keys(s, "enter")
@@ -58,12 +62,14 @@ func TestBackgroundAction(t *testing.T) {
 	if again, c := keys(s, "s"); c != nil || !strings.Contains(plainHome(again), "wait, ") {
 		t.Error("a second action ran on a busy workspace")
 	}
-	_ = ran
 }
 
 func TestRemoveDialog(t *testing.T) {
 	m, _ := detailHome(t)
-	ran := fakeZero(t)
+	calls := fakeAPI(t)
+	oldU := readUnpushed
+	readUnpushed = func(string) (string, error) { return "repo: zero/f1 (2 commits)", nil }
+	t.Cleanup(func() { readUnpushed = oldU })
 	r, cmd := keys(m, "r")
 	if r.mode != homeRemove || cmd == nil {
 		t.Fatalf("r: mode %v", r.mode)
@@ -81,15 +87,18 @@ func TestRemoveDialog(t *testing.T) {
 			t.Errorf("%s did not cancel", k)
 		}
 	}
-	if len(*ran) != 0 {
-		t.Fatalf("a cancelled remove ran %v", *ran)
+	if len(*calls) != 0 {
+		t.Fatalf("a cancelled remove called the API: %v", *calls)
 	}
 	y, c := keys(r, "y")
 	if y.mode != homeList || c == nil || !y.busyFor("developer") || isQuit(c()) {
 		t.Fatal("y did not remove")
 	}
-	if !slices.Equal((*ran)[0], []string{"-w", "developer", "rm", "-y"}) {
-		t.Errorf("rm ran %v", *ran)
+	if len(*calls) != 1 || (*calls)[0].Op != "rm" || (*calls)[0].Name != "developer" {
+		t.Fatalf("y did not call rm through the API: %v", *calls)
+	}
+	if b, ok := (*calls)[0].Body.(map[string]any); !ok || b["confirm"] != true {
+		t.Errorf("rm was not confirmed in the body: %v", (*calls)[0].Body)
 	}
 	// from the detail view it comes back to the detail view
 	d, _ := keys(m, "enter")

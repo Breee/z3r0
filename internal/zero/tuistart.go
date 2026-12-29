@@ -267,11 +267,6 @@ func startArgs(name string, kind ...string) []string {
 	return append([]string{"-w", name, "up"}, kind...)
 }
 
-// pauseArgs is the teardown: zero -w NAME down.
-func pauseArgs(name string) []string {
-	return []string{"-w", name, "down"}
-}
-
 // startCommand builds the child: its own session lets the screen stop the
 // whole group without stopping itself.
 func startCommand(exe, name string, env []string, kind ...string) *exec.Cmd {
@@ -321,11 +316,6 @@ func (m *home) beginStart(name string, env []string) tea.Cmd {
 	m.startFlag, m.startKind, m.startApprove = "", nil, false
 	cmd := startCommand(m.exe, name, env, flags...)
 	verb := "up"
-	if m.pauseName != "" {
-		cmd = commandOf(m.exe, pauseArgs(name), env)
-		verb = "pause"
-		m.pauseName = ""
-	}
 	p.cmd = cmd
 	w := &lineWriter{fn: func(line string) { send(startLine{gen: gen, text: line}) }}
 	cmd.Stdout, cmd.Stderr = w, w

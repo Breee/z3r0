@@ -43,11 +43,11 @@ func (m home) stopKey(k string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// beginPause runs zero -w NAME down behind the start view.
+// beginPause stops the sandbox through the API; the screen asked already.
 func (m home) beginPause(name string) (tea.Model, tea.Cmd) {
-	m.pauseName = name
-	c := (&m).beginStart(name, nil)
-	return m, c
+	m.startFlag, m.startKind, m.startApprove = "", nil, false
+	mm, c := m.bgAPI(name, "stopping "+name+" ...", "down "+name, "down", nil)
+	return mm, c
 }
 
 func (m home) stopLines(w, h int) []string {
