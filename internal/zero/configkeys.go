@@ -150,6 +150,18 @@ func checkValue(k setting, values []string) error {
 				return fmt.Errorf("sandbox_backend %q is not allowed; use %s", v, strings.Join(backends(), ", "))
 			}
 		}
+	case "providers":
+		for _, v := range values {
+			if !slices.Contains(core.ModelProviders, v) {
+				return fmt.Errorf("unknown provider %q (one of: %s)", v, strings.Join(core.ModelProviders, ", "))
+			}
+		}
+	case "parts.models":
+		for _, v := range values {
+			if v != workspace.PartLLM {
+				return fmt.Errorf("parts.models: unknown value %q (%s, or unset it)", v, workspace.PartLLM)
+			}
+		}
 	}
 	return nil
 }

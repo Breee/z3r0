@@ -2,10 +2,12 @@ package zero
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -113,6 +115,11 @@ func configList(out io.Writer, ws string, global bool, args []string) error {
 		}
 		m[k.name] = v
 	}
+	if global {
+		if err := providerKeysInto(m); err != nil {
+			return err
+		}
+	}
 	if format != "" {
 		return Format(out, format, m)
 	}
@@ -123,6 +130,18 @@ func configList(out io.Writer, ws string, global bool, args []string) error {
 	slices.Sort(names)
 	for _, n := range names {
 		fmt.Fprintf(out, "%-18s %s\n", n, strings.Join(listValues(m[n]), " "))
+	}
+	return nil
+}
+
+// providerKeysInto adds each provider_keys.<provider> the file holds to m.
+func providerKeysInto(m map[string]any) error {
+	n, err := teamconfig.Value(workspace.Path(), []string{"provider_keys"})
+	if err != nil || n == nil || n.Kind != yaml.MappingNode {
+		return err
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		m[providerKeyPrefix+n.Content[i].Value] = n.Content[i+1].Value
 	}
 	return nil
 }
@@ -200,17 +219,19 @@ func configUnset(out io.Writer, ws string, global bool, name string) error {
 	return change(out, ws, k, global, fmt.Sprintf("zero: unset %s of %s", k.name, target(ws, global)), edit)
 }
 
-// configEdit opens the file of the scope in $EDITOR and validates the result
-// before it is kept (the same change path as set).
+// configEdit opens the file of the scope in $EDITOR. The edited file is kept
+// only when it loads: for a machine-local workspace it is written at once, for
+// a team change it goes to the team config as a merge request. The editor runs
+// on a copy, so a refused edit leaves the real file as it was.
 func configEdit(out io.Writer, ws string, global bool) error {
 	file := workspace.Path()
+	k := setting{name: "edit", level: levelGlobal}
 	if !global {
 		if ws == "" {
 			return fmt.Errorf("name the workspace: zero -w NAME config edit, or zero config edit --global")
 		}
-		k := setting{name: "edit", level: levelWorkspace}
-		f, _, _ := keyFile(k, ws)
-		file = f
+		k.level = levelWorkspace
+		file, _, _ = keyFile(k, ws)
 	}
 	editor := os.Getenv("VISUAL")
 	if editor == "" {
@@ -223,25 +244,31 @@ func configEdit(out io.Writer, ws string, global bool) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	cmd := exec.Command("sh", "-c", editor+" \"$1\"", "zero-edit", file)
+	tmp, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".edit-*.yaml")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(before); err != nil {
+		tmp.Close()
+		return err
+	}
+	tmp.Close()
+	cmd := exec.Command("sh", "-c", editor+" \"$1\"", "zero-edit", tmp.Name())
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("editor: %w", err)
 	}
-	after, _ := os.ReadFile(file)
+	after, err := os.ReadFile(tmp.Name())
+	if err != nil {
+		return err
+	}
 	if bytes.Equal(before, after) {
 		fmt.Fprintln(out, "no change")
 		return nil
 	}
 	edit := func(f string, _ []string) error {
-		if f != file {
-			return fmt.Errorf("edit: %s is not the file that was edited", f)
-		}
 		return os.WriteFile(f, after, 0o600)
-	}
-	k := setting{name: "edit", level: levelWorkspace}
-	if global {
-		k.level = levelGlobal
 	}
 	return change(out, ws, k, global, fmt.Sprintf("zero: edit config of %s", target(ws, global)), edit)
 }
@@ -268,7 +295,7 @@ func change(out io.Writer, ws string, k setting, global bool, title string, edit
 			}
 			return fmt.Errorf("%w\nzero: config not changed", err)
 		}
-		fmt.Fprintf(out, "set %s of %s (machine-local, %s); takes effect at the next zero up\n", k.name, target(ws, global), file)
+		fmt.Fprintf(out, "changed %s (machine-local, %s); takes effect at the next zero up\n", target(ws, global), file)
 		return nil
 	}
 	return teamChange(out, title, k, ws, global, edit)
@@ -330,9 +357,12 @@ func scalar(v string) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}
 }
 
-// ConfigWorkspace is the workspace a config verb acts on without -w: the one
-// the directory is in (select.go: asked at a terminal, refused without one).
-func ConfigWorkspace() (string, error) {
+// ConfigWorkspace is the workspace a config verb acts on without -w (#404,
+// the design's multi-workspace rule). A directory in one workspace is that
+// workspace. In several: at a terminal zero asks (this command only); without
+// one a write is refused, naming -w, and a read uses the workspace the
+// directory is in, printing which one it used.
+func ConfigWorkspace(write bool) (string, error) {
 	c, err := loadConfig()
 	if err != nil {
 		return "", err
@@ -341,5 +371,23 @@ func ConfigWorkspace() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return selectWorkspace(c, "", dir, os.Stdin, os.Stdout)
+	here := c.At(dir)
+	switch {
+	case len(here) == 0:
+		return "", errors.New("no workspace here; name one with -w NAME (zero workspace ls lists them)")
+	case len(here) == 1:
+		return here[0], nil
+	}
+	if core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stdout) {
+		return askWorkspace(c, here, dir, currentWorkspace(c, here, dir))
+	}
+	if write {
+		return "", fmt.Errorf("%s is in workspaces %s; name one with -w NAME, for example zero -w %s config set ...", dir, strings.Join(here, ", "), here[0])
+	}
+	cur := currentWorkspace(c, here, dir)
+	if cur == "" {
+		return "", fmt.Errorf("%s is in workspaces %s; name one with -w NAME (zero workspace ls lists them)", dir, strings.Join(here, ", "))
+	}
+	fmt.Fprintf(os.Stderr, "workspace: %s\n", cur)
+	return cur, nil
 }
