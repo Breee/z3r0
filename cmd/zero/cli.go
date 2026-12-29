@@ -485,6 +485,11 @@ func apiDispatch(cmd string, args []string, runtime string) error {
 		if err != nil {
 			return err
 		}
+		// the image is made here, as this user: the server cannot sudo to the
+		// gateway user (zero-cp runs with NoNewPrivileges)
+		if req.ImageRef, err = zero.PrepareImage(name); err != nil {
+			return err
+		}
 		body = req
 	}
 	// the question of the operation is asked here, once: -y answers rm yes (as

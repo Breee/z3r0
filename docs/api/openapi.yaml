@@ -247,7 +247,8 @@ components:
       properties:
         runtime: {type: string, description: a backend from core.Runtimes, or empty}
         approve: {type: boolean}
-        maxInputMiB: {type: integer, minimum: 0}
+        maxInputMiB: {type: integer, minimum: 0, maximum: 1048576, description: "at most 1 TiB (2^20 MiB); a larger value is refused"}
+        imageRef: {type: string, description: "the image the sandbox is created from, made by the CLI (PrepareImage) for a build or image workspace; the server does not pull or build"}
         policy: {$ref: "#/components/schemas/Policy"}
     RenameRequest:
       type: object

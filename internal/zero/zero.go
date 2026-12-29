@@ -50,6 +50,9 @@ type Sandbox struct {
 	Model  string
 	// Image is the workspace's image: key, any reference; empty: devImage.
 	Image string
+	// preImage is the reference prepared by the CLI for this up (PrepareImage);
+	// when set the server does not run podman for the image.
+	preImage string
 	// Build is the workspace's build: key; BuildApproved the hash the user approved.
 	Build         *workspace.Build
 	BuildApproved string

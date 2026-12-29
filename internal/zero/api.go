@@ -95,6 +95,10 @@ type UpRequest struct {
 	Approve     bool      `json:"approve"`
 	MaxInputMiB int64     `json:"maxInputMiB"`
 	Policy      *PolicyOf `json:"policy"`
+	// ImageRef is the image the sandbox is created from, prepared by the CLI
+	// (PrepareImage) as the calling user. The server runs no podman itself: its
+	// NoNewPrivileges unit cannot sudo to the gateway user (ADR 0096, item 5).
+	ImageRef string `json:"imageRef"`
 }
 
 // store is the operations of this server (ADR 0096), in memory: the API
@@ -395,6 +399,10 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 	s.Approve = req.Approve
 	s.MaxInput = req.MaxInputMiB << 20
 	s.WantRuntime = req.Runtime
+	s.preImage = req.ImageRef
+	if req.ImageRef == "" && s.needsImagePrep() {
+		return errors.New("the image is prepared by the CLI (PrepareImage); send imageRef")
+	}
 	if err := checkRepoCommits(s.repos()); err != nil {
 		return err
 	}
