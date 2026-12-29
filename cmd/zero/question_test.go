@@ -105,3 +105,13 @@ func TestQuestionRm(t *testing.T) {
 		t.Error("no terminal removed the sandbox")
 	}
 }
+
+// The no-terminal message says nothing changed only once: the caller's error
+// ("not confirmed: nothing changed") already says it.
+func TestQuestionNonInteractiveSingleNothingChanged(t *testing.T) {
+	var out bytes.Buffer
+	answerQuestion(false, strings.NewReader(""), &out, widen(), false)
+	if n := strings.Count(out.String(), "nothing changed"); n != 0 {
+		t.Errorf("hint repeats 'nothing changed' (%d): %q", n, out.String())
+	}
+}
