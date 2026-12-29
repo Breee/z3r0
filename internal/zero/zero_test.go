@@ -1530,12 +1530,15 @@ func TestHostLoginNeeded(t *testing.T) {
 func TestDefaultModel(t *testing.T) {
 	list := []string{"github_copilot/*", "github_copilot/a"}
 	for m, want := range map[string]bool{
-		"github_copilot/claude-haiku-4.5": true, "github_copilot/a": true,
+		"github_copilot/claude-haiku-4.5": true, "github_copilot/a": true, "mine/ollama/llama3.2:3b": false,
 		"github_copilot/*": false, "other/x": false, "nomodel": false, "github_copilot/": false,
 	} {
 		if got := core.ModelListed(m, list); got != want {
 			t.Errorf("modelListed(%q) = %v", m, got)
 		}
+	}
+	if !core.ModelListed("mine/ollama/llama3.2:3b", []string{"mine/ollama/llama3.2:3b"}) {
+		t.Error("a LiteLLM id with a slash (ollama/llama3.2:3b) counts as listed (#207)")
 	}
 	if core.ModelListed("github_copilot/b", []string{"github_copilot/a"}) {
 		t.Error("a model outside a list without wildcard counts")
