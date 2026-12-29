@@ -377,6 +377,10 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		return zero.Workspace(os.Stdout, workspaceName, args)
 	}
 
+	if slices.Contains(apiCommands, cmd) {
+		return apiDispatch(cmd, args)
+	}
+
 	create := slices.Contains(createCommands, cmd)
 	if cmd == "opencode" && !slices.Contains(args, "--web") {
 		if err := zero.NeedTerminal(); err != nil {
@@ -443,4 +447,26 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		}
 	}
 	return err
+}
+
+// apiCommands run through zero-cp's socket: the CLI asks, the API answers.
+var apiCommands = []string{"up", "status", "down", "rm", "logs"}
+
+// apiDispatch is the CLI side of an API operation. A refused up answers with
+// an approval record: the CLI shows the widened lines, asks, and sends the
+// record back only on a yes (no answer = No).
+func apiDispatch(cmd string, args []string) error {
+	name := workspaceName
+	if name == "" {
+		return fmt.Errorf("zero %s needs -w NAME (zero workspace list lists them)", cmd)
+	}
+	err := zero.CLIAPI(os.Stdout, cmd, name, args)
+	var need *zero.NeedsApproval
+	if !errors.As(err, &need) {
+		return err
+	}
+	if !zero.Yes(os.Stdin, os.Stderr, need.Approval) {
+		return errors.New("policy widening not approved; nothing changed")
+	}
+	return zero.CLIApproved(os.Stdout, cmd, name, need.Approval.ID)
 }
