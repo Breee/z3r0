@@ -1,6 +1,7 @@
 package zero
 
 import (
+	"io"
 	"testing"
 )
 
@@ -33,5 +34,20 @@ func TestDecisionIsUsedOnce(t *testing.T) {
 	s.decision = nil
 	if _, err := s.approvePolicy(shown); err == nil {
 		t.Fatal("a used decision still passed")
+	}
+}
+
+// TestUpClearsDecisionAfterRun: upAsk runs the decision it was given and then
+// clears it, so the next up of the same sandbox asks again. Without the defer
+// in upAsk the decision survives the run and a later up needs no answer.
+func TestUpClearsDecisionAfterRun(t *testing.T) {
+	isolateHome(t)
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", State: t.TempDir()}
+	s.decision = &decision{ShownHash: "x", FromHash: "y"}
+	// upAsk's checks fail first (no repos), which is the path under test: the
+	// decision must not outlive the run either way
+	_ = s.upAsk(UpRequest{}, func(string, []string) bool { return false }, io.Discard)
+	if s.decision != nil {
+		t.Fatal("the decision survived the run; the next up would not ask")
 	}
 }

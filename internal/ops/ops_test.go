@@ -151,3 +151,26 @@ func TestFinishedOperationsExpire(t *testing.T) {
 	}
 	_ = s.Confirm(running, false)
 }
+
+// TestSingleUseFailsFast: a second answer is refused at once and never blocks,
+// even if the state guard were gone: the answer channel takes one value, and a
+// send with no receiver is refused, not waited on. The guard is mutation-checked
+// by TestSecondAnswerRefused; this pins the no-hang part with a deadline.
+func TestSingleUseFailsFast(t *testing.T) {
+	s := New()
+	id := s.Start("w", "up", stopOn([]string{"x"})).ID
+	waitState(t, s, id, NeedsConfirmation)
+	if err := s.Confirm(id, true); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.Confirm(id, true) }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrNotWaiting) {
+			t.Fatalf("second answer: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a second answer blocked: a single-use guard that is gone must fail, not hang")
+	}
+}

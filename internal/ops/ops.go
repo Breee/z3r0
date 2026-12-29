@@ -204,7 +204,11 @@ func (s *Store) Confirm(id string, yes bool) error {
 	st.o.Result = nil
 	ch := st.answer
 	s.mu.Unlock()
-	ch <- yes
+	select {
+	case ch <- yes: // buffered for the one answer: never blocks
+	default:
+		return ErrNotWaiting
+	}
 	return nil
 }
 

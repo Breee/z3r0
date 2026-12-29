@@ -150,3 +150,36 @@ func TestServeSockFailureKeepsGate(t *testing.T) {
 		t.Fatal("an API started on a socket that could not be made")
 	}
 }
+
+// TestListenSockUmaskAndMode: the final socket is 0600 even when the process
+// umask is wide open, and listenSock puts the umask back. The umask around
+// net.Listen closes the window between create and chmod; that window is too
+// short to observe from a test, so the umask itself is not mutation-checked
+// here (the chmod is what the test pins). The restore is checked.
+func TestListenSockUmaskAndMode(t *testing.T) {
+	old := syscall.Umask(0o000)
+	defer syscall.Umask(old)
+	path := filepath.Join(t.TempDir(), "zero", "zero-cp.sock")
+	l, err := listenSock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o600 {
+		t.Fatalf("socket mode with umask 0: %v, want 0600", fi.Mode().Perm())
+	}
+	// listenSock restored the umask it found: set it, call, and read back
+	syscall.Umask(0o022)
+	l2, err := listenSock(filepath.Join(t.TempDir(), "zero", "zero-cp.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l2.Close()
+	if now := syscall.Umask(0o022); now != 0o022 {
+		t.Fatalf("listenSock left the umask at %04o, want 0022", now)
+	}
+}
