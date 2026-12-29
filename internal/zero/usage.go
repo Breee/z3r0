@@ -40,7 +40,7 @@ const (
 type Usage struct {
 	Agent string // opencode, vscode, none, unknown, pending, or "-" when the workspace is not running
 	CPU   string // e.g. 12.50%, "n/a" until known, or "-"
-	Mem   string // e.g. 290.8MiB / 2GiB, "n/a" until known, or "-"
+	Mem   string // approximate, e.g. 159.5MiB (no limit), "n/a" until known, or "-"
 	Note  string // why a value is n/a or unknown, one short line; "" when all are known
 }
 
@@ -157,14 +157,21 @@ func capLines(s string) string {
 // every visible process at two instants one second apart, then each process's
 // VmRSS in kB. Only numbers and the ticks/clock leave it; the command lines are
 // read by agentOf and never shown.
-const probeScript = `t() { for p in /proc/[0-9]*; do s=$(cut -d' ' -f14,15 "$p/stat" 2>/dev/null) && echo "${p#/proc/} $s"; done | sort; }
+const probeScript = `snap() { for p in /proc/[0-9]*; do
+  st=$(cat "$p/stat" 2>/dev/null) || continue
+  case "$st" in *") "*) ;; *) continue ;; esac
+  rest=${st##*) }
+  set -- $rest
+  echo "${p#/proc/} ${12:-x} ${13:-x}"
+done; }
 for f in /proc/[0-9]*/cmdline; do tr '\0' ' ' < "$f" 2>/dev/null; echo; done
 echo ===
-t > /tmp/.zero-a.$$; sleep 1; t > /tmp/.zero-b.$$
+a=$(snap); sleep 1; b=$(snap)
 echo "ticks $(getconf CLK_TCK)"
-join /tmp/.zero-a.$$ /tmp/.zero-b.$$ | awk '{print "cpu", $1, $2, $3, $4, $5}'
-rm -f /tmp/.zero-a.$$ /tmp/.zero-b.$$
-for p in /proc/[0-9]*; do r=$(awk '/^VmRSS:/{print $2}' "$p/status" 2>/dev/null) && [ -n "$r" ] && echo "rss ${p#/proc/} $r"; done`
+printf 'A\n%s\nB\n%s\n' "$a" "$b" | awk '/^A$/{m="a";next} /^B$/{m="b";next} m=="a"{u[$1]=$2; s[$1]=$3; next} m=="b" && ($1 in u){print "cpu", $1, u[$1], s[$1], $2, $3}'
+for p in /proc/[0-9]*; do r=$(awk '/^VmRSS:/{print $2}' "$p/status" 2>/dev/null) && [ -n "$r" ] && echo "rss ${p#/proc/} $r"; done
+echo done
+`
 
 // sampleUsage samples one running sandbox under one deadline, over its ssh
 // config. A VM driver reports no usage (the probe is not run for it).
@@ -217,7 +224,14 @@ func parseProbe(out string) (procs, cpu, mem string, ok bool) {
 		}
 		head, body = out[:i], out[i+len("\n===\n"):]
 	}
-	var ticks, sumTicks, sumKB int64
+	// the probe ends with "done": without it the output was cut (a cap or a
+	// dropped connection), and the sums would be low; that is refused
+	body = strings.TrimSuffix(body, "\n")
+	if !strings.HasSuffix(body, "\ndone") && body != "done" {
+		return "", "", "", false
+	}
+	body = strings.TrimSuffix(strings.TrimSuffix(body, "done"), "\n")
+	var sumTicks, sumKB int64
 	var clk int64
 	seenTicks, seenCPU, seenRSS := false, false, false
 	for _, line := range strings.Split(body, "\n") {
@@ -241,7 +255,7 @@ func parseProbe(out string) (procs, cpu, mem string, ok bool) {
 				d = 0 // a process that exited and came back under the same pid
 			}
 			sumTicks += d
-			ticks++
+
 			seenCPU = true
 		case strings.HasPrefix(line, "rss "):
 			if !rssLine.MatchString(line) {
@@ -352,13 +366,19 @@ func (s *sampler) want(jobs []job) {
 	}
 }
 
-// take runs one sample when a worker slot is free, and stores the answer.
+// take runs one sample when a worker slot is free, and stores the answer. The
+// queued mark is cleared even if the sample panics, so the sandbox is sampled
+// again later instead of never.
 func (s *sampler) take(j job) {
 	s.sem <- struct{}{}
+	defer func() { <-s.sem }()
+	defer func() {
+		s.mu.Lock()
+		delete(s.queued, j.id)
+		s.mu.Unlock()
+	}()
 	u := sampleUsage(j.s, j.gw)
-	<-s.sem
 	s.mu.Lock()
 	s.cache[j.id] = cached{u: u, when: time.Now()}
-	delete(s.queued, j.id)
 	s.mu.Unlock()
 }
