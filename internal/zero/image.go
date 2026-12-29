@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Breee/z3r0/internal/policy"
+
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/workspace"
 )
@@ -274,7 +276,15 @@ func imageRepo(ref string) string {
 }
 
 // runCmd runs a command and keeps its stderr for the error.
+// runCmdHook, when set, is called instead of running a podman build or pull.
+// Tests use it to prove that no image command ran before the approval.
+var runCmdHook func(args []string)
+
 func runCmd(cmd *exec.Cmd) error {
+	if runCmdHook != nil {
+		runCmdHook(cmd.Args)
+		return nil
+	}
 	var errBuf bytes.Buffer
 	cmd.Stderr = &errBuf
 	if err := cmd.Run(); err != nil {
@@ -300,11 +310,89 @@ func PrepareImage(name string) (string, error) {
 	if isVM(s.gw) || (s.Build == nil && s.Image == "") {
 		return "", nil
 	}
-	return s.baseImage()
+	// An unapproved image is a question, and podman runs only after the yes
+	// (the server asks first; see upAsk).
+	return s.baseImageIfApproved()
 }
 
 // needsImagePrep is true when the workspace's image is built or pulled, which
 // the server must not do itself.
 func (s *Sandbox) needsImagePrep() bool {
 	return s.Build != nil || s.Image != ""
+}
+
+// baseImageIfApproved is baseImage behind the approval: an image or build the
+// user has not approved is a question, and no podman runs for it. The approved
+// state is per sandbox (policy.approved), never the team config, so a team
+// edit alone cannot grant an image or a build (ADR 0096).
+func (s *Sandbox) baseImageIfApproved() (string, error) {
+	if s.preImage != "" {
+		return s.preImage, nil
+	}
+	if s.Build == nil && s.Image == "" {
+		return devImage, nil
+	}
+	want := s.imageRef()
+	old := &policy.Policy{}
+	if b, err := os.ReadFile(s.path("policy.approved")); err == nil {
+		if old, err = policy.Parse(b); err != nil {
+			return "", fmt.Errorf("policy.approved: %w", err)
+		}
+	}
+	if old.Image != want {
+		return "", &needsConfirm{Widens: []string{"image " + dev(old.Image) + " -> " + dev(want)}, ShownHash: policyHashString(want), FromHash: policyHashString(old.Image)}
+	}
+	return s.baseImage()
+}
+
+// imageRef is the approved identity of the workspace's base image: the
+// reference for image:, or "build:" with the context, the Containerfile's
+// sha256, args and target for build:. A change of any of them is a change.
+func (s *Sandbox) imageRef() string {
+	if s.Build == nil {
+		return s.Image
+	}
+	sum, _ := s.buildSum()
+	keys := make([]string, 0, len(s.Build.Args))
+	for k := range s.Build.Args {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	fmt.Fprintf(&b, "build %s %s %s sha256:%s", s.Build.Context, s.Build.Dockerfile, s.Build.Target, sum)
+	for _, k := range keys {
+		fmt.Fprintf(&b, " arg:%s=%s", k, s.Build.Args[k])
+	}
+	return b.String()
+}
+
+// buildSum is the sha256 of the Containerfile the build uses, or "" when there
+// is none.
+func (s *Sandbox) buildSum() (string, error) {
+	_, file, err := s.buildContext()
+	if err != nil {
+		return "", err
+	}
+	return fileSHA256(file)
+}
+
+// dev names an image for the prompt: empty is the dev image.
+func dev(ref string) string {
+	if ref == "" {
+		return "(dev image)"
+	}
+	return ref
+}
+
+// recordImageApproval writes the image identity the user approved into the
+// sandbox's approved state, keeping the policy fields as they are.
+func (s *Sandbox) recordImageApproval() error {
+	p := &policy.Policy{Capabilities: policy.DefaultCaps}
+	if b, err := os.ReadFile(s.path("policy.approved")); err == nil {
+		if p, err = policy.Parse(b); err != nil {
+			return fmt.Errorf("policy.approved: %w", err)
+		}
+	}
+	p.Image = s.imageRef()
+	return s.saveApproved(p)
 }

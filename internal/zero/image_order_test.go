@@ -1,0 +1,69 @@
+package zero
+
+import (
+	"errors"
+	"io"
+	"testing"
+)
+
+// The image of an unapproved workspace is not prepared: no podman build and
+// no podman pull run before the question. The approval comes first.
+func TestImageNeedsApprovalBeforeAnyPodman(t *testing.T) {
+	isolateHome(t)
+	var ran []string
+	runCmdHook = func(args []string) { ran = append(ran, args...) }
+	defer func() { runCmdHook = nil }()
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", Workspace: "app", State: t.TempDir(), Image: "ghcr.io/x/y:1"}
+	_, err := s.baseImageIfApproved()
+	var need *needsConfirm
+	if !errors.As(err, &need) {
+		t.Fatalf("an unapproved image was not a question: %v", err)
+	}
+	if len(ran) > 0 {
+		t.Fatalf("podman ran before the approval: %v", ran)
+	}
+}
+
+// upAsk of an image workspace that sends no imageRef asks first; it does not
+// refuse, and it prepares the image only after the yes (ADR 0096).
+func TestUpAsksBeforePreparingImage(t *testing.T) {
+	isolateHome(t)
+	var ran []string
+	runCmdHook = func(args []string) { ran = append(ran, args...) }
+	defer func() { runCmdHook = nil }()
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", Workspace: "app", State: t.TempDir(), Image: "ghcr.io/x/y:1"}
+	asked := false
+	err := s.upAsk(UpRequest{}, func(kind string, lines []string) bool { asked = true; return false }, io.Discard)
+	if !asked {
+		t.Fatalf("an image workspace with no imageRef was not asked: %v", err)
+	}
+	if len(ran) > 0 {
+		t.Fatalf("podman ran before the yes: %v", ran)
+	}
+}
+
+// After the yes for an image, its reference is recorded in the sandbox's
+// approved state, so the next up of the same image does not ask again; a
+// changed image asks again.
+func TestImageApprovalIsRecordedAndSpecific(t *testing.T) {
+	isolateHome(t)
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", Workspace: "app", State: t.TempDir(), Image: "ghcr.io/x/y:1"}
+	s.Approve = true
+	s.preImage = ""
+	if err := s.recordImageApproval(); err != nil {
+		t.Fatal(err)
+	}
+	s.Approve = false
+	s.preImage = ""
+	s.Image = "ghcr.io/x/y:1"
+	s.Build = nil
+	runCmdHook = func([]string) {} // the pull of an approved image is allowed
+	if _, err := s.baseImageIfApproved(); err != nil && IsQuestion(err) {
+		t.Fatalf("the approved image asked again: %v", err)
+	}
+	s.preImage = ""
+	s.Image = "ghcr.io/x/y:2"
+	if _, err := s.baseImageIfApproved(); !errors.As(err, new(*needsConfirm)) {
+		t.Fatalf("a changed image passed: %v", err)
+	}
+}
