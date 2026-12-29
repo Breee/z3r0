@@ -73,7 +73,6 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | `zero workspace add [PATH...]` | add directories |
 | `zero workspace drop [PATH...]` | take directories out of the workspace |
 | `zero workspace rm [-y] NAME` | delete the workspace and its sandbox; asks y or n (default n); `-y` does not ask |
-| `zero ui` | read-only page with every workspace and its rules, on `127.0.0.1:18097` |
 
 ## Host
 
