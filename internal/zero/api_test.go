@@ -3,6 +3,7 @@ package zero
 import (
 	"encoding/json"
 	"errors"
+	"github.com/Breee/z3r0/internal/ops"
 	"io"
 	"net"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Breee/z3r0/internal/policy"
 )
@@ -194,5 +196,45 @@ func TestAPIRename(t *testing.T) {
 	json.Unmarshal(w.Body.Bytes(), &ws)
 	if ws.ID != id || ws.Name != "renamed" || ws.Owner != "local" {
 		t.Errorf("answer: %+v, want the same ID under the new name", ws)
+	}
+}
+
+// TestPendingQuestionDoesNotBlockOtherWorkspaces: an operation that waits for
+// the user's answer on one workspace holds only that workspace's lock. Another
+// workspace's operation runs to its end meanwhile. With one process-wide lock
+// (the old opMu) the second operation never starts and the test fails.
+func TestPendingQuestionDoesNotBlockOtherWorkspaces(t *testing.T) {
+	isolateHome(t)
+	asking := store.Start("z-aaaaaaaaaaa1", "up", func(ask func(string, []string) bool, out io.Writer) error {
+		wsMu("first").Lock()
+		defer wsMu("first").Unlock()
+		ask(ops.Widen, []string{"network x"})
+		return nil
+	})
+	// wait until asking is waiting for its answer
+	for i := 0; ; i++ {
+		if op, _ := store.Get(asking.ID); op.State == ops.NeedsConfirmation {
+			break
+		}
+		if i > 400 {
+			t.Fatal("the first operation never asked")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	done := make(chan struct{})
+	other := store.Start("z-aaaaaaaaaaa2", "up", func(func(string, []string) bool, io.Writer) error {
+		wsMu("second").Lock()
+		wsMu("second").Unlock()
+		close(done)
+		return nil
+	})
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a pending question on one workspace blocked another workspace")
+	}
+	_ = other
+	if err := store.Confirm(asking.ID, false); err != nil {
+		t.Fatal(err)
 	}
 }
