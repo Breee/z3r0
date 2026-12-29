@@ -82,24 +82,24 @@ func (s *Sandbox) syncMCP() error {
 	if err != nil {
 		return err
 	}
-	tok, nid, err := f.Mint(name, s.forgePaths(), perms)
+	tok, err := f.Mint(name, s.forgePaths(), perms)
 	if err != nil {
 		return fmt.Errorf("token for the workspace's tools: %w", err)
 	}
 	// The token file appears whole or not at all: another zero up reads it
 	// without this sandbox's lock. The ID comes last.
 	tmp := s.path("mcp.token.new")
-	err = os.WriteFile(tmp, []byte(tok), 0o600)
+	err = os.WriteFile(tmp, []byte(tok.Secret), 0o600)
 	if err == nil {
 		err = os.Rename(tmp, s.path("mcp.token"))
 	}
-	for _, kv := range [][2]string{{"mcp.tools", want}, {"mcp.url", f.ToolURL()}, {"mcp.minted", time.Now().UTC().Format(time.RFC3339)}, {"mcp.label", name}, {"mcp.id", nid}} {
+	for _, kv := range [][2]string{{"mcp.tools", want}, {"mcp.url", f.ToolURL()}, {"mcp.minted", time.Now().UTC().Format(time.RFC3339)}, {"mcp.label", tok.Name}, {"mcp.id", tok.ID}} {
 		if err == nil {
 			err = s.write(kv[0], kv[1], 0o600)
 		}
 	}
 	if err != nil {
-		f.Revoke(nid, name)
+		f.Revoke(tok.ID, tok.Name)
 		return err
 	}
 	os.Remove(s.path("forge.minting"))
