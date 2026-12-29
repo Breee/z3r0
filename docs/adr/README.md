@@ -98,3 +98,4 @@ New ADRs start from [template.md](template.md) (MADR 4.0). Append-only: supersed
 | 0095 | Removing a workspace asks y or n, default No | proposed | [0095-remove-asks-yes-or-no-default-no.md](0095-remove-asks-yes-or-no-default-no.md) |
 | 0096 | The local API is HTTP on a Unix socket owned by the user | proposed | [0096-local-api-on-a-unix-socket.md](0096-local-api-on-a-unix-socket.md) |
 | 0097 | The command layout: daily verbs at the top, workspace management under `workspace`, the workspace named with -w | accepted | [0097-cli-command-layout-daily-verbs-and-workspace-nouns.md](0097-cli-command-layout-daily-verbs-and-workspace-nouns.md) |
+| 0098 | GitLab and Kubernetes MCP, read-only, on three paths | proposed | [0098-gitlab-and-kubernetes-mcp-read-only-on-three-paths.md](0098-gitlab-and-kubernetes-mcp-read-only-on-three-paths.md) |
