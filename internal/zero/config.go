@@ -278,6 +278,9 @@ func Workspace(out io.Writer, flag string, args []string) error {
 			return fmt.Errorf("no workspace selected; name one: zero -w NAME workspace %s [PATH...] (zero workspace ls lists them)", sub)
 		}
 		w := c.Workspaces[name]
+		if w == nil {
+			return fmt.Errorf("no workspace %s; create it: zero -w %s workspace create PATH [PATH...] (zero workspace ls lists them)", name, name)
+		}
 		ps, err := paths(args)
 		if sub == "drop" {
 			ps, err = listed(w.Directories, args)
