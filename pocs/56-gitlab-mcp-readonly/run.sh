@@ -6,7 +6,8 @@
 # The token is written to a 0600 temp file and never printed.
 set -u
 GL=${GL:-https://gitlab.localhost}
-case "$GL" in https://gitlab.localhost*) ;; *) echo "FAIL refusing non-local GitLab: $GL"; exit 1;; esac
+# exact host match: a prefix match would accept gitlab.localhost.example.com or gitlab.localhost@host
+case "$GL" in https://gitlab.localhost|https://gitlab.localhost/) ;; *) echo "FAIL refusing non-local GitLab: $GL"; exit 1;; esac
 SECRETS=${SECRETS:-$HOME/.config/stack/secrets.env}
 W=$(mktemp -d); chmod 700 "$W"
 FAILED=0; PID=""; IMP=""; UID_POC=""
