@@ -125,7 +125,7 @@ func Open(flag string, create bool) (*Sandbox, error) {
 		c.AddLocal(name, &workspace.Workspace{Directories: []string{top}})
 		flag, changed, created = name, true, true
 	}
-	name, err := selectWorkspace(c, flag, dir, os.Stdin, os.Stderr)
+	name, err := selectWorkspace(c, flag, dir, os.Stdin, os.Stdout)
 	if err != nil {
 		return nil, err
 	}

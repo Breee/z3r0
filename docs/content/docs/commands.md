@@ -15,8 +15,8 @@ Name the workspace with `-w NAME`. It always wins and zero never asks.
 
 Without `-w`:
 
-- a directory that belongs to workspaces asks at a terminal which one to use, for this command only; nothing is remembered. A single match still asks.
-- without a terminal (scripts, agents) zero stops and names `-w NAME`.
+- a directory that belongs to workspaces asks at a terminal which one to use, for this command only; nothing is remembered. A single match still asks. The default (Enter) is the current workspace: the one that lists this directory as its own directory. Without one, the first match is the default.
+- without a terminal (scripts, agents) zero uses the current workspace if there is one, as before; otherwise it stops and names `-w NAME`.
 - outside any workspace directory zero stops and names `-w NAME`.
 
 `zero workspace list` shows the workspaces and their directories.
@@ -91,6 +91,7 @@ Run `zero` with no command in a terminal to open the workspace screen. Piped, it
 | `s` | stop |
 | `r` | remove, after typing the name |
 | `n` | new workspace |
+| `e` | rename the workspace; the new name is typed in the screen |
 | `/` | filter |
 | `?` | help |
 | `q` | quit |

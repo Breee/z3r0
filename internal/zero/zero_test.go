@@ -655,6 +655,38 @@ func TestSelectWorkspace(t *testing.T) {
 	}
 }
 
+// TestSelectWorkspaceCurrent: without a terminal, a directory in several
+// workspaces uses the one that lists it as its own directory (the current
+// one, as before); without one such workspace it still refuses.
+func TestSelectWorkspaceCurrent(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "repo")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	// "team" owns dir; "wide" holds only the parent, so dir is inside it
+	c := &workspace.Config{Workspaces: map[string]*workspace.Workspace{
+		"team": {Directories: []string{dir}}, "wide": {Directories: []string{filepath.Dir(dir)}}}}
+	if got, err := selectWorkspace(c, "", dir, null, null); err != nil || got != "team" {
+		t.Fatalf("current workspace: got %q, %v; want team", got, err)
+	}
+	// two workspaces own dir: no current one, so no guess
+	c.Workspaces["other"] = &workspace.Workspace{Directories: []string{dir}}
+	if got, err := selectWorkspace(c, "", dir, null, null); err == nil || got != "" {
+		t.Fatalf("two owners: got %q, %v; want a refusal", got, err)
+	}
+	// no owner at all: refuse
+	c = &workspace.Config{Workspaces: map[string]*workspace.Workspace{
+		"wide": {Directories: []string{filepath.Dir(dir)}}}}
+	if got, err := selectWorkspace(c, "", dir, null, null); err == nil || got != "" {
+		t.Fatalf("no owner: got %q, %v; want a refusal", got, err)
+	}
+}
+
 func TestWorkspaceDirsMarksOwnRepo(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "repo")
 	var dirs []string
