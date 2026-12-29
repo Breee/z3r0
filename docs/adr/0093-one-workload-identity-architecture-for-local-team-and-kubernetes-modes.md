@@ -7,7 +7,7 @@ requirements: [Z-INV-1, Z-INV-4, Z-INV-6]
 
 # 0093 — One workload identity architecture for three modes: local SPIRE, shared SPIRE, and remote agents on Kubernetes
 
-Amends 0073 (point 7: other node attestors are in scope per mode; the external server is generalised). Builds on 0068 (local CA, x509pop, one entry per sandbox, join tokens rejected) and 0077 (workspace ID). Supersedes nothing. Refers to #178, #133, #340, #223.
+Amends 0073 (point 7: other node attestors are in scope per mode; the external server is generalised). Builds on 0068 (local CA, x509pop, one entry per sandbox, join tokens rejected) and 0077 (workspace ID). Supersedes nothing. Refers to #178, #133, #340, #223. Open research for mode C registrar: #354. Mode B enrolment follow-up: #355.
 
 ## Context and Problem Statement
 
@@ -53,7 +53,7 @@ spiffe://<trust domain>/zero/ws/<workspace ID>/sb/<sandbox ID>
 * `<workspace ID>` is the fixed ID of ADR 0077 (`z-…`), not the name. Names collide between users on a shared server; IDs do not, and a rename keeps them.
 * `<sandbox ID>` is the OpenShell sandbox ID that the workspace's sandbox already has.
 * No owner or team segment. The workspace ID is already unique across the trust domain, and the owner is recorded where the workspace is recorded (zero-cp, ADR 0076 token owner), not repeated in the ID. An owner segment would change with a transfer and would not survive a rename of the user.
-* Breaking change, no aliases (breaking change allowed by the user, no aliases). `tokenSandbox` and `identityID` move to the new prefix; the PoCs 08–44 keep their historical IDs as recorded evidence and are not rewritten. Existing `openshell/sandbox/` entries are removed by the next `sudo zero install --identity` (the orphan sweep in `identity.go` already lists them).
+* **Decided (user): breaking change, no aliases.** `tokenSandbox` and `identityID` move to the new prefix; the PoCs 08–44 keep their historical IDs as recorded evidence and are not rewritten. Existing `openshell/sandbox/` entries are removed by the next `sudo zero install --identity` (the orphan sweep in `identity.go` already lists them).
 * Consumers parse one grammar: `zero/ws/<w>/sb/<s>`. A sub that does not match is refused.
 
 Why `zero/ws` and `sb` rather than `openshell/sandbox`: the ID names a zero workspace running in some sandbox. The sandbox runtime (OpenShell today, a Kubernetes executor later) is an implementation detail and must not be in the ID that Warden and the gateways match on.
@@ -78,9 +78,13 @@ Rules:
 |---|---|---|
 | A | zero on the laptop, using the local server socket (as PoC 40) | the system user owns the server; no other user is involved |
 | B | zero on the user's host through the team server's API, using a **scoped admin identity** | see below |
-| C | the executor, through the same server API (or the SPIRE controller manager, decided in the C follow-up) | the executor's own identity |
+| C | **open**: executor via the server API with a scoped identity, SPIRE controller manager (`ClusterSPIFFEID` from pod labels), or zero remotely. Research: #354 | the executor's own identity (option-dependent) |
+
+**Mode B enrolment.** The user runs `zero identity join <address>`. zero does the enrolment: it writes `identity.external` and the agent certificate, so no CA is handled by hand. How the agent gets its x509pop certificate is open, see below.
 
 **Mode B scoped identity.** The team server's admin identity is not handed to users. The team operator issues each user a registrar identity: an x509pop certificate (or an OIDC-attested SPIRE admin) whose **allowed parent and selectors** are fixed by the operator, so that its entries can only be created under `spiffe://<td>/zero/ws/<w>/…` for the workspace IDs that user owns. zero-cp checks the owner before it asks for the entry; the server enforces the prefix through the registration API's parent and SPIFFE ID constraints (SPIRE has no per-prefix ACL on entries, so the check that matters is a tight parent and an owner check in zero-cp, and both are tested). The workspace owner list is the team config (ADR 0089). A user cannot register under another workspace's prefix; a registration outside it is refused and logged.
+
+**Mode C registrar: not decided.** Open pending research (#354). The options are: (1) the executor registers through the SPIRE server API with a scoped identity; (2) the SPIRE controller manager creates `ClusterSPIFFEID` entries from pod labels; (3) zero registers remotely. Each is compared for admin rights, per-user workspace limits, entry lifecycle and executor fit (OpenShell k8s driver, AX). Until decided, section 3's mode C row and the example config's `registrar` field are provisional.
 
 **Entry lifecycle, all modes.** `zero up` creates the entry for the sandbox, `zero pause` and `zero rm` remove it (ADR 0068). In B and C the same calls go through the API; orphans are swept by the registrar's own run (ADR 0068's `zero ls` orphan list). An entry is the only thing that makes a sandbox an identity; without it there is no SVID.
 
@@ -92,7 +96,8 @@ Rules:
   1. *Local consumers only.* zero-cp and the gateways on the same host read the local SPIRE socket or the local bundle. Warden does not mount the laptop's issuer. Works offline; no key leaves the host.
   2. *Federation or static key.* The laptop's bundle is published to a Warden mount (static key) or to a federated trust domain. Exposes a key and a second trust domain; a static key needs rotation.
   3. *Own issuer on the laptop.* Warden trusts a laptop OIDC endpoint. Rejected: a new issuer for one user.
-  **Chosen: option 1 now.** Mode A consumers are local, so the local bundle is enough. Option 2 is recorded as the way A reaches Warden on a team server (section 6); it is not built. The decision reverses if a laptop-run Warden must check a laptop sandbox's identity (rollout step 3 decides).
+  **Chosen: option 1.** Mode A stays self-contained: the local SPIRE issuer is trusted only by local consumers. No federation and no static key to a team Warden: a laptop bundle endpoint is not reachable from a team server, and static keys rotate and must be redistributed by hand. A user who needs a team Warden uses mode B: the laptop's zero agent joins the team SPIRE through `zero identity join` (section 3). Federation stays a recorded future option (section 6).
+  * **Open: how the mode B agent gets its x509pop certificate.** (a) the admin issues the agent certificate out of band (today, ADR 0073). (b) **Target:** an enrolment endpoint issues the agent certificate after an OIDC login of the user (Pocket ID on the stack), and the node SPIFFE ID is tied to that user. (b) is a follow-up, #355.
 * Warden's `jwt` mount fields used here are the ones PoC 16 (Warden 0.23.0) exercises (JWT verification, workload binding). The exact field names are verified in rollout step 2, not assumed here.
 
 ### 5. Warden role mapping
@@ -134,8 +139,8 @@ Taken from the #133 reassessment comment by Breee (2026-12-18): Warden verifies 
 * (+) Mode C reuses the same consumers; only the node attestor and workload attestor change.
 * (-) A breaking change of the SPIFFE ID (no aliases, user decision). Existing `openshell/sandbox/*` entries are removed on the next `--identity` run; the PoCs keep the old IDs as history, and their text is not rewritten.
 * (-) Mode B needs a scoped registrar identity per user; the operator issues and rotates them. Not free to run.
-* (-) Mode C's k8s_psat is a second attestor to test, and its registrar choice (executor or controller manager) is open.
-* (~) Federation is recorded, not built.
+* (-) Mode C's k8s_psat is a second attestor to test, and its registrar choice is open (#354).
+* (~) Federation is a recorded future option, not built. Mode A reaches a team Warden through mode B instead.
 * (~) The setup file (ADR 0073) gains an `identity.external` mode field for k8s_psat (rollout step 4); the schema is amended then, not now.
 
 ### Example configs (rendered, one per mode)
@@ -174,7 +179,7 @@ identity:
     trust_domain: team.example
     node_attestor: k8s_psat               # new; amends ADR 0073 point 7 when built
     psat_cluster: prod                    # cluster name the SPIRE server trusts
-    registrar: executor                   # or spire-controller-manager (open question 2)
+    registrar: executor                   # provisional; or spire-controller-manager, or zero (open, #354)
 ```
 
 Warden mount in modes B and C (team consumer; field names verified in rollout step 2):
@@ -225,12 +230,15 @@ jwt:
 1. **ID scheme change.** `identityID`, `tokenSandbox`, the orphan sweep and their unit tests. Breaking; existing entries removed on the next `--identity` run.
 2. **Mode B live on the stack.** `identity.external` on `spire.localhost`, Warden `jwt` mount with `bound_audiences`, `bound_issuer` = `jwt_issuer`, scoped registrar identity. Closes the open part of #340; #223 (external server) is the config side.
 3. **Mode A consumer story.** Decide option 1 vs 2 for local consumers; `zero doctor` shows which consumers read the local bundle.
-4. **Mode C.** A follow-up ADR (k8s_psat, registrar choice, executor identity) and a PoC with a k8s_psat agent in a pod.
+4. **Mode C.** Research on the registrar (#354), then a follow-up ADR (k8s_psat, registrar choice, executor identity) and a PoC on the kind stack with a k8s_psat agent in a pod.
+5. **Mode B enrolment.** `zero identity join` with the open certificate question (#355); the target is option (b) in section 4.
 
 ## More Information
 
 * #178 — MCP tools of a workspace without the model proxy: agentgateway path, sandbox identity in the local version.
 * #133 — Warden evaluation; reassessment 2026-12-18 (what stays in zero, section 7).
+* #354 — Research: SPIRE entry registration for remote agents on Kubernetes (mode C), open.
+* #355 — zero identity join: enrol a laptop into a team SPIRE after OIDC login, follow-up.
 * #340 — Warden integration PoC for zero (SPIFFE and JWT identity, stack GitLab); rollout step 2.
 * #223 — zero install does not download SPIRE; external SPIRE server (ADR 0073 build order step 4).
 * ADR 0068 (local workload identity, x509pop, one entry per sandbox), ADR 0073 (external dependencies, `identity.external`, point 7 amended here), ADR 0077 (workspace ID), ADR 0089 (team config).
