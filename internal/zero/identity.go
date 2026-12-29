@@ -7,6 +7,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 
@@ -59,6 +60,22 @@ func identityAgent(runtime string) (string, error) {
 	}
 	sum := sha1.Sum(block.Bytes)
 	return "spiffe://" + identityPaths().TrustDomain + "/spire/agent/x509pop/" + hex.EncodeToString(sum[:]), nil
+}
+
+// agentHealthy runs the agent's own healthcheck (the same check install
+// makes). A crash-looping agent is active between restarts, so is-active
+// cannot tell. The socket lives in the service user's home, which only root
+// can read, so the check needs `sudo zero doctor`.
+func agentHealthy(runtime string) error {
+	u, err := user.Lookup(core.SystemUser())
+	if err != nil {
+		return fmt.Errorf("identity: no user %s; run: sudo zero install --identity", core.SystemUser())
+	}
+	sock := filepath.Join(u.HomeDir, ".local/state/zero-identity", openshell.Gateways[runtime], "sock/agent.sock")
+	if _, err := core.Sh(identityPaths().SpireAgent, "healthcheck", "-socketPath", sock); err != nil {
+		return fmt.Errorf("identity: agent for runtime %s is not healthy (it may crash-loop); check: journalctl --user -u zero-identity-agent-%s.service as user %s, then run: sudo zero install --identity", runtime, runtime, core.SystemUser())
+	}
+	return nil
 }
 
 // identitySelectors match the supervisor container of one sandbox. The

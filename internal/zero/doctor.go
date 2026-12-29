@@ -144,6 +144,9 @@ func identityProblem() string {
 		if _, err := identityAgent(rt); err != nil {
 			return err.Error()
 		}
+		if err := agentHealthy(rt); err != nil {
+			return err.Error()
+		}
 	}
 	return ""
 }

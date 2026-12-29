@@ -497,6 +497,18 @@ id_ca() {
     -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
     -keyout "$ID_DIR/$1.key" -out "$ID_DIR/$1.crt" 2>/dev/null
 }
+# agents_healthy: every identity agent answers its healthcheck. is-active is not
+# enough: a crash-looping unit is active between restarts. The socket sits in the
+# service user's home, so root checks it.
+agents_healthy() {
+  for rt in $RTS; do
+    [ "$rt" != vm ] || continue
+    rt_fields "$rt"; a_unit="zero-identity-agent-$rt.service"
+    i=0; until "$SPIRE_AGENT" healthcheck -socketPath "$(id_sock "$name")" >/dev/null 2>&1; do
+      i=$((i+1)); [ $i -lt 30 ] || { as journalctl --user -u "$a_unit" -n 5 --no-pager -o cat 2>/dev/null | cut -c1-300 >&2 || true; echo "zero install: the identity agent $a_unit is not healthy; its last lines are above; check: zero doctor, then run: sudo zero install" >&2; exit 1; }; sleep 1
+    done
+  done
+}
 if [ "$IDENT" = on ]; then
   step "Setting up sandbox identities"
   install -d -m 0755 "$ID_DIR"
@@ -539,7 +551,6 @@ agent {
     socket_path = "$(id_sock "$name")"
     trust_domain = "$TD"
     trust_bundle_path = "$a_dir/root.crt"
-    retry_bootstrap = true
 }
 plugins {
     NodeAttestor "x509pop" { plugin_data { private_key_path = "$a_dir/agent.key", certificate_path = "$a_dir/agent.crt" } }
@@ -662,6 +673,7 @@ if [ "$IDENT" = on ] && [ "$EXT" = 1 ]; then
     [ ! -S "/run/user/$LUID/bus" ] || lu systemctl --user disable --now zero-identity.service 2>/dev/null || true
     rm -f "$LH/.config/systemd/user/zero-identity.service"
   fi
+  agents_healthy
   echo "zero install: sandbox identities on (external SPIRE at $ZERO_SPIRE_ADDR, trust domain $TD)"
 elif [ "$IDENT" = on ]; then
   sudo -u "$LU" mkdir -p -m 700 "$LH/.local/state/zero" "$S_DIR"
@@ -708,6 +720,10 @@ UNIT
     i=0; until sudo -u "$LU" "$SPIRE_SERVER" healthcheck -socketPath "$S_DIR/api.sock" >/dev/null 2>&1; do
       i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: the identity service did not start; check: journalctl --user -u zero-identity, then run: sudo zero install" >&2; exit 1; }; sleep 1
     done
+    # The agents attest to this server; is-active is not enough (a crash loop
+    # is active between restarts). Each must answer its healthcheck (root reads
+    # the socket, which sits in the service user's home).
+    agents_healthy
   else
     echo "zero install: no user session bus for $LU; start the identity service after login: systemctl --user enable --now zero-identity"
   fi
