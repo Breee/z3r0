@@ -162,6 +162,12 @@ Limits:
 - A link is followed: the file or directory it points to is copied under the link's name.
 - If the sandbox already has an opencode user config that zero did not write, zero leaves it alone and says so.
 
+### zero's own instructions
+
+Every sandbox also gets a file that zero writes itself: `~/.config/zero/zero.md` in the sandbox. It tells the agent that it runs in a zero sandbox on your behalf, what the policy limits, which branches it may push, and what to do when zero refuses a push. Its text follows the capabilities of the workspace (for example, it tells the agent how to open a merge request only with `gitlab.mr.create`). Your own instructions load in addition to it.
+
+zero names this file only in the opencode config. The file is also written for Claude Code and the Copilot CLI, but zero does not name it to them, so they do not load it.
+
 ## Models through the AI model service
 
 By default the sandbox uses the Copilot login of the host's opencode. With the AI model service, the sandbox holds no provider login. It reaches models only through LiteLLM, which zero runs on your machine. This is set in zero's configuration:
