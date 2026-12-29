@@ -2,6 +2,7 @@ package zero
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"strings"
@@ -592,7 +593,9 @@ func (m home) open(name, action string, env []string) (tea.Model, tea.Cmd) {
 	if action == "opencode" {
 		return m.runAgent(name, env)
 	}
-	return m.bg(name, "opening VS Code for "+name+" ...", "vscode "+name, env, cmdVSCode(name)...)
+	return m.bg(name, "opening VS Code for "+name+" ...", "vscode "+name, func(w io.Writer) error {
+		return workFn("vscode "+name, nil, w)
+	})
 }
 
 func pad(s string, w int) string {
