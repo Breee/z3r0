@@ -315,9 +315,6 @@ func serveRename(w http.ResponseWriter, r *http.Request, p []string) {
 		apiError(w, http.StatusBadRequest, codeBadRequest, "name is the new name of the workspace")
 		return
 	}
-	mu := wsMu(p[1])
-	mu.Lock()
-	defer mu.Unlock()
 	c, err := loadConfig()
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, codeFailed, err.Error())
@@ -333,6 +330,12 @@ func serveRename(w http.ResponseWriter, r *http.Request, p []string) {
 		apiError(w, http.StatusNotFound, codeNotFound, "no workspace "+p[1]+" (zero workspace list lists them)")
 		return
 	}
+	// the lock is keyed by the name the operations use (serveStart): the ID
+	// is only known here after the lookup, so no lock entry exists for an
+	// unknown ID
+	mu := wsMu(old)
+	mu.Lock()
+	defer mu.Unlock()
 	if err := renameWorkspace(c, old, req.Name); err != nil {
 		apiError(w, http.StatusConflict, codeConflict, err.Error())
 		return
@@ -347,6 +350,11 @@ func checkUp(req *UpRequest) error {
 	}
 	if req.MaxInputMiB < 0 {
 		return errors.New("maxInputMiB cannot be negative")
+	}
+	// MiB to bytes must not overflow int64; a limit above maxInputMiBLimit is
+	// refused, not clamped (a clamp would hide what the user asked for).
+	if req.MaxInputMiB > maxInputMiBLimit {
+		return fmt.Errorf("maxInputMiB is at most %d", maxInputMiBLimit)
 	}
 	if req.Policy != nil {
 		if err := policy.CheckChosenCaps(req.Policy.Capabilities); err != nil {
@@ -410,6 +418,10 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 }
 
 var errNotConfirmed = errors.New("not confirmed: nothing changed")
+
+// maxInputMiBLimit is the largest input limit a request may ask for: 1 TiB.
+// Shifted by 20 it still fits int64.
+const maxInputMiBLimit = 1 << 20
 
 // rmSandbox deletes the sandbox of a workspace the user has said yes to. A
 // test replaces it, as sandboxUp is replaced.

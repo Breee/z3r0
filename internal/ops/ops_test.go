@@ -174,3 +174,81 @@ func TestSingleUseFailsFast(t *testing.T) {
 		t.Fatal("a second answer blocked: a single-use guard that is gone must fail, not hang")
 	}
 }
+
+// TestYesAtTimeoutBoundaryIsKept: a yes given (202) just as the stop times out
+// is taken, not dropped. The timeout branch sees the answer already sent and
+// receives it; without expire's receive the work sees no and the yes is lost.
+func TestYesAtTimeoutBoundaryIsKept(t *testing.T) {
+	old := Timeout
+	Timeout = 30 * time.Millisecond
+	t.Cleanup(func() { Timeout = old })
+	s := New().(*Store)
+	st := &op{o: Operation{ID: "op-boundary", State: Running}}
+	s.mu.Lock()
+	s.m[st.o.ID] = st
+	s.mu.Unlock()
+	ch := make(chan bool, 1)
+	s.mu.Lock()
+	st.pending, st.answer = true, ch
+	st.o.State = NeedsConfirmation
+	s.mu.Unlock()
+	// Confirm wins the race: it clears pending and sends yes before expire locks
+	s.mu.Lock()
+	st.pending = false
+	s.mu.Unlock()
+	ch <- true
+	if got := s.expire(st, ch); !got {
+		t.Fatal("a yes given at the timeout boundary was dropped")
+	}
+	// and a stop that nobody answered is still a no
+	ch2 := make(chan bool, 1)
+	s.mu.Lock()
+	st.pending, st.answer = true, ch2
+	s.mu.Unlock()
+	if s.expire(st, ch2) {
+		t.Fatal("an unanswered stop was a yes")
+	}
+	if st.o.State != Running || st.pending {
+		t.Fatalf("expired stop not reset: %+v", st.o)
+	}
+}
+
+// TestGetSweepsExpired: Get drops finished operations past Retention too, so a
+// server that is only read never keeps them.
+func TestGetSweepsExpired(t *testing.T) {
+	old := Retention
+	Retention = 20 * time.Millisecond
+	t.Cleanup(func() { Retention = old })
+	s := New()
+	id := s.Start("w", "up", func(func(string, []string) bool, io.Writer) error { return nil }).ID
+	waitState(t, s, id, Succeeded)
+	time.Sleep(60 * time.Millisecond)
+	if _, ok := s.Get(id); ok {
+		t.Fatal("Get returned an operation past Retention")
+	}
+	if _, ok := s.Get(id); ok {
+		t.Fatal("expired operation came back")
+	}
+}
+
+// TestProgressIsBounded: a line that never ends is cut at maxLineBytes, and the
+// number of lines is capped; the operation's memory does not grow without limit.
+func TestProgressIsBounded(t *testing.T) {
+	s := New()
+	id := s.Start("w", "up", func(_ func(string, []string) bool, out io.Writer) error {
+		io.WriteString(out, strings.Repeat("x", 10*maxLineBytes)) // no newline
+		for i := 0; i < maxProgressLines+50; i++ {
+			io.WriteString(out, "line\n")
+		}
+		return nil
+	}).ID
+	op := waitState(t, s, id, Succeeded)
+	if len(op.Progress) > maxProgressLines+1 {
+		t.Fatalf("%d progress lines kept, cap is %d", len(op.Progress), maxProgressLines)
+	}
+	for _, l := range op.Progress {
+		if len(l) > maxLineBytes {
+			t.Fatalf("a progress line of %d bytes was kept; cap %d", len(l), maxLineBytes)
+		}
+	}
+}
