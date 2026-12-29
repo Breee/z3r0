@@ -77,3 +77,49 @@ func TestLoadPolicyKeepsBuildWithoutImage(t *testing.T) {
 		t.Fatalf("an approved build asks on every up: %v", err)
 	}
 }
+
+// The real sequence of an approved build: the image yes is recorded
+// (recordImageApproval), then the policy question runs on the next up. The
+// approval must hold on that next up (review of 8474355: it asked forever).
+func TestApprovedBuildDoesNotAskForever(t *testing.T) {
+	isolateHome(t)
+	top := t.TempDir()
+	if err := os.WriteFile(filepath.Join(top, "Containerfile"), []byte("FROM x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", Workspace: "app", State: t.TempDir(), Top: top, Build: &workspace.Build{Context: "."}}
+	if err := s.recordImageApproval(); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.loadPolicy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.approvePolicy(p); IsQuestion(err) {
+		t.Fatalf("an approved build asks on every up: %v", err)
+	}
+}
+
+// After an approved build, a changed Containerfile is a question again.
+func TestChangedContainerfileAfterApprovalAsks(t *testing.T) {
+	isolateHome(t)
+	top := t.TempDir()
+	file := filepath.Join(top, "Containerfile")
+	if err := os.WriteFile(file, []byte("FROM x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", Workspace: "app", State: t.TempDir(), Top: top, Build: &workspace.Build{Context: "."}}
+	if err := s.recordImageApproval(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("FROM y\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.loadPolicy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.approvePolicy(p); !IsQuestion(err) {
+		t.Fatalf("a changed Containerfile did not ask: %v", err)
+	}
+}
