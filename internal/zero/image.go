@@ -345,6 +345,14 @@ func (s *Sandbox) baseImageIfApproved() (string, error) {
 		return "", &needsConfirm{Widens: []string{"image " + dev(old.Image) + " -> " + dev(want)}, ShownHash: policyHashString(want), FromHash: policyHashString(old.Image)}
 	}
 	if s.preImage != "" {
+		// the CLI's prepared reference must be the approved image itself
+		want := imageRepo(s.Image)
+		if s.Build != nil {
+			want = buildTag(s.Workspace)
+		}
+		if imageRepo(s.preImage) != want && !strings.HasPrefix(s.preImage, want+"@") {
+			return "", &needsConfirm{Widens: []string{"image reference " + s.preImage + " is not the approved image " + want}, ShownHash: policyHashString(s.preImage), FromHash: policyHashString(want)}
+		}
 		return s.preImage, nil
 	}
 	return s.baseImage()

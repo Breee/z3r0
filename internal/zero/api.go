@@ -417,8 +417,13 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 				return err
 			}
 		}
+		// after the yes with no reference, the server prepares the image now
 		if req.ImageRef == "" {
-			return errors.New("the image is prepared by the CLI (PrepareImage); send imageRef")
+			ref, err := s.baseImageIfApproved()
+			if err != nil {
+				return err
+			}
+			s.preImage = ref
 		}
 	}
 	if err := checkRepoCommits(s.repos()); err != nil {
