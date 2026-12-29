@@ -361,6 +361,7 @@ func (m home) overviewLines(r *wsRow) []string {
 		rules += " (u applies the change)"
 	}
 	out := []string{kv("Status", tuiStatus(r.Status)), kv("Sandbox", kind), kv("Agent", agent), kv("Access", r.Token), kv("Rules", rules)}
+	out = append(out, m.mrLines(r.Name)...)
 	w := m.ws[r.Name]
 	if w == nil {
 		return out
@@ -374,6 +375,22 @@ func (m home) overviewLines(r *wsRow) []string {
 	out = listLines(out, "Other hosts the sandbox may reach besides GitLab", u.Network.Allow)
 	out = listLines(out, "Tools", w.Policy.Tools)
 	return listLines(out, "Models", w.Models)
+}
+
+// mrLines lists the merge requests the gate opened for the workspace, newest
+// first, each with its title and its web URL. Their state is not known yet
+// (#395): the screen says what was saved, not that it is open.
+func (m home) mrLines(name string) []string {
+	mrs := m.info[name].mrs
+	if len(mrs) == 0 {
+		return nil
+	}
+	out := []string{"", " " + cLabel.Render("Merge requests the agent opened (saved, state not checked):")}
+	for i := len(mrs) - 1; i >= 0; i-- {
+		r := mrs[i]
+		out = append(out, "   "+mrLink(r)+" "+r.Title+" "+cFaint.Render(r.Project))
+	}
+	return out
 }
 
 func (m home) accessLines(r *wsRow) []string {
