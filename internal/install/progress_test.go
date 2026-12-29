@@ -297,6 +297,7 @@ func TestDaemonAcceptsInputBindMount(t *testing.T) {
 	for _, want := range []string{
 		`[openshell.drivers.podman]`,
 		`allow_driver_config = true`,
+		`enable_bind_mounts = true`,
 		`[openshell.drivers.podman.resource_admission]`,
 		`enabled = false`,
 		`case " $RTS " in *" podman "*) PODMAN_CFG=`,
