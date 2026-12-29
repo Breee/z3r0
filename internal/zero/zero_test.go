@@ -2357,3 +2357,30 @@ func TestHostSSHConfig(t *testing.T) {
 		t.Errorf("match block got %q, want %q", gotMatch, want)
 	}
 }
+
+// A host repo with no commit yet is refused before anything is created, with
+// a plain message, not git's "ambiguous argument 'HEAD'" (#193).
+func TestCheckRepoCommits(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	err := checkRepoCommits([]string{dir})
+	if err == nil {
+		t.Fatal("empty repo accepted")
+	}
+	for _, want := range []string{dir + " has no commit yet", "git commit --allow-empty -m init"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to contain %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "ambiguous") || strings.Contains(err.Error(), "fatal:") {
+		t.Errorf("raw git error leaked: %q", err)
+	}
+	if out, err := exec.Command("git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-q", "--allow-empty", "-m", "init").CombinedOutput(); err != nil {
+		t.Fatalf("commit: %v\n%s", err, out)
+	}
+	if err := checkRepoCommits([]string{dir}); err != nil {
+		t.Errorf("repo with a commit refused: %v", err)
+	}
+}
