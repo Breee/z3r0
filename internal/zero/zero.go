@@ -39,12 +39,13 @@ type Sandbox struct {
 	// one chosen for this sandbox at up. WantRuntime is the flag of this command.
 	Runtime      string
 	WantRuntime  string
-	Directories  []string // host directories of the workspace
-	Tools        []string // forge MCP tools of the workspace, "default" expanded
-	Caps         []string // policy.capabilities of the workspace
-	Allow        []string // policy.network.allow of the workspace
-	Instructions []string // instruction files on the host, absolute
-	Skills       []string // skill directories on the host, absolute
+	Directories  []string         // host directories of the workspace
+	Tools        []string         // forge MCP tools of the workspace, "default" expanded
+	MCPServers   []core.MCPServer // remote MCP servers behind the host relay (ADR 0098)
+	Caps         []string         // policy.capabilities of the workspace
+	Allow        []string         // policy.network.allow of the workspace
+	Instructions []string         // instruction files on the host, absolute
+	Skills       []string         // skill directories on the host, absolute
 	// Models the agents may use through the model proxy; empty: no proxy.
 	Models []string
 	Model  string

@@ -56,6 +56,9 @@ func loadConfigRaw() (*workspace.Config, error) {
 		if _, err := mcpTools(w.Policy.Tools); err != nil {
 			return nil, fmt.Errorf("%s: workspace %q: %w", workspace.Path(), name, err)
 		}
+		if err := core.CheckMCPServers(w.Policy.MCPServers); err != nil {
+			return nil, fmt.Errorf("%s: workspace %q: %w", workspace.Path(), name, err)
+		}
 		if _, _, err := resolveGuidance(w); err != nil {
 			return nil, fmt.Errorf("%s: workspace %q: %w", workspace.Path(), name, err)
 		}
@@ -153,6 +156,7 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 		Workspace:     name,
 		Directories:   c.Workspaces[name].Directories,
 		Tools:         tools,
+		MCPServers:    c.Workspaces[name].Policy.MCPServers,
 		Caps:          c.Workspaces[name].Policy.Capabilities,
 		Allow:         c.Workspaces[name].Policy.Network.Allow,
 		Instructions:  instr,
