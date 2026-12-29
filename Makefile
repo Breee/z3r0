@@ -1,4 +1,4 @@
-.PHONY: build install test docs-serve adr-index adr-check
+.PHONY: build install test docs-serve adr-index adr-check board-check
 
 build:
 	mkdir -p bin
@@ -18,6 +18,9 @@ adr-index:
 
 adr-check:
 	scripts/adr-index.sh --check
+
+board-check:
+	scripts/board-check.sh
 
 docs-serve:
 	hugo server --source docs
