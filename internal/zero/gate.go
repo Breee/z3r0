@@ -485,14 +485,27 @@ func gateMR(prev func(*http.Response) error, gs *gateSession, caps, repo, ref st
 			return nil
 		}
 		msg := "zero: merge request opened: "
-		if web, err := gs.openMR(repo, ref, mr); err != nil {
+		if web, err := openMRHook(gs, repo, ref, mr); err != nil {
 			msg = "zero: merge request not opened: " + err.Error()
 			gateRecord(gs, gate.Update{Ref: ref}, "error", msg)
 		} else {
 			msg += web
+			title := mr.Title
+			if title == "" {
+				title = strings.TrimPrefix(ref, "refs/heads/")
+			}
+			project := strings.TrimSuffix(strings.TrimPrefix(repo, "/"), ".git")
+			if err := recordMR(gs.state, mrRecord{Time: time.Now(), Project: project, URL: web, Title: title}); err != nil {
+				gateRecord(gs, gate.Update{Ref: ref}, "error", "merge request not recorded in the workspace state: "+err.Error())
+			}
 		}
 		return gateNote(caps, msg)(resp)
 	}
+}
+
+// openMRHook is gs.openMR; a test replaces it to keep the forge out.
+var openMRHook = func(gs *gateSession, repo, ref string, m gate.MROptions) (string, error) {
+	return gs.openMR(repo, ref, m)
 }
 
 // gateNote puts a message line in front of the forge's answer, which git

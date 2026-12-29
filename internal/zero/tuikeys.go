@@ -176,7 +176,6 @@ func (k newKeys) ShortHelp() []key.Binding {
 	return []key.Binding{k.Create, k.Tick, k.Open, k.Close, k.Search, k.Hidden, k.Back}
 }
 
-// removeKeys are the keys of the remove dialog: the workspace name is typed.
 // stopKeys answer the stop question: y stops, n or esc cancels.
 type stopKeys struct{ Yes, No key.Binding }
 
@@ -189,16 +188,17 @@ func newStopKeys() stopKeys {
 
 func (k stopKeys) ShortHelp() []key.Binding { return []key.Binding{k.Yes, k.No} }
 
-type removeKeys struct{ Confirm, Back key.Binding }
+// removeKeys answer the remove question: y removes; n, enter or esc keeps it (default No).
+type removeKeys struct{ Yes, No key.Binding }
 
 func newRemoveKeys() removeKeys {
 	return removeKeys{
-		Confirm: bind([]string{"enter"}, "enter", "remove"),
-		Back:    bind([]string{"esc"}, "esc", "cancel"),
+		Yes: bind([]string{"y"}, "y", "remove"),
+		No:  bind([]string{"n", "esc", "enter"}, "n", "cancel"),
 	}
 }
 
-func (k removeKeys) ShortHelp() []key.Binding { return []key.Binding{k.Confirm, k.Back} }
+func (k removeKeys) ShortHelp() []key.Binding { return []key.Binding{k.Yes, k.No} }
 
 // dirKeys pick the directory to remove, then Cancel or Remove; Cancel first.
 type dirKeys struct{ Up, Down, Choose, Switch, Back key.Binding }
