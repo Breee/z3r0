@@ -171,7 +171,7 @@ func TestDetailFrames(t *testing.T) {
 		keys []string
 		want []string
 	}{
-		{"list", nil, []string{"NAME", "SANDBOX", "LAST", "developer", "podman", "gitlab 5d id", "changed"}},
+		{"list", nil, []string{"WORKSPACE", "SANDBOX", "STATE", "MRs", "developer", "podman", "running"}},
 		{"overview", []string{"enter"}, []string{"workspaces > developer > overview", "Sandbox:", "podman", "u applies the change"}},
 		{"activity", []string{"enter", "2"}, []string{"following", "protected branch", "refused"}},
 		{"agent", []string{"enter", "3"}, []string{"agent log", "following"}},

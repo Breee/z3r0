@@ -1904,7 +1904,7 @@ func TestHomeKeys(t *testing.T) {
 				t.Errorf("%dx%d: line wider than the window: %q", m.w, m.h, l)
 			}
 		}
-		for _, want := range []string{"NAME", "workspaces(all)[3]", "dev"} {
+		for _, want := range []string{"WORKSPACE", "workspaces(all)[3]", "dev"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%dx%d: no %q in\n%s", m.w, m.h, want, out)
 			}
