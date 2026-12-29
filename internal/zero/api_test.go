@@ -255,3 +255,25 @@ func TestAPIRejectsTrailingJSON(t *testing.T) {
 		t.Errorf("trailing whitespace is not a second value: %d", w.Code)
 	}
 }
+
+// TestOpGoneAfterRestartSaysWhatToDo: operations live in the server's memory,
+// so after zero-cp restarts an ID the client holds is 404. The client must say
+// zero-cp restarted and what to run, not just "no operation". Without the
+// wording in pollOp the message is the bare server error.
+func TestOpGoneAfterRestartSaysWhatToDo(t *testing.T) {
+	isolateHome(t)
+	sock, err := SocketPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := listenSock(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go apiServer(l)
+	t.Cleanup(func() { l.Close() })
+	_, err = pollOp("op-0000000000000000")
+	if err == nil || !strings.Contains(err.Error(), "restarted") || !strings.Contains(err.Error(), "zero -w NAME status") {
+		t.Fatalf("an operation gone after a restart: %v", err)
+	}
+}
