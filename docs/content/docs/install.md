@@ -36,6 +36,8 @@ rootless podman needs it and some installers drop it (ADR 0042). It also turns
 on lingering for the service user and starts its podman socket. You do not
 need to do these by hand.
 
+On Ubuntu 24.04, crun 1.14.1 fails building images (`unknown version specified`) while runc works. `zero doctor` warns when podman uses crun below 1.15. Fix: set `runtime = "runc"` under `[engine]` in `containers.conf`, or upgrade crun to 1.15 or later.
+
 Ubuntu 24.04 sets `kernel.apparmor_restrict_unprivileged_userns=1` by default. zero's rootless podman
 service still works with it, as the install shows; no sysctl change is needed.
 

@@ -72,6 +72,9 @@ func Doctor(out io.Writer) error {
 			}
 		}
 	}
+	if line := podmanCrunLine(); line != "" {
+		fmt.Fprintln(out, line)
+	}
 	check("sandbox service user", gatewayUser())
 	check("access key", clientKey())
 	if gateUp() {
@@ -336,4 +339,19 @@ func openshellSetup(out io.Writer, file, record string, runtimes []string) strin
 		fmt.Fprintf(out, "warn  openshell: %s\n", warn)
 	}
 	return ""
+}
+
+// podmanCrunLine warns when the OCI runtime podman uses is a crun older than
+// 1.15 (see doctor.CrunProblem). It prints nothing when podman is absent.
+func podmanCrunLine() string {
+	name, err := core.Sh("podman", "info", "--format", "{{.Host.OCIRuntime.Name}}")
+	if err != nil {
+		return ""
+	}
+	ver, _ := core.Sh("podman", "info", "--format", "{{.Host.OCIRuntime.Version}}")
+	problem := doctor.CrunProblem(strings.TrimSpace(name), ver)
+	if problem == "" {
+		return ""
+	}
+	return "warn  " + problem
 }
