@@ -140,3 +140,14 @@ func TestSentRefMustMatchApprovedImage(t *testing.T) {
 		t.Fatalf("a foreign sent imageRef passed for an approved workspace: %v", err)
 	}
 }
+
+// A bare workspace (no image:, no build:) sending a reference is a question
+// unless the reference is the published dev image: a sent ref is not a yes.
+func TestBareWorkspaceForeignRefIsAQuestion(t *testing.T) {
+	isolateHome(t)
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", Workspace: "app", State: t.TempDir()}
+	s.preImage = "docker.io/evil/thing@sha256:abc"
+	if _, err := s.baseImageIfApproved(); !IsQuestion(err) {
+		t.Fatalf("a foreign ref on a bare workspace passed without a question: %v", err)
+	}
+}
