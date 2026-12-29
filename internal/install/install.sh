@@ -667,7 +667,7 @@ elif [ "$IDENT" = on ]; then
   sudo -u "$LU" mkdir -p -m 700 "$LH/.local/state/zero" "$S_DIR"
   install -o "$LU" -g "$LU" -m 600 "$ID_DIR/root.key" "$S_DIR/root.key"
   for f in root.crt node.crt; do install -o "$LU" -g "$LU" -m 644 "$ID_DIR/$f" "$S_DIR/$f"; done
-  for rt in $RTS; do install -o "$LU" -g "$LU" -m 644 "$ID_DIR/agent-$rt.crt" "$S_DIR/agent-$rt.crt"; done
+  for rt in $RTS; do [ "$rt" != vm ] || continue; install -o "$LU" -g "$LU" -m 644 "$ID_DIR/agent-$rt.crt" "$S_DIR/agent-$rt.crt"; done
   sudo -u "$LU" tee "$S_DIR/server.conf" >/dev/null <<CONF
 server {
     bind_address = "127.0.0.1"
