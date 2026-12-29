@@ -195,10 +195,21 @@ func doAction(kind, name string, body any, ask func(Operation) bool, progress fu
 	if err != nil {
 		return "", err
 	}
-	if op.Result != nil && op.Result.Text != "" {
-		return op.Result.Text, nil
+	return resultLine(op), nil
+}
+
+// resultLine is the last line of a finished operation for the caller to print.
+// The server's last progress line is the result text (ops.finish), and the
+// progress callback has printed it already, so it is returned only when the
+// caller has not seen it: an empty return means "print nothing more".
+func resultLine(op Operation) string {
+	if op.Result == nil || op.Result.Text == "" {
+		return "done"
 	}
-	return "done", nil
+	if n := len(op.Progress); n > 0 && op.Progress[n-1] == op.Result.Text {
+		return ""
+	}
+	return op.Result.Text
 }
 
 // ResolveWorkspace picks the workspace a command acts on: the name from -w, or
