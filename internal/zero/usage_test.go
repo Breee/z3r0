@@ -1,6 +1,13 @@
 package zero
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
 
 // The agent is read from the command lines of the sandbox (fixed output of
 // the /proc scan); a line that only mentions a name is not the agent.
@@ -81,5 +88,32 @@ func TestListUsageColumns(t *testing.T) {
 	}
 	if n := len(home{w: 50}.listColumns(r)); n != 4 {
 		t.Errorf("narrow list has %d cells, want 4", n)
+	}
+}
+
+// A child that outlives a successful command and holds its stdout is killed
+// with the command's process group: it must not survive the sample.
+func TestRunKillsLeftOverChildHoldingStdout(t *testing.T) {
+	var pgid int
+	old := startedGroup
+	startedGroup = func(pid int) { pgid = pid }
+	t.Cleanup(func() { startedGroup = old })
+	out, err := run(context.Background(), nil, "sh", "-c", "sleep 60 & echo ok")
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if strings.TrimSpace(out) != "ok" {
+		t.Fatalf("out = %q", out)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if err := syscall.Kill(-pgid, 0); errors.Is(err, syscall.ESRCH) {
+			return
+		}
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			t.Fatalf("process group %d still alive after the sample", pgid)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
