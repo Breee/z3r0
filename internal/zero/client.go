@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/Breee/z3r0/internal/workspace"
@@ -300,3 +301,23 @@ func mustIDs() map[string]string {
 
 // RenameWorkspace is zero workspace rename OLD NEW for the CLI and the TUI.
 var RenameWorkspace = renameAPI
+
+// InWorkspaceDir reports whether the current directory is one of the
+// workspace's own directories (or inside one). A bare `zero opencode` acts on
+// the workspace here only in that case (select.go).
+func InWorkspaceDir(name string) bool {
+	c, err := loadConfig()
+	if err != nil || c.Workspaces[name] == nil {
+		return false
+	}
+	dir, err := selectDir()
+	if err != nil {
+		return false
+	}
+	for _, d := range c.Workspaces[name].Directories {
+		if dir == d || strings.HasPrefix(dir, d+string(os.PathSeparator)) {
+			return true
+		}
+	}
+	return false
+}
