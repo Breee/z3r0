@@ -520,7 +520,7 @@ func (s *Sandbox) serveRunning() (bool, error) {
 
 // startServe starts the opencode background service inside the sandbox on
 // the forwarded port. It has no password: browsers get in with a one-time
-// pairing link (zero web). A leftover password-mode serve is stopped first.
+// pairing link (zero opencode --web). A leftover password-mode serve is stopped first.
 func (s *Sandbox) startServe() error {
 	_, err := s.ssh("pkill -f '[s]erve --hostname' ; mkdir -p /tmp/zero; cd " + core.ShellQuote(s.Dir) + " || exit 1; " +
 		"opencode service set hostname 127.0.0.1 >/dev/null && " +
@@ -580,7 +580,7 @@ func (s *Sandbox) Web(out io.Writer) error {
 	}
 	pair := pairLink.FindString(text)
 	if pair == "" {
-		return fmt.Errorf("no pairing link in opencode pair output: %s; run zero web again", text)
+		return fmt.Errorf("no pairing link in opencode pair output: %s; run zero opencode --web again", text)
 	}
 	fmt.Fprintf(out, "open (works once, 5 minutes): %s\n", link(out, pair))
 	return exec.Command("xdg-open", pair).Run()
@@ -785,14 +785,14 @@ func (s *Sandbox) noForgeLine() string {
 
 // noForge is the line for a workspace whose repositories are on no GitLab
 // host: there is no access and no push gate.
-const noForge = "GitLab sign-in: none, the agent cannot push; sign in first: glab auth login --hostname HOST --use-keyring, then: zero rm && zero up"
+const noForge = "GitLab sign-in: none, the agent cannot push; sign in first: zero auth login --hostname HOST, then: zero rm && zero up"
 
 // errNoSandbox is the error of a command that needs an existing sandbox.
 func (s *Sandbox) errNoSandbox() error {
 	return fmt.Errorf("sandbox %s does not exist; start it: zero up", s.Name)
 }
 
-// Status is what zero status says: the sandbox, its forward, access, rules and
+// Status is what zero workspace inspect says: the sandbox, its forward, access, rules and
 // services, one line each. The CLI prints the lines; the API answers them.
 func (s *Sandbox) Status() []string {
 	var out []string

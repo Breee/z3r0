@@ -68,7 +68,7 @@ What zero does, in order (`internal/zero/commands.go`):
 6. Clone: `git bundle` of the host repo → upload → `git clone` into `/tmp/zero/<repo>`; origin set to https + credential helper returning the **placeholder**; host `user.name/email` copied.
 7. Write opencode MCP config: GitLab MCP `https://gitlab.com/api/v4/mcp`, `Authorization: Bearer {env:GITLAB_TOKEN}`.
 8. Start `opencode serve` on sandbox 127.0.0.1:4096 with a random password (stdin, never argv); SSH forward to a free host port (own session, C40).
-9. Print URL. `zero web` opens it with the login.
+9. Print URL. `zero opencode --web` opens it with the login.
 
 Status: done (live-verified on `developer`).
 
@@ -124,15 +124,15 @@ Loop: edit → `go test` → commit → push branch → CI → read failures →
 
 | UI | Command | Status |
 |---|---|---|
-| Web | `zero web` | done |
-| VS Code Remote-SSH (+ Copilot inside) | `zero code` | done (not re-verified after Go rewrite, C31) |
-| opencode TUI attach | `zero attach` | blocked (opencode #47665, C38) |
+| Web | `zero opencode --web` | done |
+| VS Code Remote-SSH (+ Copilot inside) | `zero vscode` | done (not re-verified after Go rewrite, C31) |
+| opencode TUI attach | `zero opencode` | blocked (opencode #47665, C38) |
 | Logs | `zero logs [-f]` | done |
-| State | `zero status` | done |
+| State | `zero -w NAME workspace inspect` | done |
 
 ## 10. End: `zero rm`
 
-Stop forward → delete sandbox → revoke token (404/401 tolerated) → delete provider → remove state. Anything not pushed is lost (C30). Token also expires by itself after 24–48 h; `zero-cp` renews it, `zero pause` revokes it (ADR 0036).
+Stop forward → delete sandbox → revoke token (404/401 tolerated) → delete provider → remove state. Anything not pushed is lost (C30). Token also expires by itself after 24–48 h; `zero-cp` renews it, `zero down` revokes it (ADR 0036).
 
 ## 11. Evidence (planned, §18)
 

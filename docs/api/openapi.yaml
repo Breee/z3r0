@@ -24,7 +24,7 @@ paths:
   /v1/overview:
     get:
       operationId: getOverview
-      description: the workspace table of zero ls, the top block parts, and what is left over
+      description: the workspace table of zero ps, the top block parts, and what is left over
       responses:
         "200": {description: the overview, content: {application/json: {schema: {$ref: "#/components/schemas/Overview"}}}}
   /v1/workspaces/{id}:
@@ -233,7 +233,7 @@ components:
         sandbox: {type: string, enum: [up, paused, none]}
         forward: {type: string, description: the local agent URL, or off}
         access: {type: string}
-        lines: {type: array, items: {type: string}, description: the rest of zero status, one line each}
+        lines: {type: array, items: {type: string}, description: the rest of zero -w NAME workspace inspect, one line each}
     Details:
       type: object
       required: [overview, access]

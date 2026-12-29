@@ -102,7 +102,7 @@ func workspaceID(name string) (string, error) {
 			return w.ID, nil
 		}
 	}
-	return "", fmt.Errorf("no workspace %q (zero workspace list lists them)", name)
+	return "", fmt.Errorf("no workspace %q (zero workspace ls lists them)", name)
 }
 
 // startOp starts up, down or rm for the workspace name with body (an
@@ -125,7 +125,7 @@ func pollOp(id string) (Operation, error) {
 	code, err := apiDo("GET", "/v1/operations/"+id, nil, &op)
 	if code == http.StatusNotFound {
 		// operations live in zero-cp's memory: a restart forgets them
-		return op, fmt.Errorf("operation %s is gone: zero-cp restarted, or it ended long ago; run: zero -w NAME status", id)
+		return op, fmt.Errorf("operation %s is gone: zero-cp restarted, or it ended long ago; run: zero -w NAME workspace inspect", id)
 	}
 	return op, err
 }
@@ -263,11 +263,11 @@ func ResolveWorkspace(flag string, create bool) (string, error) {
 	created := false
 	if flag == "" && create && len(c.At(dir)) == 0 {
 		if top == "" {
-			return "", fmt.Errorf("no workspace here: run zero up in a git repository, or name one with -w NAME (zero workspace list lists them)")
+			return "", fmt.Errorf("no workspace here: run zero up in a git repository, or name one with -w NAME (zero workspace ls lists them)")
 		}
 		name := workspace.Name(filepath.Base(top))
 		if name == "" || c.Workspaces[name] != nil {
-			return "", fmt.Errorf("cannot make a workspace for %s; use zero workspace new NAME PATH", top)
+			return "", fmt.Errorf("cannot make a workspace for %s; use zero -w NAME workspace create PATH", top)
 		}
 		c.AddLocal(name, &workspace.Workspace{Directories: []string{top}})
 		flag, changed, created = name, true, true
@@ -277,7 +277,7 @@ func ResolveWorkspace(flag string, create bool) (string, error) {
 		return "", err
 	}
 	if c.Workspaces[name] == nil {
-		return "", fmt.Errorf("no workspace %q (zero workspace list lists them)", name)
+		return "", fmt.Errorf("no workspace %q (zero workspace ls lists them)", name)
 	}
 	if changed {
 		if err := c.Save(); err != nil {
@@ -302,7 +302,7 @@ func renameAPI(name, to string) error {
 	// renamed by hand is only in the map under its old name
 	id := workspace.Lookup(mustIDs(), name)
 	if id == "" {
-		return fmt.Errorf("no workspace %q (zero workspace list lists them)", name)
+		return fmt.Errorf("no workspace %q (zero workspace ls lists them)", name)
 	}
 	_, err := apiDo("POST", "/v1/workspaces/"+id+"/rename", RenameRequest{Name: to}, nil)
 	return err
@@ -318,7 +318,7 @@ func mustIDs() map[string]string {
 	return ids
 }
 
-// RenameWorkspace is zero workspace rename OLD NEW for the CLI and the TUI.
+// RenameWorkspace is zero -w OLD workspace rename NEW for the CLI and the TUI.
 var RenameWorkspace = renameAPI
 
 // InWorkspaceDir reports whether the current directory is one of the

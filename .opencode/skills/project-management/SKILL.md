@@ -20,7 +20,7 @@ Source of truth: GitHub issues in `Breee/z3r0` + GitHub Project **zero** (`gh pr
 
 Every issue body has **GOOD** (quality bar), **DONE** (checkable criteria), **PROOF plan** (commands that prove DONE). No GOOD/DONE → not ready, Status stays Backlog.
 
-Title: imperative, specific (`zero ls shows orphan tokens`), no ticket prefixes except `upstream:`.
+Title: imperative, specific (`zero ps shows orphan tokens`), no ticket prefixes except `upstream:`.
 
 ## Project fields
 

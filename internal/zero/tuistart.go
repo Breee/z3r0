@@ -699,6 +699,10 @@ func (m home) startKey(k string) (tea.Model, tea.Cmd) {
 				action = "vscode"
 			}
 			m.mode, m.st = m.base(), nil
+			if action == "opencode" {
+				// the start just came up: the row may not show it yet
+				return m.runAgent(s.name, nil)
+			}
 			mm, cmd := m.open(s.name, action, nil)
 			return mm, cmd
 		}

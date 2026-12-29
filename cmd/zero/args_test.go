@@ -131,9 +131,10 @@ func cli(t *testing.T, args ...string) (string, error) {
 
 func TestWrongCommandLineExits2(t *testing.T) {
 	for _, args := range [][]string{
-		{"up", "--nope"}, {"up", "extra"}, {"workspace", "rename", "a"}, {"workspace", "bogus"},
+		{"up", "--nope"}, {"up", "extra"}, {"workspace", "bogus"},
 		{"nonsense"}, {"stop"}, {"switch", "web"}, {"workspace", "use", "web"}, {"run"}, {"up", "--max-input", "0"}, {"up", "--podman", "--docker"},
-		{"-w"}, {"opencode", "--tui", "--web"}, {"completion", "zsh"},
+		{"-w"}, {"opencode", "--tui", "--web"}, {"completion", "tcsh"}, {"ps", "-o", "xml"}, {"workspace", "ls", "-o", "xml"},
+		{"web"}, {"status"}, {"ls"}, {"attach"}, {"code"}, {"pause"}, {"workspace", "list"}, {"workspace", "new", "x"},
 	} {
 		_, err := cli(t, args...)
 		var u usageError
@@ -146,7 +147,7 @@ func TestWrongCommandLineExits2(t *testing.T) {
 func TestHelpPerCommand(t *testing.T) {
 	for _, args := range [][]string{
 		{"up", "--help"}, {"help", "up"}, {"workspace", "rename", "--help"}, {"help", "workspace", "rename"},
-		{"down", "--help"}, {"pause", "--help"}, {"copilot", "--help"},
+		{"down", "--help"}, {"copilot", "--help"}, {"workspace", "inspect", "--help"}, {"ps", "--help"},
 	} {
 		out, err := cli(t, args...)
 		if err != nil || !strings.Contains(out, "Usage:") {
@@ -155,12 +156,14 @@ func TestHelpPerCommand(t *testing.T) {
 	}
 }
 
-func TestOldNamesStillWork(t *testing.T) {
+// ADR 0097: the removed names are not aliases; they resolve to nothing.
+func TestRemovedNamesAreNotAliases(t *testing.T) {
 	root := newRoot()
-	for alias, want := range map[string]string{"attach": "opencode", "code": "vscode", "pause": "down"} {
-		c, _, err := root.Find([]string{alias})
-		if err != nil || c.Name() != want {
-			t.Errorf("%s: %v %v, want %s", alias, c, err, want)
+	for _, gone := range []string{"attach", "code", "pause", "web", "status", "ls"} {
+		if c, _, err := root.Find([]string{gone}); err == nil && c.Name() == gone {
+			t.Errorf("%s is still a command", gone)
+		} else if err == nil && c.Name() != "zero" {
+			t.Errorf("%s is an alias of %s; ADR 0097 has none", gone, c.Name())
 		}
 	}
 }

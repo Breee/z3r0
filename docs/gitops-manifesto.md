@@ -197,7 +197,7 @@ What the human at the workstation does:
 
 | # | The human | Risk without it |
 |---|---|---|
-| H1 | puts only the repositories and inputs into a workspace that the task needs (`zero ls`, `zero status` show them) | agent reads and changes more than the task needs |
+| H1 | puts only the repositories and inputs into a workspace that the task needs (`zero ps`, `zero -w NAME workspace inspect` show them) | agent reads and changes more than the task needs |
 | H2 | takes agent changes into the own checkout only from the forge, after review | agent code runs outside the sandbox ([P13](attack-paths.md#p13)) |
 | H3 | reads the policy prompt before approving (Z3) | agent widens its own rights ([P16](attack-paths.md#p16)) |
 

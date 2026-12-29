@@ -2,6 +2,7 @@ package zero
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -302,26 +303,27 @@ func (m home) newKey(k, text string) (tea.Model, tea.Cmd) {
 		}
 	case is(k, nk.Create) && v.add != "":
 		m.mode, m.nv = m.base(), nil
-		return m.bg(v.add, "adding directories to "+v.add+" ...", "add to "+v.add, nil, v.createArgs()...)
+		return m.bg(v.add, "adding directories to "+v.add+" ...", "add to "+v.add, v.work(v.add))
 	case is(k, nk.Create):
 		m.mode, m.nv, m.pick = homeList, nil, v.name
-		return m.bg(v.name, "creating "+v.name+" ...", "new "+v.name, nil, v.createArgs()...)
+		return m.bg(v.name, "creating "+v.name+" ...", "new "+v.name, v.work(""))
 	}
 	v.refilter()
 	return m, nil
 }
 
-// createArgs is `workspace new NAME DIR...`, or `-w NAME workspace add DIR...`, for the
-// ticked directories, or the one under the cursor when none is ticked.
-func (v *newView) createArgs() []string {
+// work makes a workspace NAME with the ticked directories, or adds them to
+// workspace add (when set), in-process. With none ticked, the one under the
+// cursor is used.
+func (v *newView) work(add string) func(io.Writer) error {
 	dirs := v.ticked
 	if len(dirs) == 0 && v.cur < len(v.rows) {
 		dirs = []string{v.rows[v.cur].n.path}
 	}
-	if v.add != "" {
-		return cmdWorkspaceAdd(v.add, dirs)
+	if add != "" {
+		return func(w io.Writer) error { return workFn("add "+add, dirs, w) }
 	}
-	return cmdWorkspaceNew(v.name, dirs)
+	return func(w io.Writer) error { return workFn("new "+v.name, dirs, w) }
 }
 
 // clipLeft keeps the end of s in w cells.

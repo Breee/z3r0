@@ -33,7 +33,7 @@ zero up
 zero opencode
 ```
 
-zero creates the sandbox and copies the project in. To start the agent, run `zero opencode` (or `zero web` for the browser). `zero up` only starts the sandbox.
+zero creates the sandbox and copies the project in. To start the agent, run `zero opencode` (or `zero opencode --web` for the browser). `zero up` only starts the sandbox.
 
 ## Next
 

@@ -8,20 +8,16 @@ import (
 	"testing"
 )
 
-// The TUI runs zero as a child for a few actions only; up, down, rm, stop,
-// status, logs and rename go through the API (ADR 0096). This test lists the
-// exceptions by the function that starts them. A new child call in the TUI
-// fails the test until it is added here and in the PR body.
+// The TUI runs no zero child (#401). Its work is in-process or through the API.
+// The one child is the agent: the ssh attach that gets the terminal, built in
+// agentCmd. This test fails on a new exec in the TUI until it is listed here.
 var tuiChildExceptions = []string{
-	"bg:tui.go",          // vscode open (not an API route)
-	"bg:tuinew.go",       // workspace new and add (in-process by ADR 0096)
-	"bg:tuirun.go",       // remove a directory: workspace drop (in-process)
-	"runZero:tuirun.go",  // doctor (in-process; works with zero-cp down)
-	"agentCmd:tuirun.go", // the agent: the one child that gets the terminal
+	"Command:tuirun.go",  // agentCmd: the ssh attach, the one child with the terminal
+	"agentCmd:tuirun.go", // the call of agentCmd by the screen
 }
 
 func TestTUIChildExceptionsListed(t *testing.T) {
-	re := regexp.MustCompile(`(?m)\b(m\.bg|runZero|agentCmd)\(`)
+	re := regexp.MustCompile(`(?m)\b(exec\.Command|agentCmd)\(`)
 	var found []string
 	files, _ := os.ReadDir(".")
 	for _, f := range files {
@@ -38,11 +34,11 @@ func TestTUIChildExceptionsListed(t *testing.T) {
 				continue
 			}
 			// a definition line names the function, not a call
-			if d := regexp.MustCompile(`^func (\([^)]*\) )?(bg|runZero|agentCmd)\(`); d.MatchString(line) {
+			if d := regexp.MustCompile(`^func (\([^)]*\) )?(agentCmd)\(`); d.MatchString(line) {
 				continue
 			}
 			for _, m := range re.FindAllStringSubmatch(line, -1) {
-				found = append(found, strings.TrimPrefix(m[1], "m.")+":"+n)
+				found = append(found, strings.TrimPrefix(m[1], "exec.")+":"+n)
 			}
 		}
 	}

@@ -91,7 +91,7 @@ Decided (ADR 0051): the parts run under Docker until the podman on the host runs
 
 ## 5. First UI (removed)
 
-The read-only web UI of #163 (ADR 0053: `zero ui`, port 18097) is removed by ADR 0096. Its pages (workspaces, a workspace, decisions, parts) are what the TUI and `zero ls` / `zero status` show now. A web UI, if ever built, is a new transport with its own authentication and its own ADR.
+The read-only web UI of #163 (ADR 0053: `zero ui`, port 18097; `zero ui` is gone) is removed by ADR 0096. Its pages (workspaces, a workspace, decisions, parts) are what the TUI and `zero ps` show now. A web UI, if ever built, is a new transport with its own authentication and its own ADR.
 
 ## 6. Open
 
