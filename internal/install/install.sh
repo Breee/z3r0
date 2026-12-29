@@ -267,12 +267,7 @@ version = 2
 
 [openshell.gateway]
 policy_validation_failure_mode = "fail_closed"
-
-[openshell.drivers.podman]
-allow_driver_config = true
-
-[openshell.drivers.podman.resource_admission]
-enabled = false
+$PODMAN_CFG
 TOML
   put d_changed "$OH/.config/systemd/user/$DUNIT" <<UNIT
 [Unit]

@@ -306,6 +306,11 @@ func TestDaemonAcceptsInputBindMount(t *testing.T) {
 			t.Errorf("install.sh has no %q", want)
 		}
 	}
+	// The podman tables come only from PODMAN_CFG, so a runtime that is not
+	// chosen gets no podman driver config (the static block would ignore that).
+	if strings.Count(installScript, "[openshell.drivers.podman]") != 1 {
+		t.Error("the podman driver table must be written once, from PODMAN_CFG")
+	}
 	// The narrowest change: no global admission switch, no trusted label resolver.
 	for _, gone := range []string{"[openshell.gateway.resource_admission]", "required_labels", "trusted_label_resolver"} {
 		if strings.Contains(installScript, gone) {
