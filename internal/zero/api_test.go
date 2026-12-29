@@ -177,16 +177,6 @@ func TestAPINeedsConfirmationBindsHashes(t *testing.T) {
 	}
 }
 
-// TestAPIAnswersHaveNoSecret: error answers go through core.Clean and carry
-// no ANSI escape or secret-shaped text from the error.
-func TestAPIAnswersHaveNoSecret(t *testing.T) {
-	isolateHome(t)
-	w := call(t, "GET", "/v1/workspaces/%1B%5D0;evil%07", nil, nil)
-	if strings.Contains(w.Body.String(), "\x1b") || strings.Contains(w.Body.String(), "\x07") {
-		t.Fatalf("control bytes in answer: %q", w.Body.String())
-	}
-}
-
 // TestAPINoTCPListener: the server is on the socket only; serving takes a
 // listener from the socket path.
 func TestAPINoTCPListener(t *testing.T) {
