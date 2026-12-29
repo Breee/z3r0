@@ -1,8 +1,12 @@
 package zero
 
 import (
+	"io"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Breee/z3r0/internal/ops"
 )
 
 // zero workspace rm of a workspace with a sandbox is the rm operation of the
@@ -40,5 +44,51 @@ func TestRmPrintsUnpushedOnce(t *testing.T) {
 	_ = s.Rm(&in, false) // no answer on stdin: refused after the summary
 	if n := strings.Count(in.String(), "unpushed:"); n != 1 {
 		t.Errorf("in-process rm printed the summary %d times, want 1: %q", n, in.String())
+	}
+}
+
+// TestAPIRmNeedsConfirmation: the server's rm does not delete on its own. It
+// stops in needs_confirmation with what only the sandbox holds (the unpushed
+// summary) and deletes only after a yes. Without the question in the rm
+// operation the sandbox is gone at once, and this test fails.
+func TestAPIRmNeedsConfirmation(t *testing.T) {
+	name, _ := startFirstRunServer(t)
+	deleted := 0
+	oldRm := rmSandbox
+	rmSandbox = func(s *Sandbox, out io.Writer) error { deleted++; return nil }
+	t.Cleanup(func() { rmSandbox = oldRm })
+
+	op, err := startOp("rm", name, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cur Operation
+	for i := 0; i < 400; i++ {
+		cur, _ = pollOp(op.ID)
+		if cur.State == "needs_confirmation" || cur.State == "succeeded" {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if cur.State != "needs_confirmation" {
+		t.Fatalf("rm did not stop for the user's answer: %s", cur.State)
+	}
+	if cur.Result == nil || cur.Result.Kind != ops.Rm || len(cur.Result.Lines) == 0 {
+		t.Fatalf("the question shows no unpushed summary: %+v", cur.Result)
+	}
+	if deleted != 0 {
+		t.Fatal("the sandbox was deleted before the answer")
+	}
+	if err := answerOp(op.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 400; i++ {
+		if cur, _ = pollOp(op.ID); cur.State == "succeeded" || cur.State == "failed" {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if deleted != 1 || cur.State != "succeeded" {
+		t.Fatalf("after yes: deleted %d, state %s", deleted, cur.State)
 	}
 }

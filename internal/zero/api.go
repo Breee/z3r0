@@ -371,7 +371,7 @@ func runKind(s *Sandbox, kind string, req UpRequest, ask func(string, []string) 
 	case "down":
 		return s.Pause(out)
 	case "rm":
-		return s.Rm(out, true)
+		return s.rmAsk(ask, out)
 	}
 	return errors.New("no such operation " + kind)
 }
@@ -411,6 +411,20 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 }
 
 var errNotConfirmed = errors.New("not confirmed: nothing changed")
+
+// rmSandbox deletes the sandbox of a workspace the user has said yes to. A
+// test replaces it, as sandboxUp is replaced.
+var rmSandbox = func(s *Sandbox, out io.Writer) error { return s.Rm(out, true) }
+
+// rmAsk removes the sandbox only after the user's yes. The question shows what
+// only the sandbox holds (the unpushed summary); no answer is no.
+func (s *Sandbox) rmAsk(ask func(string, []string) bool, out io.Writer) error {
+	un := s.unpushed()
+	if !ask(ops.Rm, []string{"unpushed: " + un}) {
+		return errNotConfirmed
+	}
+	return rmSandbox(s, out)
+}
 
 // sandboxUp is the sandbox work of up. A test replaces it with a fake (no
 // sandbox service here); the questions and the socket around it are real.

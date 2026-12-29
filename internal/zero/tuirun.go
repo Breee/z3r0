@@ -105,7 +105,8 @@ func (m home) bgRename(from, to string) (home, tea.Cmd) {
 }
 
 // bgAPI runs down or rm through the API in the background. The screen asked
-// the user already; a confirmation stop that comes back is a No (ADR 0096).
+// the user already: rm answers the server's rm question yes; down has no
+// question, and any question that comes back is a No (ADR 0096).
 func (m home) bgAPI(name, note, what, op string) (home, tea.Cmd) {
 	if b := m.busy[name]; b != "" {
 		m.msg = name + ": wait, " + b
@@ -119,7 +120,7 @@ func (m home) bgAPI(name, note, what, op string) (home, tea.Cmd) {
 	m.msg = note
 	pick := m.pick == name
 	return m, func() tea.Msg {
-		out, err := Action(op, name, nil, func(Operation) bool { return false }, nil)
+		out, err := Action(op, name, nil, func(q Operation) bool { return op == "rm" && q.Result != nil && q.Result.Kind == "rm" }, nil)
 		return bgDone{name: name, what: what, out: out, err: err, pick: pick}
 	}
 }

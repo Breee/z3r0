@@ -70,3 +70,34 @@ func TestQuestionNone(t *testing.T) {
 		t.Error("no question, --approve: yes")
 	}
 }
+
+// The rm question: the server asks it with the unpushed summary; the CLI asks
+// once on a terminal, a -y answers yes, and no terminal is no. Without the
+// rm branch in answerQuestion, -y does not confirm and the test fails.
+func rmQ() zero.Operation {
+	return zero.Operation{Result: &zero.Result{Kind: "rm", Lines: []string{"unpushed: app: none"}}}
+}
+
+func TestQuestionRm(t *testing.T) {
+	var out bytes.Buffer
+	yes := func(in string, flag bool) bool {
+		// answerRm wants a terminal file; the tty rule is tested with answerQuestion
+		return answerRmIn(true, strings.NewReader(in), &out, rmQ(), flag)
+	}
+	if !yes("y\n", false) {
+		t.Fatal("y does not remove")
+	}
+	if n := strings.Count(out.String(), "unpushed: app: none"); n != 1 {
+		t.Errorf("the unpushed work is shown %d times, want once: %q", n, out.String())
+	}
+	out.Reset()
+	if yes("\n", false) {
+		t.Error("enter alone removed the sandbox; the default is No")
+	}
+	if !yes("", true) {
+		t.Error("-y does not confirm the rm question")
+	}
+	if answerRmIn(false, strings.NewReader("y\n"), &out, rmQ(), false) {
+		t.Error("no terminal removed the sandbox")
+	}
+}

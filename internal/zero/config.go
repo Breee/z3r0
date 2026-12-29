@@ -326,7 +326,8 @@ func Workspace(out io.Writer, flag string, args []string) error {
 				return err
 			}
 		}
-		if _, err := Action("rm", args[0], nil, func(Operation) bool { return false }, func(line string) { fmt.Fprintln(out, line) }); err != nil {
+		// the user answered above (or -y); the server's rm question is yes
+		if _, err := Action("rm", args[0], nil, func(Operation) bool { return true }, func(line string) { fmt.Fprintln(out, line) }); err != nil {
 			return err
 		}
 		c, err := loadConfig()
