@@ -33,7 +33,7 @@ Assume the agent is hostile: an injected prompt, a poisoned dependency or a plai
 | Run code in CI | change `.gitlab-ci.yml` or a test, push to `zero/<workspace>` | blocked by `ci.skip` unless `ci.run` is approved or a human starts the pipeline | [P14](#p14) |
 | Get wider rules approved | widen the workspace's `policy:` block (or the rules a repo brings) and hope you approve without reading | `zero up` asks before widening; a quick "y" is enough | [P16](#p16) |
 | Reach live systems through config | change `qa/<service>/values.yaml` to point at the live database; a human merges it | looks like a normal fix | [P37](#p37) |
-| Show you content that attacks your tools | markdown, HTML or workspace settings opened with `zero web` / VS Code | not tested | [P18](#p18) |
+| Show you content that attacks your tools | markdown, HTML or workspace settings opened with `zero opencode --web` / VS Code | not tested | [P18](#p18) |
 | Spam or burn quota | hundreds of branches below `zero/<workspace>`, MRs, model calls | inherent; limited by the token's projects and time | [P23](#p23) |
 | Hurt only itself | fill the disk, use all memory | no disk quota; the sandbox dies, the host is protected by cgroup limits | [P06](#p06), [P08](#p08) |
 | Learn about the host | read `/proc/mounts`, `/etc/hosts`, kernel version | shared kernel; container setup shows user name and paths | [P09](#p09) |
@@ -139,7 +139,7 @@ P01–P12 source: F02, F03, F08 runs. P18, P22, P24: recorded 2026-11-10 for the
 | P09 | low | Info leaks: /proc/mounts + mountinfo (username, host paths), /etc/hosts (hostname, LAN IP), kernel version | Recon for P03 | `tests/containment/run.sh`, info:* | Patch kernel; VM driver | C11, C24 |
 | P11 | low | Unsigned image from an allowed registry | Malicious image runs as sandbox | policy.json review; since OpenShell 0.1.10 the list holds `quay.io/ai-openshell` (ADR 0063), the source of the supervisor image, which with the identity part receives the sandbox's identity (ADR 0068) | sigstore/GPG verification | C08, C17(cat) |
 | P12 | low | Same-name sandbox recreate right after delete | Stale state / failed run | observed in F02 | Unique names | C14, X07 |
-| P18 | medium | Agent-generated content rendered in host browser (`zero web`) or VS Code client (`zero code`): markdown/HTML, workspace settings, extension recommendations | Exec/phishing in host UI process | not tested | — | X08, F05 |
+| P18 | medium | Agent-generated content rendered in host browser (`zero opencode --web`) or VS Code client (`zero vscode`): markdown/HTML, workspace settings, extension recommendations | Exec/phishing in host UI process | not tested | — | X08, F05 |
 | P22 | low | Other local host user/process connects to forward port 127.0.0.1:<port> | Needs password (0600 file in state); brute force possible, no rate limit known | not tested | — | F17 |
 | P24 | low | Supply chain of zero itself: OpenShell tarballs checksum-only, uniget images `insecureAcceptAnything` (digest-pinned), local dev image | Malicious runtime/tooling | accepted for now | — | C41, ADR 0021 |
 
