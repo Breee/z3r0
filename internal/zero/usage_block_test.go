@@ -5,11 +5,31 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/Breee/z3r0/internal/workspace"
 )
+
+// reapGroups kills every process group the test's commands started, so no
+// sleep outlives the test. Each run is its own group (Setpgid), so the group
+// id is the pid of the command.
+var groups sync.Map // pid -> struct{}
+
+func init() { startedGroup = func(pid int) { groups.Store(pid, struct{}{}) } }
+
+func reapAll(t *testing.T) {
+	groups.Range(func(k, _ any) bool {
+		pgid := k.(int)
+		if err := syscall.Kill(-pgid, syscall.SIGKILL); err != nil && err != syscall.ESRCH && t != nil {
+			t.Errorf("reap group %d: %v", pgid, err)
+		}
+		groups.Delete(k)
+		return true
+	})
+}
 
 // usageFake writes an executable script named name into a temp dir and returns
 // the dir; the test puts it first on PATH. No real tool is run.
@@ -28,6 +48,28 @@ func isolate(t *testing.T, path string) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	t.Setenv("PATH", path+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// A command that exits 0 but leaves a child holding its stdout is a success:
+// the output is complete and the child is killed when its pipes close.
+func TestExitZeroWithChildHoldingStdout(t *testing.T) {
+	t.Cleanup(func() { reapAll(t) })
+	isolate(t, usageFake(t, "leaver", `(sleep 30) &
+echo ready
+exit 0`))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	start := time.Now()
+	out, err := run(ctx, nil, "leaver")
+	if err != nil {
+		t.Errorf("exit 0 with a child holding stdout must be success, got %v", err)
+	}
+	if strings.TrimSpace(out) != "ready" {
+		t.Errorf("output = %q, want ready", out)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("run waited %v, want about WaitDelay", d)
+	}
 }
 
 // Oversized sandbox output is capped: a flood of lines is read up to the cap
@@ -54,6 +96,7 @@ func TestOversizedOutputCapped(t *testing.T) {
 // A child that holds stdout after the shell exits cannot keep run waiting past
 // the deadline: the group is killed and the pipes closed.
 func TestStalledChildHoldingStdout(t *testing.T) {
+	t.Cleanup(func() { reapAll(t) })
 	isolate(t, usageFake(t, "holder", `(sleep 60) &
 echo started
 sleep 60`))
@@ -72,15 +115,17 @@ sleep 60`))
 // Sampling never blocks the overview: usageOf returns at once with pending
 // values for a sandbox not sampled yet, and the sample runs in the background.
 func TestOverviewDoesNotBlock(t *testing.T) {
+	t.Cleanup(func() { reapAll(t) })
 	isolate(t, usageFake(t, "ssh", "sleep 30"))
 	samples = &sampler{cache: map[string]cached{}, queued: map[string]bool{}, sem: make(chan struct{}, usageWorkers)}
+	t.Cleanup(func() { samples.wait() })
 	o := &overview{rows: []wsRow{{ID: "wsid", Name: "dev", Status: "running", Runtime: "podman"}}}
 	o.c = emptyConfigFor("dev")
 	done := make(chan map[string]Usage, 1)
 	go func() { done <- usageOf(o) }()
 	select {
 	case u := <-done:
-		if u["dev"].Agent != "unknown" || u["dev"].CPU != "n/a" {
+		if u["dev"].Agent != "pending" || u["dev"].CPU != "n/a" {
 			t.Errorf("pending usage = %+v", u["dev"])
 		}
 	case <-time.After(2 * time.Second):
@@ -105,4 +150,21 @@ func TestSamplerQueuesOncePerID(t *testing.T) {
 // emptyConfigFor is a config with one workspace, enough for sandboxOf.
 func emptyConfigFor(name string) *workspace.Config {
 	return &workspace.Config{Workspaces: map[string]*workspace.Workspace{name: {Directories: []string{"/tmp/x"}}}, IDs: map[string]string{name: "wsid"}}
+}
+
+// wait returns when no sample is queued or running: a test ends with its
+// background samples finished and their processes reaped. A sample still
+// running is cut short by reaping its groups, so the test does not wait for
+// the sample deadline.
+func (s *sampler) wait() {
+	for {
+		reapAll(nil) // kill each group as soon as its command starts
+		s.mu.Lock()
+		n := len(s.queued)
+		s.mu.Unlock()
+		if n == 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
