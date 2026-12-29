@@ -88,9 +88,9 @@ func TestWithNote(t *testing.T) {
 
 // The list shows the usage columns from 80 columns; narrower it keeps four.
 func TestListUsageColumns(t *testing.T) {
-	r := wsRow{Name: "dev", Status: "running", Runtime: "podman", usage: Usage{Agent: "opencode", CPU: "1.20%", Mem: "2MiB / 4GiB"}}
+	r := wsRow{Name: "dev", Status: "running", Runtime: "podman", usage: Usage{Agent: "opencode", CPU: "1.20%", Mem: "2.0MiB"}}
 	wide := home{w: 120}.listColumns(r)
-	if len(wide) != 7 || wide[3] != "opencode" || wide[4] != "1.20%" || wide[5] != "2MiB / 4GiB" {
+	if len(wide) != 7 || wide[3] != "opencode" || wide[4] != "1.20%" || wide[5] != "2.0MiB" {
 		t.Errorf("wide list = %v", wide)
 	}
 	if n := len(home{w: 50}.listColumns(r)); n != 4 {
