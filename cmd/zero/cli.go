@@ -231,21 +231,58 @@ func workspaceCommand() *cobra.Command {
 }
 
 func configCommand() *cobra.Command {
-	set := &cobra.Command{
-		Use: "set WORKSPACE KEY VALUE...", Short: "change a workspace's policy in the team config; opens a merge request",
-		Long: "Changes one list of a workspace's policy in the team config (~/.config/zero, a git repo). zero pulls, commits the change to its own branch, pushes it and opens a merge request. The change is not live until the merge request is merged. Keys: capabilities, network.allow. VALUE... replaces the list; no VALUE clears it.",
-		Args: cobra.MinimumNArgs(2),
-		RunE: func(c *cobra.Command, a []string) error {
-			return zero.ConfigSet(os.Stdout, a[0], a[1], a[2:])
-		},
+	verbs := []struct{ use, short, args string }{
+		{"list", "every key and its value; -o json|yaml for scripts", ""},
+		{"get", "one key's value", "KEY"},
+		{"set", "set a key to VALUE...; a single value takes one", "KEY VALUE..."},
+		{"unset", "remove a key", "KEY"},
+		{"add", "add VALUE... to a list key", "KEY VALUE..."},
+		{"remove", "take VALUE... out of a list key", "KEY VALUE..."},
+		{"edit", "open the config file in $EDITOR", ""},
 	}
 	c := &cobra.Command{
-		Use: "config", Short: "the team config: change a workspace's policy as a merge request",
+		Use: "config", Short: "the config keys of a workspace or --global; a change opens a merge request for the team config",
+		Long: "Keys: capabilities, network.allow, tools, instructions, skills (lists); model, sandbox_backend, image (values) of a workspace; providers, provider_keys.<provider>, parts.models with --global. A team change opens a merge request (ADR 0089) and is not live until it is merged; a machine-local workspace is changed at once.",
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, a []string) error { return c.Help() },
 	}
-	c.AddCommand(set)
+	for _, v := range verbs {
+		verb := v.use
+		sub := &cobra.Command{
+			Use: verb + " " + v.args, Short: v.short,
+			Args: cobra.ArbitraryArgs,
+			RunE: func(c *cobra.Command, a []string) error {
+				global, _ := c.Flags().GetBool("global")
+				ws := workspaceName
+				if !global && ws == "" && verb != "list" {
+					// the directory's workspace, when it is the only one here
+					name, err := zero.ConfigWorkspace()
+					if err != nil {
+						return err
+					}
+					ws = name
+				}
+				if verb == "list" && !global && ws == "" {
+					return usageError("zero config list: name the workspace: zero -w NAME config list, or zero config list --global")
+				}
+				return zero.ConfigCommand(os.Stdout, ws, global, verb, configArgs(c, a))
+			},
+		}
+		sub.Flags().Bool("global", false, "the global config: providers, provider_keys.<name>, parts.models")
+		if verb == "list" {
+			outputFlag(sub)
+		}
+		c.AddCommand(sub)
+	}
 	return c
+}
+
+// configArgs is the argument list a config verb reads: -o goes with list.
+func configArgs(c *cobra.Command, a []string) []string {
+	if o, _ := c.Flags().GetString("output"); o != "" {
+		return append(a, "-o", o)
+	}
+	return a
 }
 
 // workspaceSub is one verb of `zero workspace`: it runs in workspace with -w.
