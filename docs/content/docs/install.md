@@ -19,9 +19,10 @@ Install zero and one sandbox provider. Other providers are on [Sandbox providers
 | `opencode`, signed in to GitHub Copilot | gives the agent its model |
 
 On a fresh Ubuntu 24.04 VM, nothing above is installed yet. Install `uniget`
-first, then the tools with it:
+first, then the tools with it. `make` is not preinstalled either:
 
 ```sh
+sudo apt-get install -y make
 sudo uniget update
 sudo uniget install openshell
 sudo uniget install podman uidmap
