@@ -245,7 +245,13 @@ Quote command output only from a run of the current build.
   - **GOOD**: the quality bar.
   - **DONE**: checkable criteria.
   - **PROOF plan**: the commands that show each DONE item.
-- Project fields: Status (Backlog → Todo → In Progress → Review → Done), Phase (1–5, see `ai-docs/phases.md`), Severity for bug, security and caveat.
+- Project fields: Status (Backlog → Todo → In Progress → Review → Done), Phase (1–6 and Track, see `ai-docs/phases.md`), Severity for bug, security and caveat.
+- Board rules:
+  - Every new issue gets a Phase on creation. Unsure → `Track`.
+  - Closing an issue or merging a PR sets Status = Done. Leave Sprint unused.
+  - Status reports start with `make board-check` and only cover the current phase.
+  - When a phase exits, its leftovers move to the next phase in the same change.
+  - `make board-check` must pass before a PR is opened.
 
 ### 7.1 Closing an issue
 
