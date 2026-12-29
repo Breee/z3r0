@@ -267,7 +267,7 @@ func configCommand() *cobra.Command {
 			},
 		}
 		sub.Flags().Bool("global", false, "the global config: providers, provider_keys.<name>, parts.models")
-		sub.Flags().Bool("personal", false, "edit only: your own file (local.yaml), for provider_keys")
+		sub.Flags().Bool("personal", false, "edit only: open your own file (local.yaml) instead of the workspace")
 		if verb == "list" {
 			outputFlag(sub)
 		}
