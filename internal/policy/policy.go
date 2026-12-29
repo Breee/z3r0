@@ -18,6 +18,11 @@ type Policy struct {
 		Allow []string `yaml:"allow"`
 	} `yaml:"network"`
 	Capabilities []string `yaml:"capabilities"`
+	// Tools are the forge MCP tools the workspace may call (expanded names).
+	Tools []string `yaml:"tools,omitempty"`
+	// Image is the sandbox base image reference; empty is the dev image. Its
+	// change is a widening (the image is code that runs in the sandbox).
+	Image string `yaml:"image,omitempty"`
 }
 
 var DefaultCaps = []string{
@@ -73,6 +78,8 @@ func Parse(b []byte) (*Policy, error) {
 }
 
 // Widened returns the entries of p that old does not grant, as "kind value".
+// A new tool widens; a changed image widens (shown as old -> new, the empty
+// image is the dev image). Removing a tool or a capability does not.
 func Widened(old, p *Policy) []string {
 	var w []string
 	for _, h := range p.Network.Allow {
@@ -85,7 +92,23 @@ func Widened(old, p *Policy) []string {
 			w = append(w, "capability "+c)
 		}
 	}
+	for _, t := range p.Tools {
+		if !slices.Contains(old.Tools, t) {
+			w = append(w, "tool "+t)
+		}
+	}
+	if p.Image != old.Image {
+		w = append(w, "image "+imageOrDev(old.Image)+" -> "+imageOrDev(p.Image))
+	}
 	return w
+}
+
+// imageOrDev names an image for the prompt: empty is the dev image.
+func imageOrDev(ref string) string {
+	if ref == "" {
+		return "(dev image)"
+	}
+	return ref
 }
 
 // FromWorkspace builds the policy from a workspace's policy block. The

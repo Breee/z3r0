@@ -193,7 +193,8 @@ func (s *Sandbox) policyState() string {
 	same := func(a, b []string) bool {
 		return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
 	}
-	if same(old.Capabilities, p.Capabilities) && same(old.Network.Allow, p.Network.Allow) {
+	if same(old.Capabilities, p.Capabilities) && same(old.Network.Allow, p.Network.Allow) &&
+		same(old.Tools, p.Tools) && old.Image == p.Image {
 		return "ok"
 	}
 	return "changed"
