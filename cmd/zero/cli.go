@@ -254,16 +254,13 @@ func configCommand() *cobra.Command {
 			RunE: func(c *cobra.Command, a []string) error {
 				global, _ := c.Flags().GetBool("global")
 				ws := workspaceName
-				if !global && ws == "" && verb != "list" {
-					// the directory's workspace, when it is the only one here
-					name, err := zero.ConfigWorkspace()
+				if !global && ws == "" {
+					write := verb == "set" || verb == "unset" || verb == "add" || verb == "remove" || verb == "edit"
+					name, err := zero.ConfigWorkspace(write)
 					if err != nil {
 						return err
 					}
 					ws = name
-				}
-				if verb == "list" && !global && ws == "" {
-					return usageError("zero config list: name the workspace: zero -w NAME config list, or zero config list --global")
 				}
 				return zero.ConfigCommand(os.Stdout, ws, global, verb, configArgs(c, a))
 			},
