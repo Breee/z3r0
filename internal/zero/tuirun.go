@@ -84,11 +84,8 @@ func (m home) bg(name, note, what string, env []string, args ...string) (home, t
 	}
 }
 
-// apiCallFn is the API call of the screen; tests replace it.
-var apiCallFn = apiCall
-
-// bgAPI runs an operation of the API for the workspace in the background. The
-// screen asked the question itself; the API does not ask (ADR 0096).
+// bgAPI runs down or rm through the API in the background. The screen asked
+// the user already; a confirmation stop that comes back is a No (ADR 0096).
 func (m home) bgAPI(name, note, what, op string, body any) (home, tea.Cmd) {
 	if b := m.busy[name]; b != "" {
 		m.msg = name + ": wait, " + b
@@ -102,7 +99,7 @@ func (m home) bgAPI(name, note, what, op string, body any) (home, tea.Cmd) {
 	m.msg = note
 	pick := m.pick == name
 	return m, func() tea.Msg {
-		out, err := apiCallFn("POST", op, name, body)
+		out, err := Action(op, name, func(Operation) bool { return false }, nil)
 		return bgDone{name: name, what: what, out: out, err: err, pick: pick}
 	}
 }

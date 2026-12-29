@@ -1,84 +1,142 @@
 openapi: 3.1.0
 info:
   title: zero API
-  version: 0.1.0
+  version: "1"
   description: |
-    Local API of zero-cp, served on a Unix socket owned by the user
-    (ADR 0096). Only the operations the CLI and the TUI call.
-    Errors: {"error": "<message that names the fix>"}. No secret is ever
-    returned.
-servers:
-  - url: unix:///run/user/{uid}/zero/zero-cp.sock
-    variables:
-      uid: {default: "1000"}
+    Local API of zero-cp (ADR 0096), HTTP/1.1 on the user's Unix socket, under
+    /v1. Paths name a workspace by its ID (ADR 0077); the name may change.
+    up, down and rm are operations: they answer 202 with an Operation; poll
+    GET /v1/operations/{id}. A widened policy stops an operation in
+    needs_confirmation; POST /v1/operations/{id}/confirm answers it. No answer
+    or a timeout is no. Errors are {code, message}. No secret is returned.
+    Clients check GET /v1/health and refuse another apiVersion.
 paths:
+  /v1/health:
+    get:
+      operationId: getHealth
+      responses:
+        "200": {description: versions, content: {application/json: {schema: {$ref: "#/components/schemas/Health"}}}}
   /v1/workspaces:
     get:
       operationId: listWorkspaces
       responses:
-        "200": {description: all workspaces with state, sandbox and rules}
-  /v1/workspaces/{name}/up:
+        "200": {description: all workspaces, content: {application/json: {schema: {$ref: "#/components/schemas/WorkspaceList"}}}}
+  /v1/workspaces/{id}:
+    get:
+      operationId: getWorkspace
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200": {description: the workspace, content: {application/json: {schema: {$ref: "#/components/schemas/Workspace"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /v1/workspaces/{id}/up:
     post:
       operationId: upWorkspace
-      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: "#/components/schemas/UpRequest"}
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
-        "200": {description: operation result; approval records when a decision is needed}
-  /v1/workspaces/{name}/status:
-    get:
-      operationId: statusWorkspace
-      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
-      responses:
-        "200": {description: sandbox, access and rules state}
-  /v1/workspaces/{name}/down:
+        "202": {description: the operation, content: {application/json: {schema: {$ref: "#/components/schemas/Operation"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /v1/workspaces/{id}/down:
     post:
       operationId: downWorkspace
-      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
-        "200": {description: sandbox stopped, access revoked}
-  /v1/workspaces/{name}/rm:
+        "202": {description: the operation, content: {application/json: {schema: {$ref: "#/components/schemas/Operation"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /v1/workspaces/{id}/rm:
     post:
       operationId: rmWorkspace
-      description: Deletes the sandbox only with confirm true; without it the answer is the unpushed work.
-      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        "202": {description: the operation, content: {application/json: {schema: {$ref: "#/components/schemas/Operation"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /v1/workspaces/{id}/logs:
+    get:
+      operationId: getLogs
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: after, in: query, required: false, schema: {type: string}, description: cursor from the previous answer}
+      responses:
+        "200": {description: a page of log lines, content: {application/json: {schema: {$ref: "#/components/schemas/LogPage"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /v1/operations/{id}:
+    get:
+      operationId: getOperation
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200": {description: the operation, content: {application/json: {schema: {$ref: "#/components/schemas/Operation"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /v1/operations/{id}/confirm:
+    post:
+      operationId: confirmOperation
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
+        required: true
         content:
           application/json:
-            schema: {$ref: "#/components/schemas/UpRequest"}
+            schema: {$ref: "#/components/schemas/Confirm"}
       responses:
-        "200": {description: sandbox deleted}
-        "409": {description: not confirmed; nothing changed}
-  /v1/workspaces/{name}/logs:
-    get:
-      operationId: logsWorkspace
-      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
-      responses:
-        "200": {description: agent log lines}
-  /v1/workspaces/{name}/connect:
-    get:
-      operationId: connectWorkspace
-      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
-      responses:
-        "200": {description: how the client attaches (ssh host alias and directory)}
+        "202": {description: answer taken, content: {application/json: {schema: {$ref: "#/components/schemas/Operation"}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {description: the operation is not waiting for an answer, content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
 components:
+  responses:
+    Error:
+      description: error, with a code from the list in Error.code
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
   schemas:
-    UpRequest:
+    Error:
       type: object
+      required: [code, message]
       properties:
-        approve: {type: boolean, default: false}
-        approval: {type: string, description: "id of an approval record from an earlier answer"}
-        confirm: {type: boolean, default: false}
-      additionalProperties: false
-    Approval:
+        code:
+          type: string
+          enum: [bad_request, not_found, method_not_allowed, too_large, conflict, failed, no_confirmation, browser_refused, not_available]
+        message: {type: string}
+    Health:
       type: object
-      description: "A decision the server cannot take alone. Single use, expires."
+      required: [apiVersion, zeroVersion]
+      properties:
+        apiVersion: {type: string}
+        zeroVersion: {type: string}
+    Workspace:
+      type: object
+      required: [id, name, owner]
       properties:
         id: {type: string}
-        sandbox: {type: string}
-        shownHash: {type: string}
-        fromHash: {type: string}
-        nonce: {type: string}
-        expires: {type: string, format: date-time}
+        name: {type: string}
+        owner: {type: string, enum: [local]}
+    WorkspaceList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Workspace"}}
+    Operation:
+      type: object
+      required: [id, workspace, kind, state, progress]
+      properties:
+        id: {type: string}
+        workspace: {type: string}
+        kind: {type: string, enum: [up, down, rm]}
+        state: {type: string, enum: [running, needs_confirmation, succeeded, failed, cancelled]}
+        progress: {type: array, items: {type: string}}
+        error: {$ref: "#/components/schemas/Error"}
+        result:
+          type: object
+          properties:
+            widens: {type: array, items: {type: string}, description: the lines a widened policy adds, when state is needs_confirmation}
+            text: {type: string}
+    Confirm:
+      type: object
+      required: [answer]
+      additionalProperties: false
+      properties:
+        answer: {type: string, enum: [yes, no]}
+    LogPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: {type: array, items: {type: string}}
+        next: {type: string, description: cursor for the next call}
