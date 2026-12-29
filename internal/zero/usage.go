@@ -57,7 +57,7 @@ func agentOf(cmdlines string) string {
 			continue
 		}
 		switch filepath.Base(f[0]) {
-		case "opencode":
+		case "opencode", "opencode.exe": // the packaged CLI runs as opencode.exe
 			opencode = true
 		case "node":
 			// VS Code's server runs node from its own directory
