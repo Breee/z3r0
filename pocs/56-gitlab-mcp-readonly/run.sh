@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PoC 56 (ADR 0098 PoC B): GitLab MCP with a read-only fine-grained PAT.
 # Creates its own throwaway non-admin user (unique name) on the local kind GitLab, and deletes
-# it, its tokens and its project at exit, on success or failure. Never touches other users.
+# it, its tokens and its project at exit (tries, on success or failure; the user deletion may not finish on some GitLab versions). Never touches other users.
 # Admin uses impersonation only to mint the PAT; the PAT itself is used for every check.
 # The token is written to a 0600 temp file and never printed.
 set -u
