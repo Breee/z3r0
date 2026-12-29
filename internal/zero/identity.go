@@ -136,14 +136,11 @@ func (s *Sandbox) syncIdentity() error {
 	if err != nil {
 		return err
 	}
-	// zero-cp finds the sandbox of an identity by this file.
-	if err := s.write("identity.id", id, 0o600); err != nil {
-		return err
-	}
 	have := s.read("identity.entry")
 	for _, e := range entries {
 		if e.ID == have && e.SpiffeID.Path == "/openshell/sandbox/"+id {
-			return nil
+			// zero-cp finds the sandbox of an identity by identity.id.
+			return s.write("identity.id", id, 0o600)
 		}
 	}
 	if err := s.dropIdentity(); err != nil {
@@ -173,7 +170,12 @@ func (s *Sandbox) syncIdentity() error {
 	if err := json.Unmarshal([]byte(out), &r); err != nil || len(r.Results) == 0 || r.Results[0].Entry.ID == "" {
 		return fmt.Errorf("identity: register %s: no entry id in: %s", s.Name, strings.TrimSpace(out))
 	}
-	return s.write("identity.entry", r.Results[0].Entry.ID, 0o600)
+	if err := s.write("identity.entry", r.Results[0].Entry.ID, 0o600); err != nil {
+		return err
+	}
+	// Written last: dropIdentity above removes identity.id, and the file must
+	// exist after the first up too, not only after the next one.
+	return s.write("identity.id", id, 0o600)
 }
 
 // dropIdentity removes the entry of the sandbox. After it the supervisor
