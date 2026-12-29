@@ -403,6 +403,9 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 			return err
 		}
 	}
+	if cmd == "status" || cmd == "logs" {
+		return readDispatch(cmd, args)
+	}
 	z, err := zero.Open(workspaceName, create)
 	if err != nil {
 		return err
@@ -435,10 +438,6 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		err = z.Code(os.Stdout)
 	case "web":
 		err = z.Web(os.Stdout)
-	case "status":
-		err = z.Status(os.Stdout)
-	case "logs":
-		err = z.Logs(os.Stdout, len(args) > 0)
 	case "down":
 		err = z.Pause(os.Stdout)
 	case "rm":
@@ -487,4 +486,17 @@ func askWidened(in *os.File, out *os.File, op zero.Operation) bool {
 	ans, _ := bufio.NewReader(in).ReadString('\n')
 	t := strings.ToLower(strings.TrimSpace(ans))
 	return t == "y" || t == "yes"
+}
+
+// readDispatch is status and logs: they read through zero-cp and need only the
+// workspace name (-w, or the one here), not a sandbox opened in this process.
+func readDispatch(cmd string, args []string) error {
+	name := workspaceName
+	if name == "" {
+		return errors.New("name the workspace: zero -w NAME " + cmd)
+	}
+	if cmd == "status" {
+		return zero.StatusCmd(os.Stdout, name)
+	}
+	return zero.Logs(os.Stdout, name, slices.Contains(args, "-f"))
 }

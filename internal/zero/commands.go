@@ -755,26 +755,30 @@ func (s *Sandbox) errNoSandbox() error {
 	return fmt.Errorf("sandbox %s does not exist; start it: zero up", s.Name)
 }
 
-// Status prints sandbox / forward / serve state.
-func (s *Sandbox) Status(out io.Writer) error {
+// Status is what zero status says: the sandbox, its forward, access, rules and
+// services, one line each. The CLI prints the lines; the API answers them.
+func (s *Sandbox) Status() []string {
+	var out []string
+	add := func(format string, a ...any) { out = append(out, fmt.Sprintf(format, a...)) }
 	up := s.exists()
 	if up && s.rt().Stopped(s.Name) {
-		fmt.Fprintf(out, "sandbox %s: paused (zero up continues)\n", s.Name)
-		return nil
+		add("sandbox %s: paused (zero up continues)", s.Name)
+		return out
 	}
 	if up {
-		fmt.Fprintf(out, "sandbox %s: up\n", s.Name)
+		add("sandbox %s: up", s.Name)
 	} else {
-		fmt.Fprintf(out, "sandbox %s: none\nnext: zero up\n", s.Name)
-		return nil
+		add("sandbox %s: none", s.Name)
+		add("next: zero up")
+		return out
 	}
 	if f := s.currentForward(); f != nil {
-		fmt.Fprintf(out, "forward: %s\n", link(out, s.url(f.port)))
+		add("forward: %s", s.url(f.port))
 	} else {
-		fmt.Fprintln(out, "forward: off")
+		add("forward: off")
 	}
 	if f := s.forge(); f != nil && s.read("forge.id") != "" {
-		fmt.Fprintf(out, "%s access: %s; rules: %s\n", f.Name(), strings.Join(s.forgePaths(), ", "), strings.Join(strings.Fields(s.read("caps")), ", "))
+		add("%s access: %s; rules: %s", f.Name(), strings.Join(s.forgePaths(), ", "), strings.Join(strings.Fields(s.read("caps")), ", "))
 		if t := strings.Fields(s.read("tools")); len(t) > 0 {
 			via := ""
 			if s.read("mcp.id") != "" {
@@ -783,47 +787,47 @@ func (s *Sandbox) Status(out io.Writer) error {
 					via += "; that access may have ended, zero up makes a new one"
 				}
 			}
-			fmt.Fprintf(out, "%s tools: %s%s\n", f.Name(), strings.Join(t, ", "), via)
+			add("%s tools: %s%s", f.Name(), strings.Join(t, ", "), via)
 		}
 	} else if f != nil {
-		fmt.Fprintf(out, "%s access: none; zero up makes a new one\n", f.Name())
+		add("%s access: none; zero up makes a new one", f.Name())
 	} else {
-		fmt.Fprintln(out, noForge)
+		add("%s", noForge)
 	}
 	if len(s.Instructions) > 0 {
-		fmt.Fprintf(out, "instructions: %s\n", hostfiles.BaseNames(s.Instructions))
+		add("instructions: %s", hostfiles.BaseNames(s.Instructions))
 	}
 	if len(s.Skills) > 0 {
-		fmt.Fprintf(out, "skills: %s\n", hostfiles.BaseNames(s.Skills))
+		add("skills: %s", hostfiles.BaseNames(s.Skills))
 	}
 	if len(s.Models) > 0 {
 		if s.Model != "" {
-			fmt.Fprintf(out, "model: %s (default; --model wins, and for opencode a repository's opencode.json)\n", s.Model)
+			add("model: %s (default; --model wins, and for opencode a repository's opencode.json)", s.Model)
 		}
-		fmt.Fprintf(out, "copilot: %s may reach the AI model service only (zero copilot --model PROVIDER/MODEL, or the workspace's model)\n", copilot.Bin)
-		fmt.Fprintf(out, "claude: %s may reach the AI model service only (zero claude --model PROVIDER/MODEL, or the workspace's model)\n", claude.Bin)
+		add("copilot: %s may reach the AI model service only (zero copilot --model PROVIDER/MODEL, or the workspace's model)", copilot.Bin)
+		add("claude: %s may reach the AI model service only (zero claude --model PROVIDER/MODEL, or the workspace's model)", claude.Bin)
 	} else if core.FileExists(s.path("copilot-cli.rule")) {
-		fmt.Fprintf(out, "copilot: %s may reach %s\n", copilot.Bin, copilotHost)
+		add("copilot: %s may reach %s", copilot.Bin, copilotHost)
 	}
 	if s.read("gate.key") != "" {
 		if gateUp() {
-			fmt.Fprintln(out, "push gate: on (refs/heads/zero/<topic>: create a new branch per merge request, update only the ones this workspace created)")
+			add("push gate: on (refs/heads/zero/<topic>: create a new branch per merge request, update only the ones this workspace created)")
 		} else {
-			fmt.Fprintln(out, "push gate: off (zero-cp not running; pushes fail until the next zero up)")
+			add("push gate: off (zero-cp not running; pushes fail until the next zero up)")
 		}
 	}
 	if up {
 		running, err := s.serveRunning()
 		switch {
 		case err != nil:
-			fmt.Fprintln(out, "web service: does not answer; check: zero logs")
+			add("web service: does not answer; check: zero logs")
 		case running:
-			fmt.Fprintln(out, "web service: running")
+			add("web service: running")
 		default:
-			fmt.Fprintln(out, "web service: stopped")
+			add("web service: stopped")
 		}
 	}
-	return nil
+	return out
 }
 
 // Pause closes the forward, stops the sandbox and revokes its forge token.
@@ -1029,38 +1033,14 @@ func hostSSHConfig(old, host, conf string) string {
 	return out + strings.TrimRight(conf, "\n") + "\n"
 }
 
-// Logs prints the opencode service log from inside the sandbox; follow tails it live.
-// followLogCommand runs the remote tail. When zero's ssh dies, the link closes
-// and the stdin read returns, so the watcher kills the tail. Without it the
-// tail outlives the session (verified: 1 left behind after a local SIGKILL;
-// 0 with this command).
-const followLogCommand = `tail -n 200 -f ~/.local/share/opencode/log/opencode.log & T=$!; cat >/dev/null; kill $T 2>/dev/null; wait $T 2>/dev/null`
-
-func (s *Sandbox) Logs(out io.Writer, follow bool) error {
-	if !s.exists() {
-		return s.errNoSandbox()
-	}
-	if follow {
-		cmd := exec.Command("ssh", "-F", s.path("ssh.conf"), s.Host, followLogCommand)
-		cmd.Stdout, cmd.Stderr = &core.CleanWriter{W: out}, &core.CleanWriter{W: os.Stderr}
-		return cmd.Run()
-	}
-	text, err := s.ssh("if test -f ~/.local/share/opencode/log/opencode.log; then tail -n 200 ~/.local/share/opencode/log/opencode.log; " +
-		"else echo 'no web service log (service not started; start it: zero up)'; fi")
-	if err != nil {
-		return err
-	}
-	fmt.Fprintln(out, text)
-	return nil
-}
-
 // logLines is the web service log as lines, the last 200 are what the API
 // pages through (the cursor is the count of lines seen).
 func (s *Sandbox) logLines() ([]string, error) {
 	if !s.exists() {
 		return nil, s.errNoSandbox()
 	}
-	text, err := s.ssh("if test -f ~/.local/share/opencode/log/opencode.log; then cat ~/.local/share/opencode/log/opencode.log; fi")
+	text, err := s.ssh("if test -f ~/.local/share/opencode/log/opencode.log; then cat ~/.local/share/opencode/log/opencode.log; " +
+		"else echo 'no web service log (service not started; start it: zero up)'; fi")
 	if err != nil {
 		return nil, err
 	}

@@ -21,6 +21,12 @@ paths:
       operationId: listWorkspaces
       responses:
         "200": {description: all workspaces, content: {application/json: {schema: {$ref: "#/components/schemas/WorkspaceList"}}}}
+  /v1/overview:
+    get:
+      operationId: getOverview
+      description: the workspace table of zero ls, the top block parts, and what is left over
+      responses:
+        "200": {description: the overview, content: {application/json: {schema: {$ref: "#/components/schemas/Overview"}}}}
   /v1/workspaces/{id}:
     get:
       operationId: getWorkspace
@@ -57,6 +63,29 @@ paths:
         - {name: after, in: query, required: false, schema: {type: string}, description: cursor from the previous answer}
       responses:
         "200": {description: a page of log lines, content: {application/json: {schema: {$ref: "#/components/schemas/LogPage"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /v1/workspaces/{id}/status:
+    get:
+      operationId: getStatus
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200": {description: sandbox, access, rules and forward state, content: {application/json: {schema: {$ref: "#/components/schemas/Status"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /v1/workspaces/{id}/details:
+    get:
+      operationId: getDetails
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200": {description: what the detail view shows, content: {application/json: {schema: {$ref: "#/components/schemas/Details"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /v1/workspaces/{id}/activity:
+    get:
+      operationId: getActivity
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: after, in: query, required: false, schema: {type: string}, description: cursor from the previous answer}
+      responses:
+        "200": {description: a page of gate records, content: {application/json: {schema: {$ref: "#/components/schemas/LogPage"}}}}
         "404": {$ref: "#/components/responses/Error"}
   /v1/operations/{id}:
     get:
@@ -128,6 +157,66 @@ components:
           properties:
             widens: {type: array, items: {type: string}, description: the lines a widened policy adds, when state is needs_confirmation}
             text: {type: string}
+    Overview:
+      type: object
+      required: [workspaces, leftovers, warnings, parts]
+      properties:
+        workspaces: {type: array, items: {$ref: "#/components/schemas/Row"}}
+        leftovers: {type: array, items: {type: string}, description: things without a workspace, one line each}
+        warnings: {type: array, items: {type: string}}
+        parts: {type: array, items: {$ref: "#/components/schemas/Part"}}
+    Part:
+      type: object
+      required: [name, state, value, note]
+      properties:
+        name: {type: string}
+        state: {type: string, enum: [ok, bad, off, unknown]}
+        value: {type: string}
+        note: {type: string}
+        reason: {type: string}
+    Row:
+      type: object
+      required: [id, name, owner, status, tool, directories, access, rules, dirs, policy]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        owner: {type: string, enum: [local]}
+        status: {type: string, enum: [running, paused, none, unknown]}
+        tool: {type: string, description: container tool or vm; empty when none}
+        directories: {type: integer}
+        access: {type: string, description: GitLab sign-in and time left, or none, or no answer}
+        rules: {type: string, enum: [ok, changed, "-"]}
+        dirs: {type: array, items: {type: string}, description: the host directories of the workspace}
+        policy: {$ref: "#/components/schemas/Policy"}
+        mrs: {type: array, items: {$ref: "#/components/schemas/MR"}, description: merge requests the gate saved, oldest first}
+    Policy:
+      type: object
+      required: [capabilities, allow]
+      properties:
+        capabilities: {type: array, items: {type: string}}
+        allow: {type: array, items: {type: string}, description: egress hosts besides GitLab}
+    MR:
+      type: object
+      required: [url, title, project, time]
+      properties:
+        url: {type: string}
+        title: {type: string}
+        project: {type: string}
+        time: {type: string, description: RFC 3339}
+    Status:
+      type: object
+      required: [sandbox, forward, access, lines]
+      properties:
+        sandbox: {type: string, enum: [up, paused, none]}
+        forward: {type: string, description: the local agent URL, or off}
+        access: {type: string}
+        lines: {type: array, items: {type: string}, description: the rest of zero status, one line each}
+    Details:
+      type: object
+      required: [overview, access]
+      properties:
+        overview: {type: array, items: {type: string}, description: the Overview tab, one line each}
+        access: {type: array, items: {type: string}, description: the Access tab, one line each}
     Confirm:
       type: object
       required: [answer]
