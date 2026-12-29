@@ -14,7 +14,7 @@ A tool in the sandbox needs a model. zero offers two setups. In both, the sandbo
 | You log in | on the host: `opencode auth login`, GitHub Copilot | once, in the service's UI: connect GitHub Copilot |
 | The sandbox holds | a placeholder for the Copilot sign-in | a placeholder for its own service key |
 | Model hosts the sandbox reaches | `api.githubcopilot.com`, `opencode.ai`, `models.opencode.ai` | none. Only the service on your machine, and of it only the model list and the model calls (chat, responses, messages, token count, embeddings) |
-| `zero opencode`, `zero web` | yes | yes |
+| `zero opencode`, `zero opencode --web` | yes | yes |
 | `zero run` | yes | yes, with `model:` in zero's config, or `model: llm/github_copilot/...` in the repository's `opencode.json`. opencode's own default model is not reachable here |
 | Copilot inside `zero vscode` | yes | no: it has no login and no way out |
 | `zero copilot` | yes | yes, with `--model` or `model:` for the workspace |

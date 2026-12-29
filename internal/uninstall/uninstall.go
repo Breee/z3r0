@@ -128,7 +128,7 @@ func (e *env) plan(purge bool, sbs []sandbox, names []string) string {
 		fmt.Fprintf(&b, "This removes what sudo zero install set up: the sandbox services and their service user (with its home and containers), the identity services, the OpenShell registrations of %s, the uniget tools zero's setup installed, /usr/local/bin/zero, /usr/local/bin/zero-cp, /etc/zero and zero's setup files in %s.\n", e.login, VarDir)
 	}
 	if purge {
-		fmt.Fprintf(&b, "--purge also deletes every workspace of %s (%s): their sandboxes, and their GitLab access (zero workspace rm revokes it), the team config repo in ~/.config/zero (changes not pushed to its remote are lost too) and the state in ~/.local/state/zero.\n", e.login, strings.Join(names, ", "))
+		fmt.Fprintf(&b, "--purge also deletes every workspace of %s (%s): their sandboxes, and their GitLab access (zero -w NAME workspace rm revokes it), the team config repo in ~/.config/zero (changes not pushed to its remote are lost too) and the state in ~/.local/state/zero.\n", e.login, strings.Join(names, ", "))
 		if len(names) == 0 {
 			b.WriteString("--purge: no workspaces to delete.\n")
 		}
@@ -150,7 +150,7 @@ func confirm(out io.Writer, in io.Reader, plan string) error {
 }
 
 // purge removes the login user's zero data. It deletes each workspace with
-// zero workspace rm as that user, so sandboxes and GitLab access go too.
+// zero -w NAME workspace rm as that user, so sandboxes and GitLab access go too.
 func (e *env) purgeUser() error {
 	if err := e.deleteWorkspaces(); err != nil {
 		return err
@@ -166,7 +166,7 @@ func (e *env) removeUserData() error {
 	return e.remove(filepath.Join(e.home, ".local", "state", "zero"), "your zero state ("+filepath.Join(e.home, ".local", "state", "zero")+")")
 }
 
-// deleteWorkspaces runs zero workspace rm -y for every workspace in the login
+// deleteWorkspaces runs zero -w NAME workspace rm -y for every workspace in the login
 // user's config and for every leftover sandbox state directory.
 func (e *env) deleteWorkspaces() error {
 	names, err := e.workspaceNames()
@@ -282,7 +282,7 @@ func (e *env) sandboxes() ([]sandbox, error) {
 
 // removeSandboxes deletes each sandbox the way zero does for its workspace:
 // zero -w NAME rm -y (GitLab access is revoked). A sandbox with no known
-// workspace is removed by its ID, which zero workspace rm -y accepts as a
+// workspace is removed by its ID, which zero -w NAME workspace rm -y accepts as a
 // leftover. It stops at the first one that cannot be removed.
 func (e *env) removeSandboxes(sbs []sandbox) error {
 	exe, err := os.Executable()

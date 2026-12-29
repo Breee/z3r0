@@ -42,7 +42,7 @@ Examples in this file use:
 | node pinning | the agent's node ID is its x509pop SPIFFE ID; entries pin it as `parentID` | same; `parentID` = the node ID of bob's agent | `parentID` = node ID of the executor's agent (k8s_psat) |
 | JWT keys | local bundle, read by local consumers only (ADR 0093 §4 option 1) | team `oidc-discovery`; Warden `jwt` mount per issuer, `bound_audiences`, `bound_issuer` | as B |
 | audience of a sandbox JWT-SVID | `warden` for Warden; zero-cp reads local | `warden` (required by the mount) | `warden` |
-| revocation | `zero pause` / `zero rm` deletes the entry; token dies in ≤ 60 s (Z-INV-6) | same; plus `sudo zero install --leave` (agent cert revoked, node evicted) | entry delete by the registrar; executor pod removal ends the agent |
+| revocation | `zero down` / `zero rm` deletes the entry; token dies in ≤ 60 s (Z-INV-6) | same; plus `sudo zero install --leave` (agent cert revoked, node evicted) | entry delete by the registrar; executor pod removal ends the agent |
 | SVID lifetime | token 60 s (PoC 40) | token 60 s; agent cert 30 days (design) | token 60 s; psat per pod |
 
 ---
@@ -127,13 +127,13 @@ zero-cp on the host calls the local SPIRE socket, gets a JWT-SVID with `aud=zero
 **CLI**
 
 ```sh
-zero pause dev
+zero down dev
 zero rm dev
 ```
 
 **YAML**: removing the workspace entry from `workspaces.d/dev.yaml` is the same as `zero rm`. Not preferred; the CLI does both steps.
 
-What SPIRE does (design): `zero pause` deletes the sandbox entry (`spire-server entry delete -entryID <id>`), so no new SVID is issued. The current token expires in ≤ 60 s (Z-INV-6). `zero rm` also removes the sandbox. The orphan list from `zero ls` shows any entry left behind.
+What SPIRE does (design): `zero down` deletes the sandbox entry (`spire-server entry delete -entryID <id>`), so no new SVID is issued. The current token expires in ≤ 60 s (Z-INV-6). `zero rm` also removes the sandbox. The orphan list from `zero ps` shows any entry left behind.
 
 ### A5. Check
 
@@ -346,11 +346,11 @@ Renewal failure is visible: `zero doctor` shows `agent cert: expires in N days`;
 **CLI**
 
 ```sh
-zero pause dev
+zero down dev
 zero rm dev
 ```
 
-What happens (design): `zero pause` deletes the sandbox entry through the registration service (`spire-server entry delete -entryID <id>`, done by the service, not by bob's machine). No new SVID; the token dies in ≤ 60 s (Z-INV-6). `zero rm` also clears bob's local sandbox.
+What happens (design): `zero down` deletes the sandbox entry through the registration service (`spire-server entry delete -entryID <id>`, done by the service, not by bob's machine). No new SVID; the token dies in ≤ 60 s (Z-INV-6). `zero rm` also clears bob's local sandbox.
 
 ### B5. Certificate expiry
 
@@ -545,7 +545,7 @@ What SPIRE does (design): the controller creates an entry per matching pod; the 
 **CLI**
 
 ```sh
-zero pause dev --executor https://executor.team.example
+zero down dev --executor https://executor.team.example
 zero rm dev --executor https://executor.team.example
 ```
 
@@ -599,7 +599,7 @@ Bottom-up order. Each package fits one PR. "Parallel" marks packages that can st
 | WP4 | Registration service: entries for the caller's workspaces only, `parentID` = caller node | B, C | WP2, WP5 (node record), WP9 (membership) | L | yes, with WP6 | [#358](https://github.com/Breee/z3r0/issues/358) |
 | WP5 | Enrolment with device-code login, 30-day agent cert, node record per user | B | WP2, WP3 | L | no | [#355](https://github.com/Breee/z3r0/issues/355) |
 | WP6 | Warden `jwt` mount per issuer and role per workspace on the stack | B, C | WP4 | M | yes, with WP4 | [#340](https://github.com/Breee/z3r0/issues/340) |
-| WP7 | `zero doctor` and `zero ls` identity lines (mode, attestor, cert expiry) | A, B | WP1, WP2 | S | yes, with WP2 | [#359](https://github.com/Breee/z3r0/issues/359) |
+| WP7 | `zero doctor` and `zero ps` identity lines (mode, attestor, cert expiry) | A, B | WP1, WP2 | S | yes, with WP2 | [#359](https://github.com/Breee/z3r0/issues/359) |
 | WP8 | Mode C research PoC: k8s_psat, ClusterSPIFFEID vs registration service | C | WP4 (interface) | L | yes, after WP4 interface is fixed | [#354](https://github.com/Breee/z3r0/issues/354) |
 | WP9 | `zero team` admin commands and `team.yaml` (identity, credentials, membership) | B, C | #338 | M | yes, with WP1 | [#360](https://github.com/Breee/z3r0/issues/360) |
 
@@ -607,7 +607,7 @@ Bottom-up order. Each package fits one PR. "Parallel" marks packages that can st
 
 * **Scope**: `internal/zero/identity.go` (`identityID`, orphan sweep of `openshell/sandbox/`), `internal/zero/token.go` (`tokenSandbox` accepts only the new prefix), unit tests. PoCs 08–44 keep old IDs.
 * **DONE**: `identityID` emits only the new prefix; `tokenSandbox` refuses the old one (test); `sudo zero install --identity` removes old entries and reports the count; a rename keeps the ID (test).
-* **PROOF**: local machine, mode A: `sudo zero install --identity`, `zero up dev`, `spire-server entry show` lists `spiffe://openshell.local/zero/ws/z-…/sb/…`; `zero pause dev`.
+* **PROOF**: local machine, mode A: `sudo zero install --identity`, `zero up dev`, `spire-server entry show` lists `spiffe://openshell.local/zero/ws/z-…/sb/…`; `zero down dev`.
 
 ### WP2. setup.yaml identity.external (mode B)
 
@@ -623,9 +623,9 @@ Bottom-up order. Each package fits one PR. "Parallel" marks packages that can st
 
 ### WP4. Registration service (modes B and C)
 
-* **Scope**: service that creates and deletes SPIRE entries; membership check against `team.yaml` (ADR 0089) on every call; `parentID` is the caller's node (from the node record), never a request field; SPIFFE prefix `spiffe://<td>/zero/ws/<w>/` for the caller's workspaces only; refusals logged; delete on `zero pause`/`rm`; delete of all entries when a user is removed (B6).
+* **Scope**: service that creates and deletes SPIRE entries; membership check against `team.yaml` (ADR 0089) on every call; `parentID` is the caller's node (from the node record), never a request field; SPIFFE prefix `spiffe://<td>/zero/ws/<w>/` for the caller's workspaces only; refusals logged; delete on `zero down`/`rm`; delete of all entries when a user is removed (B6).
 * **DONE**: caller not owning `w` gets refused and logged (test); `parentID` equals the caller's node (test); pause/rm delete the entry; removed user's entries deleted (test).
-* **PROOF**: stack: as bob `zero up dev` creates the entry; as carol `zero up` on bob's `z-…` is refused; `zero pause dev` removes the entry (`spire-server entry show`).
+* **PROOF**: stack: as bob `zero up dev` creates the entry; as carol `zero up` on bob's `z-…` is refused; `zero down dev` removes the entry (`spire-server entry show`).
 
 ### WP5. Enrolment with device-code login (mode B)
 
@@ -639,11 +639,11 @@ Bottom-up order. Each package fits one PR. "Parallel" marks packages that can st
 * **DONE**: token with the right audience accepted; wrong audience refused; wrong `bound_issuer` refused; another workspace's sub refused (all tests on the stack).
 * **PROOF**: stack (`oidc-discovery.stack.localhost`): PoC script under `pocs/` with a README listing each check; output in the PR.
 
-### WP7. zero doctor and zero ls identity lines (modes A, B)
+### WP7. zero doctor and zero ps identity lines (modes A, B)
 
-* **Scope**: `zero doctor` prints mode, node attestor, trust domain, external address, agent cert expiry (warn < 3 days), consumers reading the local bundle; `zero ls` prints entry count and orphans. Files: doctor and ls commands, identity status reader in `internal/zero/identity.go`.
-* **DONE**: each mode prints its lines (unit tests for A, B, expired cert); `zero ls` lists orphans.
-* **PROOF**: local machine (mode A) and stack VM (mode B): `zero doctor`, `zero ls` output in the PR.
+* **Scope**: `zero doctor` prints mode, node attestor, trust domain, external address, agent cert expiry (warn < 3 days), consumers reading the local bundle; `zero ps` prints entry count and orphans. Files: doctor and ls commands, identity status reader in `internal/zero/identity.go`.
+* **DONE**: each mode prints its lines (unit tests for A, B, expired cert); `zero ps` lists orphans.
+* **PROOF**: local machine (mode A) and stack VM (mode B): `zero doctor`, `zero ps` output in the PR.
 
 ### WP8. Mode C research PoC (k8s_psat, ClusterSPIFFEID vs registration service)
 

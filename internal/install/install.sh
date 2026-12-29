@@ -204,7 +204,7 @@ for rt in podman docker-rootless docker vm; do
   if boxes=$(sudo -u "$LU" "$CLI" --gateway "$name" sandbox list 2>/dev/null); then
     boxes=$(printf '%s\n' "$boxes" | tail -n +2)  # the first line is the header
     if [ -n "$boxes" ]; then
-      echo "zero install: the sandbox service $name still holds sandboxes; remove them first: zero rm in each workspace (zero ls shows them), then run: sudo zero install" >&2
+      echo "zero install: the sandbox service $name still holds sandboxes; remove them first: zero -w NAME rm in each workspace (zero ps shows them), then run: sudo zero install" >&2
       exit 1
     fi
   fi

@@ -28,6 +28,15 @@ func ConfigSet(out io.Writer, ws, key string, values []string) error {
 	if err := checkValues(key, values); err != nil {
 		return err
 	}
+	// A machine-local workspace is written at once, with no merge request
+	// (#404 design): its file is on this machine only.
+	if file, at, local := configTarget(ws); local {
+		if err := teamconfig.SetList(file, append(slices.Clone(at), path...), values); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "set %s of workspace %s (machine-local, %s); takes effect at the next zero up\n", key, ws, file)
+		return nil
+	}
 	remote, err := core.Sh("git", "-C", teamconfig.Dir(), "remote", "get-url", "origin")
 	if err != nil {
 		return fmt.Errorf("the team config %s has no origin; add a GitLab remote first: git -C %s remote add origin <url>", teamconfig.Dir(), teamconfig.Dir())
@@ -40,12 +49,7 @@ func ConfigSet(out io.Writer, ws, key string, values []string) error {
 	if err := forge.LoggedIn(); err != nil {
 		return fmt.Errorf("%w; the merge request needs a login to %s", err, host)
 	}
-	file, dropin := workspace.FileOf(ws)
-	// A workspace in workspaces.d/ is the file's top level; in config.yaml it sits under workspaces.<name>.
-	at := []string{"policy"}
-	if !dropin {
-		at = []string{"workspaces", ws, "policy"}
-	}
+	file, at, _ := configTarget(ws)
 	branch := teamconfig.Branch(teamconfig.User(), time.Now())
 	title := fmt.Sprintf("zero: set %s of workspace %s", key, ws)
 	url, err := teamconfig.Run(teamconfig.Change{
@@ -111,4 +115,19 @@ func capNames() []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// configTarget is the file a workspace's policy is edited in, and the key
+// path inside it. A workspace in its own drop-in file is the file's top level.
+// A machine-local workspace (local.yaml) is edited there. Otherwise it is a team
+// workspace: its change goes to the team config as a merge request.
+func configTarget(ws string) (file string, at []string, local bool) {
+	file, dropin := workspace.FileOf(ws)
+	if dropin {
+		return file, []string{"policy"}, false
+	}
+	if workspace.IsLocalFile(ws) {
+		return workspace.LocalPath(), []string{"workspaces", ws, "policy"}, true
+	}
+	return workspace.Path(), []string{"workspaces", ws, "policy"}, false
 }

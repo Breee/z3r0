@@ -18,7 +18,7 @@ func (m home) renamedQuestion(name string) *home {
 	case len(gone) == 0:
 		return nil
 	case len(gone) > 1:
-		m.msg = name + " is new; renamed? zero workspace rename OLD " + name
+		m.msg = name + " is new; renamed? zero -w OLD workspace rename NEW " + name
 		return &m
 	}
 	m.mode, m.renameFrom, m.renameTo = homeRenamed, gone[0], name
@@ -32,7 +32,7 @@ func (m home) renamedKey(k string) (home, tea.Cmd) {
 		return m.bgRename(m.renameFrom, m.renameTo)
 	case "n", "N", "esc", "enter", "q":
 		m.mode = m.base()
-		m.msg = "nothing changed; remove the old one: zero workspace rm " + m.renameFrom
+		m.msg = "nothing changed; remove the old one: zero -w " + m.renameFrom + " workspace rm"
 	}
 	return m, nil
 }

@@ -106,7 +106,7 @@ func Doctor(out io.Writer) error {
 		remote, _ := core.Sh("git", "-C", top, "remote", "get-url", "origin")
 		f, path := forgeFor(remote)
 		if g, ok := f.(gitlab.Forge); ok && g.LoggedIn() == nil && g.PlaintextLogin() {
-			fmt.Fprintf(out, "warn  GitLab sign-in for %s is stored in plain text; fix: glab auth login --hostname %s --use-keyring\n", g.HostName, g.HostName)
+			fmt.Fprintf(out, "warn  GitLab sign-in for %s is stored in plain text; fix: zero auth login --hostname %s\n", g.HostName, g.HostName)
 		}
 		if f == nil {
 			fmt.Fprintf(out, "na    GitLab: %s\n", doctor.NoForgeHere(remote))
