@@ -101,7 +101,7 @@ func lookIn(dir string) func(string) (string, error) {
 func TestLoadMissingIsDefault(t *testing.T) {
 	h := newHost(t)
 	s, err := Load(h.path("etc/zero/setup.yaml"))
-	if err != nil || *s != (Setup{}) {
+	if err != nil || s.OpenShell.CLI != "" || s.OpenShell.Gateway != "" || len(s.OpenShell.Gateways) != 0 || s.Identity.Enabled != nil {
 		t.Fatalf("got %+v, %v; want default setup", s, err)
 	}
 }
@@ -520,5 +520,33 @@ func TestResolveExternalRefuses(t *testing.T) {
 	h.notRoot[cert] = true
 	if _, err := (&Setup{Identity: Identity{SpireAgent: agt, External: ext}}).ResolveIdentity(noEnv, nil); err == nil || !strings.Contains(err.Error(), "not owned by root") {
 		t.Fatalf("want root-owner refusal, got %v", err)
+	}
+}
+
+// #322: a gateway you run yourself (managed: false) is refused at load, and so
+// is any gateways entry until #227 builds them; nothing is treated as managed.
+func TestLoadRefusesGateways(t *testing.T) {
+	cases := map[string]struct{ body, want string }{
+		"managed false": {
+			"openshell:\n  gateways:\n    lab:\n      managed: false\n      runtime: podman\n      url: https://127.0.0.1:17690\n",
+			"openshell.gateways.lab: managed: false is refused",
+		},
+		"managed true": {
+			"openshell:\n  gateways:\n    lab:\n      managed: true\n",
+			"openshell.gateways.lab: gateway entries are not supported yet (#227)",
+		},
+		"no managed key": {
+			"openshell:\n  gateways:\n    openshell:\n      port: 17670\n",
+			"openshell.gateways.openshell: gateway entries are not supported yet",
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := newHost(t)
+			_, err := Load(h.file(t, "etc/zero/setup.yaml", c.body, 0o644))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("got %v, want error containing %q", err, c.want)
+			}
+		})
 	}
 }

@@ -40,6 +40,23 @@ type OpenShell struct {
 	CLI       string `yaml:"cli,omitempty"`
 	Gateway   string `yaml:"gateway,omitempty"`
 	DriverDir string `yaml:"driver_dir,omitempty"`
+	// Gateways overrides or adds gateways (ADR 0073 rule 3). Only the
+	// `managed` key is read so far; entries are refused until #227 builds them.
+	Gateways map[string]Gateway `yaml:"gateways,omitempty"`
+}
+
+// Gateway is one entry of openshell.gateways, with the keys of ADR 0073 rule 3.
+// Managed is a pointer so that a missing key is told apart from `managed: false`.
+// The keys parse so that the refusal names the entry; #227 validates and builds them.
+type Gateway struct {
+	Managed *bool  `yaml:"managed,omitempty"`
+	Runtime string `yaml:"runtime,omitempty"`
+	Port    int    `yaml:"port,omitempty"`
+	Binary  string `yaml:"binary,omitempty"`
+	URL     string `yaml:"url,omitempty"`
+	CA      string `yaml:"ca,omitempty"`
+	Cert    string `yaml:"cert,omitempty"`
+	Key     string `yaml:"key,omitempty"`
 }
 
 // Identity configures the SPIRE part (ADR 0068, 0073). zero installs no SPIRE;
@@ -119,6 +136,9 @@ func Load(file string) (*Setup, error) {
 			return nil, fmt.Errorf("%s: %s must be an absolute path, got %q", file, p.key, p.val)
 		}
 	}
+	if err := checkGateways(file, s.OpenShell.Gateways); err != nil {
+		return nil, err
+	}
 	for _, p := range []struct{ key, val string }{
 		{"identity.spire_server", s.Identity.SpireServer},
 		{"identity.spire_agent", s.Identity.SpireAgent},
@@ -148,6 +168,24 @@ func Load(file string) (*Setup, error) {
 		}
 	}
 	return s, nil
+}
+
+// checkGateways refuses openshell.gateways entries until #227 builds them. A
+// gateway you run yourself (managed: false) is named in the error: zero cannot
+// reach or attest it yet and must not treat it as a managed one (#322).
+func checkGateways(file string, gws map[string]Gateway) error {
+	names := make([]string, 0, len(gws))
+	for name := range gws {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		if m := gws[name].Managed; m != nil && !*m {
+			return fmt.Errorf("%s: openshell.gateways.%s: managed: false is refused: zero cannot run or attest a gateway you run yourself yet (#227); remove the entry", file, name)
+		}
+		return fmt.Errorf("%s: openshell.gateways.%s: gateway entries are not supported yet (#227); remove the entry", file, name)
+	}
+	return nil
 }
 
 // validTrustDomain is the SPIFFE trust domain form: lowercase letters, digits,
