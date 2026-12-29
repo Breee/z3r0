@@ -7,6 +7,7 @@ import (
 	"crypto/sha1"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -194,18 +195,47 @@ func WriteOptions(opts []string) string {
 	return b.String() + "0000"
 }
 
-// CheckRefs allows only updates of branch (refs/heads/zero/<name>) and
-// branches below it; no deletes.
-func CheckRefs(ups []Update, branch string) error {
+// topicRe is the one path segment after zero/ (ADR 0085): a branch below it
+// would conflict with the branch itself in git.
+var topicRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+
+// TopicRef is the branch of one merge request: refs/heads/zero/<topic>.
+func TopicRef(topic string) string { return "refs/heads/zero/" + topic }
+
+// Topic returns the topic of a ref the gate may write, and false for every
+// other ref (other heads, tags, nested paths, a bad topic).
+func Topic(ref string) (string, bool) {
+	t, ok := strings.CutPrefix(ref, "refs/heads/zero/")
+	return t, ok && topicRe.MatchString(t)
+}
+
+// Owner tells which workspace created a zero/<topic> branch; "" when no
+// record says so. The gate asks it for every ref it may update.
+type Owner func(ref string) string
+
+// CheckRefs allows, for a workspace with the ID ws (ADR 0085): a create of a
+// free zero/<topic> (old id all zeros) and an update of a zero/<topic> that
+// ws created (owner(ref) == ws). Deletes, tags, other refs and branches of
+// other workspaces are refused.
+func CheckRefs(ups []Update, ws string, owner Owner) error {
 	if len(ups) == 0 {
 		return fmt.Errorf("no ref updates")
 	}
 	for _, u := range ups {
-		if u.Ref != branch && !strings.HasPrefix(u.Ref, branch+"/") || strings.Contains(u.Ref, "..") {
-			return fmt.Errorf("%s: only %s and %s/* may be pushed", u.Ref, branch, branch)
+		if _, ok := Topic(u.Ref); !ok || strings.Contains(u.Ref, "..") {
+			return fmt.Errorf("%s: only refs/heads/zero/<topic> may be pushed (one path segment)", u.Ref)
 		}
 		if u.New == ZeroSHA {
 			return fmt.Errorf("%s: delete not allowed", u.Ref)
+		}
+		if u.Old == ZeroSHA {
+			if o := owner(u.Ref); o != "" && o != ws {
+				return fmt.Errorf("%s was not created by this workspace; push a new zero/<topic>", u.Ref)
+			}
+			continue
+		}
+		if owner(u.Ref) != ws {
+			return fmt.Errorf("%s was not created by this workspace; push a new zero/<topic>", u.Ref)
 		}
 	}
 	return nil
@@ -230,9 +260,4 @@ func EmptyPack() []byte {
 	p := []byte("PACK\x00\x00\x00\x02\x00\x00\x00\x00")
 	sum := sha1.Sum(p)
 	return append(p, sum[:]...)
-}
-
-// SessionBranch is the ref a sandbox may push.
-func SessionBranch(sandbox string) string {
-	return "refs/heads/zero/" + strings.TrimPrefix(sandbox, "zero-")
 }

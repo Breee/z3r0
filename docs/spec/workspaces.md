@@ -187,7 +187,7 @@ removed zero-team
 
 `-y` skips the prompt but still prints the unpushed line. Built in #79, also for `zero workspace rm [-y] NAME`. Unpushed = branches with commits that are on no remote branch of the checkout (as of its last fetch or push; commits of the host checkout count as safe), and uncommitted files. A paused or unreachable sandbox shows `unknown`. Any other answer than the name ends the command without a change.
 
-A sandbox created again starts from the host checkout. If the forge still has `zero/<name>` with commits that are not in it, `zero up` prints a note per repo; a push is rejected until the agent pulls that branch or the user deletes it on the forge (the gate allows no delete). Built in #115.
+A sandbox created again starts from the host checkout. Its merge request branches `zero/<topic>` stay on the forge, and the workspace keeps updating the ones it created (ADR 0085, ownership on the host by workspace ID); a new sandbox of the same workspace continues them with `git pull`. The gate allows no delete. Built in #115; ownership in #230.
 
 ### 5.8 Ambiguous cwd
 

@@ -1463,7 +1463,7 @@ func TestUI(t *testing.T) {
 			t.Fatalf("%q in an answer: %s %s", bad, b, bd)
 		}
 	}
-	if !strings.Contains(string(b), "git.push") || !strings.Contains(string(b), "get_project") || !strings.Contains(string(b), "zero/a") {
+	if !strings.Contains(string(b), "git.push") || !strings.Contains(string(b), "get_project") || !strings.Contains(string(b), `"branch":"zero/\u003ctopic\u003e"`) {
 		t.Fatalf("detail: %s", b)
 	}
 	if !strings.Contains(string(b), `"directories":`) || strings.Contains(string(b), `"folders":`) {
