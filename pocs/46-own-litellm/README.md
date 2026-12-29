@@ -17,3 +17,14 @@ Upstream LiteLLM container published on 127.0.0.1 and the docker bridge address 
 ## Not tested
 
 HTTPS endpoint, a LAN/internet host, opencode in a real sandbox, OpenShell policy (unchanged by design, ADR 0072).
+
+## Doc sources (LiteLLM)
+
+Fetched 2026-12-29 (`webfetch`) to check the config fields used in `gen/` and `container.sh`:
+
+- `model_list`, `litellm_params.model`, `api_base`, `api_key: os.environ/<NAME>`, `general_settings.master_key: os.environ/LITELLM_MASTER_KEY`: https://docs.litellm.ai/docs/proxy/configs (also https://docs.litellm.ai/docs/proxy/model_management)
+- `litellm_proxy/` prefix with `api_base` and `api_key`: https://docs.litellm.ai/docs/providers/litellm_proxy
+- `openai/` prefix with `api_base` (no extra path, `/v1` added by the client): https://docs.litellm.ai/docs/providers/openai_compatible
+- Virtual keys with `models` list (the key-minting shape in `container.sh`): https://docs.litellm.ai/docs/proxy/model_access_guide
+
+`GET /v1/models` (used by `container.sh` and zero's `EndpointIDs`) is not described on any of these pages. It is verified only by the run in `out-container.txt` (`upstream ids: fake-model`, `sandbox key /v1/models: ...`), not by the docs.
