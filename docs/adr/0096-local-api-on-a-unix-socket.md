@@ -37,6 +37,7 @@ Chosen option: "HTTP on a Unix socket with a peer-uid check", because a socket o
 * Errors are `{code, message}`. The codes are a fixed list in the spec (`bad_request`, `not_found`, `method_not_allowed`, `too_large`, `conflict`, `failed`, `no_confirmation`, `browser_refused`, `not_available`). Messages go through `core.Clean`.
 * `GET /v1/health` returns `apiVersion` and `zeroVersion`. A client refuses another `apiVersion` and says `restart zero-cp`.
 * Logs: `GET /v1/workspaces/{id}/logs?after=<cursor>` returns `{items, next}`.
+* Rename: `POST /v1/workspaces/{id}/rename` with `{name}` answers 200 with the workspace under the same ID; 409 when the name is taken, 404 for an unknown ID.
 * Attaching to opencode is a client action. The API has no `connect` route.
 * Requests are strict: unknown JSON fields are refused, the body is limited to 64 KiB.
 
