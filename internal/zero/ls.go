@@ -2,7 +2,6 @@ package zero
 
 import (
 	"bufio"
-	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -22,8 +21,9 @@ import (
 
 // wsRow is one workspace with its live state.
 type wsRow struct {
-	Name, Status, Runtime, Token, Policy string
-	Directories                          int
+	ID, Name, Status, Runtime, Token, Policy string
+	Directories                              int
+	info                                     wsInfo // the detail view's facts, read with the row
 }
 
 // overview is the live state behind `zero ls`.
@@ -153,8 +153,8 @@ func loadOverview() (*overview, error) {
 		if core.FileExists(filepath.Join(dir, "policy.sha")) {
 			policy = sandboxOf(c, n).policyState()
 		}
-		rows = append(rows, wsRow{Name: n, Status: status, Runtime: runtime, Token: token, Policy: policy,
-			Directories: len(c.Workspaces[n].Directories)})
+		rows = append(rows, wsRow{ID: workspace.Lookup(c.IDs, n), Name: n, Status: status, Runtime: runtime, Token: token, Policy: policy,
+			Directories: len(c.Workspaces[n].Directories), info: rowInfo(dir, runtime, gw)})
 	}
 	return &overview{c: c, rows: rows, tokens: tokens, liveTokens: liveTokens, sandboxes: sandboxes, reachable: reachable, dirs: dirs, warn: warn, forges: forges}, nil
 }
@@ -199,9 +199,7 @@ func (s *Sandbox) policyState() string {
 	return "changed"
 }
 
-// lsLegend explains the table; it goes to stderr, the rows stay as they are
-// for scripts. One short line per column: a single 350-character line is not
-// readable in a terminal.
+// lsLegend explains the table; the CLI prints it to stderr.
 const lsLegend = `legend:
   STATUS: running, paused, none (no sandbox), unknown (sandbox service did not answer; check: zero doctor)
   TOOL: the container tool the sandbox uses; empty for a MicroVM or a new workspace
@@ -219,25 +217,11 @@ func writeRows(out io.Writer, rows []wsRow) error {
 	return tw.Flush()
 }
 
-// Ls prints every workspace with its live state, and what is left over
-// without a workspace: tokens, sandboxes, state dirs and input copies.
-func Ls(out io.Writer) error {
-	o, err := loadOverview()
-	if err != nil {
-		return err
-	}
-	var table bytes.Buffer
-	if err := writeRows(&table, o.rows); err != nil {
-		return err
-	}
-	t := table.String()
-	if Fancy(out) {
-		t = styleRows(t, o.rows)
-	}
-	if _, err := io.WriteString(out, t); err != nil {
-		return err
-	}
-	c, tokens, liveTokens, sandboxes, dirs, warn := o.c, o.tokens, o.liveTokens, o.sandboxes, o.dirs, o.warn
+// report is what `zero ls` lists under the table: leftovers (things without a
+// workspace) and warnings. zero-cp computes it; the CLI prints it.
+func (o *overview) report() (leftovers, warnings []string) {
+	c, tokens, liveTokens, sandboxes, dirs := o.c, o.tokens, o.liveTokens, o.sandboxes, o.dirs
+	warn := slices.Clone(o.warn)
 	// Only here, not in the overview the workspace screen reloads: the
 	// screen asks about an administrator login when it starts (ADR 0076).
 	for _, k := range slices.Sorted(mapKeys(o.forges)) {
@@ -301,14 +285,10 @@ func Ls(out io.Writer) error {
 	} else {
 		orphans = append(orphans, left...)
 	}
-	for _, o := range orphans {
-		fmt.Fprintf(out, "leftover: %s\n", o)
+	for i, l := range orphans {
+		orphans[i] = "leftover: " + l
 	}
-	for _, w := range warn {
-		fmt.Fprintf(out, "warning: %s\n", w)
-	}
-	fmt.Fprintln(os.Stderr, lsLegend)
-	return nil
+	return orphans, warn
 }
 
 func mapKeys[V any](m map[string]V) func(yield func(string) bool) {
@@ -372,19 +352,46 @@ func (s *Sandbox) unpushed() string {
 	return strings.Join(parts, "; ")
 }
 
-// confirmName asks the user to type name; anything else aborts.
-func confirmName(name string) error {
-	fmt.Fprintf(os.Stderr, "type workspace name to delete: ")
+// answerRemove is the user's answer to the rm question of the server. It shows
+// the lines the server shows (what only the sandbox holds, the unpushed work)
+// before it asks; -y answers yes; without a terminal the answer is no. The
+// default is No: an empty answer or anything but y or yes is no.
+func answerRemove(yes bool, lines []string, in *os.File, out io.Writer) bool {
+	if yes {
+		return true
+	}
+	if !core.IsTerminal(in) {
+		return false
+	}
+	return askRemove(lines, in, out)
+}
+
+// askRemove shows the lines, then reads y or n: the part of answerRemove that
+// needs a terminal is only the check before it.
+func askRemove(lines []string, in io.Reader, out io.Writer) bool {
+	for _, l := range lines {
+		fmt.Fprintln(out, l)
+	}
+	fmt.Fprint(out, "remove the sandbox? [y/N] ")
+	ans, _ := bufio.NewReader(in).ReadString('\n')
+	t := strings.ToLower(strings.TrimSpace(ans))
+	return t == "y" || t == "yes"
+}
+
+// confirmRemove asks y or n for the removal of name; the default is No, so
+// an empty answer or anything but y or yes aborts.
+func confirmRemove(name string) error {
+	fmt.Fprintf(os.Stderr, "remove workspace %s and its sandbox? [y/N] ", name)
 	ans, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-	if strings.TrimSpace(ans) != name {
-		return fmt.Errorf("not removed: the name typed is not %q (zero rm -y skips the question)", name)
+	if a := strings.ToLower(strings.TrimSpace(ans)); a != "y" && a != "yes" {
+		return fmt.Errorf("not removed: nothing changed (zero workspace rm -y skips the question)")
 	}
 	return nil
 }
 
-// unpushedOf is what zero rm prints for a workspace before it asks; it reads
+// UnpushedOf is what zero rm prints for a workspace before it asks; it reads
 // and changes nothing, and leaves the gateway of the process as it was.
-func unpushedOf(name string) (string, error) {
+func UnpushedOf(name string) (string, error) {
 	c, err := loadConfig()
 	if err != nil {
 		return "", err

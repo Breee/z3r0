@@ -19,11 +19,6 @@ func cmdWorkspaceDrop(name, dir string) []string {
 	return []string{"-w", name, "workspace", "drop", dir}
 }
 
-// cmdWorkspaceRename renames workspace from to to.
-func cmdWorkspaceRename(from, to string) []string {
-	return []string{"workspace", "rename", from, to}
-}
-
 // cmdWorkspaceRm removes workspace name, sandbox and files; the caller has asked.
 func cmdWorkspaceRm(name string) []string {
 	return []string{"-w", name, "rm", "-y"}

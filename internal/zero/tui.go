@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +12,7 @@ import (
 	"github.com/Breee/z3r0/internal/workspace"
 
 	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/table"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -41,26 +40,6 @@ const (
 	homeStop
 	homeRename
 	homeRenamed
-)
-
-var (
-	cTitle  = lipgloss.NewStyle().Foreground(lipgloss.Color("14")).Bold(true)
-	cKey    = lipgloss.NewStyle().Foreground(lipgloss.Color("12")).Bold(true)
-	cLabel  = lipgloss.NewStyle().Foreground(lipgloss.Color("11"))
-	cFrame  = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-	cFaint  = lipgloss.NewStyle().Faint(true)
-	cHead   = lipgloss.NewStyle().Bold(true)
-	cSel    = lipgloss.NewStyle().Reverse(true)
-	cLogo   = lipgloss.NewStyle().Foreground(lipgloss.Color("14"))
-	cOK     = lipgloss.NewStyle().Foreground(lipgloss.Color("10"))
-	cBad    = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
-	cStatus = map[string]lipgloss.Style{
-		"off":     cFaint,
-		"running": lipgloss.NewStyle().Foreground(lipgloss.Color("10")),
-		"paused":  lipgloss.NewStyle().Foreground(lipgloss.Color("11")),
-		"stopped": lipgloss.NewStyle().Foreground(lipgloss.Color("11")),
-		"none":    cFaint,
-	}
 )
 
 // tuiStatus is the word the screen shows for a sandbox status. A workspace
@@ -107,7 +86,6 @@ type home struct {
 	kv             *kindView         // the sandbox kind being asked (mode homeKind)
 	op             *openView         // the agent or IDE to open (mode homeOpen)
 	sv             *stopView         // the stop being asked (mode homeStop)
-	pauseName      string            // set while a teardown is being started
 	renameFrom     string            // the workspace being renamed (mode homeRename), or the old name asked about (homeRenamed)
 	renameTo       string            // the name in the config the start found (mode homeRenamed)
 	st             *startView        // the start being watched (mode homeStart)
@@ -142,7 +120,7 @@ type home struct {
 }
 
 func homeLoadWith(p partProbes) tea.Msg {
-	o, err := loadOverview()
+	o, _, parts, err := overviewRead()
 	if err != nil {
 		return homeLoaded{err: err}
 	}
@@ -150,8 +128,26 @@ func homeLoadWith(p partProbes) tea.Msg {
 	if p.runtimes != nil {
 		rts = p.runtimes()
 	}
-	return homeLoaded{o: o, parts: cheapParts(o, p), info: loadInfo(o.rows), runtimes: rts,
+	return homeLoaded{o: o, parts: partsOf(parts), info: infoOf(o.rows), runtimes: rts,
 		vmOK: o.reachable[openshell.VMGateway]}
+}
+
+// partsOf is the top block from the answer of zero-cp.
+func partsOf(ps []Part) []partState {
+	out := make([]partState, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, partState{Name: p.Name, State: p.State, Value: p.Value, Note: p.Note, Reason: p.Reason})
+	}
+	return out
+}
+
+// infoOf is the detail facts of each row, read by zero-cp (in the row).
+func infoOf(rows []wsRow) map[string]wsInfo {
+	out := map[string]wsInfo{}
+	for _, r := range rows {
+		out[r.Name] = r.info
+	}
+	return out
 }
 
 func homeLoad() tea.Msg { return homeLoadWith(defaultPartProbes()) }
@@ -295,6 +291,24 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.st = &s
 		}
 		return m, m.nextStartMsg()
+	case startQuestion:
+		if msg.gen != m.startGen {
+			return m, nil
+		}
+		if m.mode == homeStart && m.st != nil {
+			s := m.st.update(msg)
+			m.st = &s
+		}
+		return m, m.nextStartMsg()
+	case startAnswered:
+		if msg.gen != m.startGen {
+			return m, nil
+		}
+		if m.mode == homeStart && m.st != nil {
+			s := m.st.update(msg)
+			m.st = &s
+		}
+		return m, m.nextStartMsg()
 	case startExit:
 		if msg.gen != m.startGen {
 			return m, nil
@@ -400,7 +414,7 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case m.mode == homeNew && m.nv != nil:
 			return m.newKey(k, msg.Text)
 		case m.mode == homeRemove && m.rv != nil:
-			return m.removeKey(k, msg.Text)
+			return m.removeKey(k)
 		case m.mode == homeDirRm && m.dv != nil:
 			return m.dirKey(k)
 		case m.mode == homeStop && m.sv != nil:
@@ -448,7 +462,7 @@ func (m home) typed(k, text string) (tea.Model, tea.Cmd) {
 		}
 		if to := strings.TrimSpace(c); mode == homeRename && to != "" && to != m.renameFrom {
 			m.pick = to
-			return m.bg(m.renameFrom, "renaming "+m.renameFrom+" ...", "rename "+m.renameFrom, nil, cmdWorkspaceRename(m.renameFrom, to)...)
+			return m.bgRename(m.renameFrom, to)
 		}
 		return m, nil
 	default:
@@ -776,95 +790,73 @@ func box(title string, lines []string, w, h int) string {
 }
 
 // listColumns are the cells of a row of the table.
-func (m home) listColumns(r wsRow, now time.Time) []string {
-	in := m.info[r.Name]
-	name := r.Name
-	kind := in.kind
-	if kind == "" {
-		kind = "-"
-	}
-	access := r.Token
-	if in.grant {
-		access += " id"
-	}
-	return []string{name, tuiStatus(r.Status), kind, strconv.Itoa(r.Directories), access, r.Policy, ago(in.last, now)}
+// listColumns are the cells of a row of the list, the MR cell as a link.
+func (m home) listColumns(r wsRow) []string {
+	return []string{r.Name, m.sandboxCell(r), tuiStatus(r.Status), m.mrCell(r.Name)}
 }
 
-// table is the header line and the rows that fit in h lines, scrolled so
-// that the selected row is among them. Spare width goes into the gaps.
+// sandboxCell is the container tool the sandbox runs on, "-" without one.
+func (m home) sandboxCell(r wsRow) string {
+	if k := m.info[r.Name].kind; k != "" {
+		return k
+	}
+	return "-"
+}
+
+// mrCell is the newest saved merge request of a workspace, as a link; "-"
+// when the gate has opened none. Whether it is still open is not known yet
+// (#395), so the cell says only what was saved.
+func (m home) mrCell(name string) string {
+	mrs := m.info[name].mrs
+	if len(mrs) == 0 {
+		return cFaint.Render("-")
+	}
+	last := mrs[len(mrs)-1]
+	return mrLink(last)
+}
+
+// mrLink is the label of a merge request, !iid, as a clickable link to its
+// web URL (OSC 8 in terminals that support it).
+func mrLink(r mrRecord) string {
+	label := "!" + mrIID(r.URL)
+	return lipgloss.NewStyle().Hyperlink(r.URL).Render(label)
+}
+
+// mrIID is the number after /merge_requests/ in a web URL, or "?" when the
+// URL has none.
+func mrIID(url string) string {
+	_, iid, ok := strings.Cut(url, "/merge_requests/")
+	if !ok {
+		return "?"
+	}
+	if i := strings.IndexAny(iid, "/?#"); i >= 0 {
+		iid = iid[:i]
+	}
+	return iid
+}
+
+// table is the list: the bubbles table with the selected row, its header and
+// the rows that fit in h lines. It replaces the hand-drawn columns (#392).
 func (m home) table(w, h int) []string {
 	rs := m.shown()
-	now := time.Now()
-	head := []string{"NAME", "STATUS", "SANDBOX", "DIRS", "ACCESS", "RULES", "LAST"}
-	cells := [][]string{head}
-	for _, r := range rs {
-		cells = append(cells, m.listColumns(r, now))
-	}
-	widths := make([]int, len(head))
-	for _, row := range cells {
-		for i, c := range row {
-			widths[i] = max(widths[i], lipgloss.Width(c))
-		}
-	}
-	// a narrow window drops LAST, then SANDBOX, then DIRS
-	keep := []int{0, 1, 2, 3, 4, 5, 6}
-	width := func() int {
-		n := 1 + 2*(len(keep)-1)
-		for _, i := range keep {
-			n += widths[i]
-		}
-		return n
-	}
-	for _, drop := range []int{6, 2, 3} {
-		if width() <= w {
-			break
-		}
-		keep = slices.DeleteFunc(keep, func(i int) bool { return i == drop })
-	}
-	total := width() - 2*(len(keep)-1)
-	for i, row := range cells {
-		var r []string
-		for _, k := range keep {
-			r = append(r, row[k])
-		}
-		cells[i] = r
-	}
-	var kw []int
-	for _, k := range keep {
-		kw = append(kw, widths[k])
-	}
-	widths, head = kw, cells[0]
-	gap := min(max((w-total)/(len(head)-1), 2), 6)
-	line := func(row []string) string {
-		l := " "
-		for i, c := range row {
-			if i < len(row)-1 {
-				c = pad(c, widths[i]+gap)
-			}
-			l += c
-		}
-		return l
-	}
-	out := []string{cHead.Render(line(head))}
+	out := []string{}
 	if !m.ready {
-		return append(out, cFaint.Render(" loading..."))
+		return []string{" " + cFaint.Render("loading...")}
 	}
 	if len(rs) == 0 {
-		out = append(out, " "+cFaint.Render("no workspaces yet; press n to add one"))
-		return append(out, " "+cFaint.Render("or start one in a Git repository: zero up"))
+		return []string{" " + cFaint.Render("no workspaces yet; press n to add one"),
+			" " + cFaint.Render("or start one in a Git repository: zero up")}
 	}
-	off := max(m.sel-max(h-1, 1)+1, 0)
-	for i, r := range rs {
-		if i < off {
-			continue
-		}
-		l := pad(line(cells[i+1]), w)
-		if i == m.sel {
-			l = cSel.Render(l)
-		} else {
-			l = cStatus[tuiStatus(r.Status)].Render(l)
-		}
-		out = append(out, l)
+	head := []string{"WORKSPACE", "SANDBOX", "STATE", "MRs"}
+	rows := make([]table.Row, 0, len(rs))
+	for _, r := range rs {
+		rows = append(rows, m.listColumns(r))
+	}
+	t := newWorkspaceTable(head, rows, max(w, 10), max(h-1, 1))
+	t.SetCursor(m.sel)
+	out = append(out, strings.Split(t.View(), "\n")...)
+	if len(out) > h {
+		out = out[:h]
 	}
 	return out
 }

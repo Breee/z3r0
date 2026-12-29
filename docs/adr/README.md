@@ -95,3 +95,5 @@ New ADRs start from [template.md](template.md) (MADR 4.0). Append-only: supersed
 | 0089 | the team config is a git repo with MR-reviewed changes | proposed | [0089-team-config-is-a-git-repo.md](0089-team-config-is-a-git-repo.md) |
 | 0090 | Review of #178: tools without the model proxy need the SPIRE part (ADR 0068); the no-SPIRE path stays a caveat | proposed | [0090-identity-without-spire-review-for-tools-without-the-model-proxy.md](0090-identity-without-spire-review-for-tools-without-the-model-proxy.md) |
 | 0093 | One workload identity architecture for three modes: local SPIRE, shared SPIRE, and remote agents on Kubernetes | proposed | [0093-one-workload-identity-architecture-for-local-team-and-kubernetes-modes.md](0093-one-workload-identity-architecture-for-local-team-and-kubernetes-modes.md) |
+| 0095 | Removing a workspace asks y or n, default No | proposed | [0095-remove-asks-yes-or-no-default-no.md](0095-remove-asks-yes-or-no-default-no.md) |
+| 0096 | The local API is HTTP on a Unix socket owned by the user | proposed | [0096-local-api-on-a-unix-socket.md](0096-local-api-on-a-unix-socket.md) |

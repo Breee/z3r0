@@ -3,8 +3,6 @@ package zero
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -142,12 +140,10 @@ func TestStartFrames(t *testing.T) {
 		"zero: sandbox failed to start: the runtime is missing",
 	)
 	failed = startUpdate(failed, startExit{err: errors.New("exit status 1")})
-	widened := startAt("demo",
-		"policy widens for demo:",
-		"  + network example.org",
-		"zero: policy widening not approved: no terminal to ask at",
-	)
-	widened = startUpdate(widened, startExit{err: errors.New("exit status 1")})
+	// a widened policy is a question of the operation: the screen shows its
+	// lines and y or n; the question is not an end
+	widened := startAt("demo", "check gateway ...")
+	widened = startUpdate(widened, startQuestion{kind: "widen", lines: []string{"network example.org"}})
 
 	cases := []struct {
 		name, title string
@@ -158,7 +154,7 @@ func TestStartFrames(t *testing.T) {
 		{"running", "start(demo)", running, []string{"check gateway", "✓", "0.3s", "sandbox ready on port 41000", "ctrl+c stop"}, []string{"enter back"}},
 		{"success", "start(demo)", success, []string{"✓", "start sandbox", "0.4s", "demo is running.", "enter back"}, []string{"ctrl+c stop"}},
 		{"failure", "start(demo)", failed, []string{"✗", "The start failed.", "Check: zero -w demo logs, then press u again.", "enter back"}, []string{"old line that scrolls away"}},
-		{"widening", "start(demo)", widened, []string{"+ network example.org", "The rules widened.", "a approve and start again · enter back"}, []string{"--approve"}},
+		{"widening", "start(demo)", widened, []string{"network example.org", "The rules widen.", "y approve", "n no (default)"}, []string{"enter back", "approve and start again"}},
 	}
 	for _, size := range [][2]int{{80, 24}, {50, 18}} {
 		for _, c := range cases {
@@ -197,148 +193,6 @@ func TestStartLongLinesWrap(t *testing.T) {
 	}
 }
 
-// startScript writes a small sh child; it is the executable of the start, so
-// zero's arguments (-w NAME up) go to the script, which ignores them.
-func startScript(t *testing.T, body string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "child.sh")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-// pumpStart feeds the child's messages into the screen until it exits.
-func pumpStart(t *testing.T, m *home) startExit {
-	t.Helper()
-	timer := time.NewTimer(5 * time.Second)
-	defer timer.Stop()
-	for {
-		var msg tea.Msg
-		select {
-		case got, ok := <-m.sp.ch:
-			if !ok {
-				t.Fatal("start channel closed before exit")
-			}
-			msg = got
-		case <-m.sp.done:
-			select {
-			case got, ok := <-m.sp.ch:
-				if !ok {
-					t.Fatal("start channel closed before exit")
-				}
-				msg = got
-			default:
-				t.Fatal("process was reaped without an exit message")
-			}
-		case <-timer.C:
-			t.Fatal("start did not end")
-		}
-		n, _ := m.Update(msg)
-		*m = n.(home)
-		if ex, ok := msg.(startExit); ok {
-			return ex
-		}
-	}
-}
-
-// firstStartLine waits for the child's first line, so tests know it is up.
-func firstStartLine(t *testing.T, m *home) {
-	t.Helper()
-	select {
-	case msg := <-m.sp.ch:
-		n, _ := m.Update(msg)
-		*m = n.(home)
-	case <-time.After(5 * time.Second):
-		t.Fatal("child printed no line")
-	}
-}
-
-func TestStartLifecycle(t *testing.T) {
-	old := startKillAfter
-	startKillAfter = 50 * time.Millisecond
-	defer func() { startKillAfter = old }()
-
-	t.Run("normal exit with steps", func(t *testing.T) {
-		script := startScript(t, `echo 'check gateway ...'
-sleep 0.01
-echo 'check gateway: done (0.0s)'
-echo 'sandbox ready on port 41000'`)
-		m := home{exe: script, w: 80, h: 24}
-		m.beginStart("demo", nil)
-		if ex := pumpStart(t, &m); ex.err != nil {
-			t.Fatalf("exit: %v", ex.err)
-		}
-		if len(m.st.steps) != 1 || m.st.steps[0].state != startDone || m.st.steps[0].took != "0.0s" {
-			t.Errorf("steps: %+v", m.st.steps)
-		}
-		if !slices.Equal(m.st.out, []string{"sandbox ready on port 41000"}) || !m.st.ended {
-			t.Errorf("view: %+v", m.st)
-		}
-		if m.sp.cmd.ProcessState == nil || !m.sp.finished {
-			t.Error("child was not reaped or not marked finished")
-		}
-	})
-
-	t.Run("non-zero exit", func(t *testing.T) {
-		script := startScript(t, `echo 'start sandbox ...'
-echo 'start sandbox: failed (0.0s)'
-exit 3`)
-		m := home{exe: script, w: 80, h: 24}
-		m.beginStart("demo", nil)
-		if ex := pumpStart(t, &m); ex.err == nil {
-			t.Fatal("a failing child reported no error")
-		}
-		if !m.st.ended || !m.st.failed || m.st.steps[0].state != startFailed {
-			t.Errorf("view: %+v", m.st)
-		}
-	})
-
-	t.Run("SIGTERM ends the child", func(t *testing.T) {
-		script := startScript(t, `echo 'ready ...'
-sleep 30`)
-		m := home{exe: script, w: 80, h: 24}
-		m.beginStart("demo", nil)
-		firstStartLine(t, &m)
-		begin := time.Now()
-		m.stopStart()
-		pumpStart(t, &m)
-		if took := time.Since(begin); took > startKillAfter {
-			t.Errorf("SIGTERM took %s, want under %s", took, startKillAfter)
-		}
-		if m.sp.cmd.ProcessState == nil {
-			t.Error("child was not reaped after SIGTERM")
-		}
-	})
-
-	t.Run("a child that traps TERM is killed", func(t *testing.T) {
-		script := startScript(t, `trap '' TERM
-echo 'ready ...'
-while :; do sleep 1; done`)
-		m := home{exe: script, w: 80, h: 24}
-		m.beginStart("demo", nil)
-		firstStartLine(t, &m)
-		m.stopStart()
-		pumpStart(t, &m)
-		if m.sp.cmd.ProcessState == nil {
-			t.Error("child that ignored SIGTERM was not killed")
-		}
-	})
-
-	t.Run("stop is a no-op once finished", func(t *testing.T) {
-		script := startScript(t, `echo 'check gateway ...'
-echo 'check gateway: done (0.0s)'`)
-		m := home{exe: script, w: 80, h: 24}
-		m.beginStart("demo", nil)
-		pumpStart(t, &m)
-		state := m.sp.cmd.ProcessState
-		m.stopStart()
-		if m.sp.cmd.ProcessState != state {
-			t.Error("stopStart touched a reaped child")
-		}
-	})
-}
-
 func TestStaleStartMessageIgnored(t *testing.T) {
 	m := home{w: 80, h: 24, mode: homeStart, startGen: 2, st: newStartView("new"), sp: &startProc{}}
 	n, cmd := m.Update(startLine{gen: 1, text: "old step ..."})
@@ -355,26 +209,6 @@ func TestStaleStartMessageIgnored(t *testing.T) {
 	got = n.(home)
 	if len(got.st.steps) != 1 || cmd == nil {
 		t.Errorf("current line was dropped: %+v", got.st)
-	}
-}
-
-func TestStartEnvOnlyInChild(t *testing.T) {
-	out := filepath.Join(t.TempDir(), "env.txt")
-	script := startScript(t, `printf '%s|%s' "$Z3R0_TEST_EXTRA" "$Z3R0_TEST_OUT" > "$Z3R0_TEST_OUT"`)
-	m := home{exe: script, w: 80, h: 24}
-	m.beginStart("demo", []string{"Z3R0_TEST_EXTRA=hello", "Z3R0_TEST_OUT=" + out})
-	pumpStart(t, &m)
-	got, err := os.ReadFile(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != "hello|"+out {
-		t.Errorf("child env: %q", got)
-	}
-	for _, k := range []string{"Z3R0_TEST_EXTRA", "Z3R0_TEST_OUT"} {
-		if _, ok := os.LookupEnv(k); ok {
-			t.Errorf("%s leaked into the parent", k)
-		}
 	}
 }
 
@@ -399,15 +233,6 @@ func TestStartKeys(t *testing.T) {
 	s.ended, s.widened = true, true
 	s.kind = []string{"--docker"}
 	m.st, m.sp = &s, &startProc{ch: make(chan tea.Msg), quit: make(chan struct{})}
-	m.exe = "/bin/true"
-	if n, cmd := m.Update(key('a', "a")); n.(home).mode != homeStart || cmd == nil || n.(home).st.ended {
-		t.Error("a did not start again in the start view")
-	} else if got := n.(home).sp.cmd.Args[1:]; !slices.Equal(got, []string{"-w", "demo", "up", "--docker", "--approve"}) || !slices.Equal(n.(home).st.kind, []string{"--docker"}) {
-		t.Errorf("approved start: %v kind %v", got, n.(home).st.kind)
-	} else {
-		x := n.(home)
-		x.closeStart()
-	}
 	m.exe = ""
 	s.kind = nil
 	s.widened = true
@@ -447,17 +272,6 @@ func TestUOpensStartView(t *testing.T) {
 	got := n.(home)
 	if got.mode != homeStart || got.st == nil || got.st.name != "dev" || cmd == nil {
 		t.Errorf("u did not open the start view: mode %v, %+v", got.mode, got.st)
-	}
-}
-
-func TestStartNeverApproves(t *testing.T) {
-	args := startArgs("demo")
-	if !slices.Equal(args, []string{"-w", "demo", "up"}) {
-		t.Fatalf("start args: %v", args)
-	}
-	cmd := startCommand("/bin/true", "demo", nil)
-	if slices.Contains(cmd.Args, "--approve") || slices.Contains(cmd.Args, "-y") {
-		t.Errorf("start command adds an approval flag: %v", cmd.Args)
 	}
 }
 
@@ -546,5 +360,19 @@ func TestStartTree(t *testing.T) {
 	done := startAt("demo", "creating the sandbox ...", "  sandbox Ready", "creating the sandbox: done (3.0s)")
 	if len(done.steps[0].kids) != 1 || done.steps[0].state != startDone {
 		t.Errorf("finished step: %+v", done.steps[0])
+	}
+}
+
+// A refused question ends the start with the refusal's text, so the screen
+// does not say only "The start failed." with no reason (the answer was no).
+func TestStartRefusedShowsWhy(t *testing.T) {
+	s := startAt("demo", "check gateway ...")
+	s = startUpdate(s, startQuestion{kind: "widen", lines: []string{"capability gitlab.mr.create"}})
+	s = startUpdate(s, startAnswered{})
+	s = startUpdate(s, startExit{err: errors.New("not confirmed: nothing changed")})
+	frame := strings.Join(s.lines(80, 30), "\n")
+	plain := startAnsi.ReplaceAllString(frame, "")
+	if !strings.Contains(plain, "not confirmed: nothing changed") {
+		t.Errorf("refused start does not say why:\n%s", plain)
 	}
 }

@@ -61,7 +61,7 @@ flowchart LR
 
 - Pushes are allowed only to `zero/<topic>`: create a free branch, then update only the branches the workspace created (ADR 0085; the record is on the host). `ci.skip` is added to each push.
 - Every decision is written to `gate.log` in the workspace's state directory.
-- The UI and API on 127.0.0.1:18097 only read; they do not change anything.
+- The API is on the user's Unix socket `$XDG_RUNTIME_DIR/zero/zero-cp.sock` (ADR 0096): owned by the user, same-uid peers only, no browser (Origin refused). It is not on TCP.
 
 ## AI model service
 

@@ -18,6 +18,8 @@ import (
 // which sandbox service answers (#205).
 type Provider struct {
 	Gateway string
+	// Phase receives this provider's create phase lines; nil: PhaseLine.
+	Phase func(string)
 }
 
 // For returns the provider of a gateway; "" is the podman gateway.
@@ -171,14 +173,80 @@ func (p Provider) Create(name, image, policyFile string, creds, env []string, mo
 	for {
 		select {
 		case r := <-res:
-			return r.err
+			if r.err != nil {
+				return r.err
+			}
+			// create --detach returns while the sandbox is still provisioning.
+			// Nothing may use it (ssh admission, upload) before it is Ready (#402).
+			return p.awaitReady(name, &last)
 		case <-tick.C:
-			if ph := p.sandboxPhase(name); ph != "" && ph != last {
+			if ph, _ := p.sandboxPhase(name); ph != "" && ph != last {
 				last = ph
-				PhaseLine("  sandbox " + ph)
+				if p.Phase != nil {
+					p.Phase("  sandbox " + ph)
+				} else {
+					PhaseLine("  sandbox " + ph)
+				}
 			}
 		}
 	}
+}
+
+// Readiness is how long awaitReady waits for a sandbox to become Ready
+// after create returned, and how often it polls the phase.
+var (
+	ReadyTimeout = 10 * time.Minute
+	readyPoll    = time.Second
+)
+
+// maxPhaseErrors is how many failed phase reads in a row end the wait.
+const maxPhaseErrors = 3
+
+// awaitReady polls until the sandbox is Ready. An Error or unknown terminal
+// phase fails at once; a sandbox still provisioning after ReadyTimeout fails
+// with the last phase seen. last holds the phase already printed.
+func (p Provider) awaitReady(name string, last *string) error {
+	deadline := time.Now().Add(ReadyTimeout)
+	errs := 0
+	for {
+		ph, err := p.sandboxPhase(name)
+		if err != nil {
+			// a few failed reads in a row mean openshell is not answering: stop
+			// now with its error, not after ReadyTimeout (#402)
+			errs++
+			if errs >= maxPhaseErrors {
+				return fmt.Errorf("sandbox %s: openshell does not answer (%w); check: zero doctor", name, err)
+			}
+			time.Sleep(readyPoll)
+			continue
+		}
+		errs = 0
+		if ph != "" && ph != *last {
+			*last = ph
+			if p.Phase != nil {
+				p.Phase("  sandbox " + ph)
+			} else {
+				PhaseLine("  sandbox " + ph)
+			}
+		}
+		switch ph {
+		case "Ready":
+			return nil
+		case "Error", "Failed":
+			return fmt.Errorf("sandbox %s failed to provision (phase %s); check: openshell --gateway %s sandbox get %s", name, ph, p.gatewayName(), name)
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("sandbox %s not ready %s after create (phase %q); check: zero doctor", name, ReadyTimeout, ph)
+		}
+		time.Sleep(readyPoll)
+	}
+}
+
+func (p Provider) gatewayName() string {
+	if p.Gateway == "" {
+		return DefaultGateway
+	}
+	return p.Gateway
 }
 
 func (p Provider) Delete(name string) error {
@@ -196,25 +264,33 @@ func (p Provider) Start(name string) error {
 	if _, err := p.sh("sandbox", "start", name); err != nil {
 		return err
 	}
+	ph := ""
 	for i := 0; i < 60; i++ {
-		if p.sandboxPhase(name) == "Ready" {
+		var err error
+		if ph, err = p.sandboxPhase(name); err == nil && ph == "Ready" {
 			return nil
 		}
 		time.Sleep(time.Second)
 	}
-	return fmt.Errorf("sandbox %s not ready 60s after start (phase %s); check: zero doctor", name, p.sandboxPhase(name))
+	return fmt.Errorf("sandbox %s not ready 60s after start (phase %s); check: zero doctor", name, ph)
 }
 
 // Stopped reports a sandbox that is not running: openshell stops it (Stopped)
 // or suspends it (Suspended). Both need zero up to run again.
 func (p Provider) Stopped(name string) bool {
-	ph := p.sandboxPhase(name)
+	ph, _ := p.sandboxPhase(name)
 	return ph == "Stopped" || ph == "Suspended"
 }
 
-func (p Provider) sandboxPhase(name string) string {
-	out, _ := p.sh("sandbox", "get", name)
-	return phaseOf(out)
+// sandboxPhase is the phase of the sandbox, or "" with the error when
+// openshell did not answer. The error is returned, not dropped: a gateway that
+// is down looked like an empty phase and waited the full ReadyTimeout (#402).
+func (p Provider) sandboxPhase(name string) (string, error) {
+	out, err := p.sh("sandbox", "get", name)
+	if err != nil {
+		return "", err
+	}
+	return phaseOf(out), nil
 }
 
 // phaseOf reads the Phase line of openshell sandbox get.

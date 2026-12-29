@@ -1,7 +1,6 @@
 package zero
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -29,21 +28,20 @@ func TestStopAsksFirst(t *testing.T) {
 	}
 }
 
-// y starts the teardown in the start view with the pause command.
+// y stops the sandbox through the API (down), not a child process.
 func TestStopYesStartsPause(t *testing.T) {
+	calls := fakeAPI(t)
 	m := home{exe: "/bin/sh", w: 80, h: 24}
 	mm, _ := m.openStop("apps")
 	m = mm.(home)
-	mm, _ = m.stopKey("y")
+	mm, cmd := m.stopKey("y")
 	m = mm.(home)
-	if m.mode != homeStart || m.st == nil {
-		t.Fatalf("y did not open the start view: mode %v", m.mode)
+	if cmd == nil {
+		t.Fatal("y returned no command")
 	}
-	if m.st.verb != "pause" {
-		t.Errorf("verb = %q, want pause", m.st.verb)
-	}
-	if !slices.Equal(pauseArgs("apps"), []string{"-w", "apps", "down"}) {
-		t.Errorf("pauseArgs = %v", pauseArgs("apps"))
+	cmd()
+	if len(*calls) != 1 || (*calls)[0].Op != "down" || (*calls)[0].Name != "apps" {
+		t.Errorf("y did not call down through the API: %v", *calls)
 	}
 }
 
@@ -129,7 +127,7 @@ func TestRenamedQuestion(t *testing.T) {
 		t.Fatalf("n: %v %q", n.mode, n.msg)
 	}
 	y, cmd := m.renamedKey("y")
-	if cmd == nil || y.busy["my apps"] == "" || y.pick != "my apps" {
+	if cmd == nil || y.busy["apps"] == "" || y.pick != "my apps" {
 		t.Fatalf("y did not start the rename: %+v", y.busy)
 	}
 }

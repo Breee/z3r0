@@ -36,7 +36,9 @@ func Serve() error {
 	}()
 	addr := fmt.Sprintf("127.0.0.1:%d", gatePort)
 	log.Printf("zero-cp: push gate on %s, upkeep every %s", addr, upkeepEvery)
-	go serveUI()
+	// the API failing never stops the gate: it is logged, and the gate runs on
+	// (ADR 0096). A transient Accept error is retried inside apiServer.
+	startAPI() // logs and goes on without an API when the socket fails
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           http.HandlerFunc(gateHandler),
@@ -47,6 +49,28 @@ func Serve() error {
 		MaxHeaderBytes:    64 << 10,
 	}
 	return srv.ListenAndServe()
+}
+
+// startAPI serves the API on the socket in the background. A socket that
+// cannot be made is logged and no API runs; the gate does not depend on it.
+func startAPI() bool {
+	sock, err := SocketPath()
+	if err != nil {
+		log.Printf("zero-cp: no API: %v", err)
+		return false
+	}
+	l, err := listenSock(sock)
+	if err != nil {
+		log.Printf("zero-cp: no API: %v", err)
+		return false
+	}
+	log.Printf("zero-cp: API on %s", sock)
+	go func() {
+		if err := apiServer(l); err != nil {
+			log.Printf("zero-cp: API stopped, the gate still runs: %v", err)
+		}
+	}()
+	return true
 }
 
 func readState(dir, name string) string {
@@ -155,11 +179,14 @@ func ensureServe() error {
 		}
 		go cmd.Wait()
 	}
-	for i := 0; i < 50; i++ {
+	// systemctl start returns before zero-cp has bound its gate and socket
+	// (after a restart the old process may still hold the port): poll for
+	// readiness, up to 15 s, instead of failing at the first look (#402)
+	for i := 0; i < 150; i++ {
 		if gateUp() {
 			return nil
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return fmt.Errorf("zero-cp not answering on 127.0.0.1:%d (see %s)", gatePort, out)
+	return fmt.Errorf("zero-cp not answering on 127.0.0.1:%d after 15s (see %s)", gatePort, out)
 }

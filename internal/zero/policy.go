@@ -1,12 +1,9 @@
 package zero
 
 import (
-	"bufio"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/Breee/z3r0/internal/core"
@@ -126,78 +123,6 @@ type policyChange struct {
 	caps      bool     // capability set differs → token must be re-minted
 	newHosts  []string // hosts to open
 	goneHosts bool     // hosts removed
-}
-
-// approvePolicy compares p with the policy last approved for this sandbox
-// (state policy.approved; none yet = the default). A wider policy needs a yes
-// from the human at the terminal, or --approve. Narrowing needs nothing.
-// The yes at the first run covers what was shown there and nothing beyond.
-func (s *Sandbox) approvePolicy(p *policy.Policy) (policyChange, error) {
-	old := &policy.Policy{Capabilities: policy.DefaultCaps}
-	if b, err := os.ReadFile(s.path("policy.approved")); err == nil {
-		if old, err = policy.Parse(b); err != nil {
-			return policyChange{}, fmt.Errorf("policy.approved: %w", err)
-		}
-	}
-	w := policy.Widened(old, p)
-	if len(w) > 0 {
-		fmt.Fprintf(os.Stderr, "policy widens for %s:\n", s.Name)
-		for _, l := range w {
-			fmt.Fprintln(os.Stderr, "  + "+l)
-		}
-	}
-	if s.shown == nil {
-		s.shown = s.takeShown()
-	}
-	seen := s.shown != nil && len(policy.Widened(s.shown, p)) == 0
-	if len(w) > 0 && !s.Approve && !seen {
-		if !core.IsTerminal(os.Stdin) {
-			return policyChange{}, errors.New("policy widening not approved: no terminal to ask at; to accept the lines above: zero up --approve")
-		}
-		fmt.Fprint(os.Stderr, "approve? [y/N] ")
-		ans, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-		if a := strings.ToLower(strings.TrimSpace(ans)); a != "y" && a != "yes" {
-			return policyChange{}, errors.New("policy widening not approved; nothing changed")
-		}
-	}
-	ch := policyChange{}
-	for _, l := range w {
-		if h, ok := strings.CutPrefix(l, "network "); ok {
-			ch.newHosts = append(ch.newHosts, h)
-		}
-	}
-	a, b := slices.Sorted(slices.Values(old.Capabilities)), slices.Sorted(slices.Values(p.Capabilities))
-	ch.caps = !slices.Equal(a, b)
-	for _, h := range old.Network.Allow {
-		if !slices.Contains(p.Network.Allow, h) {
-			ch.goneHosts = true
-		}
-	}
-	return ch, nil
-}
-
-// The yes given in the workspace screen reaches exactly the command the screen
-// starts next, a child, through its environment. Nothing is stored, so no
-// later run can use it.
-const shownEnv = "ZERO_SHOWN_POLICY"
-
-func shownValue(p *policy.Policy) (string, error) {
-	out, err := yaml.Marshal(p)
-	return string(out), err
-}
-
-func (s *Sandbox) takeShown() *policy.Policy {
-	v := os.Getenv(shownEnv)
-	os.Unsetenv(shownEnv)
-	name, body, ok := strings.Cut(v, "\n")
-	if !ok || name != s.Name {
-		return nil
-	}
-	var p policy.Policy
-	if yaml.Unmarshal([]byte(body), &p) != nil {
-		return nil
-	}
-	return &p
 }
 
 func (s *Sandbox) saveApproved(p *policy.Policy) error {

@@ -205,7 +205,7 @@ provider_keys:
 models: 64 through the model proxy (github_copilot/*)
 ```
 
-**First connection.** Connect your Copilot account to the service once. Open `http://127.0.0.1:18096/ui/` (or run `zero ui` and follow Parts to the service's page). Log in as `admin`; the password is in `~/.local/state/zero/parts/models.key`. Then go to Models + Endpoints, LLM Credentials, Connect. Until then, `zero up` reports that no answer will come.
+**First connection.** Connect your Copilot account to the service once. Open `http://127.0.0.1:18096/ui/` (the service's own page; `zero doctor` shows the port). Log in as `admin`; the password is in `~/.local/state/zero/parts/models.key`. Then go to Models + Endpoints, LLM Credentials, Connect. Until then, `zero up` reports that no answer will come.
 
 **Behaviour.**
 

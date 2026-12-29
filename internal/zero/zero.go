@@ -50,25 +50,29 @@ type Sandbox struct {
 	Model  string
 	// Image is the workspace's image: key, any reference; empty: devImage.
 	Image string
+	// preImage is the reference prepared by the CLI for this up (PrepareImage);
+	// when set the server does not run podman for the image.
+	preImage string
 	// Build is the workspace's build: key; BuildApproved the hash the user approved.
 	Build         *workspace.Build
 	BuildApproved string
 	Providers     []string
 	// ProviderKeys: per key provider the command that prints its key.
 	ProviderKeys map[string]string
-	Repo         string       // basename of the first directory
-	Top          string       // first directory on the host
-	Dir          string       // checkout path of the first directory inside the sandbox
-	State        string       // local state dir (0700)
-	Host         string       // ssh host alias from `openshell sandbox ssh-config`
-	gw           string       // OpenShell gateway that holds this sandbox, always by name
-	runtime      core.Runtime // set by tests only; nil: the provider of gw
+	Repo         string        // basename of the first directory
+	Top          string        // first directory on the host
+	Dir          string        // checkout path of the first directory inside the sandbox
+	State        string        // local state dir (0700)
+	Host         string        // ssh host alias from `openshell sandbox ssh-config`
+	gw           string        // OpenShell gateway that holds this sandbox, always by name
+	runtime      core.Runtime  // set by tests only; nil: the provider of gw
+	prog         *progressSink // this operation's step lines; nil: stderr (the CLI)
 
 	Approve bool
-	// shown is the workspace policy the human said yes to at the first run.
-	shown   *policy.Policy
-	fresh   bool // the sandbox was made or started in this run
-	keptKey bool // the model key was kept in this run: nothing restarted opencode
+	// decision is the user's yes for this operation (ADR 0096).
+	decision *decision
+	fresh    bool // the sandbox was made or started in this run
+	keptKey  bool // the model key was kept in this run: nothing restarted opencode
 	// MaxInput is the size limit for input directories in bytes; 0 means the default.
 	MaxInput int64 // --approve: accept a wider policy without asking
 }
@@ -85,7 +89,9 @@ func (s *Sandbox) rt() core.Runtime {
 	if s.runtime != nil {
 		return s.runtime
 	}
-	return openshell.For(s.gw)
+	p := openshell.For(s.gw)
+	p.Phase = s.phaseLine
+	return p
 }
 
 // resolveRuntime fixes the backend and gateway before a sandbox is made or

@@ -14,7 +14,6 @@ func TestTUICommandArgv(t *testing.T) {
 		{"new", cmdWorkspaceNew("w", []string{"/a", "/b"}), []string{"workspace", "new", "w", "/a", "/b"}},
 		{"add", cmdWorkspaceAdd("w", []string{"/a"}), []string{"-w", "w", "workspace", "add", "/a"}},
 		{"drop", cmdWorkspaceDrop("w", "/a"), []string{"-w", "w", "workspace", "drop", "/a"}},
-		{"rename", cmdWorkspaceRename("old", "new"), []string{"workspace", "rename", "old", "new"}},
 		{"rm", cmdWorkspaceRm("w"), []string{"-w", "w", "rm", "-y"}},
 		{"vscode", cmdVSCode("w"), []string{"-w", "w", "vscode"}},
 	}
