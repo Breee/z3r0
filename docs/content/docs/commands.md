@@ -34,7 +34,7 @@ Every command that acts on a workspace prints it as its first line, for example 
 | `zero up --sandbox-backend podman \| docker-rootless \| docker \| vm` | backend for a new workspace; `vm` is a MicroVM. Same as `sandbox_backend:` in the workspace |
 | `zero status` | sandbox, access, rules and port forward |
 | `zero down` | stop the sandbox and revoke its access; files stay. Alias: `pause` |
-| `zero rm [-y]` | delete the sandbox; lists unpushed work first unless `-y` (`-y` does not ask) |
+| `zero rm [-y]` | delete the sandbox; lists unpushed work first, then asks y or n (default n); `-y` does not ask |
 | `zero logs [-f]` | the agent's log; `-f` follows it |
 
 ## Working with the agent
@@ -72,8 +72,7 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | `zero workspace rename OLD NEW` | rename; the sandbox and access stay. Also answers a rename made by hand in the config |
 | `zero workspace add [PATH...]` | add directories |
 | `zero workspace drop [PATH...]` | take directories out of the workspace |
-| `zero workspace rm [-y] NAME` | delete the workspace and its sandbox |
-| `zero ui` | read-only page with every workspace and its rules, on `127.0.0.1:18097` |
+| `zero workspace rm [-y] NAME` | delete the workspace and its sandbox; asks y or n (default n); `-y` does not ask |
 
 ## Host
 
@@ -101,7 +100,7 @@ Run `zero` with no command in a terminal to open the workspace screen. Piped, it
 | `o` | open the agent or VS Code |
 | `u` | start |
 | `s` | stop |
-| `r` | remove, after typing the name |
+| `r` | remove the workspace and its sandbox; asks y or n (default n) |
 | `n` | new workspace |
 | `e` | rename the workspace; the new name is typed in the screen |
 | `/` | filter |

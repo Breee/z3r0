@@ -32,7 +32,7 @@ Work in the workspace
 
 Workspaces
   ls          all workspaces with status, access and rules; leftovers
-  ui          web page: workspaces, what each agent may reach, decisions
+
   workspace   workspaces and their directories: list, new, add, drop, rename, rm
 
 This machine

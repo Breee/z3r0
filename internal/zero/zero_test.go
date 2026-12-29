@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -311,8 +313,10 @@ func TestGateLimits(t *testing.T) {
 		}
 		frees = append(frees, free)
 	}
-	if _, ok := pushSlot("zero-other"); !ok {
+	if free, ok := pushSlot("zero-other"); !ok {
 		t.Error("another sandbox got no slot")
+	} else {
+		free()
 	}
 	w = httptest.NewRecorder()
 	gateHandler(w, post())
@@ -930,13 +934,13 @@ func TestApprovePolicy(t *testing.T) {
 		want     policyChange
 	}{
 		{name: "default needs nothing", p: pol(nil)},
-		{name: "wider without a terminal is refused", p: pol([]string{"a.example"}), err: "no terminal to ask at"},
-		{name: "wider capability without a terminal is refused", p: pol(nil, "ci.run"), err: "no terminal to ask at"},
-		{name: "wider with --approve", p: pol([]string{"a.example"}, "ci.run"), approve: true,
+		{name: "wider without a record asks, and refuses", p: pol([]string{"a.example"}), err: "confirm to continue"},
+		{name: "wider capability without a record asks, and refuses", p: pol(nil, "ci.run"), err: "confirm to continue"},
+		{name: "wider with --approve (the user's yes, sent as the flag)", p: pol([]string{"a.example"}, "ci.run"), approve: true,
 			want: policyChange{caps: true, newHosts: []string{"a.example"}}},
 		{name: "narrower needs nothing", approved: pol([]string{"a.example", "b.example"}, "ci.run"), p: pol([]string{"a.example"}),
 			want: policyChange{caps: true, goneHosts: true}},
-		{name: "host swapped is wider", approved: pol([]string{"a.example"}), p: pol([]string{"b.example"}), err: "not approved"},
+		{name: "host swapped is wider", approved: pol([]string{"a.example"}), p: pol([]string{"b.example"}), err: "confirm to continue"},
 		{name: "same as approved", approved: pol([]string{"a.example"}), p: pol([]string{"a.example"})},
 		{name: "damaged record is refused", damaged: true, p: pol(nil), approve: true, err: "policy.approved"},
 	} {
@@ -1414,99 +1418,6 @@ func TestModelArg(t *testing.T) {
 	}
 }
 
-func TestUI(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	get := func(method, host, path string, h map[string]string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, "http://"+host+path, nil)
-		r.Host = host
-		for k, v := range h {
-			r.Header.Set(k, v)
-		}
-		w := httptest.NewRecorder()
-		uiHandler(w, r)
-		return w
-	}
-	want := func(what string, w *httptest.ResponseRecorder, code int) {
-		t.Helper()
-		if w.Code != code {
-			t.Fatalf("%s: got %d, want %d (%s)", what, w.Code, code, w.Body.String())
-		}
-	}
-	want("no session", get("GET", uiAddr(), "/api/workspaces", nil), 401)
-	want("no session, page", get("GET", uiAddr(), "/ui/", nil), 401)
-	want("other host name", get("GET", "host.openshell.internal:18097", "/ui/", nil), 403)
-	want("foreign origin", get("GET", uiAddr(), "/ui/", map[string]string{"Origin": "http://evil.example"}), 403)
-	want("write", get("POST", uiAddr(), "/api/workspaces", nil), 405)
-	want("no code", get("GET", uiAddr(), "/ui/enter?code=", nil), 401)
-
-	code := filepath.Join(core.StateRoot(), uiCodeFile)
-	if err := os.MkdirAll(core.StateRoot(), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	os.WriteFile(code, []byte("abc"), 0o600)
-	want("wrong code", get("GET", uiAddr(), "/ui/enter?code=abd", nil), 401)
-	if core.FileExists(code) {
-		t.Fatal("a wrong code must use the link up")
-	}
-	os.WriteFile(code, []byte("abc"), 0o600)
-	old := time.Now().Add(-uiCodeLife - time.Minute)
-	os.Chtimes(code, old, old)
-	want("old code", get("GET", uiAddr(), "/ui/enter?code=abc", nil), 401)
-	os.WriteFile(code, []byte("abc"), 0o600)
-	want("probe of the link", get("HEAD", uiAddr(), "/ui/enter?code=abc", nil), 405)
-	want("model proxy page, no session", get("GET", uiAddr(), "/llm/ui/", nil), 401)
-	w := get("GET", uiAddr(), "/ui/enter?code=abc", nil)
-	want("code", w, 303)
-	c := w.Result().Cookies()
-	if len(c) != 1 || c[0].Name != uiCookie || !c[0].HttpOnly || c[0].SameSite != http.SameSiteStrictMode {
-		t.Fatalf("cookie: %+v", c)
-	}
-	want("code twice", get("GET", uiAddr(), "/ui/enter?code=abc", nil), 401)
-	ck := map[string]string{"Cookie": uiCookie + "=" + c[0].Value}
-	want("unknown path", get("GET", uiAddr(), "/api/nope", ck), 404)
-	want("model proxy page, no model proxy", get("GET", uiAddr(), "/llm/ui/", ck), 404)
-	uiMu.Lock()
-	uiSessions["gone"] = time.Now().Add(-time.Minute)
-	uiMu.Unlock()
-	want("session that ended", get("GET", uiAddr(), "/api/parts", map[string]string{"Cookie": uiCookie + "=gone"}), 401)
-	want("made-up session", get("GET", uiAddr(), "/api/parts", map[string]string{"Cookie": uiCookie + "=x"}), 401)
-	w = get("GET", uiAddr(), "/api/parts", ck)
-	want("parts", w, 200)
-	if !strings.Contains(w.Body.String(), "push gate") {
-		t.Fatalf("parts: %s", w.Body.String())
-	}
-
-	// What a workspace shows: no token id, no key; text from the sandbox cleaned.
-	cfg := &workspace.Config{Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x/a"}, Models: []string{"github_copilot/*"}}}, IDs: map[string]string{"a": "zero-a"}}
-	st := filepath.Join(core.StateRoot(), "zero-a")
-	os.MkdirAll(st, 0o700)
-	for name, val := range map[string]string{
-		"caps": "git.read git.push", "forge.id": "123456", "gate.key": "SECRETKEY", "tools": "get_project",
-		"gate.log": `{"time":"1","ref":"refs/heads/zero/a","decision":"allow","reason":"first","key":"SECRETKEY"}` + "\n" +
-			`{"time":"2","ref":"refs/heads/main","decision":"deny","reason":"second\u001b[2J"}` + "\n",
-	} {
-		os.WriteFile(filepath.Join(st, name), []byte(val), 0o600)
-	}
-	b, _ := json.Marshal(uiDetail(cfg, wsRow{Name: "a", Status: "running"}))
-	d := uiDecisions(cfg, "a")
-	bd, _ := json.Marshal(d)
-	for _, bad := range []string{"SECRETKEY", "123456", "\u001b"} {
-		if strings.Contains(string(b), bad) || strings.Contains(string(bd), bad) {
-			t.Fatalf("%q in an answer: %s %s", bad, b, bd)
-		}
-	}
-	if !strings.Contains(string(b), "git.push") || !strings.Contains(string(b), "get_project") || !strings.Contains(string(b), `"branch":"zero/\u003ctopic\u003e"`) {
-		t.Fatalf("detail: %s", b)
-	}
-	if !strings.Contains(string(b), `"directories":`) || strings.Contains(string(b), `"folders":`) {
-		t.Fatalf("detail names its directories: %s", b)
-	}
-	if len(d) != 2 || d[0]["reason"] != "second[2J" || d[1]["reason"] != "first" {
-		t.Fatalf("decisions newest first, cleaned: %v", d)
-	}
-}
-
 func TestHostLoginNeeded(t *testing.T) {
 	proxy := &workspace.Workspace{Directories: []string{"/a"}, Models: []string{"github_copilot/*"}}
 	plain := &workspace.Workspace{Directories: []string{"/b"}}
@@ -1751,13 +1662,12 @@ func TestProviderKeys(t *testing.T) {
 
 func TestStep(t *testing.T) {
 	var b bytes.Buffer
-	old, oldTTY := progress.out, progress.tty
-	defer func() { progress.out, progress.tty = old, oldTTY }()
 	sec := regexp.MustCompile(`\d+\.\ds`)
 
-	progress.out, progress.tty = &b, false
-	step("one")(nil)
-	end := step("bad")
+	plain := &progressSink{out: &b}
+	s := &Sandbox{prog: plain}
+	s.step("one")(nil)
+	end := s.step("bad")
 	end(fmt.Errorf("x"))
 	end(nil) // a second call prints nothing
 	want := "one ...\none: done (T)\nbad ...\nbad: failed (T)\n"
@@ -1766,16 +1676,17 @@ func TestStep(t *testing.T) {
 	}
 
 	b.Reset()
-	progress.tty = true
+	term := &progressSink{out: &b, tty: true}
+	s = &Sandbox{prog: term}
 	var o bytes.Buffer
-	end = step("slow")
+	end = s.step("slow")
 	time.Sleep(250 * time.Millisecond) // the spinner repaints meanwhile
-	fmt.Fprintln(stepWriter{&o}, "a line of the step")
+	fmt.Fprintln(stepWriter{p: term, w: &o}, "a line of the step")
 	end(nil)
-	step("broken")(fmt.Errorf("x"))
-	progress.Lock()
+	s.step("broken")(fmt.Errorf("x"))
+	term.Lock()
 	got := sec.ReplaceAllString(b.String(), "T")
-	progress.Unlock()
+	term.Unlock()
 	for _, w := range []string{"\r\x1b[K\x1b[32m✓\x1b[0m slow \x1b[2mT\x1b[0m\n", "\r\x1b[K\x1b[31m✗\x1b[0m broken \x1b[2mT\x1b[0m\n", "⠙"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("terminal: %q not in %q", w, got)
@@ -1783,6 +1694,34 @@ func TestStep(t *testing.T) {
 	}
 	if o.String() != "a line of the step\n" {
 		t.Errorf("step output: %q", o.String())
+	}
+}
+
+// TestTwoOperationsStepLinesStayApart: two operations (two workspaces) run
+// their steps at the same time; each one's step lines reach its own writer
+// only. With one process-wide writer the lines crossed. Run under -race.
+func TestTwoOperationsStepLinesStayApart(t *testing.T) {
+	var a, b bytes.Buffer
+	sa := &Sandbox{prog: newProgressSink(&a), Name: "one"}
+	sb := &Sandbox{prog: newProgressSink(&b), Name: "two"}
+	var wg sync.WaitGroup
+	run := func(s *Sandbox, tag string) {
+		defer wg.Done()
+		for i := 0; i < 50; i++ {
+			end := s.step(fmt.Sprintf("%s step %d", tag, i))
+			fmt.Fprintln(stepWriter{p: s.sink(), w: s.sink().out}, tag+" line")
+			end(nil)
+		}
+	}
+	wg.Add(2)
+	go run(sa, "alpha")
+	go run(sb, "beta")
+	wg.Wait()
+	if strings.Contains(a.String(), "beta") || strings.Contains(b.String(), "alpha") {
+		t.Fatal("a step line of one operation reached the other's writer")
+	}
+	if strings.Count(a.String(), "alpha line") != 50 || strings.Count(b.String(), "beta line") != 50 {
+		t.Errorf("lines lost: alpha %d beta %d", strings.Count(a.String(), "alpha line"), strings.Count(b.String(), "beta line"))
 	}
 }
 
@@ -1847,23 +1786,23 @@ func TestFirstRunPolicy(t *testing.T) {
 	}
 }
 
-// The yes at the first run covers the policy shown, not a wider one that a
-// directory of the workspace brings along unseen.
+// A policy the user did not see (wider than the shown one, e.g. a directory
+// that brings a file along) needs its own approval record (ADR 0096).
 func TestFirstRunApproval(t *testing.T) {
 	shown := &policy.Policy{Capabilities: policy.DefaultCaps}
 	shown.Network.Allow = []string{"proxy.golang.org"}
-	s := &Sandbox{Name: "zero-t", State: t.TempDir(), shown: shown}
+	s := &Sandbox{Name: "zero-t", State: t.TempDir()}
+	if err := s.saveApproved(shown); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.approvePolicy(shown); err != nil {
-		t.Fatalf("the shown policy asked again: %v", err)
+		t.Fatalf("a policy that does not widen asked: %v", err)
 	}
 	wider := &policy.Policy{Capabilities: append(slices.Clone(policy.DefaultCaps), core.CapCIRun)}
 	wider.Network.Allow = []string{"proxy.golang.org", "evil.example.com"}
-	if _, err := s.approvePolicy(wider); err == nil {
-		t.Fatal("a policy wider than the shown one passed without approval")
-	}
-	s.shown = nil
-	if _, err := s.approvePolicy(shown); err == nil {
-		t.Fatal("widening passed without first run or approval")
+	var need *needsConfirm
+	if _, err := s.approvePolicy(wider); !errors.As(err, &need) {
+		t.Fatalf("a wider policy passed without approval: %v", err)
 	}
 }
 
@@ -1904,7 +1843,7 @@ func TestHomeKeys(t *testing.T) {
 				t.Errorf("%dx%d: line wider than the window: %q", m.w, m.h, l)
 			}
 		}
-		for _, want := range []string{"NAME", "workspaces(all)[3]", "dev"} {
+		for _, want := range []string{"WORKSPACE", "workspaces(all)[3]", "dev"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%dx%d: no %q in\n%s", m.w, m.h, want, out)
 			}
@@ -2130,37 +2069,23 @@ func TestHomeFirstRun(t *testing.T) {
 	}
 	pol := &policy.Policy{Capabilities: wp.Capabilities}
 
-	// the yes is handed to the child once, and covers only what was shown
+	// the yes is an approval record for the widened policy, single use; a
+	// policy that does not widen needs no record
 	s := d.firstSandbox("new")
-	pv, _ := shownValue(pol)
-	t.Setenv(shownEnv, s.Name+"\n"+pv)
 	if _, err := s.approvePolicy(pol); err != nil {
-		t.Errorf("the shown policy asked again: %v", err)
-	}
-	if s.takeShown() != nil {
-		t.Error("policy.shown was not used up")
+		t.Errorf("a policy that does not widen asked: %v", err)
 	}
 	wider := &policy.Policy{Capabilities: policy.DefaultCaps}
 	wider.Network.Allow = []string{"evil.example.com"}
-	s = m.firstSandbox("new")
-	t.Setenv(shownEnv, s.Name+"\n"+pv)
-	if _, err := s.approvePolicy(wider); err == nil {
-		t.Error("a policy wider than the shown one passed")
+	var need *needsConfirm
+	if _, err := s.approvePolicy(wider); !errors.As(err, &need) {
+		t.Fatalf("a widened policy without a record must ask: %v", err)
 	}
-	// a child gets it through its environment, by name, once
-	v, _ := shownValue(wider)
-	t.Setenv(shownEnv, "zero-other\n"+v)
-	if m.firstSandbox("new").takeShown() != nil || os.Getenv(shownEnv) != "" {
-		t.Error("a yes for another sandbox was taken, or stayed in the environment")
-	}
-	t.Setenv(shownEnv, s.Name+"\n"+v)
-	s = m.firstSandbox("new")
+	s.decision = &decision{ShownHash: need.ShownHash, FromHash: need.FromHash}
 	if _, err := s.approvePolicy(wider); err != nil {
-		t.Errorf("the yes from the environment was not used: %v", err)
+		t.Errorf("the decision was not accepted: %v", err)
 	}
-	if m.firstSandbox("new").takeShown() != nil {
-		t.Error("the yes can be used twice")
-	}
+	// single use is the operation's: up clears the decision after its run
 
 	// a small window: enter pages through the preview before it writes
 	if err := os.Remove(file); err != nil && !os.IsNotExist(err) {

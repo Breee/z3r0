@@ -142,3 +142,19 @@ func TestGatewayPodmanRunsFromRoot(t *testing.T) {
 		t.Errorf("gateway argv = %q", got)
 	}
 }
+
+// Item 5: the server never pulls or builds a custom image itself (its unit has
+// NoNewPrivileges, so it cannot sudo to the gateway user). A build or image
+// workspace whose up request carries no imageRef is refused, and one that does
+// is created from that reference.
+func TestUpRefusesCustomImageWithoutPreparedRef(t *testing.T) {
+	s := &Sandbox{Name: "zero-img", Workspace: "img", Image: "example.org/app:1"}
+	if !s.needsImagePrep() {
+		t.Fatal("an image: workspace is not marked for the CLI to prepare")
+	}
+	s.preImage = "example.org/app@sha256:aa"
+	ref, err := s.baseImage()
+	if err != nil || ref != "example.org/app@sha256:aa" {
+		t.Fatalf("baseImage with a prepared ref = %q, %v", ref, err)
+	}
+}

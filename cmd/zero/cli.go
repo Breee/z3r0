@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -123,8 +125,6 @@ func newRoot() *cobra.Command {
 			func(c *cobra.Command) { c.Flags().BoolP("y", "y", false, "do not ask") }),
 		&cobra.Command{Use: "ls", Short: "all workspaces with status, access and rules; leftovers", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("ls", given(c, a...)) }},
-		&cobra.Command{Use: "ui", Short: "web page: workspaces, what each agent may reach, decisions", Args: cobra.NoArgs,
-			RunE: func(c *cobra.Command, a []string) error { return execute("ui", given(c, a...)) }},
 		workspaceCommand(),
 		configCommand(),
 		withFlags(&cobra.Command{Use: "install", Short: "set up this computer (sudo)", Args: cobra.NoArgs,
@@ -373,12 +373,21 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		return uninstall.Run(os.Stdout, os.Stdin, slices.Contains(args, "--purge"))
 	case "doctor":
 		return zero.Doctor(os.Stdout)
-	case "ui":
-		return zero.UI(os.Stdout)
 	case "ls":
 		return zero.Ls(os.Stdout)
 	case "workspace":
 		return zero.Workspace(os.Stdout, workspaceName, args)
+	}
+
+	if slices.Contains(apiCommands, cmd) {
+		return apiDispatch(cmd, args, wantRuntime)
+	}
+	// the agent commands bring the sandbox up through the API first: the same
+	// up and question loop as zero up (ADR 0096, Z-INV-1/2), then they attach
+	if slices.Contains(agentCommands, cmd) {
+		if err := apiUpFirst(args, wantRuntime); err != nil {
+			return err
+		}
 	}
 
 	create := slices.Contains(createCommands, cmd)
@@ -397,10 +406,8 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 			return err
 		}
 	}
-	if cmd == "up" {
-		if err := zero.SyncTeamConfig(os.Stderr); err != nil {
-			return err
-		}
+	if cmd == "status" || cmd == "logs" {
+		return readDispatch(cmd, args)
 	}
 	z, err := zero.Open(workspaceName, create)
 	if err != nil {
@@ -434,10 +441,6 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		err = z.Code(os.Stdout)
 	case "web":
 		err = z.Web(os.Stdout)
-	case "status":
-		err = z.Status(os.Stdout)
-	case "logs":
-		err = z.Logs(os.Stdout, len(args) > 0)
 	case "down":
 		err = z.Pause(os.Stdout)
 	case "rm":
@@ -447,4 +450,168 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		}
 	}
 	return err
+}
+
+// apiCommands run through zero-cp's socket: the CLI asks, the API answers.
+var apiCommands = []string{"up", "down", "rm"}
+
+// agentCommands need the sandbox up before they run their tool. They make it
+// up through the API, never in process: a first run and a widened policy are
+// asked the same way as zero up (default No).
+var agentCommands = []string{"opencode", "web", "vscode", "copilot", "claude", "run"}
+
+// apiUpFirst is up through the API for an agent command. The flags of up
+// (--approve, --max-input) are the agent command's own; the workspace is the one
+// the command acts on (-w, or the one here).
+func apiUpFirst(args []string, runtime string) error {
+	return apiDispatch("up", args, runtime)
+}
+
+// apiDispatch is the CLI side of an operation (ADR 0096). The API never asks:
+// a question of the operation (first run, widened policy) is asked here, and
+// without a terminal it is No unless --approve was given.
+func apiDispatch(cmd string, args []string, runtime string) error {
+	name, err := zero.ResolveWorkspace(workspaceName, cmd == "up")
+	if err != nil {
+		return err
+	}
+	var body any
+	if cmd == "up" {
+		// the team config is pulled before the sandbox is brought up (ADR 0089, point 6)
+		if err := zero.SyncTeamConfig(os.Stderr); err != nil {
+			return err
+		}
+		req, err := upRequest(args, runtime)
+		if err != nil {
+			return err
+		}
+		// the image is made here, as this user: the server cannot sudo to the
+		// gateway user (zero-cp runs with NoNewPrivileges)
+		if req.ImageRef, err = zero.PrepareImage(name); err != nil {
+			return err
+		}
+		body = req
+	}
+	// the question of the operation is asked here, once: -y answers rm yes (as
+	// --approve answers up), and without a terminal the answer is No
+	ask := func(op zero.Operation) bool {
+		if op.Result != nil && op.Result.Kind == "rm" {
+			return answerRm(os.Stdin, os.Stderr, op, slices.Contains(args, "-y"))
+		}
+		return askQuestion(os.Stdin, os.Stderr, op, slices.Contains(args, "--approve"))
+	}
+	out, err := zero.Action(cmd, name, body, ask, func(line string) { fmt.Fprintln(os.Stderr, line) })
+	if err != nil {
+		return err
+	}
+	switch cmd {
+	case "up":
+		fmt.Println("next: zero " + upNext(name))
+	case "rm":
+		fmt.Printf("workspace %s is kept; to delete it: zero workspace rm %s\n", name, name)
+	}
+	if out != "" && cmd != "up" {
+		fmt.Println(out)
+	}
+	return nil
+}
+
+// upNext is the hint after up. It names the workspace when the command was
+// given -w or the directory is not the workspace's own (item 9): then the
+// bare "zero opencode" would pick another workspace or none.
+func upNext(name string) string {
+	if workspaceName != "" || !zero.InWorkspaceDir(name) {
+		return "opencode -w " + name
+	}
+	return "opencode"
+}
+
+// upRequest reads the up flags: --approve and --max-input MiB; runtime is the
+// backend flag, already taken out of args (execute).
+func upRequest(args []string, runtime string) (zero.UpRequest, error) {
+	req := zero.UpRequest{Runtime: runtime, Approve: slices.Contains(args, "--approve")}
+	if i := slices.Index(args, "--max-input"); i >= 0 {
+		if i+1 >= len(args) {
+			return req, usageError("zero up: --max-input needs MiB")
+		}
+		mib, err := strconv.Atoi(args[i+1])
+		if err != nil || mib < 0 {
+			return req, usageError("zero up: --max-input needs a number of MiB, got " + args[i+1])
+		}
+		req.MaxInputMiB = int64(mib)
+	}
+	return req, nil
+}
+
+// askQuestion asks the user the question of an operation and returns the
+// answer: a first run shows the policy, a widened stop the lines that widen.
+// Only y or yes is a yes. --approve answers yes to both; without a terminal
+// the answer is No.
+func askQuestion(in *os.File, out io.Writer, op zero.Operation, approve bool) bool {
+	return answerQuestion(core.IsTerminal(in), in, out, op, approve)
+}
+
+// answerRm asks the rm question: the unpushed work, then y or n. -y answers
+// yes; without a terminal the answer is No.
+func answerRm(in *os.File, out io.Writer, op zero.Operation, yes bool) bool {
+	return answerRmIn(core.IsTerminal(in), in, out, op, yes)
+}
+
+// answerRmIn is answerRm with the terminal given.
+func answerRmIn(tty bool, in io.Reader, out io.Writer, op zero.Operation, yes bool) bool {
+	if op.Result == nil {
+		return false
+	}
+	if yes {
+		return true
+	}
+	if !tty {
+		return false
+	}
+	for _, l := range op.Result.Lines {
+		fmt.Fprintln(out, l)
+	}
+	fmt.Fprint(out, "remove the sandbox? [y/N] ")
+	ans, _ := bufio.NewReader(in).ReadString('\n')
+	t := strings.ToLower(strings.TrimSpace(ans))
+	return t == "y" || t == "yes"
+}
+
+// answerQuestion is askQuestion with the terminal given: tty says whether the
+// answer can be read from in at all.
+func answerQuestion(tty bool, in io.Reader, out io.Writer, op zero.Operation, approve bool) bool {
+	if op.Result == nil {
+		return false
+	}
+	switch {
+	case approve:
+		return true
+	case !tty:
+		return false
+	}
+	if op.Result.Kind == "first_run" {
+		fmt.Fprintln(out, "first run: zero proposes this policy for the workspace:")
+	} else {
+		fmt.Fprintln(out, "policy widens:")
+	}
+	for _, l := range op.Result.Lines {
+		fmt.Fprintln(out, "  "+l)
+	}
+	fmt.Fprint(out, "approve? [y/N] ")
+	ans, _ := bufio.NewReader(in).ReadString('\n')
+	t := strings.ToLower(strings.TrimSpace(ans))
+	return t == "y" || t == "yes"
+}
+
+// readDispatch is status and logs: they read through zero-cp and need only the
+// workspace name (-w, or the one here), not a sandbox opened in this process.
+func readDispatch(cmd string, args []string) error {
+	name := workspaceName
+	if name == "" {
+		return errors.New("name the workspace: zero -w NAME " + cmd)
+	}
+	if cmd == "status" {
+		return zero.StatusCmd(os.Stdout, name)
+	}
+	return zero.Logs(os.Stdout, name, slices.Contains(args, "-f"))
 }

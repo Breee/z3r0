@@ -29,14 +29,15 @@ const (
 // wsInfo is what the screen reads from a workspace's state directory, next
 // to the row of the overview. Read in the background with each load.
 type wsInfo struct {
-	kind     string    // container tool or vm; "" while it has no sandbox
-	grant    bool      // access granted to the sandbox's identity
-	last     time.Time // time of the last gate.log record
-	port     string    // forwarded agent port, "" if no forward runs
-	identity string    // identity id of the sandbox
-	host     string    // GitLab host
-	paths    []string  // GitLab projects
-	caps     []string  // permissions the sandbox runs with
+	kind     string     // container tool or vm; "" while it has no sandbox
+	grant    bool       // access granted to the sandbox's identity
+	last     time.Time  // time of the last gate.log record
+	port     string     // forwarded agent port, "" if no forward runs
+	identity string     // identity id of the sandbox
+	host     string     // GitLab host
+	paths    []string   // GitLab projects
+	caps     []string   // permissions the sandbox runs with
+	mrs      []mrRecord // merge requests the gate opened, oldest first
 }
 
 func stateDir(name string) string {
@@ -46,30 +47,26 @@ func stateDir(name string) string {
 	return ""
 }
 
-// loadInfo reads the state files of each row; it changes nothing.
-func loadInfo(rows []wsRow) map[string]wsInfo {
-	out := map[string]wsInfo{}
-	for _, r := range rows {
-		dir := stateDir(r.Name)
-		if dir == "" {
-			out[r.Name] = wsInfo{kind: r.Runtime}
-			continue
-		}
-		in := wsInfo{kind: r.Runtime, grant: readState(dir, "forge.grant") != "",
-			last: lastRecord(filepath.Join(dir, "gate.log")), port: forwardedPort(dir),
-			paths: strings.Fields(readState(dir, "forge.path")), caps: strings.Fields(readState(dir, "caps"))}
-		if gw := readState(dir, "gateway"); gw != "" && isVM(openshell.GatewayName(gw)) {
-			in.kind = "vm"
-		}
-		if id := readState(dir, "identity.id"); id != "" {
-			in.identity = identityID(id)
-		}
-		if f := forgeOf(dir); f != nil {
-			in.host = f.Host()
-		}
-		out[r.Name] = in
+// rowInfo reads the state files of one workspace for its detail view; it
+// changes nothing. dir is the state dir ("" when the workspace has no sandbox).
+func rowInfo(dir, runtime, gw string) wsInfo {
+	if dir == "" {
+		return wsInfo{kind: runtime}
 	}
-	return out
+	in := wsInfo{kind: runtime, grant: readState(dir, "forge.grant") != "",
+		last: lastRecord(filepath.Join(dir, "gate.log")), port: forwardedPort(dir),
+		paths: strings.Fields(readState(dir, "forge.path")), caps: strings.Fields(readState(dir, "caps")),
+		mrs: readMRs(dir)}
+	if gw := readState(dir, "gateway"); gw != "" && isVM(openshell.GatewayName(gw)) {
+		in.kind = "vm"
+	}
+	if id := readState(dir, "identity.id"); id != "" {
+		in.identity = identityID(id)
+	}
+	if f := forgeOf(dir); f != nil {
+		in.host = f.Host()
+	}
+	return in
 }
 
 // lastRecord is the time of the last record of a gate.log; zero if none.
@@ -203,8 +200,8 @@ func (m home) openDetail(name string) (home, tea.Cmd) {
 	m.act, m.agent = newPane(), newPane()
 	m.mode = homeDetail
 	m = m.layout()
-	eff, gen, path := m.eff, m.gen, filepath.Join(stateDir(name), "gate.log")
-	return m, func() tea.Msg { return tailOpened{gen, false, eff.Tail(gen, path)} }
+	eff, gen := m.eff, m.gen
+	return m, func() tea.Msg { return tailOpened{gen, false, eff.Tail(gen, name)} }
 }
 
 // closeDetail leaves the detail view and ends what it followed.
@@ -231,8 +228,8 @@ func (m home) setTab(t int) (home, tea.Cmd) {
 		m.agent.ended = true
 		return m, nil
 	}
-	eff, gen, exe, name := m.eff, m.gen, m.exe, m.dname
-	return m, func() tea.Msg { return tailOpened{gen, true, eff.Agent(gen, exe, name)} }
+	eff, gen, name := m.eff, m.gen, m.dname
+	return m, func() tea.Msg { return tailOpened{gen, true, eff.Agent(gen, name)} }
 }
 
 // layout sizes the panes to the body of the detail box.
@@ -333,17 +330,6 @@ func (m home) policyOf(name string) (*policy.Policy, []string) {
 	return p, nil
 }
 
-func listLines(out []string, title string, items []string) []string {
-	if len(items) == 0 {
-		return out
-	}
-	out = append(out, "", " "+cLabel.Render(title+":"))
-	for _, i := range items {
-		out = append(out, "   "+i)
-	}
-	return out
-}
-
 func (m home) overviewLines(r *wsRow) []string {
 	in := m.info[r.Name]
 	kind := in.kind
@@ -359,6 +345,7 @@ func (m home) overviewLines(r *wsRow) []string {
 		rules += " (u applies the change)"
 	}
 	out := []string{kv("Status", tuiStatus(r.Status)), kv("Sandbox", kind), kv("Agent", agent), kv("Access", r.Token), kv("Rules", rules)}
+	out = append(out, m.mrLines(r.Name)...)
 	w := m.ws[r.Name]
 	if w == nil {
 		return out
@@ -372,6 +359,22 @@ func (m home) overviewLines(r *wsRow) []string {
 	out = listLines(out, "Other hosts the sandbox may reach besides GitLab", u.Network.Allow)
 	out = listLines(out, "Tools", w.Policy.Tools)
 	return listLines(out, "Models", w.Models)
+}
+
+// mrLines lists the merge requests the gate opened for the workspace, newest
+// first, each with its title and its web URL. Their state is not known yet
+// (#395): the screen says what was saved, not that it is open.
+func (m home) mrLines(name string) []string {
+	mrs := m.info[name].mrs
+	if len(mrs) == 0 {
+		return nil
+	}
+	out := []string{"", " " + cLabel.Render("Merge requests the agent opened (saved, state not checked):")}
+	for i := len(mrs) - 1; i >= 0; i-- {
+		r := mrs[i]
+		out = append(out, "   "+mrLink(r)+" "+r.Title+" "+cFaint.Render(r.Project))
+	}
+	return out
 }
 
 func (m home) accessLines(r *wsRow) []string {

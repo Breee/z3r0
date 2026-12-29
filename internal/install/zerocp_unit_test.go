@@ -1,0 +1,44 @@
+package install
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// zeroCPUnit is the zero-cp user unit as install.sh writes it.
+func zeroCPUnit(t *testing.T) string {
+	t.Helper()
+	src, err := os.ReadFile("install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)tee "\$LH/\.config/systemd/user/zero-cp\.service" >/dev/null <<UNIT\n(.*?)\nUNIT\n`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("install.sh: no zero-cp.service unit heredoc")
+	}
+	return string(m[1])
+}
+
+// zero-cp runs ssh (upkeep, forge tokens). A mount namespace makes ssh read
+// the root-owned /etc/ssh/ssh_config.d as unowned and exit 255 (#402), so the
+// unit must not set any directive that creates one.
+func TestZeroCPUnitHasNoMountNamespace(t *testing.T) {
+	unit := zeroCPUnit(t)
+	for _, d := range []string{"PrivateTmp", "ProtectSystem", "ProtectHome", "ReadWritePaths", "ProtectKernelTunables", "ProtectControlGroups"} {
+		if strings.Contains(unit, "\n"+d+"=") || strings.HasPrefix(unit, d+"=") {
+			t.Errorf("zero-cp unit sets %s: its ssh children fail with 'Bad owner or permissions' (#402)", d)
+		}
+	}
+}
+
+// The directives that do not need a mount namespace stay.
+func TestZeroCPUnitKeepsHardening(t *testing.T) {
+	unit := zeroCPUnit(t)
+	for _, d := range []string{"NoNewPrivileges=yes", "RestrictSUIDSGID=yes", "RestrictNamespaces=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6", "LockPersonality=yes", "MemoryDenyWriteExecute=yes", "SystemCallArchitectures=native"} {
+		if !strings.Contains(unit, d) {
+			t.Errorf("zero-cp unit lost %s", d)
+		}
+	}
+}

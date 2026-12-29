@@ -634,13 +634,11 @@ Restart=on-failure
 RestartSec=5s
 # zero-cp parses bytes sent by sandboxes (#100). ProtectKernelModules is not
 # possible in a user unit (it needs to drop capabilities).
+# No mount namespace (PrivateTmp, ProtectSystem, ProtectHome, ProtectKernel*,
+# ProtectControlGroups): under one, ssh started by zero-cp (upkeep, forge
+# tokens) reads /etc/ssh/ssh_config.d as unowned and exits 255 ("Bad owner or
+# permissions"), so no sandbox upload or token renewal runs (#402).
 NoNewPrivileges=yes
-PrivateTmp=yes
-ProtectSystem=strict
-ProtectHome=read-only
-ReadWritePaths=-%h/.local/state/zero -%h/.config/glab-cli
-ProtectKernelTunables=yes
-ProtectControlGroups=yes
 RestrictSUIDSGID=yes
 RestrictNamespaces=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

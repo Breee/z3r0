@@ -11,6 +11,7 @@ import (
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/guidance/hostfiles"
+	"github.com/Breee/z3r0/internal/ops"
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
@@ -97,50 +98,13 @@ func gitTop() string {
 // selectWorkspace). With create, a missing workspace is made from the git repo
 // around cwd.
 func Open(flag string, create bool) (*Sandbox, error) {
+	name, err := ResolveWorkspace(flag, create)
+	if err != nil {
+		return nil, err
+	}
 	c, err := loadConfig()
 	if err != nil {
 		return nil, err
-	}
-	dir, err := selectDir()
-	if err != nil {
-		return nil, err
-	}
-	top := gitTop()
-	adopted := ""
-	if top != "" && c.Adopt(top) {
-		// the adopted workspace is machine state, not team config
-		adopted = workspace.Name(filepath.Base(top))
-		c.AddLocal(adopted, c.Workspaces[adopted])
-	}
-	changed := adopted != ""
-	created := false
-	if flag == "" && create && len(c.At(dir)) == 0 {
-		if top == "" {
-			return nil, fmt.Errorf("no workspace here: run zero up in a git repository, or name one with -w NAME (zero workspace list lists them)")
-		}
-		name := workspace.Name(filepath.Base(top))
-		if name == "" || c.Workspaces[name] != nil {
-			return nil, fmt.Errorf("cannot make a workspace for %s; use zero workspace new NAME PATH", top)
-		}
-		c.AddLocal(name, &workspace.Workspace{Directories: []string{top}})
-		flag, changed, created = name, true, true
-	}
-	name, err := selectWorkspace(c, flag, dir, os.Stdin, os.Stdout)
-	if err != nil {
-		return nil, err
-	}
-	if c.Workspaces[name] == nil {
-		return nil, fmt.Errorf("no workspace %q (zero workspace list lists them)", name)
-	}
-	if changed {
-		if err := c.Save(); err != nil {
-			return nil, err
-		}
-	}
-	if create {
-		if err := ensureID(c, name, created); err != nil {
-			return nil, err
-		}
 	}
 	fmt.Fprintf(os.Stderr, "workspace: %s\n", name)
 	s := sandboxOf(c, name)
@@ -356,23 +320,45 @@ func Workspace(out io.Writer, flag string, args []string) error {
 			fmt.Fprintf(out, "deleted workspace %s\n", args[0])
 			return c.Save()
 		}
-		s := sandboxOf(c, args[0])
-		if err := s.Rm(out, yes); err != nil {
+		// the sandbox is the server's: its removal is the rm operation of the
+		// API (ADR 0096); the config entry is removed here, after it ended.
+		// The server's question is answered by the user here, with the lines
+		// it shows (the unpushed work); -y answers yes, no terminal is no.
+		// Z-INV-2 / G8: the answer is bound to what was shown.
+		ask := func(op Operation) bool {
+			if op.Result == nil || op.Result.Kind != ops.Rm {
+				return false
+			}
+			return answerRemove(yes, op.Result.Lines, os.Stdin, out)
+		}
+		if _, err := Action("rm", args[0], nil, ask, func(line string) { fmt.Fprintln(out, line) }); err != nil {
+			return err
+		}
+		c, err := loadConfig()
+		if err != nil {
 			return err
 		}
 		if err := workspace.Leave(args[0]); err != nil {
 			return err
 		}
 		delete(c.Workspaces, args[0])
+		if err := c.Save(); err != nil {
+			return err
+		}
 		fmt.Fprintf(out, "deleted workspace %s\n", args[0])
+		return nil
 	case "rename":
 		if len(args) != 2 {
 			return fmt.Errorf("usage: zero workspace rename OLD NEW")
 		}
-		if err := renameWorkspace(c, args[0], args[1]); err != nil {
+		// a rename of a workspace the server owns goes through the API (ADR 0096).
+		// It returns here: this c is loaded before the rename, and saving it
+		// would undo the rename.
+		if err := RenameWorkspace(args[0], args[1]); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "renamed workspace %s to %s; its sandbox and access stay\n", args[0], args[1])
+		return nil
 	default:
 		return fmt.Errorf("usage: zero workspace [list | new NAME [PATH...] | add [PATH...] | drop [PATH...] | rename OLD NEW | rm [-y] NAME]")
 	}

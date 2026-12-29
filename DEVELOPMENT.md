@@ -21,15 +21,16 @@ zero is a control layer. It does not implement the sandbox itself: that is [Open
 
 ### 2.1 Processes and what they run in
 
-The diagram and the table of parts are on the site: [Architecture](https://breee.github.io/z3r0/docs/architecture/) (source `docs/content/docs/architecture.md`; change it with the code). In short: `zero` (`cmd/zero`, `internal/zero`) and `zero-cp` (`cmd/zero-cp`, systemd user unit: push gate 127.0.0.1:18095, token upkeep every 10 minutes, read-only UI/API 127.0.0.1:18097) run as the login user; the `openshell` CLI (the host's, 0.1.12 or newer, ADR 0073) talks to one gateway per container tool; the agent runs only in the sandbox, behind OpenShell's supervisor.
+The diagram and the table of parts are on the site: [Architecture](https://breee.github.io/z3r0/docs/architecture/) (source `docs/content/docs/architecture.md`; change it with the code). In short: `zero` (`cmd/zero`, `internal/zero`) and `zero-cp` (`cmd/zero-cp`, systemd user unit: push gate 127.0.0.1:18095, token upkeep every 10 minutes, the API on the Unix socket `$XDG_RUNTIME_DIR/zero/zero-cp.sock`, ADR 0096) run as the login user; the CLI and the TUI are clients of that socket for every sandbox action and read (up, down, rm, status, ls, logs, rename, workspace rm of a workspace with a sandbox); `zero doctor` and `zero workspace new|add|drop` stay in-process (ADR 0096); the `openshell` CLI (the host's, 0.1.12 or newer, ADR 0073) talks to one gateway per container tool; the agent runs only in the sandbox, behind OpenShell's supervisor.
 
 ### 2.2 Packages
 
 | Path | What it does |
 |---|---|
-| `cmd/zero` | CLI entry point: argument parsing (`args.go`), command dispatch (`main.go`), the TUI start (`zero` without a command) |
+| `cmd/zero` | CLI entry point: argument parsing (`args.go`), command dispatch (`cli.go`), the TUI start (`zero` without a command) |
+| `internal/zero/api.go`, `client.go`, `sock.go` | the API of zero-cp (routes, operations, confirm, errors) and its client; the socket (ADR 0096) |
 | `cmd/zero-cp` | the zero service entry point; takes no arguments |
-| `internal/zero` | everything the commands do: sandbox lifecycle (`zero.go`, `commands.go`), workspace screen (`tui*.go`, `ui.go`), push gate (`gate.go`, `forward.go`), forge tokens (`forge.go`, `token.go`), model proxy (`modelproxy.go`), identity (`identity.go`), doctor (`doctor.go`), screen header parts and their probes (`parts.go`), policy (`policy.go`, `policy.yaml`), first run (`firstrun.go`, `tutorial.go`), service (`serve.go`) |
+| `internal/zero` | everything the commands do: sandbox lifecycle (`zero.go`, `commands.go`), workspace screen (`tui*.go`), push gate (`gate.go`, `forward.go`), forge tokens (`forge.go`, `token.go`), model proxy (`modelproxy.go`), identity (`identity.go`), doctor (`doctor.go`), screen header parts and their probes (`parts.go`), policy (`policy.go`, `policy.yaml`), first run (`firstrun.go`, `tutorial.go`), service (`serve.go`) |
 | `internal/core` | shared types and interfaces: `Runtime`, `Token`, state root, helpers, command execution (`core.Sh`, `core.Passthrough`) |
 | `internal/sandbox/openshell` | the one implementation of the sandbox runtime: all `openshell` calls, gateway names, profiles |
 | `internal/agent/{opencode,copilot,claude}` | how each agent is started inside the sandbox and what guidance it gets |
@@ -53,6 +54,8 @@ Rule of thumb: the sandbox runtime is reached through `internal/sandbox/openshel
 | system user and runtimes | `/var/lib/zero/user`, `/var/lib/zero/runtimes` | `sudo zero install` |
 | identity marker and CA | `/var/lib/zero/identity/on`, `/var/lib/zero/identity/` | `sudo zero install --identity` |
 | per-sandbox gate log | `<state>/gate.log` (JSON lines) | zero-cp |
+| API socket | `$XDG_RUNTIME_DIR/zero/zero-cp.sock` (dir 0700, socket 0600; no fallback without `XDG_RUNTIME_DIR`) | zero-cp (ADR 0096) |
+| operations of the API | the server's memory (lost on restart) | zero-cp |
 | policy of a workspace | the `policy:` block of the workspace in `~/.config/zero/config.yaml` (read from the host, never from the sandbox; ADR 0082) | user |
 
 Per-sandbox state files you will meet: `ssh.conf` (how to reach the sandbox), `gateway` (the sandbox's gateway), `port`, `gate.key` (URL key of the push gate), `gate.log`, `caps` (capabilities granted), `forge`, `forge.path`, `forge.secret`, `forge.grant` and other `forge.*` (GitLab access, ADR 0020 and 0070), `models.*` (AI model access), `identity.id` (identity, ADR 0068), `policy.yaml`, `policy.sha`, `policy.approved` (approved policy), `lock`.
@@ -222,6 +225,8 @@ These areas touch the security invariants. Before you change them:
 - run `tests/attacks/forge.sh <sandbox-name>` before and after; the result must stay `fails: 0`,
 - add rows for the new behaviour to `tests/attacks/forge.sh` when a path is closed,
 - update `docs/content/docs/security.md` and `docs/attack-paths.md` (next free P-number for a new path).
+- the sandbox must reach neither the API socket nor any port but the gate: `tests/attacks/sandbox-api.sh` checks it from inside the sandbox; run it in z207 before and after.
+- the sandbox must reach neither the API socket nor any port but the gate: `tests/attacks/sandbox-api.sh` checks it from inside the sandbox; run it in z207 (`scripts/dev-vm ssh NAME`) before and after.
 
 ### 6.5 Change the installer
 
