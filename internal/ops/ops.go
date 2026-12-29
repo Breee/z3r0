@@ -30,6 +30,10 @@ const (
 // so a test can shorten it.
 var Timeout = 5 * time.Minute
 
+// Retention is how long a finished operation stays readable; then it is
+// dropped. A variable so a test can shorten it.
+var Retention = 10 * time.Minute
+
 // Error is the failure of an operation, its message already clean.
 type Error struct {
 	Code    string `json:"code"`
@@ -72,9 +76,10 @@ var (
 )
 
 type op struct {
-	o       Operation
-	pending bool
-	answer  chan bool
+	o        Operation
+	pending  bool
+	answer   chan bool
+	finished time.Time // zero while running
 }
 
 // Operations is what the API needs from the store. The API depends on this
@@ -104,6 +109,7 @@ func newID() string {
 func (s *Store) Start(workspace, kind string, work Work) Operation {
 	st := &op{o: Operation{ID: newID(), Workspace: workspace, Kind: kind, State: Running, Progress: []string{}}}
 	s.mu.Lock()
+	s.sweep(time.Now())
 	s.m[st.o.ID] = st
 	snap := st.o
 	s.mu.Unlock()
@@ -142,9 +148,19 @@ func (s *Store) ask(st *op, kind string, lines []string) bool {
 	}
 }
 
+// sweep drops the finished operations older than Retention. The caller holds mu.
+func (s *Store) sweep(now time.Time) {
+	for id, st := range s.m {
+		if !st.finished.IsZero() && now.Sub(st.finished) > Retention {
+			delete(s.m, id)
+		}
+	}
+}
+
 func (s *Store) finish(st *op, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	st.finished = time.Now()
 	st.pending = false
 	st.o.Result = nil
 	if n := len(st.o.Progress); n > 0 {

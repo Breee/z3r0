@@ -125,3 +125,29 @@ func TestImportDirection(t *testing.T) {
 		t.Error("the API (internal/zero) does not depend on ops")
 	}
 }
+
+// TestFinishedOperationsExpire: a finished operation is kept for Retention,
+// then dropped, so the store does not grow without limit. A running one is
+// never dropped. Without the sweep in Start the finished one stays forever.
+func TestFinishedOperationsExpire(t *testing.T) {
+	old := Retention
+	Retention = 20 * time.Millisecond
+	t.Cleanup(func() { Retention = old })
+	s := New()
+	done := s.Start("w", "up", func(func(string, []string) bool, io.Writer) error { return nil }).ID
+	waitState(t, s, done, Succeeded)
+	time.Sleep(60 * time.Millisecond)
+	// any new Start sweeps the expired ones
+	s.Start("w", "up", func(func(string, []string) bool, io.Writer) error { return nil })
+	if _, ok := s.Get(done); ok {
+		t.Fatal("a finished operation was kept past Retention")
+	}
+	running := s.Start("w", "up", stopOn([]string{"x"})).ID
+	waitState(t, s, running, NeedsConfirmation)
+	time.Sleep(60 * time.Millisecond)
+	s.Start("w", "up", func(func(string, []string) bool, io.Writer) error { return nil })
+	if _, ok := s.Get(running); !ok {
+		t.Fatal("a running operation was dropped")
+	}
+	_ = s.Confirm(running, false)
+}
