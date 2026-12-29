@@ -249,12 +249,14 @@ daemon() {
   # --driver-config-json. The daemon refuses that unless the podman driver
   # allows driver config (allow_driver_config) and resource admission is off
   # for that driver (resource_admission.enabled = false): admission would need a
-  # trusted label resolver, which zero does not run (ADR 0094). The setting is
-  # per driver, so the other runtimes keep their own admission defaults.
+  # trusted label resolver, which zero does not run (ADR 0094). The daemon also
+  # refuses podman bind mounts unless enable_bind_mounts is set for the podman
+  # driver. All three are per driver, so the other runtimes keep their defaults.
   PODMAN_CFG=
   case " $RTS " in *" podman "*) PODMAN_CFG='
 [openshell.drivers.podman]
 allow_driver_config = true
+enable_bind_mounts = true
 
 [openshell.drivers.podman.resource_admission]
 enabled = false';; esac
