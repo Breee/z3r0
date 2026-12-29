@@ -92,7 +92,6 @@ type SandboxProvider interface {
 }
 
 // Optional.
-type Connector interface{ SSHConfig(name string) (alias, config string, err error) } // editors
 type Rotator interface{ Rotate(id string, c Credential) error }                      // without restart
 ```
 

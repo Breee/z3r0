@@ -89,24 +89,13 @@ One compose file shipped with zero, one profile per part (`models`, `tools`, `se
 
 Decided (ADR 0051): the parts run under Docker until the podman on the host runs container health checks (C58, #174); zero's sandboxes stay on rootless podman. `podman compose down` also fails on Ubuntu 26.04 (C57).
 
-## 5. First UI (read-only)
+## 5. First UI (removed)
 
-Built in #163 (ADR 0053): `zero ui`, port 18097, pages Workspaces, Workspace (with the gate's decisions), Parts. The model proxy's own page is passed on below `/llm/` behind the session and keeps its own login (C59).
-
-Served by zero-cp under `/ui/`, data from `/api/` (JSON). The workspace list comes from the code `zero ls` uses; the detail of a workspace reads the same state files as `zero status`, in a function of its own. It gets its own listener on 127.0.0.1 with a port of its own: the gate port is reachable from every sandbox (`host.openshell.internal:18095`), so nothing but the gate may answer there, and no sandbox policy names the UI port.
-
-| Page | Shows | Read from |
-|---|---|---|
-| Workspaces | name, status, directories, token time left, policy state | what `zero ls` reads |
-| Workspace | agents, what each may reach (hosts, capabilities, tools, model, instructions, skills) | config file, state directory |
-| Decisions | pushes allowed, denied, refused requests | `gate.log` |
-| Parts | which are on, health | compose state |
-
-Protection: the threat is the agent in a sandbox and a web page in the user's browser. Own loopback listener (above); every call needs a session started with a one-time link printed by `zero ui` (as `zero web` does for opencode); `Host` and `Origin` checked against rebinding and forged requests; no call that changes anything. Answers carry no token, key or gate key: token ID and expiry only, and decision lines as the gate writes them (it logs no credential).
+The read-only web UI of #163 (ADR 0053: `zero ui`, port 18097) is removed by ADR 0096. Its pages (workspaces, a workspace, decisions, parts) are what the TUI and `zero ls` / `zero status` show now. A web UI, if ever built, is a new transport with its own authentication and its own ADR.
 
 ## 6. Open
 
-- Build steps: #161 (done), #162 model path, #163 API and read-only UI (done), #164 tool path, #165 editing in the UI.
+- Build steps: #161 (done), #162 model path, #163 read-only UI (removed by ADR 0096), #164 tool path, #165 editing in the UI (not built).
 - Agents with different rights in one sandbox share files, network and token. Until decided: one sandbox per set of rights.
 - Shared definitions from a git repository pinned by commit; operator limits file.
 - How Claude Code, VS Code and Copilot CLI are told about instructions and skills.
