@@ -2,6 +2,7 @@
 package conformance
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/Breee/z3r0/internal/core"
@@ -46,8 +47,18 @@ func Run(t *testing.T, p core.SandboxProvider) {
 	if err := p.Bind(n, "conf-cred", c); err != nil {
 		t.Fatalf("Bind: %v", err)
 	}
+	if b, ok := p.(interface{ Bound(string) []string }); ok {
+		if !slices.Contains(b.Bound(n), "conf-cred") {
+			t.Fatalf("after Bind: the credential is not bound to %s", n)
+		}
+	}
 	if err := p.Unbind(n, "conf-cred"); err != nil {
 		t.Fatalf("Unbind: %v", err)
+	}
+	if b, ok := p.(interface{ Bound(string) []string }); ok {
+		if slices.Contains(b.Bound(n), "conf-cred") {
+			t.Fatalf("after Unbind: the credential is still bound to %s", n)
+		}
 	}
 	if err := p.Delete(n); err != nil {
 		t.Fatalf("Delete: %v", err)
