@@ -253,8 +253,9 @@ func configCommand() *cobra.Command {
 			Args: cobra.ArbitraryArgs,
 			RunE: func(c *cobra.Command, a []string) error {
 				global, _ := c.Flags().GetBool("global")
+				personal, _ := c.Flags().GetBool("personal")
 				ws := workspaceName
-				if !global && ws == "" {
+				if !global && !personal && ws == "" {
 					write := verb == "set" || verb == "unset" || verb == "add" || verb == "remove" || verb == "edit"
 					name, err := zero.ConfigWorkspace(write)
 					if err != nil {
@@ -262,7 +263,6 @@ func configCommand() *cobra.Command {
 					}
 					ws = name
 				}
-				personal, _ := c.Flags().GetBool("personal")
 				return zero.ConfigCommand(os.Stdout, ws, global, personal, verb, configArgs(c, a))
 			},
 		}
