@@ -26,6 +26,9 @@ type Policy struct {
 	// Providers are the model providers whose keys the user approved; a new
 	// one sends its key to its own host and is a question (ADR 0096).
 	Providers []string `yaml:"providers,omitempty"`
+	// Directories are host directories copied into the sandbox; a new one is a
+	// question (ADR 0039, ADR 0096).
+	Directories []string `yaml:"directories,omitempty"`
 	// SandboxBackend is the isolation the sandbox was made with; a change is a
 	// question. Empty is the default backend.
 	SandboxBackend string `yaml:"sandbox_backend,omitempty"`
@@ -106,6 +109,11 @@ func Widened(old, p *Policy) []string {
 	for _, pr := range p.Providers {
 		if !slices.Contains(old.Providers, pr) {
 			w = append(w, "provider "+pr)
+		}
+	}
+	for _, d := range p.Directories {
+		if !slices.Contains(old.Directories, d) {
+			w = append(w, "directory "+d)
 		}
 	}
 	if p.SandboxBackend != old.SandboxBackend {
