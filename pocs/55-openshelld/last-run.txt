@@ -1,0 +1,22 @@
+RUN_EXIT=0
+PASS layout /usr/bin/openshell
+PASS layout /usr/bin/openshelld
+PASS layout /usr/lib/openshell/openshell-sandbox
+PASS layout /usr/lib/openshell/vm-kernel
+PASS layout /etc/openshell/gateway.toml
+PASS layout /usr/lib/systemd/user/openshelld.service
+PASS no separate openshell-driver-* binaries
+INFO openshell 0.1.15-pre.5 
+INFO openshell-gateway 0.1.15-pre.5
+PASS openshelld active
+PASS gateway listens on 127.0.0.1:17670
+PASS podman driver connected (journal)
+INFO config: [openshell] [openshell.drivers.docker] sandbox_runtime_path = "/usr/lib/openshell/openshell-sandbox" [openshell.drivers.podman] sandbox_runtime_path = "/usr/lib/openshell/openshell-sandbox" [openshell.drivers.vm] sandbox_runtime_path = "/usr/lib/openshell/openshell-sandbox" kernel_path = "/usr/lib/openshell/vm-kernel" 
+PASS config preflight
+✓ Active gateway set to 'poc'
+PASS gateway poc connected (mTLS)
+PASS sandbox pocsb4 completed
+PASS sandbox exit code 0
+INFO podman container present
+PASS sandbox pocsb4 deleted
+INFO no /dev/kvm: vm driver NOT verified
