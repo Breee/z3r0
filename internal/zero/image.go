@@ -329,8 +329,10 @@ func (s *Sandbox) baseImageIfApproved() (string, error) {
 	// A reference the caller sent is not an approval: the question comes first
 	// whether or not preImage is set (ADR 0096).
 	if s.Build == nil && s.Image == "" {
-		if s.preImage != "" {
-			return s.preImage, nil
+		// the published dev image needs no question; any other sent reference
+		// is a choice of the caller's image and is asked (ADR 0096)
+		if s.preImage != "" && s.preImage != devImage && !strings.HasPrefix(s.preImage, imageRepo(devImage)+"@") {
+			return "", &needsConfirm{Widens: []string{"image reference " + s.preImage + " is not the published dev image"}, ShownHash: policyHashString(s.preImage), FromHash: policyHashString(devImage)}
 		}
 		return devImage, nil
 	}

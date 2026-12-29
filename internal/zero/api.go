@@ -405,7 +405,8 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 	// The approval is checked whether or not the caller sent a reference: a
 	// sent imageRef is a prepared image, not a yes (ADR 0096).
 	if s.needsImagePrep() {
-		if _, err := s.baseImageIfApproved(); err != nil {
+		ref, err := s.baseImageIfApproved()
+		if err != nil {
 			if !errors.As(err, new(*needsConfirm)) {
 				return err
 			}
@@ -417,11 +418,13 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 				return err
 			}
 		}
-		// after the yes with no reference, the server prepares the image now
+		// no reference sent: the image is prepared here, once, after the check
+		// (or the yes); a sent reference was checked above
 		if req.ImageRef == "" {
-			ref, err := s.baseImageIfApproved()
-			if err != nil {
-				return err
+			if ref == "" {
+				if ref, err = s.baseImageIfApproved(); err != nil {
+					return err
+				}
 			}
 			s.preImage = ref
 		}
