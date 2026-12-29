@@ -100,7 +100,7 @@ func detailHome(t *testing.T) (home, *recEffects) {
 	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{
 		"apps":      {Directories: []string{t.TempDir()}, Policy: pol},
 		"cve":       {Directories: []string{t.TempDir()}, Policy: pol},
-		"developer": {Directories: []string{t.TempDir(), t.TempDir()}, Policy: pol},
+		"developer": {Directories: []string{"/home/demo/projects/example-app", "/home/demo/projects/example-lib"}, Policy: pol},
 	}}, rows: rows}
 	eff := &recEffects{}
 	p := testProbes()
