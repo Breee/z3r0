@@ -309,13 +309,9 @@ func fakeAPI(t *testing.T) *[]apiCallRec {
 	var mu sync.Mutex
 	calls := &[]apiCallRec{}
 	old := actionFn
-	actionFn = func(kind, name string, _ func(Operation) bool, _ func(string)) (string, error) {
+	actionFn = func(kind, name string, body any, _ func(Operation) bool, _ func(string)) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		body := any(nil)
-		if kind == "rm" {
-			body = map[string]any{"confirm": true}
-		}
 		*calls = append(*calls, apiCallRec{"POST", kind, name, body})
 		return "done\n", nil
 	}

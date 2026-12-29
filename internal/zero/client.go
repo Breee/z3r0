@@ -9,7 +9,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
+
+	"github.com/Breee/z3r0/internal/workspace"
 )
 
 // The client side of the API (ADR 0096): the CLI and the TUI call zero-cp over
@@ -99,76 +103,153 @@ func workspaceID(name string) (string, error) {
 	return "", fmt.Errorf("no workspace %q (zero workspace list lists them)", name)
 }
 
-// runOp starts an operation and waits for its end. ask is called when the
-// operation needs the user's answer: it returns the answer, and no answer is
-// no. progress is called with each new progress line.
-func runOp(id string, ask func(Operation) bool, progress func(string)) (Operation, error) {
+// startOp starts up, down or rm for the workspace name with body (an
+// UpRequest for up, nil otherwise) and returns the operation as it is now.
+func startOp(kind, name string, body any) (Operation, error) {
+	id, err := workspaceID(name)
+	if err != nil {
+		return Operation{}, err
+	}
+	var op Operation
+	if _, err := apiDo("POST", "/v1/workspaces/"+id+"/"+kind, body, &op); err != nil {
+		return Operation{}, err
+	}
+	return op, nil
+}
+
+// pollOp reads the operation once.
+func pollOp(id string) (Operation, error) {
+	var op Operation
+	_, err := apiDo("GET", "/v1/operations/"+id, nil, &op)
+	return op, err
+}
+
+// answerOp gives the user's answer to a question of an operation.
+func answerOp(id string, yes bool) error {
+	ans := "no"
+	if yes {
+		ans = "yes"
+	}
+	_, err := apiDo("POST", "/v1/operations/"+id+"/confirm", Confirm{Answer: ans}, nil)
+	return err
+}
+
+// opEnd is the error of an operation that did not succeed, or nil.
+func opEnd(op Operation) error {
+	switch op.State {
+	case "failed":
+		if op.Error != nil {
+			return errors.New(op.Error.Message)
+		}
+		return errors.New("failed")
+	case "cancelled":
+		return errors.New("cancelled")
+	}
+	return nil
+}
+
+// runOp waits for an operation to end. ask answers each question the
+// operation asks (a no is the answer when it returns false); progress gets
+// each new progress line.
+func runOp(op Operation, ask func(Operation) bool, progress func(string)) (Operation, error) {
 	seen := 0
 	for {
-		var op Operation
-		if _, err := apiDo("GET", "/v1/operations/"+id, nil, &op); err != nil {
-			return op, err
-		}
 		for ; seen < len(op.Progress); seen++ {
 			progress(op.Progress[seen])
 		}
-		switch op.State {
-		case "succeeded":
-			return op, nil
-		case "failed":
-			return op, errors.New(op.Error.Message)
-		case "cancelled":
-			return op, errors.New("cancelled")
-		case "needs_confirmation":
-			ans := "no"
-			if ask(op) {
-				ans = "yes"
-			}
-			if _, err := apiDo("POST", "/v1/operations/"+id+"/confirm", Confirm{Answer: ans}, nil); err != nil {
+		if op.State == "succeeded" || opEnd(op) != nil {
+			return op, opEnd(op)
+		}
+		if op.State == "needs_confirmation" {
+			if err := answerOp(op.ID, ask(op)); err != nil {
 				return op, err
 			}
 		}
 		time.Sleep(300 * time.Millisecond)
+		var err error
+		if op, err = pollOp(op.ID); err != nil {
+			return op, err
+		}
 	}
-}
-
-// startOp starts up, down or rm for the workspace name and returns the
-// operation ID.
-func startOp(kind, name string) (string, error) {
-	id, err := workspaceID(name)
-	if err != nil {
-		return "", err
-	}
-	var op Operation
-	if _, err := apiDo("POST", "/v1/workspaces/"+id+"/"+kind, nil, &op); err != nil {
-		return "", err
-	}
-	return op.ID, nil
 }
 
 // actionFn runs one operation of the API for a workspace name. The CLI and the
-// TUI call it; tests replace it. ask answers a needs_confirmation stop.
+// TUI call it; tests replace it. ask answers a question; the body is the
+// request of up (nil for down and rm).
 var actionFn = doAction
 
 // Action runs up, down or rm through the API and returns its last line.
-func Action(kind, name string, ask func(Operation) bool, progress func(string)) (string, error) {
-	return actionFn(kind, name, ask, progress)
+func Action(kind, name string, body any, ask func(Operation) bool, progress func(string)) (string, error) {
+	return actionFn(kind, name, body, ask, progress)
 }
 
-func doAction(kind, name string, ask func(Operation) bool, progress func(string)) (string, error) {
+func doAction(kind, name string, body any, ask func(Operation) bool, progress func(string)) (string, error) {
 	if err := apiHealth(); err != nil {
 		return "", err
 	}
-	id, err := startOp(kind, name)
+	op, err := startOp(kind, name, body)
 	if err != nil {
 		return "", err
 	}
-	op, err := runOp(id, ask, progress)
+	op, err = runOp(op, ask, progress)
 	if err != nil {
 		return "", err
 	}
-	if op.Result != nil {
+	if op.Result != nil && op.Result.Text != "" {
 		return op.Result.Text, nil
 	}
 	return "done", nil
+}
+
+// ResolveWorkspace picks the workspace a command acts on: the name from -w, or
+// the one here; with create, a new workspace is made from the git repo around
+// the current directory when none is here. It adopts the repo, saves the
+// config and creates no sandbox: the operation does that through the API.
+func ResolveWorkspace(flag string, create bool) (string, error) {
+	c, err := loadConfig()
+	if err != nil {
+		return "", err
+	}
+	dir, err := selectDir()
+	if err != nil {
+		return "", err
+	}
+	top := gitTop()
+	changed := false
+	if top != "" && c.Adopt(top) {
+		// the adopted workspace is machine state, not team config
+		adopted := workspace.Name(filepath.Base(top))
+		c.AddLocal(adopted, c.Workspaces[adopted])
+		changed = true
+	}
+	created := false
+	if flag == "" && create && len(c.At(dir)) == 0 {
+		if top == "" {
+			return "", fmt.Errorf("no workspace here: run zero up in a git repository, or name one with -w NAME (zero workspace list lists them)")
+		}
+		name := workspace.Name(filepath.Base(top))
+		if name == "" || c.Workspaces[name] != nil {
+			return "", fmt.Errorf("cannot make a workspace for %s; use zero workspace new NAME PATH", top)
+		}
+		c.AddLocal(name, &workspace.Workspace{Directories: []string{top}})
+		flag, changed, created = name, true, true
+	}
+	name, err := selectWorkspace(c, flag, dir, os.Stdin, os.Stdout)
+	if err != nil {
+		return "", err
+	}
+	if c.Workspaces[name] == nil {
+		return "", fmt.Errorf("no workspace %q (zero workspace list lists them)", name)
+	}
+	if changed {
+		if err := c.Save(); err != nil {
+			return "", err
+		}
+	}
+	if create {
+		if err := ensureID(c, name, created); err != nil {
+			return "", err
+		}
+	}
+	return name, nil
 }

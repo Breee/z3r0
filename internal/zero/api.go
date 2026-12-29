@@ -7,12 +7,15 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/ops"
+	"github.com/Breee/z3r0/internal/policy"
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
@@ -86,9 +89,26 @@ type Confirm struct {
 	Answer string `json:"answer"` // yes or no
 }
 
+// UpRequest is the body of POST /v1/workspaces/{id}/up. Runtime is a backend
+// name from core.Runtimes or empty; MaxInputMiB 0 is the default limit.
+// Policy is the policy a first run proposes (the client's choice); without it
+// the server proposes the default. Approve is the --approve of the CLI: it
+// accepts a widened policy and the first run without a question.
+type UpRequest struct {
+	Runtime     string    `json:"runtime"`
+	Approve     bool      `json:"approve"`
+	MaxInputMiB int64     `json:"maxInputMiB"`
+	Policy      *PolicyOf `json:"policy"`
+}
+
 // store is the operations of this server (ADR 0096), in memory: the API
 // depends on the interface, package ops holds the implementation.
 var store ops.Operations = ops.New()
+
+// opMu runs one operation at a time: the step lines of the work go to the
+// operation's progress through one process-wide writer (progressTo). A
+// waiting question holds it; that is the price of the one writer.
+var opMu sync.Mutex
 
 // apiServer serves the socket.
 func apiServer(l net.Listener) error {
@@ -227,8 +247,9 @@ func apiWorkspace(w http.ResponseWriter, id string) (WorkspaceInfo, bool) {
 	return WorkspaceInfo{}, false
 }
 
-// serveStart starts up, down or rm as an operation and answers 202.
-func serveStart(w http.ResponseWriter, _ *http.Request, p []string) {
+// serveStart starts up, down or rm as an operation and answers 202. up takes
+// an UpRequest; down and rm take no body.
+func serveStart(w http.ResponseWriter, r *http.Request, p []string) {
 	ws, ok := apiWorkspace(w, p[1])
 	if !ok {
 		return
@@ -239,18 +260,54 @@ func serveStart(w http.ResponseWriter, _ *http.Request, p []string) {
 		return
 	}
 	kind := p[2]
-	op := store.Start(ws.ID, kind, func(ask func([]string) bool, out io.Writer) error {
-		return runKind(s, kind, ask, out)
+	var req UpRequest
+	if kind == "up" {
+		if err := decodeBody(w, r, &req); err != nil {
+			return
+		}
+		if err := checkUp(&req); err != nil {
+			apiError(w, http.StatusBadRequest, codeBadRequest, err.Error())
+			return
+		}
+	} else if err := decodeBody(w, r, &struct{}{}); err != nil {
+		return
+	}
+	op := store.Start(ws.ID, kind, func(ask func(string, []string) bool, out io.Writer) error {
+		opMu.Lock()
+		defer opMu.Unlock()
+		defer progressTo(out)()
+		return runKind(s, kind, req, ask, out)
 	})
 	writeJSON(w, http.StatusAccepted, op)
 }
 
-// runKind is the work of one operation. A widened policy stops it in
-// needs_confirmation until the answer comes (ops.Store.ask); no is a no.
-func runKind(s *Sandbox, kind string, ask func([]string) bool, out io.Writer) error {
+// checkUp refuses a request the sandbox cannot use.
+func checkUp(req *UpRequest) error {
+	if req.Runtime != "" && !slices.Contains(core.Runtimes, req.Runtime) {
+		return fmt.Errorf("runtime %q is not one of %s", req.Runtime, strings.Join(core.Runtimes, ", "))
+	}
+	if req.MaxInputMiB < 0 {
+		return errors.New("maxInputMiB cannot be negative")
+	}
+	if req.Policy != nil {
+		if err := policy.CheckChosenCaps(req.Policy.Capabilities); err != nil {
+			return err
+		}
+		for _, h := range req.Policy.Allow {
+			if !policy.HostRe.MatchString(h) {
+				return fmt.Errorf("%q is not a host name", h)
+			}
+		}
+	}
+	return nil
+}
+
+// runKind is the work of one operation. A question (first run, widened
+// policy) stops it in needs_confirmation until the answer comes (ops.Store.ask).
+func runKind(s *Sandbox, kind string, req UpRequest, ask func(string, []string) bool, out io.Writer) error {
 	switch kind {
 	case "up":
-		return s.upAsk(ask, out)
+		return s.upAsk(req, ask, out)
 	case "down":
 		return s.Pause(out)
 	case "rm":
@@ -259,22 +316,34 @@ func runKind(s *Sandbox, kind string, ask func([]string) bool, out io.Writer) er
 	return errors.New("no such operation " + kind)
 }
 
-// upAsk runs up under the workspace lock. Each widened stop asks once; a yes
-// covers that one run only (single use).
-func (s *Sandbox) upAsk(ask func([]string) bool, out io.Writer) error {
+// upAsk runs up under the workspace lock, as the CLI's Up does. A first run
+// and each widened stop asks once; a yes covers that one run only.
+func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.Writer) error {
 	lk, err := s.acquireLock()
 	if err != nil {
 		return err
 	}
 	defer lk.release()
 	defer func() { s.decision = nil }()
+	s.Approve = req.Approve
+	s.MaxInput = req.MaxInputMiB << 20
+	s.WantRuntime = req.Runtime
+	if err := checkRepoCommits(s.repos()); err != nil {
+		return err
+	}
+	if err := s.resolveRuntime(); err != nil {
+		return err
+	}
+	if err := s.firstRunAsk(req.Policy, ask); err != nil {
+		return err
+	}
 	for {
 		_, err := s.up(out)
 		var need *needsConfirm
 		if !errors.As(err, &need) {
 			return err
 		}
-		if !ask(need.Widens) {
+		if !ask(ops.Widen, need.Widens) {
 			return errNotConfirmed
 		}
 		s.decision = &decision{ShownHash: need.ShownHash, FromHash: need.FromHash}
@@ -354,7 +423,7 @@ func serveLogs(w http.ResponseWriter, r *http.Request, p []string) {
 // decodeBody reads a JSON body with unknown fields refused; on a bad body it
 // writes the answer and returns an error.
 func decodeBody(w http.ResponseWriter, r *http.Request, v any) error {
-	if r.Body == nil {
+	if r.Body == nil || r.Body == http.NoBody {
 		return nil
 	}
 	d := json.NewDecoder(r.Body)

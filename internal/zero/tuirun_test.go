@@ -97,9 +97,6 @@ func TestRemoveDialog(t *testing.T) {
 	if len(*calls) != 1 || (*calls)[0].Op != "rm" || (*calls)[0].Name != "developer" {
 		t.Fatalf("y did not call rm through the API: %v", *calls)
 	}
-	if b, ok := (*calls)[0].Body.(map[string]any); !ok || b["confirm"] != true {
-		t.Errorf("rm was not confirmed in the body: %v", (*calls)[0].Body)
-	}
 	// from the detail view it comes back to the detail view
 	d, _ := keys(m, "enter")
 	if x, _ := keys(d, "r", "esc"); x.mode != homeDetail {

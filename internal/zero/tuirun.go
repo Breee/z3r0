@@ -51,7 +51,7 @@ var runZero = func(exe string, env []string, args ...string) (string, error) {
 }
 
 // readUnpushed is what zero rm prints before it asks. Tests replace it.
-var readUnpushed = unpushedOf
+var readUnpushed = UnpushedOf
 
 // lastLine is the last line of s with text in it.
 func lastLine(s string) string {
@@ -86,7 +86,7 @@ func (m home) bg(name, note, what string, env []string, args ...string) (home, t
 
 // bgAPI runs down or rm through the API in the background. The screen asked
 // the user already; a confirmation stop that comes back is a No (ADR 0096).
-func (m home) bgAPI(name, note, what, op string, body any) (home, tea.Cmd) {
+func (m home) bgAPI(name, note, what, op string) (home, tea.Cmd) {
 	if b := m.busy[name]; b != "" {
 		m.msg = name + ": wait, " + b
 		return m, nil
@@ -99,7 +99,7 @@ func (m home) bgAPI(name, note, what, op string, body any) (home, tea.Cmd) {
 	m.msg = note
 	pick := m.pick == name
 	return m, func() tea.Msg {
-		out, err := Action(op, name, func(Operation) bool { return false }, nil)
+		out, err := Action(op, name, nil, func(Operation) bool { return false }, nil)
 		return bgDone{name: name, what: what, out: out, err: err, pick: pick}
 	}
 }
@@ -187,7 +187,7 @@ func (m home) removeKey(k string) (tea.Model, tea.Cmd) {
 	case is(k, rk.Yes):
 		v := m.rv
 		m.mode, m.rv = m.base(), nil
-		return m.bgAPI(v.name, "removing "+v.name+" ...", "rm "+v.name, "rm", map[string]any{"confirm": true})
+		return m.bgAPI(v.name, "removing "+v.name+" ...", "rm "+v.name, "rm")
 	case is(k, rk.No), k == "enter":
 		m.mode, m.rv, m.msg = m.base(), nil, "remove "+m.rv.name+": cancelled"
 	}

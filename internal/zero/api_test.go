@@ -124,7 +124,7 @@ func TestAPIConfirmStates(t *testing.T) {
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("unknown op: %d", w.Code)
 	}
-	op := store.Start("z-aaaaaaaaaaaa", "up", func(func([]string) bool, io.Writer) error { return nil })
+	op := store.Start("z-aaaaaaaaaaaa", "up", func(func(string, []string) bool, io.Writer) error { return nil })
 	w = call(t, "POST", "/v1/operations/"+op.ID+"/confirm", strings.NewReader(`{"answer":"yes"}`), nil)
 	if w.Code != http.StatusConflict || errOf(t, w).Code != codeNoConfirm {
 		t.Fatalf("not waiting: %d %s", w.Code, w.Body.String())

@@ -14,7 +14,27 @@ import (
 func init() {
 	// Phase lines of a create go through the same writer as step output, so
 	// a spinner line is cleared before they print.
-	openshell.PhaseLine = func(s string) { stepWriter{os.Stderr}.Write([]byte(s + "\n")) }
+	openshell.PhaseLine = func(s string) {
+		progress.Lock()
+		out := progress.out
+		progress.Unlock()
+		stepWriter{out}.Write([]byte(s + "\n"))
+	}
+}
+
+// progressTo sends the step lines of the work that runs now to out (an
+// operation's progress, ADR 0096); the returned func puts stderr back. The
+// caller holds opMu, so one operation writes at a time.
+func progressTo(out io.Writer) func() {
+	progress.Lock()
+	old := progress.out
+	progress.out = out
+	progress.Unlock()
+	return func() {
+		progress.Lock()
+		progress.out = old
+		progress.Unlock()
+	}
 }
 
 // progress shows the slow parts of a command on stderr: on a terminal a

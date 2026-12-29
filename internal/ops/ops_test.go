@@ -25,8 +25,8 @@ func waitState(t *testing.T, s Operations, id, want string) Operation {
 
 // stopOn is work that asks once about widens and fails when the answer is no.
 func stopOn(widens []string) Work {
-	return func(ask func([]string) bool, out io.Writer) error {
-		if !ask(widens) {
+	return func(ask func(string, []string) bool, out io.Writer) error {
+		if !ask(Widen, widens) {
 			return errors.New("not confirmed: nothing changed")
 		}
 		io.WriteString(out, "applied\n")
@@ -40,7 +40,7 @@ func TestNoFails(t *testing.T) {
 	s := New()
 	id := s.Start("w", "up", stopOn([]string{"network evil.example"})).ID
 	op := waitState(t, s, id, NeedsConfirmation)
-	if op.Result == nil || op.Result.Widens[0] != "network evil.example" {
+	if op.Result == nil || op.Result.Kind != Widen || op.Result.Lines[0] != "network evil.example" {
 		t.Fatalf("the stop carries no diff: %+v", op)
 	}
 	if err := s.Confirm(id, false); err != nil {
@@ -95,7 +95,7 @@ func TestSecondAnswerRefused(t *testing.T) {
 // TestProgressIsCleaned: control bytes never reach a progress line.
 func TestProgressIsCleaned(t *testing.T) {
 	s := New()
-	id := s.Start("w", "up", func(_ func([]string) bool, out io.Writer) error {
+	id := s.Start("w", "up", func(_ func(string, []string) bool, out io.Writer) error {
 		io.WriteString(out, "a\x1b]0;evil\x07b\n")
 		return nil
 	}).ID
