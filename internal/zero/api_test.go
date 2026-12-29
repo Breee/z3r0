@@ -277,3 +277,51 @@ func TestOpGoneAfterRestartSaysWhatToDo(t *testing.T) {
 		t.Fatalf("an operation gone after a restart: %v", err)
 	}
 }
+
+// TestAPIMaxInputBound: a limit that overflows int64 when shifted to bytes is
+// refused, and the largest allowed one is accepted.
+func TestAPIMaxInputBound(t *testing.T) {
+	if err := checkUp(&UpRequest{MaxInputMiB: maxInputMiBLimit + 1}); err == nil {
+		t.Fatal("an overflowing maxInputMiB was accepted")
+	}
+	if err := checkUp(&UpRequest{MaxInputMiB: 1 << 62}); err == nil {
+		t.Fatal("a huge maxInputMiB was accepted")
+	}
+	if err := checkUp(&UpRequest{MaxInputMiB: maxInputMiBLimit}); err != nil {
+		t.Fatalf("the largest allowed limit was refused: %v", err)
+	}
+	if w := call(t, "POST", "/v1/workspaces/z-000000000000/up", strings.NewReader(`{"maxInputMiB":4611686018427387904}`), nil); w.Code == http.StatusAccepted {
+		t.Fatal("an overflowing limit started an operation")
+	}
+}
+
+// TestRenameLockKeyIsName: a rename takes the same lock as operations on the
+// workspace (keyed by its name, as serveStart does), and an unknown ID creates no
+// lock entry at all.
+func TestRenameLockKeyIsName(t *testing.T) {
+	name, _ := startFirstRunServer(t)
+	id := idOf(name)
+	before := len(wsLocks)
+	if w := call(t, "POST", "/v1/workspaces/z-ffffffffffff/rename", strings.NewReader(`{"name":"x"}`), nil); w.Code != 404 {
+		t.Fatalf("unknown ID: %d", w.Code)
+	}
+	if len(wsLocks) != before {
+		t.Fatalf("an unknown ID created %d lock entries", len(wsLocks)-before)
+	}
+	mu := wsMu(name)
+	mu.Lock()
+	done := make(chan int, 1)
+	go func() {
+		w := call(t, "POST", "/v1/workspaces/"+id+"/rename", strings.NewReader(`{"name":"renamed"}`), nil)
+		done <- w.Code
+	}()
+	select {
+	case <-done:
+		t.Fatal("rename ran while an operation held the workspace lock")
+	case <-time.After(100 * time.Millisecond):
+	}
+	mu.Unlock()
+	if code := <-done; code != 200 {
+		t.Fatalf("rename after the lock: %d", code)
+	}
+}

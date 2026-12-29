@@ -183,3 +183,19 @@ func TestListenSockUmaskAndMode(t *testing.T) {
 		t.Fatalf("listenSock left the umask at %04o, want 0022", now)
 	}
 }
+
+// TestListenSockKeepsProcessUmask: listenSock no longer changes the process
+// umask (a process-wide change races other goroutines' file creation). The
+// socket is still 0600 because the chmod sets it.
+func TestListenSockKeepsProcessUmask(t *testing.T) {
+	old := syscall.Umask(0o027)
+	defer syscall.Umask(old)
+	l, err := listenSock(filepath.Join(t.TempDir(), "zero", "zero-cp.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if now := syscall.Umask(0o027); now != 0o027 {
+		t.Fatalf("listenSock changed the process umask to %04o", now)
+	}
+}

@@ -138,15 +138,25 @@ func (s *Store) ask(st *op, kind string, lines []string) bool {
 	case yes := <-ch:
 		return yes
 	case <-time.After(Timeout):
-		s.mu.Lock()
-		if st.pending && st.answer == ch {
-			st.pending = false
-			st.o.State = Running
-			st.o.Result = nil
-		}
+		return s.expire(st, ch)
+	}
+}
+
+// expire ends a stop whose time is up. If an answer was given at the boundary
+// (Confirm took it before this lock), that answer is the one taken: a yes that
+// got 202 is never dropped. Otherwise the stop is no.
+func (s *Store) expire(st *op, ch chan bool) bool {
+	s.mu.Lock()
+	if st.pending && st.answer == ch {
+		st.pending = false
+		st.o.State = Running
+		st.o.Result = nil
 		s.mu.Unlock()
 		return false
 	}
+	s.mu.Unlock()
+	// Confirm cleared pending and sends its answer once to the buffered ch
+	return <-ch
 }
 
 // sweep drops the finished operations older than Retention. The caller holds mu.
@@ -179,6 +189,7 @@ func (s *Store) finish(st *op, err error) {
 func (s *Store) Get(id string) (Operation, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.sweep(time.Now())
 	st, ok := s.m[id]
 	if !ok {
 		return Operation{}, false
@@ -220,6 +231,14 @@ type progress struct {
 	buf bytes.Buffer
 }
 
+// Limits of what an operation keeps: a line longer than maxLineBytes is cut
+// (a partial line without a newline is cut the same way), and at most
+// maxProgressLines lines are kept. Both bound the memory of one operation.
+const (
+	maxLineBytes     = 4096
+	maxProgressLines = 2000
+)
+
 func (p *progress) Write(b []byte) (int, error) {
 	p.buf.Write(b)
 	for {
@@ -229,6 +248,11 @@ func (p *progress) Write(b []byte) (int, error) {
 			break
 		}
 		p.add(line)
+	}
+	if p.buf.Len() > maxLineBytes {
+		// a partial line that never ends is cut here, not kept whole
+		p.add(p.buf.String())
+		p.buf.Reset()
 	}
 	return len(b), nil
 }
@@ -242,10 +266,16 @@ func (p *progress) flush() {
 
 func (p *progress) add(line string) {
 	line = core.Clean(strings.TrimSpace(line))
+	if len(line) > maxLineBytes {
+		line = line[:maxLineBytes]
+	}
 	if line == "" {
 		return
 	}
 	p.s.mu.Lock()
 	defer p.s.mu.Unlock()
+	if len(p.st.o.Progress) >= maxProgressLines {
+		return
+	}
 	p.st.o.Progress = append(p.st.o.Progress, line)
 }

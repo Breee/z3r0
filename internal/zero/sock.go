@@ -49,9 +49,10 @@ func listenSock(path string) (net.Listener, error) {
 			return nil, err
 		}
 	}
-	old := syscall.Umask(0o177)
+	// The directory is 0700 and the peer uid is checked on every connection, so
+	// the socket's mode is only a second wall: chmod sets it, with no process-wide
+	// umask change (which would race other goroutines' file creation).
 	l, err := net.Listen("unix", path)
-	syscall.Umask(old)
 	if err != nil {
 		return nil, err
 	}
