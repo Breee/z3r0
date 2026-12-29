@@ -83,9 +83,10 @@ for _ in $(seq 1 50); do
     curl -s -o /dev/null "$URL" 2>/dev/null && break
     sleep 0.2
 done
-# the listening address must be loopback only
-if ss -ltn 2>/dev/null | grep -q "127.0.0.1:$PORT"; then pass "server listens on 127.0.0.1:$PORT"; else fail "server not on loopback"; fi
-if ss -ltn 2>/dev/null | grep -qE "(0\.0\.0\.0|\[::\]|\*):$PORT\b"; then fail "server bound to a non-loopback address"; else pass "server not on any other address"; fi
+# every listener on the port must be exactly 127.0.0.1:PORT (local address column, all listeners)
+LISTEN=$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -E ":$PORT\$" | sort -u)
+if [ -n "$LISTEN" ]; then pass "server is listening on port $PORT"; else fail "no listener on port $PORT"; fi
+if [ -n "$LISTEN" ] && [ "$LISTEN" = "127.0.0.1:$PORT" ]; then pass "every listener on $PORT is exactly 127.0.0.1:$PORT"; else fail "listener(s) on $PORT are not exactly 127.0.0.1:$PORT (got: $(echo $LISTEN))"; fi
 
 # --- MCP client: initialize, then one call; prints the JSON-RPC response (SSE data line if any)
 HDR=(-H "content-type: application/json" -H "accept: application/json, text/event-stream")
@@ -102,10 +103,9 @@ TOOLS=$(rpc "$SID" 2 tools/list '{}')
 NAMES=$(printf '%s' "$TOOLS" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(" ".join(sorted(t["name"] for t in d["result"]["tools"])))' 2>/dev/null)
 echo "tools: $NAMES"
 hastool() { case " $NAMES " in *" $1 "*) return 0;; esac; return 1; }
-for t in pods_delete resources_create_or_update resources_delete pods_exec pods_run pods_patch; do
-    if hastool "$t"; then fail "write tool listed: $t"; else pass "write tool not listed: $t"; fi
-done
-if hastool pods_list_in_namespace; then pass "read tool listed: pods_list_in_namespace"; else fail "read tool missing: pods_list_in_namespace"; fi
+# exact read-only tool set (pinned for kubernetes-mcp-server v0.2.0), not a denylist
+EXPECTED="api_resources_list events_list namespaces_list nodes_log nodes_stats_summary pods_get pods_list pods_list_in_namespace pods_log resources_get resources_list"
+check "tools/list is exactly the read-only set" "$NAMES" "$EXPECTED"
 
 call() { # call NAME ARGS_JSON -> prints "isError|text"
     local r
@@ -120,7 +120,7 @@ res=d.get("result") or {}
 err=d.get("error")
 txt=" ".join(c.get("text","") for c in res.get("content",[]))
 iserr = bool(res.get("isError")) or err is not None
-print(("error" if iserr else "ok")+"|"+(txt if txt else json.dumps(err or {}))[:400])'
+print(("error" if iserr else "ok")+"|"+(txt if txt else json.dumps(err or {})))'
 }
 
 # positive: a pod read works
@@ -128,22 +128,24 @@ R=$(call pods_list_in_namespace "{\"namespace\":\"$NS\"}")
 check "read: pods_list_in_namespace returns the probe pod" "$(printf '%s' "$R" | grep -c probe-pod | sed 's/^[1-9][0-9]*$/yes/;s/^0$/no/')" "yes"
 check "read: pods_list_in_namespace is not an error" "${R%%|*}" "ok"
 
-# negative: a Secret read is refused (denied_resources and view both)
+# negative: a Secret read is refused (denied_resources and view both); the leak check scans the FULL response
 R=$(call resources_get "{\"apiVersion\":\"v1\",\"kind\":\"Secret\",\"namespace\":\"$NS\",\"name\":\"poc55-secret\"}")
 check "refused: resources_get Secret is an error" "${R%%|*}" "error"
-if printf '%s' "$R" | grep -q 'POC55-SECRET-VALUE'; then fail "Secret value leaked"; else pass "refused: Secret value not in the answer"; fi
-if printf '%s' "$R" | grep -q 'not allowed'; then pass "refused: server says resource not allowed"; else fail "refusal text missing ('not allowed')"; fi
+if printf '%s' "$R" | grep -q 'POC55-SECRET-VALUE'; then fail "Secret value leaked"; else pass "refused: Secret value not in the full answer"; fi
+check "refused: reason is 'resource not allowed' (denied_resources)" "$(printf '%s' "$R" | grep -c 'resource not allowed: /v1, Kind=Secret' | sed 's/^[1-9][0-9]*$/yes/;s/^0$/no/')" "yes"
 
-# negative: a write is refused (write tool not listed; direct call also refused)
+# negative: writes are refused. Each asserts the exact refusal reason (unknown tool: not registered in read-only mode)
 R=$(call pods_delete "{\"namespace\":\"$NS\",\"name\":\"probe-pod\"}")
-check "refused: pods_delete call is an error" "${R%%|*}" "error"
+check "refused: pods_delete is an error" "${R%%|*}" "error"
+check "refused: pods_delete reason is 'unknown tool' (not registered)" "$(printf '%s' "$R" | grep -c 'unknown tool \\"pods_delete\\"' | sed 's/^[1-9][0-9]*$/yes/;s/^0$/no/')" "yes"
 R=$(call resources_create_or_update "{\"resource\":\"{\\\"apiVersion\\\":\\\"v1\\\",\\\"kind\\\":\\\"ConfigMap\\\",\\\"metadata\\\":{\\\"name\\\":\\\"poc55-x\\\",\\\"namespace\\\":\\\"$NS\\\"}}\"}")
-check "refused: resources_create_or_update call is an error" "${R%%|*}" "error"
+check "refused: resources_create_or_update is an error" "${R%%|*}" "error"
+check "refused: resources_create_or_update reason is 'unknown tool' (not registered)" "$(printf '%s' "$R" | grep -c 'unknown tool \\"resources_create_or_update\\"' | sed 's/^[1-9][0-9]*$/yes/;s/^0$/no/')" "yes"
 
-# the cluster itself is unchanged by the refused calls
-check "cluster: probe pod still there" "$($K -n $NS get pod probe-pod -o name 2>/dev/null)" "pod/probe-pod"
-check "cluster: Secret still there" "$($K -n $NS get secret poc55-secret -o name 2>/dev/null)" "secret/poc55-secret"
-check "cluster: no ConfigMap created" "$($K -n $NS get configmap poc55-x -o name 2>/dev/null)" ""
+# the cluster is unchanged by the refused calls (labelled: these are state checks after the write attempts)
+check "not mutated: probe pod still there" "$($K -n $NS get pod probe-pod -o name 2>/dev/null)" "pod/probe-pod"
+check "not mutated: Secret still there" "$($K -n $NS get secret poc55-secret -o name 2>/dev/null)" "secret/poc55-secret"
+check "not mutated: no ConfigMap created" "$($K -n $NS get configmap poc55-x -o name 2>/dev/null)" ""
 
 echo "--- server log (last lines, no tokens)"
 tail -5 "$W/server.log" | sed 's/eyJ[A-Za-z0-9._-]*/<redacted>/g'
