@@ -66,7 +66,7 @@ func identityAgent(runtime string) (string, error) {
 // makes). A crash-looping agent is active between restarts, so is-active
 // cannot tell. The socket lives in the service user's home, which only root
 // can read, so the check needs `sudo zero doctor`.
-func agentHealthy(runtime string) error {
+var agentHealthy = func(runtime string) error {
 	u, err := user.Lookup(core.SystemUser())
 	if err != nil {
 		return fmt.Errorf("identity: no user %s; run: sudo zero install --identity", core.SystemUser())

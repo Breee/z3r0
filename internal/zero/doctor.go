@@ -84,6 +84,7 @@ func Doctor(out io.Writer) error {
 	}
 	if identityOn() {
 		check("identity part", identityProblem())
+		agentsCheck(out, os.Getuid() == 0, check)
 	} else {
 		fmt.Fprintln(out, "na    identity part: off; to turn it on: sudo zero install --identity")
 	}
@@ -143,6 +144,29 @@ func identityProblem() string {
 		}
 		if _, err := identityAgent(rt); err != nil {
 			return err.Error()
+		}
+	}
+	return ""
+}
+
+// agentsCheck is the agents' line of doctor. Root runs the healthchecks; any
+// other user only gets a skip line, never a FAIL or an ok: the sockets are not
+// readable for them, so they cannot know the agents are healthy.
+func agentsCheck(out io.Writer, root bool, check func(name, problem string)) {
+	if !root {
+		fmt.Fprintln(out, "skip  identity agents: run `sudo zero doctor`")
+		return
+	}
+	check("identity agents", agentsProblem())
+}
+
+// agentsProblem runs each installed agent's healthcheck. Only root can reach
+// the agents' sockets, so doctor calls it on the root path alone; zero up and
+// the status probe never do.
+func agentsProblem() string {
+	for _, rt := range installedRuntimes() {
+		if rt == "vm" {
+			continue
 		}
 		if err := agentHealthy(rt); err != nil {
 			return err.Error()
