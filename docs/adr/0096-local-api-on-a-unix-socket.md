@@ -9,41 +9,67 @@ requirements: []
 
 ## Context and Problem Statement
 
-The CLI and the TUI run work as child processes and read their output; the TUI runs `zero` again for every action. The web UI (`zero ui`, 127.0.0.1:18097) is a second, read-only front end with its own code. Issues #397-#401 ask for one API that the CLI and TUI both call. Its design must not give a sandbox or another process a way to act as the user.
+The CLI and the TUI ran work as child processes and read their output; the TUI ran `zero` again for every action. The web UI (`zero ui`, 127.0.0.1:18097) was a second, read-only front end with its own code. Issues #397-#401 ask for one API that the CLI and the TUI both call. It must not give a sandbox or another process a way to act as the user, and it must not prompt: the server runs without a terminal.
 
 ## Decision Drivers
 
-* One way to do a thing (P2): the CLI and TUI call the same API.
-* Fail closed (P3): an unknown caller gets nothing.
+* One way to do a thing (P2): the CLI and the TUI call the same API.
+* Fail closed (P3): an unknown caller, a bad input or a missing answer gets nothing done.
 * The sandbox must reach neither the socket nor any UI port (ADR 0030 egress).
 * Simple: no authentication scheme, no token, no plugin layer.
 
 ## Considered Options
 
 * HTTP on a Unix socket in `$XDG_RUNTIME_DIR/zero/zero-cp.sock`, peer uid checked (chosen).
-* HTTP on 127.0.0.1 (the current UI port): any local process and any browser tab can reach it.
+* HTTP on 127.0.0.1 (the old UI port): any local process and any browser tab can reach it.
 * Keep the CLI as the only interface and let the TUI run it (status quo).
 
 ## Decision Outcome
 
 Chosen option: "HTTP on a Unix socket with a peer-uid check", because a socket owned by the user with mode 0600 in a 0700 directory is reachable only by that user, and the kernel tells the server which uid connected.
 
-* The API is described by `docs/api/openapi.yaml`: only the operations the CLI and TUI call. No path exists for another deployment.
-* `zero-cp` listens on the socket. Its directory is 0700, the socket 0600, the umask is set before listen. A stale socket is removed only when it is a socket owned by the same uid.
-* Each connection is checked with `SO_PEERCRED`; a different uid is closed.
-* No TCP listener for the API. Requests carrying an `Origin` header are refused, so browsers cannot send them.
-* The TCP web UI (`zero ui`, 127.0.0.1:18097) is deleted. Nothing else uses it.
-* The gate stays on TCP 127.0.0.1:18095: the sandbox needs it (egress rule); it is not the API.
-* The CLI and TUI do not prompt in the server. A decision the server needs (a wider policy) comes back as an approval record on the operation; no answer = No.
-* Attaching to opencode stays in the client; the API returns how to connect.
+### The contract
+
+* `docs/api/openapi.yaml` is the contract. It lists only the routes the CLI and the TUI call. A test fails when the spec and the routes or the response types differ.
+* Paths name a workspace by its **ID** (ADR 0077): `/v1/workspaces/{id}`. The name is the user's and may change. Every record carries `owner: local`.
+* `up`, `down` and `rm` are **operations**: they answer 202 with an `Operation` (`id`, `state`, `progress`, `error`, `result`). The client polls `GET /v1/operations/{id}`. Operations live in the server's memory.
+* **One confirmation mechanism.** A widened policy stops an operation in state `needs_confirmation`, with the lines that widen as the diff. `POST /v1/operations/{id}/confirm` with `answer: yes|no` answers it. No answer, or no answer within 5 minutes, is no. The yes is bound to the hash of the policy shown and the hash of the approved policy it widens from, and it is used by one run only.
+* Errors are `{code, message}`. The codes are a fixed list in the spec (`bad_request`, `not_found`, `method_not_allowed`, `too_large`, `conflict`, `failed`, `no_confirmation`, `browser_refused`, `not_available`). Messages go through `core.Clean`.
+* `GET /v1/health` returns `apiVersion` and `zeroVersion`. A client refuses another `apiVersion` and says `restart zero-cp`.
+* Logs: `GET /v1/workspaces/{id}/logs?after=<cursor>` returns `{items, next}`.
+* Attaching to opencode is a client action. The API has no `connect` route.
+* Requests are strict: unknown JSON fields are refused, the body is limited to 64 KiB.
+
+### The server
+
+* The socket is in `$XDG_RUNTIME_DIR/zero/zero-cp.sock`. The directory is 0700 and the socket 0600; the umask is set before listen. Without `XDG_RUNTIME_DIR` there is no API (no fallback path).
+* A stale socket is removed only when it is a socket owned by the same uid **and** a dial to it fails. A socket that answers is another zero-cp: the new one refuses.
+* Each connection is checked with `SO_PEERCRED`; a different uid is closed before any request is read.
+* No TCP listener for the API. A request with any `Origin` header is refused (403), so browsers cannot send them.
+* The gate stays on TCP 127.0.0.1:18095: the sandbox needs it for egress (ADR 0030). It is not the API.
+* If the API cannot start, the gate still runs and the reason is logged. A failed Accept is retried; the API does not stop the gate.
+* The API writes take the same per-workspace lock as the upkeep loop.
+
+### The client
+
+* The CLI and the TUI call the socket. They do not run `zero` as a child for these operations.
+* The CLI asks a widened policy with `[y/N]` in its own terminal; without a terminal the answer is no. The TUI asks in its own screen; its first-run yes carries the answer to the operation.
+
+### Known limit (stated, not fixed)
+
+A process running as the same user can call the API. It can approve a widened policy and remove a workspace with `confirm`. The socket does not tell the user apart from a program the user runs. We do not add a token file (the same uid can read it) and we do not add confirmation codes: the user asked for simple. The "no answer is no" rule protects against an absent user, not against a local program.
+
+### Future transports (not built)
+
+A web UI, a bot, or a team server would be new transports with their own authentication and their own ADR. They do not reuse the socket's peer check, and nothing in this ADR is a hook for them. The contract stays the one above.
 
 ### Consequences
 
-* (+) Less code: one server path, no UI port, no cookie or code login.
-* (+) A sandbox that cannot reach the socket or the gate's API paths cannot act as the user.
-* (-) A process running as the user can call the API and approve a policy. This is a known limit: the API does not tell the user apart from a program they run. We do not build confirmation codes (the user said keep it simple).
-* (-) Breaking changes: `zero ui` is removed; the `/api` routes of the old UI are gone.
+* (+) One server path, no UI port, no cookie or code login.
+* (+) A sandbox that cannot reach the socket or the gate's API paths cannot act as the user (attack test in `tests/attacks`, run in z207).
+* (-) The known limit above.
+* (-) Breaking changes: `zero ui` is removed (port 18097 is gone); the old `/api` UI routes are gone; the TUI no longer runs `zero` as a child for up, down, rm; `zero up --approve` still skips the question in the CLI, as the user asked for it on the command line; the server never sees it as a yes.
 
 ## Confirmation
 
-Tests named in the PR's Security section check each rule (socket mode and path, stale socket, peer uid, no TCP listener, Origin refusal, sandbox attack test in z207).
+Tests named in the PR's Security section check each rule: socket mode and path, stale and live socket, peer uid (the listener test fails without the check), Origin refusal, the real-socket integration test, route and spec drift, error codes, operation confirm states, and the sandbox attack test in z207.
