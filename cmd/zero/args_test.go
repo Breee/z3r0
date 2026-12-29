@@ -164,3 +164,15 @@ func TestOldNamesStillWork(t *testing.T) {
 		}
 	}
 }
+
+// zero rm NAME is refused and names the -w form (ADR 0083).
+func TestRmWithNameNamesDashW(t *testing.T) {
+	_, err := cli(t, "rm", "web")
+	var u usageError
+	if !errors.As(err, &u) {
+		t.Fatalf("want a usage error, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "use: zero -w web rm") {
+		t.Errorf("message does not name the fix: %v", err)
+	}
+}
