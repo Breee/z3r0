@@ -38,7 +38,13 @@ paths:
     post:
       operationId: upWorkspace
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpRequest"}
       responses:
+        "400": {$ref: "#/components/responses/Error"}
         "202": {description: the operation, content: {application/json: {schema: {$ref: "#/components/schemas/Operation"}}}}
         "404": {$ref: "#/components/responses/Error"}
   /v1/workspaces/{id}/down:
@@ -155,8 +161,9 @@ components:
         result:
           type: object
           properties:
-            widens: {type: array, items: {type: string}, description: the lines a widened policy adds, when state is needs_confirmation}
-            text: {type: string}
+            kind: {type: string, enum: [first_run, widen], description: "the question, when state is needs_confirmation"}
+            lines: {type: array, items: {type: string}, description: "the lines of the question: the proposed policy, or what a widened policy adds"}
+            text: {type: string, description: "the last line of the outcome, when the operation finished"}
     Overview:
       type: object
       required: [workspaces, leftovers, warnings, parts]
@@ -217,6 +224,15 @@ components:
       properties:
         overview: {type: array, items: {type: string}, description: the Overview tab, one line each}
         access: {type: array, items: {type: string}, description: the Access tab, one line each}
+    UpRequest:
+      type: object
+      description: "the body of up; every field is optional. approve is zero up --approve; policy is the first run proposal the user chose (its capabilities and allow hosts)."
+      additionalProperties: false
+      properties:
+        runtime: {type: string, description: a backend from core.Runtimes, or empty}
+        approve: {type: boolean}
+        maxInputMiB: {type: integer, minimum: 0}
+        policy: {$ref: "#/components/schemas/Policy"}
     Confirm:
       type: object
       required: [answer]

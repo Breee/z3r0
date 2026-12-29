@@ -18,12 +18,22 @@ type spec struct {
 		Parameters []struct {
 			Name string `yaml:"name"`
 		} `yaml:"parameters"`
+		RequestBody struct {
+			Content map[string]struct {
+				Schema struct {
+					Ref string `yaml:"$ref"`
+				} `yaml:"schema"`
+			} `yaml:"content"`
+		} `yaml:"requestBody"`
 	} `yaml:"paths"`
 	Components struct {
 		Schemas map[string]struct {
 			Required   []string `yaml:"required"`
 			Properties map[string]struct {
-				Enum []string `yaml:"enum"`
+				Enum       []string `yaml:"enum"`
+				Properties map[string]struct {
+					Enum []string `yaml:"enum"`
+				} `yaml:"properties"`
 			} `yaml:"properties"`
 		} `yaml:"schemas"`
 	} `yaml:"components"`
@@ -117,6 +127,8 @@ func TestAPISpecSchemasMatchTypes(t *testing.T) {
 		"Operation": Operation{},
 		"Confirm":   Confirm{},
 		"LogPage":   LogPage{},
+		"UpRequest": UpRequest{},
+		"Policy":    PolicyOf{},
 	}
 	for name, v := range types {
 		sc, ok := s.Components.Schemas[name]
@@ -139,8 +151,44 @@ func TestAPISpecSchemasMatchTypes(t *testing.T) {
 			t.Errorf("%s: spec properties %v, type fields %v", name, props, want)
 		}
 	}
-	// the list and result shapes are the types in the code
-	if _, err := json.Marshal(WorkspaceInfo{}); err != nil {
-		t.Fatal(err)
+	// Operation.result is the Result type: the spec's result properties are
+	// its JSON fields.
+	var result []string
+	for p := range s.Components.Schemas["Operation"].Properties["result"].Properties {
+		result = append(result, p)
+	}
+	slices.Sort(result)
+	if want := jsonNames(Result{}); !slices.Equal(result, want) {
+		t.Errorf("Operation.result: spec properties %v, Result fields %v", result, want)
+	}
+}
+
+// TestAPIUpBodyMatchesRoute: the up path's request body is the UpRequest
+// schema, and the body fields are the JSON fields of UpRequest.
+func TestAPIUpBodyMatchesRoute(t *testing.T) {
+	raw := readSpec(t)
+	up := raw.Paths["/v1/workspaces/{id}/up"]["post"].RequestBody.Content["application/json"].Schema.Ref
+	if up != "#/components/schemas/UpRequest" {
+		t.Fatalf("up body is %q, want UpRequest", up)
+	}
+	props := map[string]bool{}
+	for p := range raw.Components.Schemas["UpRequest"].Properties {
+		props[p] = true
+	}
+	for _, f := range jsonNames(UpRequest{}) {
+		if !props[f] {
+			t.Errorf("UpRequest field %s is not in the spec", f)
+		}
+		delete(props, f)
+	}
+	for p := range props {
+		t.Errorf("UpRequest spec property %s is not a field of the type", p)
+	}
+	// and the server refuses a field the spec does not have
+	name, _ := startFirstRunServer(t)
+	id := idOf(name)
+	w := call(t, "POST", "/v1/workspaces/"+id+"/up", strings.NewReader(`{"bogus":1}`), nil)
+	if w.Code != 400 {
+		t.Errorf("unknown up field: %d %s", w.Code, w.Body.String())
 	}
 }

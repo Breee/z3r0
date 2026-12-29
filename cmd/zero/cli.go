@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -530,14 +531,20 @@ func confirmRm(name string) error {
 // answer: a first run shows the policy, a widened stop the lines that widen.
 // Only y or yes is a yes. --approve answers yes to both; without a terminal
 // the answer is No.
-func askQuestion(in *os.File, out *os.File, op zero.Operation, approve bool) bool {
+func askQuestion(in *os.File, out io.Writer, op zero.Operation, approve bool) bool {
+	return answerQuestion(core.IsTerminal(in), in, out, op, approve)
+}
+
+// answerQuestion is askQuestion with the terminal given: tty says whether the
+// answer can be read from in at all.
+func answerQuestion(tty bool, in io.Reader, out io.Writer, op zero.Operation, approve bool) bool {
 	if op.Result == nil {
 		return false
 	}
 	switch {
 	case approve:
 		return true
-	case !core.IsTerminal(in):
+	case !tty:
 		return false
 	}
 	if op.Result.Kind == "first_run" {
