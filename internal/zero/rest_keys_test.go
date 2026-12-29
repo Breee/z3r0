@@ -3,30 +3,7 @@ package zero
 import (
 	"errors"
 	"testing"
-
-	"github.com/Breee/z3r0/internal/core"
 )
-
-// A provider the team config adds sends the user's provider key to that
-// provider's host: it is a question, like an endpoint (ADR 0096).
-func TestNewProviderIsAQuestion(t *testing.T) {
-	isolateHome(t)
-	err := askProviders([]string{"openai"}, nil)
-	if !errors.As(err, new(*needsConfirm)) {
-		t.Fatalf("a new provider passed without a question: %v", err)
-	}
-}
-
-// A sandbox_backend change is a question: it changes the isolation the sandbox
-// runs in. Narrowing is not asked.
-func TestSandboxBackendChangeIsAQuestion(t *testing.T) {
-	isolateHome(t)
-	err := askBackend("openshell", "")
-	if !errors.As(err, new(*needsConfirm)) {
-		t.Fatalf("a backend change passed without a question: %v", err)
-	}
-	_ = core.Runtimes
-}
 
 // The providers and the backend are part of the approved policy, so the one
 // gate (approvePolicy) asks about them: a new provider after an approval is a

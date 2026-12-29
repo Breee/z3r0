@@ -57,10 +57,8 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 	exists := s.checkSandbox()
 	// A new team input, instruction or skill is a question before anything is
 	// copied into the stage the sandbox mounts (ADR 0096).
-	if exists {
-		if err := s.approveInputs(); err != nil {
-			return 0, err
-		}
+	if err := s.approveInputs(); err != nil {
+		return 0, err
 	}
 	if err := s.syncInputs(out); err != nil {
 		return 0, err
