@@ -249,7 +249,7 @@ func TestAdminRights(t *testing.T) {
 		})
 	}
 	w := Forge{HostName: "gitlab.example.com"}.AdminWarning()
-	for _, want := range []string{"gitlab.example.com", "administrator login", "Admin Mode"} {
+	for _, want := range []string{"gitlab.example.com", "administrator rights", "Admin Mode", "Admin area > Settings > General > Sign-in restrictions"} {
 		if !strings.Contains(w, want) {
 			t.Errorf("warning lacks %q: %s", want, w)
 		}
