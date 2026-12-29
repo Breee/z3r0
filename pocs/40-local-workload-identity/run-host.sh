@@ -95,7 +95,7 @@ agent {
     socket_path = "$W/sock/agent.sock"
     trust_domain = "$TD"
     trust_bundle_path = "$W/pki/root.pem"
-    retry_bootstrap = true
+    # no retry_bootstrap: SPIRE 1.17 rejects it; the agent retries bootstrap itself
 }
 plugins {
     NodeAttestor "x509pop" { plugin_data { private_key_path = "$W/pki/agent.key", certificate_path = "$W/pki/agent.pem" } }
