@@ -170,7 +170,7 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 	if warn != "" {
 		fmt.Fprintf(os.Stderr, "zero install: warning: %s\n", warn)
 	}
-	if err := checkPorts(runtimes, user, lu, identity, legacy); err != nil {
+	if err := checkPorts(user, lu, identity); err != nil {
 		return err
 	}
 	cmd := exec.Command("sh", "-s", lu, exe, strings.Join(runtimes, " "), user, identity)

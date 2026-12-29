@@ -51,36 +51,47 @@ func TestPortOwnedByGatewayAllowed(t *testing.T) {
 	listenPort = func(int) (net.Listener, error) {
 		return nil, &net.OpError{Err: &os.SyscallError{Syscall: "bind", Err: syscall.EADDRINUSE}}
 	}
-	processAtPort = func(int) (string, string) { return "4321", "/usr/bin/openshell-gateway" }
+	processAtPort = func(int) (string, string) { return "4321", "/usr/bin/openshelld" }
 	unitPID = func(user, unit string) string {
-		if user != "zero" || unit != "openshell-gateway.service" {
+		if user != "zero" || unit != daemonUnit {
 			t.Errorf("owningUnitPID(%q, %q)", user, unit)
 		}
 		return "4321"
 	}
-	if err := checkPort(17670, "zero", "openshell-gateway.service"); err != nil {
+	if err := checkPort(daemonPort, "zero", daemonUnit); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestPortLegacyUserDoesNotOwnCurrentGateway(t *testing.T) {
+func TestPortOwnedByDaemonUnitIsReinstall(t *testing.T) {
 	oldListen, oldProcess, oldPID := listenPort, processAtPort, unitPID
 	defer func() { listenPort, processAtPort, unitPID = oldListen, oldProcess, oldPID }()
 	listenPort = func(int) (net.Listener, error) {
 		return nil, &net.OpError{Err: &os.SyscallError{Syscall: "bind", Err: syscall.EADDRINUSE}}
 	}
-	processAtPort = func(int) (string, string) { return "4321", "openshell-gateway" }
-	unitPID = func(user, _ string) string {
-		if user == "zero" {
+	processAtPort = func(int) (string, string) { return "4321", "openshelld" }
+	unitPID = func(user, unit string) string {
+		if user == "zero" && unit == daemonUnit {
 			return "4321"
 		}
 		return ""
 	}
-	if err := checkPorts([]string{"podman"}, "", "login", "off", false); err != nil {
-		t.Fatalf("current gateway = %v", err)
+	if err := checkPorts("", "login", "off"); err != nil {
+		t.Fatalf("daemon unit = %v", err)
 	}
-	if err := checkPorts([]string{"podman"}, "", "login", "off", true); err == nil {
-		t.Fatal("legacy record must not claim the current user's gateway")
+}
+
+func TestPortForeignDaemonRefused(t *testing.T) {
+	oldListen, oldProcess, oldPID := listenPort, processAtPort, unitPID
+	defer func() { listenPort, processAtPort, unitPID = oldListen, oldProcess, oldPID }()
+	listenPort = func(int) (net.Listener, error) {
+		return nil, &net.OpError{Err: &os.SyscallError{Syscall: "bind", Err: syscall.EADDRINUSE}}
+	}
+	processAtPort = func(int) (string, string) { return "4321", "openshelld" }
+	unitPID = func(string, string) string { return "" }
+	err := checkPorts("", "login", "off")
+	if err == nil || !strings.Contains(err.Error(), "port 17670 is held") {
+		t.Fatalf("foreign daemon = %v", err)
 	}
 }
 
@@ -88,24 +99,8 @@ func TestPortCheckFailureIsNotOccupied(t *testing.T) {
 	old := listenPort
 	defer func() { listenPort = old }()
 	listenPort = func(int) (net.Listener, error) { return nil, errors.New("network unavailable") }
-	if err := checkPort(17670, "zero", "openshell-gateway.service"); err == nil || !strings.Contains(err.Error(), "cannot check port") {
+	if err := checkPort(daemonPort, "zero", daemonUnit); err == nil || !strings.Contains(err.Error(), "cannot check port") {
 		t.Fatalf("checkPort = %v", err)
-	}
-}
-
-func TestCheckPortsSelectedRuntimes(t *testing.T) {
-	old := listenPort
-	defer func() { listenPort = old }()
-	var ports []int
-	listenPort = func(port int) (net.Listener, error) {
-		ports = append(ports, port)
-		return nil, fmt.Errorf("stop at %d", port)
-	}
-	if err := checkPorts([]string{"podman", "vm"}, "zero", "login", "off", false); err == nil {
-		t.Fatal("expected a check failure")
-	}
-	if fmt.Sprint(ports) != "[17670]" {
-		t.Fatalf("checked %v", ports)
 	}
 }
 

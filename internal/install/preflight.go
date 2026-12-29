@@ -14,16 +14,12 @@ import (
 	"syscall"
 )
 
-// gatewayPorts is the fixed port and owning unit of each sandbox service.
-var gatewayPorts = map[string]struct {
-	port int
-	unit string
-}{
-	"podman":          {17670, "openshell-gateway.service"},
-	"vm":              {17671, "openshell-gateway-vm.service"},
-	"docker-rootless": {17672, "openshell-gateway-docker.service"},
-	"docker":          {17673, "openshell-gateway-docker-root.service"},
-}
+// daemonPort and daemonUnit are the one OpenShell daemon zero runs for every
+// sandbox runtime (ADR 0094): openshelld on 127.0.0.1:17670, a user unit.
+const (
+	daemonPort = 17670
+	daemonUnit = "openshelld.service"
+)
 
 var (
 	listenPort = func(port int) (net.Listener, error) {
@@ -34,9 +30,11 @@ var (
 	pidRe         = regexp.MustCompile(`pid=([0-9]+)`)
 )
 
-// checkPorts refuses a foreign listener before install changes the host. A
-// listener owned by the unit install manages is an ordinary reinstall.
-func checkPorts(runtimes []string, user, login, identity string, legacy bool) error {
+// checkPorts refuses a foreign listener on the daemon port or the identity
+// port before install changes the host. A listener owned by the unit install
+// manages is an ordinary reinstall. The runtimes do not change the ports: one
+// daemon serves them all.
+func checkPorts(user, login, identity string) error {
 	ou := user
 	if ou == "" {
 		if b, err := os.ReadFile(coreUserFile); err == nil {
@@ -48,18 +46,8 @@ func checkPorts(runtimes []string, user, login, identity string, legacy bool) er
 	if ou == "" {
 		ou = "zero"
 	}
-	for _, rt := range runtimes {
-		g, ok := gatewayPorts[rt]
-		if !ok {
-			continue
-		}
-		unitUser := ou
-		if legacy {
-			unitUser = "openshell"
-		}
-		if err := checkPort(g.port, unitUser, g.unit); err != nil {
-			return err
-		}
+	if err := checkPort(daemonPort, ou, daemonUnit); err != nil {
+		return err
 	}
 	if identity == "on" || identity == "" && fileExists("/var/lib/zero/identity/on") {
 		if err := checkPort(17680, login, "zero-identity.service"); err != nil {
