@@ -252,7 +252,7 @@ func Load() (*Config, error) {
 		c.Workspaces = map[string]*Workspace{}
 	}
 	if len(c.ProviderKeys) > 0 {
-		return nil, fmt.Errorf("%s: provider_keys runs a command on this machine, so it is kept in %s, never in the team config (#404)", Path(), LocalPath())
+		return nil, teamProviderKeysRefusal(Path(), LocalPath())
 	}
 	if err := c.loadDropins(); err != nil {
 		return nil, err
