@@ -117,7 +117,7 @@ func (s *Sandbox) checkBuildApproval(file string) error {
 // image is copied into the gateway user's store, where the sandbox runs. The
 // build gets its context only, no zero credentials and no SSH agent.
 func (s *Sandbox) build() (string, error) {
-	ctx, file, err := s.buildContext()
+	ctx, file, err := s.buildContextChecked()
 	if err != nil {
 		return "", err
 	}
@@ -369,7 +369,7 @@ func (s *Sandbox) imageRef() string {
 // buildSum is the sha256 of the Containerfile the build uses, or "" when there
 // is none.
 func (s *Sandbox) buildSum() (string, error) {
-	_, file, err := s.buildContext()
+	_, file, err := s.buildContextChecked()
 	if err != nil {
 		return "", err
 	}
@@ -395,4 +395,28 @@ func (s *Sandbox) recordImageApproval() error {
 	}
 	p.Image = s.imageRef()
 	return s.saveApproved(p)
+}
+
+// buildContextChecked is buildContext, refused when the context (after
+// following symlinks) is not inside the workspace's first directory. A build
+// reads its context on the host: a team config must not point it elsewhere
+// (ADR 0039 and ADR 0096).
+func (s *Sandbox) buildContextChecked() (string, string, error) {
+	ctx, file, err := s.buildContext()
+	if err != nil {
+		return "", "", err
+	}
+	realCtx, err := core.RealPath(ctx)
+	if err != nil {
+		return "", "", fmt.Errorf("build context %s: %w", ctx, err)
+	}
+	realTop, err := core.RealPath(s.Top)
+	if err != nil {
+		return "", "", fmt.Errorf("workspace directory %s: %w", s.Top, err)
+	}
+	rel, err := filepath.Rel(realTop, realCtx)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", "", fmt.Errorf("build context %s is outside the workspace %s; a build reads its context on this machine: move it under the workspace", ctx, s.Top)
+	}
+	return ctx, file, nil
 }
