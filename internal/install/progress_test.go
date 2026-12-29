@@ -268,7 +268,7 @@ func TestScriptMarkers(t *testing.T) {
 		`step "Checking this computer"`,
 		`step "Creating a service user for zero (keeps sandboxes out of your files)"`,
 		`step "Setting up $(rt_name "$rt")"`,
-		`step "Starting the sandbox service for $(rt_name "$rt")"`,
+		`step "Starting the OpenShell daemon for $RTS"`,
 		`step "Giving your login access to the sandbox services"`,
 		`step "Starting zero's helper that checks pushes and renews access"`,
 		`::done zero is set up.`,
@@ -286,28 +286,24 @@ func TestGatewayRegistrationUsesGatewayCertificates(t *testing.T) {
 	}
 }
 
+// One OpenShell daemon serves every runtime (ADR 0094): the VM runtime is a
+// driver in its config, not a gateway of its own, so it keeps no container-only
+// keys and needs KVM group membership.
 func TestMicroVMInstall(t *testing.T) {
-	if strings.Contains(installScript, `provider_spiffe_workload_api_socket = \"$(id_sock \"$g_name\")\"`+"\nTOML\n  else") {
-		t.Error("VM config enables the container-only identity socket")
-	}
 	for _, want := range []string{
-		`openshell-vm 17671 openshell-gateway-vm.service`,
-		`[openshell.drivers.vm]`,
-		"vcpus = 2\nmem_mib = 2048\noverlay_disk_mib = 4096",
 		`usermod -aG kvm "$OU"`,
 		`gpasswd -d "$OU" kvm`,
-		`for rt in podman docker-rootless docker vm; do`,
+		`DUNIT=openshelld.service`,
+		`DPORT=17670`,
 	} {
 		if !strings.Contains(installScript, want) {
 			t.Errorf("install.sh has no %q", want)
 		}
 	}
-	start := strings.Index(installScript, `if [ "$g_drv" = vm ]; then`)
-	end := strings.Index(installScript[start:], "\n  else")
-	vm := installScript[start : start+end]
-	for _, containerOnly := range []string{"socket_path", "allow_driver_config", "resource_admission", "enable_bind_mounts"} {
-		if strings.Contains(vm, containerOnly) {
-			t.Errorf("VM config has container-only key %q", containerOnly)
+	// PoC 55: the daemon has no compute_drivers key; it detects compiled-in drivers.
+	for _, gone := range []string{"openshell-vm 17671", "openshell-gateway-vm.service", "openshell-gateway-docker", "driver_dir", "ZERO_DRIVER_DIR", "openshell-gateway ", "compute_drivers"} {
+		if strings.Contains(installScript, gone) {
+			t.Errorf("install.sh still has the per-runtime gateway %q", gone)
 		}
 	}
 }
