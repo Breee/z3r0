@@ -289,6 +289,30 @@ func TestGatewayRegistrationUsesGatewayCertificates(t *testing.T) {
 // One OpenShell daemon serves every runtime (ADR 0094): the VM runtime is a
 // driver in its config, not a gateway of its own, so it keeps no container-only
 // keys and needs KVM group membership.
+// zero's read-only input is a bind mount sent with --driver-config-json. The
+// daemon refuses it unless the podman driver allows driver config and resource
+// admission is off for that driver (ADR 0094). Both must be in the drop-in, and
+// only for podman.
+func TestDaemonAcceptsInputBindMount(t *testing.T) {
+	for _, want := range []string{
+		`[openshell.drivers.podman]`,
+		`allow_driver_config = true`,
+		`[openshell.drivers.podman.resource_admission]`,
+		`enabled = false`,
+		`case " $RTS " in *" podman "*) PODMAN_CFG=`,
+	} {
+		if !strings.Contains(installScript, want) {
+			t.Errorf("install.sh has no %q", want)
+		}
+	}
+	// The narrowest change: no global admission switch, no trusted label resolver.
+	for _, gone := range []string{"[openshell.gateway.resource_admission]", "required_labels", "trusted_label_resolver"} {
+		if strings.Contains(installScript, gone) {
+			t.Errorf("install.sh sets %q; the per-driver switch is the narrowest setting", gone)
+		}
+	}
+}
+
 func TestMicroVMInstall(t *testing.T) {
 	for _, want := range []string{
 		`usermod -aG kvm "$OU"`,
