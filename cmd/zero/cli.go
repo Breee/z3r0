@@ -652,7 +652,7 @@ func workspaceDispatch(args []string) error {
 	sub, rest := args[0], args[1:]
 	switch sub {
 	case "ls":
-		return zero.WorkspaceListOut(os.Stdout, outputOf(rest))
+		return zero.WorkspaceList(os.Stdout, outputOf(rest))
 	case "inspect":
 		if workspaceName == "" {
 			return usageError("zero workspace inspect: name the workspace: zero -w NAME workspace inspect")

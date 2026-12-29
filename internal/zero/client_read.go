@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -211,10 +212,33 @@ func PsOut(out io.Writer, format string) error {
 	return Format(out, format, ov)
 }
 
-// WorkspaceListOut prints zero workspace ls: the table of ps, or -o json|yaml
-// of the same overview.
-func WorkspaceListOut(out io.Writer, format string) error {
-	return PsOut(out, format)
+// WorkspaceList prints zero workspace ls: the workspaces and their directories
+// from the config, plain or as json or yaml. It reads no sandbox, so it works
+// without zero-cp (ADR 0097).
+func WorkspaceList(out io.Writer, format string) error {
+	c, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	if format == "" {
+		return Workspace(out, "", []string{"ls"})
+	}
+	type item struct {
+		Name        string   `json:"name"`
+		Directories []string `json:"directories"`
+	}
+	names := make([]string, 0, len(c.Workspaces))
+	for n := range c.Workspaces {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	items := make([]item, 0, len(names))
+	for _, n := range names {
+		items = append(items, item{n, c.Workspaces[n].Directories})
+	}
+	return Format(out, format, struct {
+		Workspaces []item `json:"workspaces"`
+	}{items})
 }
 
 // InspectOut prints zero workspace inspect of one workspace: the status lines
