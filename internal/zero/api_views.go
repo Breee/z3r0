@@ -129,7 +129,7 @@ func mrsOf(mrs []mrRecord) []MR {
 	return out
 }
 
-// serveStatus answers zero status for one workspace.
+// serveStatus answers zero workspace inspect for one workspace.
 func serveStatus(w http.ResponseWriter, _ *http.Request, p []string) {
 	ws, ok := apiWorkspace(w, p[1])
 	if !ok {

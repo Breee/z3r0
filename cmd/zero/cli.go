@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/Breee/z3r0/internal/completion"
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/install"
 	"github.com/Breee/z3r0/internal/uninstall"
@@ -80,7 +81,7 @@ func newRoot() *cobra.Command {
 			c.Flags().Int("max-input", 0, "size limit for input directories, MiB")
 		}),
 		withRuntime(&cobra.Command{
-			Use: "opencode", Short: "up, then the opencode agent here", Aliases: []string{"attach"}, Args: cobra.NoArgs,
+			Use: "opencode", Short: "up, then the opencode agent here (--web: in the browser)", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error {
 				if t, _ := c.Flags().GetBool("tui"); t {
 					if w, _ := c.Flags().GetBool("web"); w {
@@ -93,10 +94,8 @@ func newRoot() *cobra.Command {
 			c.Flags().Bool("tui", false, "the terminal interface (default)")
 			c.Flags().Bool("web", false, "open the agent in the browser")
 		}),
-		&cobra.Command{Use: "web", Short: "same as zero opencode --web", Args: cobra.NoArgs,
-			RunE: func(c *cobra.Command, a []string) error { return execute("web", given(c, a...)) }},
 		withRuntime(&cobra.Command{
-			Use: "vscode", Short: "up, then VS Code on the sandbox", Aliases: []string{"code"}, Args: cobra.NoArgs,
+			Use: "vscode", Short: "up, then VS Code on the sandbox", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("vscode", given(c, a...)) },
 		}),
 		rawCommand("copilot", "[ARGS...]", "up, then the Copilot CLI in the sandbox; ARGS go to it", cobra.ArbitraryArgs),
@@ -107,12 +106,10 @@ func newRoot() *cobra.Command {
 			}
 			return nil
 		}),
-		&cobra.Command{Use: "status", Short: "sandbox, access, rules and port forward", Args: cobra.NoArgs,
-			RunE: func(c *cobra.Command, a []string) error { return execute("status", given(c, a...)) }},
 		withFlags(&cobra.Command{Use: "logs", Short: "agent log of the sandbox", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("logs", given(c, a...)) }},
 			func(c *cobra.Command) { c.Flags().BoolP("follow", "f", false, "keep printing new lines") }),
-		&cobra.Command{Use: "down", Short: "stop the sandbox and revoke its access; files stay; zero up continues", Aliases: []string{"pause"}, Args: cobra.NoArgs,
+		&cobra.Command{Use: "down", Short: "stop the sandbox and revoke its access; files stay; zero up continues", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("down", given(c, a...)) }},
 		withFlags(&cobra.Command{Use: "rm", Short: "delete the sandbox, after listing work not pushed",
 			Args: func(_ *cobra.Command, a []string) error {
@@ -123,8 +120,9 @@ func newRoot() *cobra.Command {
 			},
 			RunE: func(c *cobra.Command, a []string) error { return execute("rm", given(c, a...)) }},
 			func(c *cobra.Command) { c.Flags().BoolP("y", "y", false, "do not ask") }),
-		&cobra.Command{Use: "ls", Short: "all workspaces with status, access and rules; leftovers", Args: cobra.NoArgs,
-			RunE: func(c *cobra.Command, a []string) error { return execute("ls", given(c, a...)) }},
+		withFlags(&cobra.Command{Use: "ps", Short: "all workspaces with status, access and rules; leftovers", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return executeOutput(c, "ps", a) }},
+			outputFlag),
 		workspaceCommand(),
 		configCommand(),
 		withFlags(&cobra.Command{Use: "install", Short: "set up this computer (sudo)", Args: cobra.NoArgs,
@@ -148,17 +146,23 @@ func newRoot() *cobra.Command {
 				c.Flags().Bool("offer", false, "ask first whether to start it")
 				c.Flags().Bool("plain", false, "as plain text")
 			}),
+		authCommand(),
 		&cobra.Command{Use: "doctor", Short: "check the setup and, inside a repository, its GitLab project settings", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("doctor", given(c, a...)) }},
 		&cobra.Command{Use: "version", Short: "version of this build", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("version", given(c, a...)) }},
-		&cobra.Command{Use: "completion bash", Short: "bash completion: source <(zero completion bash)", Args: cobra.ExactArgs(1),
-			ValidArgs: []string{"bash"},
+		&cobra.Command{Use: "completion bash|zsh|fish", Short: "shell completion script for bash, zsh or fish: source <(zero completion bash)", Args: cobra.ExactArgs(1),
+			ValidArgs: []string{"bash", "zsh", "fish"}, DisableFlagParsing: false,
 			RunE: func(c *cobra.Command, a []string) error {
-				if a[0] != "bash" {
-					return usageError("usage: zero completion bash")
+				switch a[0] {
+				case "bash":
+					return root.GenBashCompletionV2(os.Stdout, true)
+				case "zsh":
+					return root.GenZshCompletion(os.Stdout)
+				case "fish":
+					return root.GenFishCompletion(os.Stdout, true)
 				}
-				return root.GenBashCompletionV2(os.Stdout, true)
+				return usageError("usage: zero completion bash|zsh|fish")
 			}},
 	)
 	wrapArgs(root)
@@ -200,25 +204,28 @@ func rawCommand(name, names, short string, args cobra.PositionalArgs) *cobra.Com
 
 func workspaceCommand() *cobra.Command {
 	c := &cobra.Command{
-		Use: "workspace", Short: "workspaces and their directories: list, new, add, drop, rename, rm",
+		Use: "workspace", Short: "workspaces and their directories: ls, create, inspect, add, drop, rename, rm",
 		Args: func(_ *cobra.Command, a []string) error {
 			if len(a) > 0 {
 				return usageError(fmt.Sprintf("zero workspace: unknown subcommand %q; see: zero workspace --help", a[0]))
 			}
 			return nil
 		},
-		RunE: func(c *cobra.Command, a []string) error { return execute("workspace", given(c, a...)) },
+		RunE: func(c *cobra.Command, a []string) error { return c.Help() },
 	}
-	c.Flags().Bool("prompt", false, "the workspace for the shell prompt")
-	rm := workspaceSub("rm", "rm NAME", "delete workspace NAME and its sandbox", cobra.ExactArgs(1), workspaceNames)
-	rm.Flags().BoolP("y", "y", false, "do not ask")
 	c.AddCommand(
-		workspaceSub("list", "list", "list the workspaces and their directories", cobra.NoArgs, nil),
-		workspaceSub("new", "new NAME [PATH...]", "new workspace NAME with the directories PATH (default: here)", cobra.MinimumNArgs(1), nil),
+		withFlags(&cobra.Command{Use: "ls", Short: "all workspaces and their directories; -o json|yaml for scripts", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return executeOutput(c, "workspace", []string{"ls"}) }},
+			outputFlag),
+		workspaceSub("create", "create [PATH...]", "new workspace -w NAME with the directories PATH (default: here)", cobra.ArbitraryArgs, nil),
+		withFlags(&cobra.Command{Use: "inspect", Short: "one workspace: sandbox, access, rules and port forward; -o json|yaml for scripts", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return executeOutput(c, "workspace", []string{"inspect"}) }},
+			outputFlag),
 		workspaceSub("add", "add [PATH...]", "add directories to the workspace (default: here)", cobra.ArbitraryArgs, nil),
 		workspaceSub("drop", "drop [PATH...]", "take directories out of the workspace (default: here)", cobra.ArbitraryArgs, nil),
-		workspaceSub("rename", "rename OLD NEW", "rename a workspace; its sandbox and access stay", cobra.ExactArgs(2), workspaceNames),
-		rm,
+		workspaceSub("rename", "rename NEW", "rename the workspace (-w OLD); its sandbox and access stay", cobra.ExactArgs(1), nil),
+		withFlags(workspaceSub("rm", "rm", "delete the workspace and its sandbox (-w NAME)", cobra.NoArgs, nil),
+			func(c *cobra.Command) { c.Flags().BoolP("y", "y", false, "do not ask") }),
 	)
 	return c
 }
@@ -241,6 +248,7 @@ func configCommand() *cobra.Command {
 	return c
 }
 
+// workspaceSub is one verb of `zero workspace`: it runs in workspace with -w.
 func workspaceSub(name, use, short string, args cobra.PositionalArgs, complete func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective)) *cobra.Command {
 	return &cobra.Command{
 		Use: use, Short: short, Args: args, ValidArgsFunction: complete,
@@ -248,6 +256,24 @@ func workspaceSub(name, use, short string, args cobra.PositionalArgs, complete f
 			return execute("workspace", append([]string{name}, given(c, a...)...))
 		},
 	}
+}
+
+// outputFlag is -o: the list or the inspect answer as json or yaml.
+func outputFlag(c *cobra.Command) {
+	c.Flags().StringP("output", "o", "", "print as json or yaml instead of the table")
+	c.RegisterFlagCompletionFunc("output", func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+		return []string{"json", "yaml"}, cobra.ShellCompDirectiveNoFileComp
+	})
+}
+
+// executeOutput runs a command that takes -o: the value is checked here, then
+// the command runs with its arguments (-o among them).
+func executeOutput(c *cobra.Command, name string, a []string) error {
+	if o, _ := c.Flags().GetString("output"); o != "" && o != "json" && o != "yaml" {
+		return usageError(fmt.Sprintf("%s: -o takes json or yaml, got %q", c.CommandPath(), o))
+	}
+	// the verb first: a workspace verb is read from args[0]
+	return execute(name, append(a[:len(a):len(a)], given(c)...))
 }
 
 func withRuntime(c *cobra.Command, more ...func(*cobra.Command)) *cobra.Command {
@@ -346,6 +372,10 @@ func exitErr(err error) {
 	if errors.As(err, &ee) {
 		os.Exit(ee.ExitCode())
 	}
+	var q zero.QuietExit
+	if errors.As(err, &q) {
+		os.Exit(q.Code)
+	}
 	fatal(err)
 }
 
@@ -368,15 +398,22 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		runZero(handover)
 		return nil
 	case "install":
-		return install.Install(installRuntimes(args), installUser(args), installIdentity(args), slices.Contains(args, "--plain"))
+		if err := install.Install(installRuntimes(args), installUser(args), installIdentity(args), slices.Contains(args, "--plain")); err != nil {
+			return err
+		}
+		// the completion scripts go with the install, as root (ADR 0097)
+		return completion.Install(newRoot(), os.Stdout)
 	case "uninstall":
-		return uninstall.Run(os.Stdout, os.Stdin, slices.Contains(args, "--purge"))
+		if err := uninstall.Run(os.Stdout, os.Stdin, slices.Contains(args, "--purge")); err != nil {
+			return err
+		}
+		return completion.Remove(os.Stdout, os.Geteuid() == 0)
 	case "doctor":
 		return zero.Doctor(os.Stdout)
-	case "ls":
-		return zero.Ls(os.Stdout)
+	case "ps":
+		return zero.PsOut(os.Stdout, outputOf(args))
 	case "workspace":
-		return zero.Workspace(os.Stdout, workspaceName, args)
+		return workspaceDispatch(args)
 	}
 
 	if slices.Contains(apiCommands, cmd) {
@@ -406,7 +443,7 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 			return err
 		}
 	}
-	if cmd == "status" || cmd == "logs" {
+	if cmd == "logs" {
 		return readDispatch(cmd, args)
 	}
 	z, err := zero.Open(workspaceName, create)
@@ -439,14 +476,12 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		err = z.Run(os.Stdout, args)
 	case "vscode":
 		err = z.Code(os.Stdout)
-	case "web":
-		err = z.Web(os.Stdout)
 	case "down":
 		err = z.Pause(os.Stdout)
 	case "rm":
 		if err = z.Rm(os.Stdout, slices.Contains(args, "-y")); err == nil {
 			ws := z.Workspace
-			fmt.Printf("workspace %s is kept; to delete it: zero workspace rm %s\n", ws, ws)
+			fmt.Printf("workspace %s is kept; to delete it: zero -w %s workspace rm\n", ws, ws)
 		}
 	}
 	return err
@@ -508,7 +543,7 @@ func apiDispatch(cmd string, args []string, runtime string) error {
 	case "up":
 		fmt.Println("next: zero " + upNext(name))
 	case "rm":
-		fmt.Printf("workspace %s is kept; to delete it: zero workspace rm %s\n", name, name)
+		fmt.Printf("workspace %s is kept; to delete it: zero -w %s workspace rm\n", name, name)
 	}
 	if out != "" && cmd != "up" {
 		fmt.Println(out)
@@ -603,15 +638,87 @@ func answerQuestion(tty bool, in io.Reader, out io.Writer, op zero.Operation, ap
 	return t == "y" || t == "yes"
 }
 
-// readDispatch is status and logs: they read through zero-cp and need only the
-// workspace name (-w, or the one here), not a sandbox opened in this process.
+// readDispatch is logs: it reads through zero-cp and needs only the workspace
+// name (-w, or the one here), not a sandbox opened in this process.
 func readDispatch(cmd string, args []string) error {
 	name := workspaceName
 	if name == "" {
 		return errors.New("name the workspace: zero -w NAME " + cmd)
 	}
-	if cmd == "status" {
-		return zero.StatusCmd(os.Stdout, name)
-	}
 	return zero.Logs(os.Stdout, name, slices.Contains(args, "-f"))
+}
+
+// workspaceDispatch is `zero workspace SUB ...`: the workspace is -w, and the
+// -o flag is taken out of the arguments the verb reads.
+func workspaceDispatch(args []string) error {
+	if len(args) == 0 {
+		return usageError("zero workspace: name a verb: ls, create, inspect, add, drop, rename, rm; see: zero workspace --help")
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "ls":
+		return zero.WorkspaceList(os.Stdout, outputOf(rest))
+	case "inspect":
+		if workspaceName == "" {
+			return usageError("zero workspace inspect: name the workspace: zero -w NAME workspace inspect")
+		}
+		return zero.InspectOut(os.Stdout, workspaceName, outputOf(rest))
+	}
+	return zero.Workspace(os.Stdout, workspaceName, args)
+}
+
+// outputOf is the value of -o or --output in args ("" when not given); the
+// flag is validated before the command runs.
+func outputOf(args []string) string {
+	for i, a := range args {
+		if a == "--output" && i+1 < len(args) {
+			return args[i+1]
+		}
+		if v, ok := strings.CutPrefix(a, "--output="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+// authCommand is zero auth: the sign-in to a forge host (ADR 0097). The
+// provider word is optional: gitlab is the only forge zero has.
+func authCommand() *cobra.Command {
+	auth := &cobra.Command{Use: "auth", Short: "sign in to a forge host: login, status, logout", Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			c.Help()
+			return usageError("usage: zero auth login|status|logout [gitlab] [--hostname HOST]")
+		}}
+	for _, verb := range []string{"login", "status", "logout"} {
+		verb := verb
+		sub := &cobra.Command{Use: verb + " [gitlab]", Short: authShort[verb], Args: cobra.MaximumNArgs(1),
+			ValidArgs: []string{"gitlab"},
+			RunE: func(c *cobra.Command, a []string) error {
+				if len(a) == 1 && a[0] != "gitlab" {
+					return usageError(fmt.Sprintf("zero auth %s: unknown provider %q; gitlab is the one forge", verb, a[0]))
+				}
+				host, _ := c.Flags().GetString("hostname")
+				format, _ := c.Flags().GetString("output")
+				if format != "" && format != "json" && format != "yaml" {
+					return usageError(fmt.Sprintf("zero auth %s: -o takes json or yaml, got %q", verb, format))
+				}
+				if format != "" && verb != "status" {
+					return usageError("-o is for zero auth status only")
+				}
+				return zero.Auth(os.Stdout, verb, host, format)
+			}}
+		sub.Flags().String("hostname", "", "GitLab host (default gitlab.com)")
+		sub.Flags().StringP("output", "o", "", "status as json or yaml")
+		sub.RegisterFlagCompletionFunc("output", func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+			return []string{"json", "yaml"}, cobra.ShellCompDirectiveNoFileComp
+		})
+		auth.AddCommand(sub)
+	}
+	return auth
+}
+
+var authShort = map[string]string{
+	"login":  "sign in to GitLab (glab, token in the OS keyring)",
+	"status": "signed in to GitLab? -o json|yaml for scripts",
+	"logout": "remove the stored GitLab sign-in",
 }

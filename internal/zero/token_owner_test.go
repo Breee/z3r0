@@ -182,7 +182,7 @@ func TestRevokeForgeUsesRecordedName(t *testing.T) {
 	}
 }
 
-// zero ls lists recorded tokens, stopped mints and this machine's
+// zero ps lists recorded tokens, stopped mints and this machine's
 // look-alikes (display only), and nothing else (ADR 0076).
 func TestTokenLeftover(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
@@ -200,7 +200,7 @@ func TestTokenLeftover(t *testing.T) {
 	for _, c := range []struct {
 		id, name, want string
 	}{
-		{"1", n("zero-rec", "a"), "no workspace); to remove it: zero workspace rm \"rec\""},
+		{"1", n("zero-rec", "a"), "no workspace); to remove it: zero -w \"rec\" workspace rm"},
 		{"2", n("zero-rec", "b"), "stopped mint; the next zero up of \"rec\" revokes it)"},
 		{"3", n("zero-rec", "c"), "recorded nowhere on this machine; zero does not touch it, it expires on 2026-12-18)"},
 		{"4", "zero-rec@otherhost/0123456789abcdef/" + strings.Repeat("d", 32), ""},
@@ -229,7 +229,7 @@ func TestWorkspaceIDAndRename(t *testing.T) {
 	}
 	var out strings.Builder
 	long := "argocd cluster apps (prod)"
-	if err := Workspace(&out, "", []string{"new", long, dir}); err != nil {
+	if err := Workspace(&out, long, []string{"create", dir}); err != nil {
 		t.Fatal(err)
 	}
 	c, err := loadConfig()
@@ -254,7 +254,7 @@ func TestWorkspaceIDAndRename(t *testing.T) {
 	}
 	go apiServer(l)
 	t.Cleanup(func() { l.Close() })
-	if err := Workspace(&out, "", []string{"rename", long, "apps"}); err != nil {
+	if err := Workspace(&out, long, []string{"rename", "apps"}); err != nil {
 		t.Fatal(err)
 	}
 	c, _ = loadConfig()
@@ -269,10 +269,10 @@ func TestWorkspaceIDAndRename(t *testing.T) {
 	b, _ := os.ReadFile(workspace.Path())
 	os.WriteFile(workspace.Path(), []byte(strings.Replace(string(b), "apps:", "by hand:", 1)), 0o600)
 	c, _ = loadConfig()
-	if err := ensureID(c, "by hand", false); err == nil || !strings.Contains(err.Error(), `zero workspace rename OLD "by hand"`) {
+	if err := ensureID(c, "by hand", false); err == nil || !strings.Contains(err.Error(), `zero -w OLD workspace rename NEW "by hand"`) {
 		t.Fatalf("hand rename: %v", err)
 	}
-	if err := Workspace(&out, "", []string{"rename", "apps", "by hand"}); err != nil {
+	if err := Workspace(&out, "apps", []string{"rename", "by hand"}); err != nil {
 		t.Fatalf("answer the hand rename: %v", err)
 	}
 	c, err = loadConfig()

@@ -86,7 +86,7 @@ func TestDropIdentityPartOffDeletesEntry(t *testing.T) {
 }
 
 // The server is unreachable: rm's drop does not fail, the entry is recorded
-// as pending outside the sandbox dir, and zero ls lists it.
+// as pending outside the sandbox dir, and zero ps lists it.
 func TestDropIdentityServerDownKeepsPending(t *testing.T) {
 	fakeSpire(t, true)
 	identityOff(t)
@@ -130,7 +130,7 @@ func TestPendingRetriedAndCleared(t *testing.T) {
 	}
 }
 
-// With the identity part on and the server down, zero ls still lists the
+// With the identity part on and the server down, zero ps still lists the
 // pending entry, and the caller of identityOrphans gets no error for it.
 func TestOrphansWithPendingWhenServerDown(t *testing.T) {
 	fakeSpire(t, true)
@@ -173,7 +173,7 @@ func TestConcurrentAddPendingKeepsAll(t *testing.T) {
 }
 
 // A sandbox whose delete fails goes to pending with the sandbox ID in the
-// SPIFFE path, the same path zero ls and the SPIRE listing use.
+// SPIFFE path, the same path zero ps and the SPIRE listing use.
 func TestPendingUsesSandboxID(t *testing.T) {
 	fakeSpire(t, true)
 	identityOff(t)

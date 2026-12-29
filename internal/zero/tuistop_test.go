@@ -123,7 +123,7 @@ func TestRenamedQuestion(t *testing.T) {
 		t.Fatalf("frame:\n%s", out)
 	}
 	n, cmd := m.renamedKey("n")
-	if cmd != nil || n.mode == homeRenamed || !strings.Contains(n.msg, "zero workspace rm apps") {
+	if cmd != nil || n.mode == homeRenamed || !strings.Contains(n.msg, "zero -w apps workspace rm") {
 		t.Fatalf("n: %v %q", n.mode, n.msg)
 	}
 	y, cmd := m.renamedKey("y")

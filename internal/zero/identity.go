@@ -136,14 +136,11 @@ func (s *Sandbox) syncIdentity() error {
 	if err != nil {
 		return err
 	}
-	// zero-cp finds the sandbox of an identity by this file.
-	if err := s.write("identity.id", id, 0o600); err != nil {
-		return err
-	}
 	have := s.read("identity.entry")
 	for _, e := range entries {
 		if e.ID == have && e.SpiffeID.Path == "/openshell/sandbox/"+id {
-			return nil
+			// zero-cp finds the sandbox of an identity by identity.id.
+			return s.write("identity.id", id, 0o600)
 		}
 	}
 	if err := s.dropIdentity(); err != nil {
@@ -173,7 +170,12 @@ func (s *Sandbox) syncIdentity() error {
 	if err := json.Unmarshal([]byte(out), &r); err != nil || len(r.Results) == 0 || r.Results[0].Entry.ID == "" {
 		return fmt.Errorf("identity: register %s: no entry id in: %s", s.Name, strings.TrimSpace(out))
 	}
-	return s.write("identity.entry", r.Results[0].Entry.ID, 0o600)
+	if err := s.write("identity.entry", r.Results[0].Entry.ID, 0o600); err != nil {
+		return err
+	}
+	// Written last: dropIdentity above removes identity.id, and the file must
+	// exist after the first up too, not only after the next one.
+	return s.write("identity.id", id, 0o600)
 }
 
 // dropIdentity removes the entry of the sandbox. After it the supervisor
@@ -184,7 +186,7 @@ func (s *Sandbox) syncIdentity() error {
 // server cannot be reached or the delete fails, rm and down do not refuse:
 // a warning goes to the log and the entry ID goes to the pending record
 // (identityPending), which lives outside the sandbox state dir so it survives
-// rm. Every later drop retries the pending entries; zero ls lists them.
+// rm. Every later drop retries the pending entries; zero ps lists them.
 func (s *Sandbox) dropIdentity() error {
 	have := s.read("identity.entry")
 	id := s.read("identity.id")

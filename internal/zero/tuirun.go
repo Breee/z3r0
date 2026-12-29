@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
-	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -38,20 +37,29 @@ type (
 	}
 )
 
-// runZero runs zero with args without a terminal and returns its output.
-// Tests replace it.
-var runZero = func(exe string, env []string, args ...string) (string, error) {
-	c := exec.Command(exe, args...)
-	if env != nil {
-		c.Env = append(os.Environ(), env...)
-	}
-	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	out, err := c.CombinedOutput()
-	return string(out), err
-}
-
 // readUnpushed is what zero rm prints before it asks. Tests replace it.
 var readUnpushed = UnpushedOf
+
+// workFn runs one workspace action in-process: the screen runs no zero child.
+// what names it for the tests: "new NAME", "add NAME", "drop NAME", "vscode
+// NAME"; args are the paths of new (create), add and drop. Tests replace it.
+var workFn = func(what string, args []string, w io.Writer) error {
+	verb, name, _ := strings.Cut(what, " ")
+	switch verb {
+	case "vscode":
+		s, err := Open(name, false)
+		if err != nil {
+			return err
+		}
+		return s.Code(w)
+	case "new":
+		return Workspace(w, name, append([]string{"create"}, args...))
+	}
+	return Workspace(w, name, append([]string{verb}, args...))
+}
+
+// doctorFn is zero doctor, in-process. Tests replace it.
+var doctorFn = Doctor
 
 // lastLine is the last line of s with text in it.
 func lastLine(s string) string {
@@ -64,9 +72,10 @@ func lastLine(s string) string {
 	return last
 }
 
-// bg runs zero in the background for the workspace name, one at a time per
-// workspace; note is shown while it runs, what with its last line after.
-func (m home) bg(name, note, what string, env []string, args ...string) (home, tea.Cmd) {
+// bg runs work in the background for the workspace name, one at a time per
+// workspace; note is shown while it runs, what with its last line after. The
+// work is in-process (ADR 0096): the screen runs no zero child.
+func (m home) bg(name, note, what string, work func(io.Writer) error) (home, tea.Cmd) {
 	if b := m.busy[name]; b != "" {
 		m.msg = name + ": wait, " + b
 		return m, nil
@@ -77,10 +86,11 @@ func (m home) bg(name, note, what string, env []string, args ...string) (home, t
 	}
 	m.busy[name] = note
 	m.msg = note
-	exe, pick := m.exe, m.pick == name
+	pick := m.pick == name
 	return m, func() tea.Msg {
-		out, err := runZero(exe, env, args...)
-		return bgDone{name: name, what: what, out: out, err: err, pick: pick}
+		var buf bytes.Buffer
+		err := work(&buf)
+		return bgDone{name: name, what: what, out: buf.String(), err: err, pick: pick}
 	}
 }
 
@@ -152,19 +162,29 @@ func (m home) busyNote() string {
 	return strings.Join(ns, " · ")
 }
 
-// agentCmd is the agent of a workspace: the one child that gets the terminal.
-// The screen waits for it and comes back as it was.
-func agentCmd(exe, name string, env []string) *exec.Cmd {
-	c := exec.Command(exe, "-w", name, "opencode")
+// agentCmd is the agent of a workspace: the one child that gets the terminal,
+// the ssh attach of `zero opencode` (attachArgv). The screen waits for it and
+// comes back as it was. A sandbox that is not up fails the attach, and the
+// error comes back as agentDone.
+func agentCmd(name string, env []string) (*exec.Cmd, error) {
+	s, err := Open(name, false)
+	if err != nil {
+		return nil, err
+	}
+	argv := attachArgv(s)
+	c := exec.Command(argv[0], argv[1:]...)
 	if env != nil {
 		c.Env = append(os.Environ(), env...)
 	}
-	return c
+	return c, nil
 }
 
 func (m home) runAgent(name string, env []string) (home, tea.Cmd) {
 	var buf bytes.Buffer
-	c := agentCmd(m.exe, name, env)
+	c, err := agentCmd(name, env)
+	if err != nil {
+		return m, func() tea.Msg { return agentDone{name: name, err: err} }
+	}
 	c.Stderr = io.MultiWriter(os.Stderr, &buf)
 	return m, tea.ExecProcess(c, func(err error) tea.Msg {
 		return agentDone{name: name, last: lastLine(buf.String()), err: err}
@@ -281,7 +301,10 @@ func (m home) dirKey(k string) (tea.Model, tea.Cmd) {
 		m.mode, m.dv, m.msg = m.base(), nil, "remove directory: cancelled"
 	case is(k, dk.Choose):
 		m.mode, m.dv = m.base(), nil
-		return m.bg(v.name, "removing a directory from "+v.name+" ...", "remove from "+v.name, nil, cmdWorkspaceDrop(v.name, v.dirs[v.cur])...)
+		dir := v.dirs[v.cur]
+		return m.bg(v.name, "removing a directory from "+v.name+" ...", "remove from "+v.name, func(w io.Writer) error {
+			return workFn("drop "+v.name, []string{dir}, w)
+		})
 	}
 	return m, nil
 }
@@ -325,10 +348,11 @@ func (m home) runDoctor() (home, tea.Cmd) {
 	m.docRunning = true
 	m.doc = newPane()
 	m = m.layout()
-	gen, exe := m.docGen, m.exe
+	gen := m.docGen
 	return m, func() tea.Msg {
-		out, err := runZero(exe, nil, "doctor")
-		return doctorDone{gen, out, err}
+		var buf bytes.Buffer
+		err := doctorFn(&buf)
+		return doctorDone{gen, buf.String(), err}
 	}
 }
 

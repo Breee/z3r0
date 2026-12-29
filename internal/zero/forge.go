@@ -29,7 +29,7 @@ func legacyLabel(sandbox string) string {
 }
 
 // labelSuffix is the part @<hostname>/<machine id> of every token name this
-// machine mints. It is for people to read: zero shows such tokens in zero ls
+// machine mints. It is for people to read: zero shows such tokens in zero ps
 // but never acts on a name by its suffix (ADR 0076).
 func labelSuffix() (string, error) {
 	id, err := core.MachineID()
@@ -110,7 +110,7 @@ func (s *Sandbox) dirForge() (core.ForgeHost, map[string]string, error) {
 			continue
 		}
 		if forge != nil && f.Host() != forge.Host() {
-			return nil, nil, fmt.Errorf("directories are on %s and %s; a workspace has one forge host: move one directory to its own workspace (zero workspace drop PATH, zero workspace new NAME PATH)", forge.Host(), f.Host())
+			return nil, nil, fmt.Errorf("directories are on %s and %s; a workspace has one forge host: move one directory to its own workspace (zero -w NAME workspace drop PATH, zero -w NAME workspace create PATH)", forge.Host(), f.Host())
 		}
 		forge, paths[top] = f, path
 	}
@@ -605,7 +605,7 @@ func (s *Sandbox) renewForge(caps []string, force bool) error {
 // revokeOrphans revokes tokens zero recorded on this machine whose sandbox
 // is gone, e.g. deleted outside zero. A token is zero's only by its exact
 // recorded name and id (ADR 0076): one that merely looks like zero's is left
-// to expire; zero ls shows it.
+// to expire; zero ps shows it.
 func revokeOrphans(f core.ForgeHost) error {
 	toks, err := f.Tokens()
 	if err != nil {

@@ -260,7 +260,7 @@ func partFix(p partState) string {
 	}
 	switch p.Name {
 	case "GitLab":
-		return "glab auth login --hostname HOST --use-keyring"
+		return "zero auth login --hostname HOST"
 	case "Model sign-in":
 		return "opencode auth login"
 	case "Helper":
@@ -484,7 +484,7 @@ const tutorialPlainText = `zero: guided start (six steps)
 2. Checks
    zero doctor checks the sandbox service per container tool, zero's helper,
    the AI model service, GitLab sign-in and model sign-in.
-   Fixes: sudo zero install; zero up; glab auth login --hostname HOST --use-keyring;
+   Fixes: sudo zero install; zero up; zero auth login --hostname HOST;
    opencode auth login. A red line does not stop you; it says what will not work.
 3. First workspace
    Run zero up in a Git repository. Without a GitLab origin the agent can work

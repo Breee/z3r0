@@ -9,7 +9,7 @@ Status: draft (#185). PoC 31. ADR 0058. Runtime per workspace: #180. Styled outp
 | `zero` | On a terminal: the workspace screen (section 3). Not a terminal: help, exit 2. |
 | `zero opencode`, `zero vscode`, `zero claude`, `zero copilot` | Sandbox up, agent open. The everyday command. |
 | `zero up` | Prepares the sandbox, opens nothing. For scripts and warm-up. |
-| `zero ls`, `zero down`, `zero rm`, `zero doctor`, ... | Unchanged. |
+| `zero ps`, `zero down`, `zero rm`, `zero doctor`, ... | Unchanged. |
 | `zero config set WORKSPACE KEY VALUE...` | Changes a workspace's policy in the team config and opens a merge request (ADR 0089). |
 
 Rules:
@@ -21,7 +21,7 @@ Rules:
 
 `up`, `opencode`, `vscode`, `copilot`, `claude` and `run` take one of `--podman`, `--docker-rootless` or `--docker` for the runtime of a new workspace, which is kept until `zero rm` (#180); for `run` the flag is read only before the first word of the prompt. `web` takes no runtime flag (use `opencode --web`). `--sandbox-backend` takes one of `podman`, `docker-rootless`, `docker` or `vm`; `--vm` is removed. Two backend flags, or a backend flag with `Z3R0_DRIVER=vm`, are errors with exit 2. `zero install` takes the same flags to choose which runtimes to set up; on a terminal the first `sudo zero install` shows a screen with the runtimes found: space ticks, enter sets them up, esc cancels; the same screen then shows each step of the setup with a tick, and ends with what to type next; without a terminal it keeps the recorded set, else sets up every safe runtime found.
 
-On a terminal the help, `zero ls` and the workspace picker are coloured: headings and the current workspace bold, command names cyan, the status green (running), yellow (paused) or faint. The web UI colours the status the same way. Piped, with `NO_COLOR` set or with `TERM=dumb` the same text comes without colour; words, columns and exit codes are the same in both forms.
+On a terminal the help, `zero ps` and the workspace picker are coloured: headings and the current workspace bold, command names cyan, the status green (running), yellow (paused) or faint. The web UI colours the status the same way. Piped, with `NO_COLOR` set or with `TERM=dumb` the same text comes without colour; words, columns and exit codes are the same in both forms.
 
 ### 1.1 Team config changes
 
@@ -139,4 +139,4 @@ Steps 4 to 6 were built as in the table: the guide explains and hands over inste
 
 **Words.** zero's screens, messages and help say: container tool (not runtime), sandbox service (not gateway), GitLab sign-in (not forge login), access (not token), rules (not policy), AI model service (not model proxy). Config keys, flags and file names keep their names.
 
-**Without the screen.** Every step has a command: `zero doctor`, `zero workspace new`, `zero up --approve`, `zero opencode`. Their output is plain lines.
+**Without the screen.** Every step has a command: `zero doctor`, `zero -w NAME workspace create`, `zero up --approve`, `zero opencode`. Their output is plain lines.

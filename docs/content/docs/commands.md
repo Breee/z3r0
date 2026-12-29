@@ -19,23 +19,28 @@ Without `-w`:
 - without a terminal (scripts, agents) zero uses the current workspace if there is one, as before; otherwise it stops and names `-w NAME`.
 - outside any workspace directory zero stops and names `-w NAME`.
 
-`zero workspace list` shows the workspaces and their directories.
+`zero workspace ls` shows the workspaces and their directories. Every workspace command takes its workspace from `-w`; no command takes a workspace name as a plain argument (ADR 0097).
 
 ## Examples
 
-Captured with `zero` built from this branch (`make build`), a fresh HOME and runtime dir, and a git repo at `~/src/app`:
+Captured with `zero` built from this branch (`make build`), a fresh HOME and runtime dir, and a git repo:
 
 ```
-$ zero workspace new demo ~/src/app
-$ zero workspace list
-demo                 /home/you/src/app
-$ zero status
-zero: name the workspace: zero -w NAME status
+$ zero -w demo workspace create ~/src/app
+$ zero workspace ls
+demo                 /tmp/ex/home/src/app
+$ zero -w demo workspace inspect
+zero: zero-cp is not running (no answer on /tmp/ex/run/zero/zero-cp.sock); start it: systemctl --user start zero-cp.service
+$ zero workspace inspect
+zero workspace inspect: name the workspace: zero -w NAME workspace inspect
 $ zero ui
 zero: unknown command "ui"; try: zero help
+$ zero completion zsh | head -2
+#compdef zero
+compdef _zero zero
 ```
 
-`zero status` outside a workspace directory stops with exit 1 and names the flag. `zero -w NAME status` talks to zero-cp over its socket; zero-cp starts with `zero up`. Without it the command fails with `zero-cp is not running` and exit 1.
+`zero workspace inspect` outside a workspace directory stops with exit 1 and names the flag. `zero -w NAME workspace inspect` talks to zero-cp over its socket; zero-cp starts with `zero up`. Without it the command fails with `zero-cp is not running` and exit 1.
 
 Every command that acts on a workspace prints it as its first line, for example `workspace: app (flag)`.
 
@@ -48,8 +53,8 @@ Every command that acts on a workspace prints it as its first line, for example 
 | `zero up --max-input MiB` | size limit for input directories (default 100) |
 | `zero up --podman \| --docker-rootless \| --docker` | container tool for a new sandbox |
 | `zero up --sandbox-backend podman \| docker-rootless \| docker \| vm` | backend for a new workspace; `vm` is a MicroVM. Same as `sandbox_backend:` in the workspace |
-| `zero status` | sandbox, access, rules and port forward |
-| `zero down` | stop the sandbox and revoke its access; files stay. Alias: `pause` |
+| `zero workspace inspect` | sandbox, access, rules and port forward of the workspace (`-w NAME`); `-o json\|yaml` for scripts |
+| `zero down` | stop the sandbox and revoke its access; files stay; `zero up` continues |
 | `zero rm [-y]` | delete the sandbox; lists unpushed work first, then asks y or n (default n); `-y` does not ask |
 | `zero logs [-f]` | the agent's log; `-f` follows it |
 
@@ -57,10 +62,9 @@ Every command that acts on a workspace prints it as its first line, for example 
 
 | Command | What it does |
 |---|---|
-| `zero opencode` | `up`, then opencode in this terminal. `--web` opens the browser; `--tui` is the default. Alias: `attach`. Runtime flags below |
+| `zero opencode` | `up`, then opencode in this terminal. `--web` opens it in the browser (a one-time link); `--tui` is the default. Runtime flags below |
 | `zero run PROMPT` | `up`, then one prompt, without the UI |
-| `zero web` | same as `zero opencode --web` |
-| `zero vscode` | `up`, then VS Code with Remote-SSH into the sandbox. Alias: `code`. Runtime flags below |
+| `zero vscode` | `up`, then VS Code with Remote-SSH into the sandbox. Runtime flags below |
 | `zero copilot [ARG...]` | `up`, then the Copilot CLI in the first repository |
 | `zero claude [ARG...]` | `up`, then Claude Code in the first repository. Needs a workspace with the AI model service |
 
@@ -82,24 +86,28 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 
 | Command | What it does |
 |---|---|
-| `zero ls` | all workspaces with status, access and rules |
-| `zero workspace` | workspaces with their directories |
-| `zero workspace new NAME [PATH...]` | new workspace with these directories |
-| `zero workspace rename OLD NEW` | rename; the sandbox and access stay. Also answers a rename made by hand in the config |
-| `zero workspace add [PATH...]` | add directories |
-| `zero workspace drop [PATH...]` | take directories out of the workspace |
-| `zero workspace rm [-y] NAME` | delete the workspace and its sandbox; asks y or n (default n); `-y` does not ask |
+| `zero ps` | all workspaces with status, access and rules; leftovers. `-o json\|yaml` for scripts |
+| `zero workspace ls` | the workspaces and their directories. `-o json\|yaml` for scripts |
+| `zero workspace create [PATH...]` | `-w NAME`: new workspace with these directories (default: here) |
+| `zero workspace inspect` | `-w NAME`: sandbox, access, rules and port forward. `-o json\|yaml` for scripts |
+| `zero workspace add [PATH...]` | `-w NAME`: add directories |
+| `zero workspace drop [PATH...]` | `-w NAME`: take directories out of the workspace |
+| `zero -w OLD workspace rename NEW` | rename; the sandbox and access stay. Also answers a rename made by hand in the config |
+| `zero workspace rm [-y]` | `-w NAME`: delete the workspace and its sandbox; asks y or n (default n); `-y` does not ask |
 
 ## Host
 
 | Command | What it does |
 |---|---|
-| `sudo zero install` | set up this computer: service user, sandbox services, zero helper. Options: `--podman`, `--docker-rootless`, `--docker` (container tool of new sandboxes), `--vm`, `--user NAME`, `--plain`, `--identity`, `--no-identity` |
-| `sudo zero uninstall` | remove what `sudo zero install` set up: sandbox services and their service user, identity services, zero's OpenShell registrations, the uniget tools `scripts/setup.sh` installed, `/usr/local/bin/zero{,-cp}`, `/etc/zero`, zero's setup files. Lists every sandbox on every gateway (with its workspace) and deletes them after one `yes`; unpushed work in them is lost. Your workspaces stay. Prints each removal; safe to run twice |
-| `zero uninstall --purge` | also delete your workspaces (sandboxes and GitLab access, via `zero workspace rm`), `~/.config/zero`, `~/.local/state/zero` and the input copies. Asks once. Runs without sudo for your own data; with sudo it also does the host part |
+| `sudo zero install` | set up this computer: service user, sandbox services, zero helper, shell completion (bash, zsh, fish). Options: `--podman`, `--docker-rootless`, `--docker` (container tool of new sandboxes), `--vm`, `--user NAME`, `--plain`, `--identity`, `--no-identity` |
+| `sudo zero uninstall` | remove what `sudo zero install` set up: sandbox services and their service user, identity services, zero's OpenShell registrations, the uniget tools `scripts/setup.sh` installed, `/usr/local/bin/zero{,-cp}`, `/etc/zero`, zero's setup files, the shell completion scripts. Lists every sandbox on every gateway (with its workspace) and deletes them after one `yes`; unpushed work in them is lost. Your workspaces stay. Prints each removal; safe to run twice |
+| `zero uninstall --purge` | also delete your workspaces (sandboxes and GitLab access, via `zero -w NAME workspace rm`), `~/.config/zero`, `~/.local/state/zero` and the input copies. Asks once. Runs without sudo for your own data; with sudo it also does the host part |
+| `zero auth login [gitlab] [--hostname HOST]` | sign in to GitLab through glab; the token goes to the OS keyring. Host defaults to gitlab.com |
+| `zero auth status [gitlab] [--hostname HOST]` | signed in? Prints the reason when not. Exit 1 when not signed in. `-o json\\|yaml` for scripts |
+| `zero auth logout [gitlab] [--hostname HOST]` | remove the stored GitLab sign-in |
 | `zero doctor` | checks the sandbox services, host setup, identity, GitLab sign-in and model sign-in. Each failure names the fix |
 | `zero tutorial` | guided first start in the screen |
-| `zero completion bash` | bash completion; load it with `source <(zero completion bash)` |
+| `zero completion bash\|zsh\|fish` | the completion script for one shell, to print or source. `sudo zero install` installs all three; `sudo zero uninstall` removes them. They complete commands, flags, `-w` workspace names and arguments |
 | `zero version` | build commit and date |
 | `zero help [COMMAND]` | usage and options |
 

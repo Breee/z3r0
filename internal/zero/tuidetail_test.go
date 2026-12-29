@@ -3,6 +3,7 @@ package zero
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -260,7 +261,7 @@ func TestDetailKeys(t *testing.T) {
 		t.Error("a line of a closed view landed")
 	}
 	// actions: the same on the list and in the detail view; none leaves
-	ran := fakeZero(t)
+	ran := fakeWork(t)
 	for _, from := range []home{m, d} {
 		// v and p are no longer bound: they do nothing
 		for _, k := range []string{"v", "p"} {
@@ -279,21 +280,22 @@ func TestDetailKeys(t *testing.T) {
 	}
 }
 
-// fakeZero records the zero children the screen runs, instead of running them.
-func fakeZero(t *testing.T) *[][]string {
+// fakeWork replaces the in-process work of the screen (workspace create, add,
+// drop, VS Code). It records each call by its name and answers a line.
+func fakeWork(t *testing.T) *[]string {
 	t.Helper()
 	var mu sync.Mutex
-	ran := &[][]string{}
-	old, oldU := runZero, readUnpushed
-	runZero = func(_ string, env []string, args ...string) (string, error) {
+	ran := &[]string{}
+	old, oldU := workFn, readUnpushed
+	workFn = func(what string, args []string, w io.Writer) error {
 		mu.Lock()
 		defer mu.Unlock()
-		*ran = append(*ran, args)
-		fakeEnv = env
-		return "a line\nthe last line\n", nil
+		*ran = append(*ran, what)
+		io.WriteString(w, "a line\nthe last line\n")
+		return nil
 	}
 	readUnpushed = func(string) (string, error) { return "repo: zero/f1 (2 commits)", nil }
-	t.Cleanup(func() { runZero, readUnpushed = old, oldU })
+	t.Cleanup(func() { workFn, readUnpushed = old, oldU })
 	return ran
 }
 
@@ -318,9 +320,6 @@ func fakeAPI(t *testing.T) *[]apiCallRec {
 	t.Cleanup(func() { actionFn = old })
 	return calls
 }
-
-// fakeEnv is the extra environment of the last child fakeZero saw.
-var fakeEnv []string
 
 func isQuit(msg tea.Msg) bool {
 	_, ok := msg.(tea.QuitMsg)

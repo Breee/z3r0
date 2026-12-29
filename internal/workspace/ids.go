@@ -139,7 +139,7 @@ func IDs() (map[string]string, error) {
 type Renamed struct{ New, Gone []string }
 
 func (r *Renamed) Error() string {
-	return fmt.Sprintf("workspace %s is new in %s while %s left it with its sandbox state; zero does not guess: if it was renamed, zero workspace rename OLD %s; else remove the old one first: zero workspace rm OLD", quoteJoin(r.New), Path(), quoteJoin(r.Gone), quoteJoin(r.New))
+	return fmt.Sprintf("workspace %s is new in %s while %s left it with its sandbox state; zero does not guess: if it was renamed, zero -w OLD workspace rename NEW %s; else remove the old one first: zero -w OLD workspace rm", quoteJoin(r.New), Path(), quoteJoin(r.Gone), quoteJoin(r.New))
 }
 
 func quoteJoin(s []string) string {
@@ -243,7 +243,7 @@ func Rename(old, new string) error {
 	return withIDs(func(f *idFile) (bool, error) {
 		id, ok := f.Workspaces[old]
 		if !ok {
-			return false, fmt.Errorf("workspace %q has no ID; zero ls lists the workspaces", old)
+			return false, fmt.Errorf("workspace %q has no ID; zero workspace ls lists the workspaces", old)
 		}
 		if _, taken := f.Workspaces[new]; taken {
 			return false, fmt.Errorf("workspace %q exists", new)

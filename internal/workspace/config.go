@@ -645,3 +645,20 @@ func writeAtomic(path string, b []byte) error {
 	}
 	return os.Rename(tmp, path)
 }
+
+// IsLocalFile reports whether workspace name is defined in the machine-local
+// file (LocalPath) and not in the team config.
+func IsLocalFile(name string) bool {
+	b, err := os.ReadFile(LocalPath())
+	if err != nil {
+		return false
+	}
+	var doc struct {
+		Workspaces map[string]any `yaml:"workspaces"`
+	}
+	if yaml.Unmarshal(b, &doc) != nil {
+		return false
+	}
+	_, ok := doc.Workspaces[name]
+	return ok
+}

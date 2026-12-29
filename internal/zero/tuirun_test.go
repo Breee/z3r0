@@ -3,6 +3,7 @@ package zero
 import (
 	"errors"
 	"github.com/Breee/z3r0/internal/workspace"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -106,9 +107,8 @@ func TestRemoveDialog(t *testing.T) {
 
 func TestDirectories(t *testing.T) {
 	m, _ := detailHome(t)
-	ran := fakeZero(t)
+	ran := fakeWork(t)
 	d, _ := keys(m, "enter")
-	dirs := m.ws["developer"].Directories
 	if x, c := keys(d, "2", "a"); x.mode != homeDetail || c != nil {
 		t.Error("a works off the overview tab")
 	}
@@ -126,7 +126,7 @@ func TestDirectories(t *testing.T) {
 	if cmd == nil || x.mode != homeDetail || isQuit(cmd()) {
 		t.Fatal("enter did not add")
 	}
-	if got := (*ran)[0]; !slices.Equal(got[:4], []string{"-w", "developer", "workspace", "add"}) || len(got) != 5 {
+	if got := (*ran)[0]; got != "add developer" {
 		t.Errorf("add ran %v", got)
 	}
 
@@ -151,20 +151,21 @@ func TestDirectories(t *testing.T) {
 	if y.mode != homeDetail || cmd == nil || isQuit(cmd()) {
 		t.Fatal("Remove did not run")
 	}
-	if !slices.Equal((*ran)[0], []string{"-w", "developer", "workspace", "drop", dirs[1]}) {
+	if (*ran)[0] != "drop developer" {
 		t.Errorf("remove ran %v", *ran)
 	}
 }
 
 func TestDoctorView(t *testing.T) {
 	m, _ := detailHome(t)
-	var ran [][]string
-	old := runZero
-	runZero = func(_ string, _ []string, args ...string) (string, error) {
-		ran = append(ran, args)
-		return "zero dev\nok    openshell cli\nFAIL  gateway openshell: does not answer\nwarn  docker: old\nna    vm\nskip  credential store: run `sudo zero doctor`\n1 check(s) failed\n", errors.New("exit status 1")
+	var ran int
+	old := doctorFn
+	doctorFn = func(w io.Writer) error {
+		ran++
+		io.WriteString(w, "zero dev\nok    openshell cli\nFAIL  gateway openshell: does not answer\nwarn  docker: old\nna    vm\nskip  credential store: run `sudo zero doctor`\n1 check(s) failed\n")
+		return errors.New("1 check(s) failed")
 	}
-	t.Cleanup(func() { runZero = old })
+	t.Cleanup(func() { doctorFn = old })
 	for _, how := range [][]string{{"c"}, {":", "d", "o", "c", "t", "o", "r", "enter"}} {
 		d, cmd := keys(m, how...)
 		if d.mode != homeDoctor || cmd == nil {
@@ -174,8 +175,8 @@ func TestDoctorView(t *testing.T) {
 		n, _ := d.Update(cmd())
 		d = n.(home)
 		sizes(t, "doctor", d, "FAIL: 1 check(s) failed", "ok    openshell cli", "FAIL  gateway openshell", "ctrl+r again")
-		if !slices.Equal(ran[len(ran)-1], []string{"doctor"}) {
-			t.Errorf("doctor ran %v", ran)
+		if ran == 0 {
+			t.Error("doctor did not run")
 		}
 		if r, c := keys(d, "down", "up"); r.mode != homeDoctor || c != nil {
 			t.Error("scroll left the view")
@@ -197,10 +198,6 @@ func TestDoctorView(t *testing.T) {
 
 func TestAgentKeepsView(t *testing.T) {
 	m, _ := detailHome(t)
-	c := agentCmd("/bin/zero", "developer", []string{"X=1"})
-	if !slices.Equal(c.Args, []string{"/bin/zero", "-w", "developer", "opencode"}) || !slices.Contains(c.Env, "X=1") {
-		t.Errorf("agent: %v", c.Args)
-	}
 	d, _ := keys(m, "enter", "2")
 	for _, from := range []home{m, d} {
 		// o opens the picker; choosing the agent keeps the view
@@ -230,7 +227,7 @@ func TestFirstRunVSCodeEnv(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	ran := fakeZero(t)
+	ran := fakeWork(t)
 	x, _ := keys(m, "k", "k", "o", "down", "enter")
 	if x.mode != homeFirst {
 		t.Fatalf("o then VS Code: mode %v", x.mode)
@@ -243,8 +240,8 @@ func TestFirstRunVSCodeEnv(t *testing.T) {
 	if cmd == nil || y.mode != homeList || isQuit(cmd()) {
 		t.Fatalf("yes: mode %v err %q", y.mode, y.fr.err)
 	}
-	if !slices.Equal((*ran)[0], []string{"-w", "apps", "vscode"}) || len(fakeEnv) != 0 {
-		t.Errorf("vscode ran %v env %v", *ran, fakeEnv)
+	if len(*ran) != 1 || (*ran)[0] != "vscode apps" {
+		t.Errorf("vscode ran %v", *ran)
 	}
 }
 
@@ -265,5 +262,37 @@ func TestHelpListsNewKeys(t *testing.T) {
 	}
 	if h := hintTexts(newDetailKeys(tabActivity).ShortHelp()); slices.Contains(h, [2]string{"a", "add directories"}) {
 		t.Error("directory hints off the overview tab")
+	}
+}
+
+// o on a sandbox that is not running starts it through the API first, as
+// zero opencode does (apiUpFirst): no attach before the start succeeds, and
+// the agent opens after it.
+func TestAgentStartsStoppedSandbox(t *testing.T) {
+	m := home{exe: "/bin/true", w: 80, h: 24, mode: homeOpen,
+		rows: []wsRow{{Name: "dev", Status: "stopped"}},
+		op:   &openView{name: "dev"}}
+	x, cmd := keys(m, "enter")
+	if x.mode != homeStart || x.st == nil || x.agentNext != "dev" || cmd == nil {
+		t.Fatalf("o on a stopped sandbox did not start it: mode %v next %q", x.mode, x.agentNext)
+	}
+	// the start finishes well: the agent opens for the same workspace
+	n, next := x.Update(startExit{gen: x.startGen})
+	y := n.(home)
+	if y.agentNext != "" || y.mode == homeStart {
+		t.Fatalf("a finished start kept the view or the agent: mode %v next %q", y.mode, y.agentNext)
+	}
+	if next == nil {
+		t.Fatal("no command after the start: the agent did not open")
+	}
+}
+
+// A failed start does not open the agent.
+func TestAgentStartFailureNoAttach(t *testing.T) {
+	m := home{exe: "/bin/true", w: 80, h: 24, mode: homeStart, st: newStartView("dev"),
+		startGen: 1, agentNext: "dev"}
+	n, _ := m.Update(startExit{gen: 1, err: errors.New("no")})
+	if y := n.(home); y.agentNext != "" || y.mode != homeStart {
+		t.Errorf("a failed start opened the agent: mode %v next %q", y.mode, y.agentNext)
 	}
 }
