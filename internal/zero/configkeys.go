@@ -31,21 +31,19 @@ type setting struct {
 	// path is the key's path below the workspace entry (workspace keys) or
 	// below the top level (global keys).
 	path []string
-	// text says what the key holds, for help and errors.
-	text string
 }
 
 var settings = []setting{
-	{name: "capabilities", level: levelWorkspace, list: true, path: []string{"policy", "capabilities"}, text: "what the agent may do"},
-	{name: "network.allow", level: levelWorkspace, list: true, path: []string{"policy", "network", "allow"}, text: "extra hosts the sandbox may reach"},
-	{name: "tools", level: levelWorkspace, list: true, path: []string{"policy", "tools"}, text: "forge tools: default or tool names"},
-	{name: "instructions", level: levelWorkspace, list: true, path: []string{"instructions"}, text: "instruction files copied into the sandbox"},
-	{name: "skills", level: levelWorkspace, list: true, path: []string{"skills"}, text: "skill directories copied into the sandbox"},
-	{name: "model", level: levelWorkspace, path: []string{"model"}, text: "default model of the workspace"},
-	{name: "sandbox_backend", level: levelWorkspace, path: []string{"sandbox_backend"}, text: "sandbox backend, chosen at the first up"},
-	{name: "image", level: levelWorkspace, path: []string{"image"}, text: "sandbox base image"},
-	{name: "providers", level: levelGlobal, list: true, path: []string{"providers"}, text: "model providers behind the model proxy"},
-	{name: "parts.models", level: levelGlobal, path: []string{"parts", "models"}, text: "the AI model service: llm, or unset"},
+	{name: "capabilities", level: levelWorkspace, list: true, path: []string{"policy", "capabilities"}},
+	{name: "network.allow", level: levelWorkspace, list: true, path: []string{"policy", "network", "allow"}},
+	{name: "tools", level: levelWorkspace, list: true, path: []string{"policy", "tools"}},
+	{name: "instructions", level: levelWorkspace, list: true, path: []string{"instructions"}},
+	{name: "skills", level: levelWorkspace, list: true, path: []string{"skills"}},
+	{name: "model", level: levelWorkspace, path: []string{"model"}},
+	{name: "sandbox_backend", level: levelWorkspace, path: []string{"sandbox_backend"}},
+	{name: "image", level: levelWorkspace, path: []string{"image"}},
+	{name: "providers", level: levelGlobal, list: true, path: []string{"providers"}},
+	{name: "parts.models", level: levelGlobal, path: []string{"parts", "models"}},
 }
 
 // providerKeyPrefix names the global keys provider_keys.<provider>: the command
@@ -61,7 +59,10 @@ func find(name string) (setting, bool) {
 		}
 	}
 	if p, ok := strings.CutPrefix(name, providerKeyPrefix); ok && p != "" {
-		return setting{name: name, level: levelGlobal, path: []string{"provider_keys", p}, text: "command that prints the key of " + p}, true
+		if _, known := core.KeyProviders[p]; !known {
+			return setting{}, false
+		}
+		return setting{name: name, level: levelGlobal, path: []string{"provider_keys", p}}, true
 	}
 	return setting{}, false
 }
@@ -104,7 +105,7 @@ func keyNames() string {
 	for _, k := range settings {
 		names = append(names, k.name)
 	}
-	names = append(names, providerKeyPrefix+"<provider>")
+	names = append(names, providerKeyPrefix+"<"+strings.Join(providerNames(), "|")+">")
 	return strings.Join(names, ", ")
 }
 
@@ -196,6 +197,16 @@ func capNames() []string {
 	names := make([]string, 0, len(policy.CapText))
 	for n := range policy.CapText {
 		names = append(names, n)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// providerNames are the providers that take a key (core.KeyProviders), sorted.
+func providerNames() []string {
+	names := make([]string, 0, len(core.KeyProviders))
+	for p := range core.KeyProviders {
+		names = append(names, p)
 	}
 	slices.Sort(names)
 	return names

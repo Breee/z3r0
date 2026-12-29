@@ -152,13 +152,15 @@ func (c *Config) loadLocal() error {
 		return err
 	}
 	var doc struct {
-		Workspaces map[string]*Workspace `yaml:"workspaces"`
+		Workspaces   map[string]*Workspace `yaml:"workspaces"`
+		ProviderKeys map[string]string     `yaml:"provider_keys"`
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
 	if err := dec.Decode(&doc); err != nil && err.Error() != "EOF" {
 		return fmt.Errorf("%s: %w", LocalPath(), err)
 	}
+	c.ProviderKeys = doc.ProviderKeys
 	for name, w := range doc.Workspaces {
 		if err := ValidName(name); err != nil {
 			return fmt.Errorf("%s: %w", LocalPath(), err)
@@ -208,15 +210,16 @@ func (c *Config) saveLocal() error {
 		}
 	}
 	p := LocalPath()
-	if len(out) == 0 {
+	if len(out) == 0 && len(c.ProviderKeys) == 0 {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 		return nil
 	}
 	b, err := yaml.Marshal(struct {
-		Workspaces map[string]*Workspace `yaml:"workspaces"`
-	}{out})
+		Workspaces   map[string]*Workspace `yaml:"workspaces,omitempty"`
+		ProviderKeys map[string]string     `yaml:"provider_keys,omitempty"`
+	}{out, c.ProviderKeys})
 	if err != nil {
 		return err
 	}
@@ -247,6 +250,9 @@ func Load() (*Config, error) {
 	}
 	if c.Workspaces == nil {
 		c.Workspaces = map[string]*Workspace{}
+	}
+	if len(c.ProviderKeys) > 0 {
+		return nil, fmt.Errorf("%s: provider_keys runs a command on this machine, so it is kept in %s, never in the team config (#404)", Path(), LocalPath())
 	}
 	if err := c.loadDropins(); err != nil {
 		return nil, err
@@ -404,14 +410,14 @@ func (c *Config) encode() ([]byte, error) {
 	}
 	root := doc.Content[0]
 
-	fresh := &Config{Parts: c.Parts, Providers: c.Providers, ProviderKeys: c.ProviderKeys, Endpoints: c.Endpoints}
+	fresh := &Config{Parts: c.Parts, Providers: c.Providers, Endpoints: c.Endpoints}
 	ws := map[string]*Workspace{}
 	for name, w := range c.Workspaces {
 		if _, file := dropinOf(name); !file && !c.local[name] {
 			ws[name] = w
 		}
 	}
-	owned := map[string]any{"parts": fresh.Parts, "providers": fresh.Providers, "provider_keys": fresh.ProviderKeys, "endpoints": fresh.Endpoints}
+	owned := map[string]any{"parts": fresh.Parts, "providers": fresh.Providers, "endpoints": fresh.Endpoints}
 	for key, v := range owned {
 		var val yaml.Node
 		if err := val.Encode(v); err != nil {
@@ -626,7 +632,18 @@ func (c *Config) SetBuildApproved(name, sum string) error {
 
 // writeAtomic replaces path with b: a temp file of its own in the same
 // directory (concurrent writers must not share one temp name), then a rename.
+// WriteAtomic replaces path with b: a temp file in the same directory, then
+// a rename, so a reader sees the old file or the new one. The mode of an
+// existing file is kept; a new file is 0600.
+func WriteAtomic(path string, b []byte) error {
+	return writeAtomic(path, b)
+}
+
 func writeAtomic(path string, b []byte) error {
+	mode := os.FileMode(0o600)
+	if st, err := os.Stat(path); err == nil {
+		mode = st.Mode().Perm()
+	}
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return err
@@ -637,10 +654,14 @@ func writeAtomic(path string, b []byte) error {
 		f.Close()
 		return err
 	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
+	if err := os.Chmod(tmp, mode); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)

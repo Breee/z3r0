@@ -66,6 +66,9 @@ func settingAt(k setting, ws string) (*yaml.Node, error) {
 
 // configGet prints one key's value: one line per list item, or the value.
 func configGet(out io.Writer, ws string, k setting) error {
+	if isProviderKey(k.name) {
+		return fmt.Errorf("%s holds a command that runs on this machine; zero does not print it. Set it with zero config set --global %s COMMAND", k.name, k.name)
+	}
 	n, err := settingAt(k, ws)
 	if err != nil {
 		return err
@@ -96,7 +99,7 @@ func configList(out io.Writer, ws string, global bool, args []string) error {
 	}
 	m := map[string]any{}
 	for _, k := range settings {
-		if (k.level == levelGlobal) != global {
+		if (k.level == levelGlobal) != global || isProviderKey(k.name) {
 			continue
 		}
 		if !global && ws == "" {
@@ -134,16 +137,22 @@ func configList(out io.Writer, ws string, global bool, args []string) error {
 	return nil
 }
 
-// providerKeysInto adds each provider_keys.<provider> the file holds to m.
+// providerKeysInto lists which providers have a key command, never the command:
+// the value is "set" (ADR 0056).
 func providerKeysInto(m map[string]any) error {
-	n, err := teamconfig.Value(workspace.Path(), []string{"provider_keys"})
+	n, err := teamconfig.Value(workspace.LocalPath(), []string{"provider_keys"})
 	if err != nil || n == nil || n.Kind != yaml.MappingNode {
 		return err
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
-		m[providerKeyPrefix+n.Content[i].Value] = n.Content[i+1].Value
+		m[providerKeyPrefix+n.Content[i].Value] = "set"
 	}
 	return nil
+}
+
+// isProviderKey is a global key provider_keys.<provider>.
+func isProviderKey(name string) bool {
+	return strings.HasPrefix(name, providerKeyPrefix)
 }
 
 // listValues is a value as words for the plain list.
@@ -179,6 +188,14 @@ func configSet(out io.Writer, ws string, global bool, verb, name string, values 
 	if err := checkValue(k, values); err != nil {
 		return err
 	}
+	if isProviderKey(k.name) {
+		if verb != "set" {
+			return fmt.Errorf("%s is a single value: use zero config set %s COMMAND", k.name, k.name)
+		}
+		if len(values) != 1 || strings.TrimSpace(values[0]) == "" {
+			return fmt.Errorf("%s needs one COMMAND that prints the key, for example: zero config set --global %s \"pass show NAME\"", k.name, k.name)
+		}
+	}
 	edit := func(file string, at []string) error {
 		if !k.list {
 			return teamconfig.Set(file, keyPath(k, at), scalar(values[0]))
@@ -213,20 +230,25 @@ func configUnset(out io.Writer, ws string, global bool, name string) error {
 	if err != nil {
 		return err
 	}
+	if k.name == "provider_keys" {
+		return fmt.Errorf("provider_keys: unset one provider, for example zero config unset --global provider_keys.openai")
+	}
 	edit := func(file string, at []string) error {
 		return teamconfig.Unset(file, keyPath(k, at))
 	}
 	return change(out, ws, k, global, fmt.Sprintf("zero: unset %s of %s", k.name, target(ws, global)), edit)
 }
 
-// configEdit opens the file of the scope in $EDITOR. The edited file is kept
-// only when it loads: for a machine-local workspace it is written at once, for
-// a team change it goes to the team config as a merge request. The editor runs
-// on a copy, so a refused edit leaves the real file as it was.
+// configEdit opens the file of the scope in $EDITOR. The editor works on a
+// temp copy; the copy replaces the real file only when it loads (#404). A
+// machine-local or personal file is written at once; a team file goes to the
+// team config as a merge request.
 func configEdit(out io.Writer, ws string, global bool) error {
-	file := workspace.Path()
 	k := setting{name: "edit", level: levelGlobal}
-	if !global {
+	file := workspace.Path()
+	if global {
+		file = workspace.LocalPath()
+	} else {
 		if ws == "" {
 			return fmt.Errorf("name the workspace: zero -w NAME config edit, or zero config edit --global")
 		}
@@ -254,7 +276,7 @@ func configEdit(out io.Writer, ws string, global bool) error {
 		return err
 	}
 	tmp.Close()
-	cmd := exec.Command("sh", "-c", editor+" \"$1\"", "zero-edit", tmp.Name())
+	cmd := exec.Command("sh", "-c", editor+` "$1"`, "zero-edit", tmp.Name())
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("editor: %w", err)
@@ -267,38 +289,100 @@ func configEdit(out io.Writer, ws string, global bool) error {
 		fmt.Fprintln(out, "no change")
 		return nil
 	}
+	// the copy must load before the real file is touched
+	if err := checkCopy(file, after); err != nil {
+		return err
+	}
 	edit := func(f string, _ []string) error {
-		return os.WriteFile(f, after, 0o600)
+		return workspace.WriteAtomic(f, after)
 	}
 	return change(out, ws, k, global, fmt.Sprintf("zero: edit config of %s", target(ws, global)), edit)
 }
 
-// change applies one edit: edit(file, at) changes the key's file. A global key
-// or a team workspace goes to the team config as a merge request; a
-// machine-local workspace is written at once, and rolled back when the config
-// no longer loads.
+// checkCopy is the edit's validation: the content is written over the real
+// file, the config is loaded, and the old bytes are put back when it does not
+// load. The real file holds the new content only while it is checked.
+func checkCopy(file string, content []byte) error {
+	before, err := os.ReadFile(file)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := workspace.WriteAtomic(file, content); err != nil {
+		return err
+	}
+	if _, err := loadConfig(); err != nil {
+		if rerr := restore(file, before); rerr != nil {
+			return fmt.Errorf("%w\nzero: config is NOT restored and may be invalid: %v; fix %s by hand", err, rerr, file)
+		}
+		return fmt.Errorf("%w\nzero: config not changed", err)
+	}
+	return restore(file, before)
+}
+
+// change applies one edit: edit(file, at) changes the key's file. A global
+// key is personal (local.yaml) for provider_keys and team config otherwise; a
+// machine-local workspace is written at once; a team change goes to the team
+// config as a merge request (ADR 0089). Every write is validated first and
+// rolled back when the config no longer loads.
 func change(out io.Writer, ws string, k setting, global bool, title string, edit func(file string, at []string) error) error {
+	if k.name == "provider_keys" || strings.HasPrefix(k.name, providerKeyPrefix) {
+		return personalChange(out, k, title, edit)
+	}
 	file, at, local := keyFile(k, ws)
 	if local && !global {
-		before, err := os.ReadFile(file)
-		if err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		if err := edit(file, at); err != nil {
-			return err
-		}
-		if _, err := loadConfig(); err != nil {
-			if before == nil {
-				os.Remove(file)
-			} else {
-				os.WriteFile(file, before, 0o600)
-			}
-			return fmt.Errorf("%w\nzero: config not changed", err)
-		}
-		fmt.Fprintf(out, "changed %s (machine-local, %s); takes effect at the next zero up\n", target(ws, global), file)
-		return nil
+		return localChange(out, ws, k, file, at, edit)
 	}
 	return teamChange(out, title, k, ws, global, edit)
+}
+
+// localChange writes a machine-local change at once and rolls back when the
+// config does not load. A rollback that fails is reported as such.
+func localChange(out io.Writer, ws string, k setting, file string, at []string, edit func(file string, at []string) error) error {
+	before, err := os.ReadFile(file)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := edit(file, at); err != nil {
+		return err
+	}
+	if _, err := loadConfig(); err != nil {
+		if rerr := restore(file, before); rerr != nil {
+			return fmt.Errorf("%w\nzero: config is NOT restored and may be invalid: %v; fix %s by hand", err, rerr, file)
+		}
+		return fmt.Errorf("%w\nzero: config not changed", err)
+	}
+	fmt.Fprintf(out, "changed %s (machine-local, %s); takes effect at the next zero up\n", target(ws, false), file)
+	return nil
+}
+
+// personalChange writes provider_keys to local.yaml, never to the team repo,
+// so no team change can add a command that runs on this machine (#404).
+func personalChange(out io.Writer, k setting, title string, edit func(file string, at []string) error) error {
+	file := workspace.LocalPath()
+	before, err := os.ReadFile(file)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := edit(file, nil); err != nil {
+		return err
+	}
+	if _, err := loadConfig(); err != nil {
+		if rerr := restore(file, before); rerr != nil {
+			return fmt.Errorf("%w\nzero: config is NOT restored and may be invalid: %v; fix %s by hand", err, rerr, file)
+		}
+		return fmt.Errorf("%w\nzero: config not changed", err)
+	}
+	fmt.Fprintf(out, "changed %s (personal, %s; never in the team config)\n", k.name, file)
+	return nil
+}
+
+// restore puts back the bytes a file had before a refused change; a file that
+// did not exist is removed. It returns the error instead of hiding it.
+func restore(file string, before []byte) error {
+	if before == nil {
+		return os.Remove(file)
+	}
+	return workspace.WriteAtomic(file, before)
 }
 
 // teamChange sends a change of the team config as a merge request (ADR 0089).
