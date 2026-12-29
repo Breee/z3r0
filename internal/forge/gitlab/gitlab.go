@@ -283,24 +283,25 @@ func (Forge) Permissions(caps, tools []string) ([]string, error) {
 	return perms, nil
 }
 
-func (g Forge) Mint(label string, paths []string, perms []string) (string, string, error) {
+func (g Forge) Mint(label string, paths []string, perms []string) (core.MintedToken, error) {
 	if _, err := g.signedIn(); err != nil {
-		return "", "", fmt.Errorf("mint token: %w", err)
+		return core.MintedToken{}, fmt.Errorf("mint token: %w", err)
 	}
+	expires := time.Now().UTC().AddDate(0, 0, 2)
 	var ids []int64
 	for _, path := range paths {
 		id, err := g.projectID(path)
 		if err != nil {
-			return "", "", err
+			return core.MintedToken{}, err
 		}
 		ids = append(ids, id)
 	}
 	if len(ids) == 0 {
-		return "", "", fmt.Errorf("mint token: no project")
+		return core.MintedToken{}, fmt.Errorf("mint token: no project")
 	}
 	body, _ := json.Marshal(map[string]any{
 		"name":       label,
-		"expires_at": time.Now().UTC().AddDate(0, 0, 2).Format("2006-01-02"),
+		"expires_at": expires.Format("2006-01-02"),
 		"granular_scopes": []map[string]any{{
 			"access":      "selected_memberships",
 			"permissions": perms,
@@ -320,16 +321,16 @@ func (g Forge) Mint(label string, paths []string, perms []string) (string, strin
 		if ee, ok := err.(*exec.ExitError); ok {
 			stderr = ee.Stderr
 		}
-		return "", "", fmt.Errorf("mint token (permissions %v): %v: %s", perms, err, strings.TrimSpace(string(stderr)))
+		return core.MintedToken{}, fmt.Errorf("mint token (permissions %v): %v: %s", perms, err, strings.TrimSpace(string(stderr)))
 	}
 	var r struct {
 		ID    int64
 		Token string
 	}
 	if err := json.Unmarshal(b, &r); err != nil || r.Token == "" {
-		return "", "", fmt.Errorf("mint token: bad response")
+		return core.MintedToken{}, fmt.Errorf("mint token: bad response")
 	}
-	return r.Token, fmt.Sprint(r.ID), nil
+	return core.MintedToken{Secret: r.Token, ID: fmt.Sprint(r.ID), Name: label, Expires: expires}, nil
 }
 
 // Revoke revokes token id only if it is the signed-in user's own and has

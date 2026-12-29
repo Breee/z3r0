@@ -133,9 +133,11 @@ func (Forge) Permissions(caps, tools []string) ([]string, error) {
 	return perms, nil
 }
 
-func (Forge) Mint(string, []string, []string) (string, string, error) { return "", "", ErrNotBuilt }
-func (Forge) Revoke(string, string) error                             { return ErrNotBuilt }
-func (Forge) Tokens() ([]core.Token, error)                           { return nil, ErrNotBuilt }
+func (Forge) Mint(string, []string, []string) (core.MintedToken, error) {
+	return core.MintedToken{}, ErrNotBuilt
+}
+func (Forge) Revoke(string, string) error   { return ErrNotBuilt }
+func (Forge) Tokens() ([]core.Token, error) { return nil, ErrNotBuilt }
 
 // AdminRights is false: a GitHub App has no administrator reach over other
 // users' tokens.

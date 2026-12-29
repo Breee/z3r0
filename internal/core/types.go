@@ -76,6 +76,15 @@ type Token struct {
 	Expires  time.Time
 }
 
+// MintedToken is a token a forge minted for one sandbox. Secret is the value
+// the sandbox gets; ID and Name are what revoking it needs (ADR 0075).
+type MintedToken struct {
+	Secret  string
+	ID      string
+	Name    string
+	Expires time.Time
+}
+
 // Model is a model the agent may list.
 type Model struct {
 	ID, Name        string

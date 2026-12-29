@@ -304,12 +304,12 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 			return "", err
 		}
 	}
-	tok, id, name, err := s.mint(f, paths, perms)
+	tok, err := s.mint(f, paths, perms)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", f.Name(), err)
 	}
-	if err := s.recordToken(id, name); err != nil {
-		f.Revoke(id, name)
+	if err := s.recordToken(tok.ID, tok.Name); err != nil {
+		f.Revoke(tok.ID, tok.Name)
 		return "", err
 	}
 	if err := s.write("forge.path", strings.Join(paths, "\n"), 0o600); err != nil {
@@ -317,7 +317,7 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 	}
 	prov := s.forgeProvider(f)
 	if s.forgeGrant() {
-		if err := s.write(forgeSecret, tok, 0o600); err != nil {
+		if err := s.write(forgeSecret, tok.Secret, 0o600); err != nil {
 			return "", err
 		}
 		gt, err := forgeGrantType(f, paths)
@@ -335,7 +335,7 @@ func (s *Sandbox) setupForge(caps []string) (string, error) {
 		}
 		return prov, nil
 	}
-	if err := s.rt().BindCredential(prov, f.CredentialType().ID, f.TokenEnv(), tok); err != nil {
+	if err := s.rt().BindCredential(prov, f.CredentialType().ID, f.TokenEnv(), tok.Secret); err != nil {
 		return "", err
 	}
 	return prov, nil
@@ -409,12 +409,12 @@ func (s *Sandbox) revokeForge() error {
 
 // mint creates the token. The marker forge.minting stays until its id is
 // recorded, so a token of a mint that stopped half way is found by its label.
-func (s *Sandbox) mint(f core.ForgeHost, paths, perms []string) (tok, id, name string, err error) {
-	if name, err = s.beginMint(); err != nil {
-		return "", "", "", err
+func (s *Sandbox) mint(f core.ForgeHost, paths, perms []string) (core.MintedToken, error) {
+	name, err := s.beginMint()
+	if err != nil {
+		return core.MintedToken{}, err
 	}
-	tok, id, err = f.Mint(name, paths, perms)
-	return tok, id, name, err
+	return f.Mint(name, paths, perms)
 }
 
 // recordToken writes the token's id and the name it was minted with; every
@@ -506,22 +506,22 @@ func (s *Sandbox) resumeForge(caps []string) error {
 	if err != nil {
 		return err
 	}
-	tok, id, name, err := s.mint(f, paths, perms)
+	tok, err := s.mint(f, paths, perms)
 	if err != nil {
 		return fmt.Errorf("%s: %w", f.Name(), err)
 	}
 	if s.forgeGrant() || s.read("forge.grant") != "" {
-		if err := s.write(forgeSecret, tok, 0o600); err != nil {
-			f.Revoke(id, name)
+		if err := s.write(forgeSecret, tok.Secret, 0o600); err != nil {
+			f.Revoke(tok.ID, tok.Name)
 			return err
 		}
-		return s.recordToken(id, name)
+		return s.recordToken(tok.ID, tok.Name)
 	}
-	if err := s.rt().RotateCredential(s.forgeProvider(f), f.TokenEnv(), tok); err != nil {
-		f.Revoke(id, name)
+	if err := s.rt().RotateCredential(s.forgeProvider(f), f.TokenEnv(), tok.Secret); err != nil {
+		f.Revoke(tok.ID, tok.Name)
 		return err
 	}
-	return s.recordToken(id, name)
+	return s.recordToken(tok.ID, tok.Name)
 }
 
 // renewForge re-mints the token of a running sandbox when it expires within
@@ -548,16 +548,16 @@ func (s *Sandbox) renewForge(caps []string, force bool) error {
 	if err != nil {
 		return err
 	}
-	tok, nid, name, err := s.mint(f, paths, perms)
+	tok, err := s.mint(f, paths, perms)
 	if err != nil {
 		return fmt.Errorf("%s: %w", f.Name(), err)
 	}
 	if s.forgeGrant() {
-		if err := s.write(forgeSecret, tok, 0o600); err != nil {
-			f.Revoke(nid, name)
+		if err := s.write(forgeSecret, tok.Secret, 0o600); err != nil {
+			f.Revoke(tok.ID, tok.Name)
 			return err
 		}
-		if err := s.recordToken(nid, name); err != nil {
+		if err := s.recordToken(tok.ID, tok.Name); err != nil {
 			return err
 		}
 		if id == "" {
@@ -571,14 +571,14 @@ func (s *Sandbox) renewForge(caps []string, force bool) error {
 	probe := "printf %s \"$" + f.TokenEnv() + "\""
 	before, err := s.ssh(probe)
 	if err != nil {
-		f.Revoke(nid, name)
+		f.Revoke(tok.ID, tok.Name)
 		return err
 	}
-	if err := s.rt().RotateCredential(s.forgeProvider(f), f.TokenEnv(), tok); err != nil {
-		f.Revoke(nid, name)
+	if err := s.rt().RotateCredential(s.forgeProvider(f), f.TokenEnv(), tok.Secret); err != nil {
+		f.Revoke(tok.ID, tok.Name)
 		return err
 	}
-	if err := s.recordToken(nid, name); err != nil {
+	if err := s.recordToken(tok.ID, tok.Name); err != nil {
 		return err
 	}
 	for i := 0; ; i++ {
