@@ -147,7 +147,9 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, s Server, body
 		http.Error(w, "upstream response too large", http.StatusBadGateway)
 		return
 	}
-	if msg.Method == "tools/list" && resp.StatusCode == http.StatusOK {
+	// Any tools/list body is filtered whatever the status: a non-200 answer
+	// with a list must not show ungranted tool names (fail closed).
+	if msg.Method == "tools/list" && len(out) > 0 {
 		out = filterTools(out, s.Tools)
 	}
 	if ct := resp.Header.Get("Content-Type"); ct != "" {

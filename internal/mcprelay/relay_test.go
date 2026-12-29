@@ -110,3 +110,47 @@ func TestServersNeedsTokenEnv(t *testing.T) {
 		t.Errorf("servers = %v, %v", out, err)
 	}
 }
+
+// A non-200 tools/list with a list must still be filtered.
+func TestRelayFiltersToolsListOnAnyStatus(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"get_project"},{"name":"delete_project"}]}}`)
+	}))
+	defer up.Close()
+	h := New([]Server{{Name: "gitlab", URL: up.URL, Tools: []string{"get_project"}, Token: "T"}})
+	rec := call(t, h, "/mcp/gitlab", `{"jsonrpc":"2.0","id":4,"method":"tools/list"}`, "")
+	if strings.Contains(rec.Body.String(), "delete_project") {
+		t.Errorf("ungranted tool leaked on status %d: %s", rec.Code, rec.Body)
+	}
+}
+
+// An unreadable tools/list body becomes an empty list, never the raw body.
+func TestRelayGarbageToolsListIsEmpty(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"result":"not a list, delete_project"}`)
+	}))
+	defer up.Close()
+	h := New([]Server{{Name: "gitlab", URL: up.URL, Tools: []string{"get_project"}, Token: "T"}})
+	rec := call(t, h, "/mcp/gitlab", `{"jsonrpc":"2.0","id":5,"method":"tools/list"}`, "")
+	if strings.Contains(rec.Body.String(), "delete_project") || !strings.Contains(rec.Body.String(), `"tools":[]`) {
+		t.Errorf("garbage list not emptied: %s", rec.Body)
+	}
+}
+
+// The host token never comes back to the sandbox, even in an upstream error.
+func TestRelayTokenNotEchoedInErrors(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, `{"error":"bad token"}`)
+	}))
+	defer up.Close()
+	h := New([]Server{{Name: "gitlab", URL: up.URL, Tools: []string{"get_project"}, Token: "HOST-SECRET"}})
+	rec := call(t, h, "/mcp/gitlab", `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"get_project"}}`, "")
+	if strings.Contains(rec.Body.String(), "HOST-SECRET") {
+		t.Errorf("token echoed: %s", rec.Body)
+	}
+}
