@@ -1,6 +1,6 @@
 # Spec: workspaces and contexts
 
-Status: draft (#71). Built: config, context resolution, `zero workspace`, `-w` (ADR 0083, replaces `-c`/`ZERO_CONTEXT`), migration (#75); multi-directory sandbox with repo directories, workspace policy block (ADR 0082, replaces the union of repo policies), one token for all projects (#76). input directories (#77, ADR 0039); `zero ls`, unpushed check and typed name on `rm` (#79); bash completion (#80); `tools` per workspace (#132).
+Status: draft (#71). Built: config, context resolution, `zero workspace`, `-w` (ADR 0083, replaces `-c`/`ZERO_CONTEXT`), migration (#75); multi-directory sandbox with repo directories, workspace policy block (ADR 0082, replaces the union of repo policies), one token for all projects (#76). input directories (#77, ADR 0039); `zero ps`, unpushed check and typed name on `rm` (#79); bash completion (#80); `tools` per workspace (#132).
 
 ## 1. Concepts
 
@@ -32,7 +32,7 @@ workspaces:
 
 Runtime state stays per workspace: `~/.local/state/zero/<ID>/` (port, forge token id, policy sha, lock, `runtime`, `gateway`). Sandbox name `<ID>`. The ID is `z-` and 12 hex digits, made once and recorded in the name-to-ID mapping `~/.local/state/zero/workspaces.yaml` before anything else; a workspace made before IDs keeps `zero-<name>` (ADR 0077). The user's output shows the workspace name, not the ID.
 
-`runtime` (ADR 0061) is written when the sandbox is created. A flag at the first `zero up`, then `sandbox_backend:` in the config (ADR 0061, amended), then podman when installed, else the first installed runtime decides it. An existing sandbox keeps its runtime until `zero rm`. Each runtime has its own gateway, named in the `gateway` state file; state without `runtime` or `gateway` files uses the configured gateway, or `openshell` when none is configured. With no `/var/lib/zero/runtimes` file nothing is set up and `zero up` asks for `sudo zero install`. `zero ls` shows the tool in the `TOOL` column.
+`runtime` (ADR 0061) is written when the sandbox is created. A flag at the first `zero up`, then `sandbox_backend:` in the config (ADR 0061, amended), then podman when installed, else the first installed runtime decides it. An existing sandbox keeps its runtime until `zero rm`. Each runtime has its own gateway, named in the `gateway` state file; state without `runtime` or `gateway` files uses the configured gateway, or `openshell` when none is configured. With no `/var/lib/zero/runtimes` file nothing is set up and `zero up` asks for `sudo zero install`. `zero ps` shows the tool in the `TOOL` column.
 
 `tools` (optional, built in #132, ADR 0043) lists the GitLab MCP tools of a workspace:
 
@@ -45,7 +45,7 @@ Runtime state stays per workspace: `~/.local/state/zero/<ID>/` (port, forge toke
     tools: [get_project, list_branches]   # own list; names can stand next to default
 ```
 
-Without `tools` nothing changes for the workspace. A name without an entry in zero's tool table (`gitlab.Tools` in `internal/forge/gitlab/gitlab.go`) fails when the config is read. The token gets the permissions of the policy capabilities plus those of the listed tools; a changed list re-mints the token at the next `zero up`. `zero status` shows the list the token was minted for. A wrong name stops every zero command until the file is fixed, like a wrong workspace name. Changing the order of the list also re-mints. The setting is edited in the file, there is no command for it. Limit: the sandbox cannot reach the MCP endpoint (ADR 0046), so until the MCP gateway is built into zero the list decides the token's permissions only.
+Without `tools` nothing changes for the workspace. A name without an entry in zero's tool table (`gitlab.Tools` in `internal/forge/gitlab/gitlab.go`) fails when the config is read. The token gets the permissions of the policy capabilities plus those of the listed tools; a changed list re-mints the token at the next `zero up`. `zero -w NAME workspace inspect` shows the list the token was minted for. A wrong name stops every zero command until the file is fixed, like a wrong workspace name. Changing the order of the list also re-mints. The setting is edited in the file, there is no command for it. Limit: the sandbox cannot reach the MCP endpoint (ADR 0046), so until the MCP gateway is built into zero the list decides the token's permissions only.
 
 `instructions` and `skills` (optional, built in #161, ADR 0049) list files and directories with a `SKILL.md`:
 
@@ -98,7 +98,7 @@ zero ps                          all workspaces + live status + orphans
 leftover: access 29481100 zero-old@io/0123456789abcdef/5e1f… (recorded nowhere on this machine; zero does not touch it, it expires on 2026-12-18)
 ```
 
-Built in #79, columns and leftover lines changed in #145. TOOL is the container tool the sandbox uses, empty for a MicroVM sandbox and for a workspace with no sandbox yet and no `sandbox_backend:` in its config (#180). STATUS is `running`, `paused`, `none` or `unknown` (a state dir exists but its sandbox service cannot list sandboxes). ACCESS is the GitLab sign-in and the time left (`none`: no access; `no answer`: GitLab did not answer). RULES is `ok`, or `changed` when the rules in the directories differ from the ones the sandbox runs with (the next `zero up` applies them), `-` when no rules are recorded. One `leftover:` line per thing without a workspace, with the command that removes it (`zero workspace rm NAME` accepts the old mapped name or the `z-*`/`zero-*` ID): an access with this machine's name that zero recorded nowhere here (left to expire, ADR 0076), `stopped mint` (the next `zero up` revokes it), or `no workspace` when its sandbox is still there, a `z-*` or `zero-*` sandbox, a state directory or an input copy. `zero ls` only lists; `zero-cp` revokes access it recorded whose sandbox is gone. With a glab login that has administrator rights, `zero ls` also prints a `warning:` line recommending Admin Mode (ADR 0076). A multi-line legend goes to stderr, one line per column.
+Built in #79, columns and leftover lines changed in #145. TOOL is the container tool the sandbox uses, empty for a MicroVM sandbox and for a workspace with no sandbox yet and no `sandbox_backend:` in its config (#180). STATUS is `running`, `paused`, `none` or `unknown` (a state dir exists but its sandbox service cannot list sandboxes). ACCESS is the GitLab sign-in and the time left (`none`: no access; `no answer`: GitLab did not answer). RULES is `ok`, or `changed` when the rules in the directories differ from the ones the sandbox runs with (the next `zero up` applies them), `-` when no rules are recorded. One `leftover:` line per thing without a workspace, with the command that removes it (`zero workspace rm NAME` accepts the old mapped name or the `z-*`/`zero-*` ID): an access with this machine's name that zero recorded nowhere here (left to expire, ADR 0076), `stopped mint` (the next `zero up` revokes it), or `no workspace` when its sandbox is still there, a `z-*` or `zero-*` sandbox, a state directory or an input copy. `zero ps` only lists; `zero-cp` revokes access it recorded whose sandbox is gone. With a glab login that has administrator rights, `zero ps` also prints a `warning:` line recommending Admin Mode (ADR 0076). A multi-line legend goes to stderr, one line per column.
 
 ## 5. Examples
 
@@ -125,7 +125,7 @@ $ zero -w team workspace inspect
 gitlab access: group/api, group/web; rules: git.read, git.commit, git.push, ...
 ```
 
-Sandbox layout: `/tmp/zero/api`, `/tmp/zero/web`. One GitLab access with `project_ids: [api, web]`. The policy is the workspace's `policy:` block in zero's config (ADR 0082). A repo directory's `.zero/policy.yaml` is not read; `zero up` refuses to start while one is present. `zero ls` shows the policy's hash.
+Sandbox layout: `/tmp/zero/api`, `/tmp/zero/web`. One GitLab access with `project_ids: [api, web]`. The policy is the workspace's `policy:` block in zero's config (ADR 0082). A repo directory's `.zero/policy.yaml` is not read; `zero up` refuses to start while one is present. `zero ps` shows the policy's hash.
 
 ### 5.3 Add an input directory
 
@@ -250,7 +250,7 @@ Decisions:
 ## 7. Policy and credentials
 
 - Workspace policy = the workspace's `policy:` block (ADR 0082). There is no union of repo directories' policies; a repo's `.zero/policy.yaml` is refused.
-- Token permissions are per workspace, not per project (GitLab granular token: one permission set, many project_ids) → the one workspace policy applies to all repos. Recorded in `zero ls` / `status`.
+- Token permissions are per workspace, not per project (GitLab granular token: one permission set, many project_ids) → the one workspace policy applies to all repos. Recorded in `zero ps` and `zero -w NAME workspace inspect`.
 - Widening vs last approved (stored `state/<name>/policy.approved`) → prompt. Narrowing → no prompt.
 - One token per forge per workspace. Name `<ID>@<hostname>/<machine id>/<nonce>` (ADR 0076, 0077).
 

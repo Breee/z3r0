@@ -186,7 +186,7 @@ func (s *Sandbox) syncIdentity() error {
 // server cannot be reached or the delete fails, rm and down do not refuse:
 // a warning goes to the log and the entry ID goes to the pending record
 // (identityPending), which lives outside the sandbox state dir so it survives
-// rm. Every later drop retries the pending entries; zero ls lists them.
+// rm. Every later drop retries the pending entries; zero ps lists them.
 func (s *Sandbox) dropIdentity() error {
 	have := s.read("identity.entry")
 	id := s.read("identity.id")

@@ -20,7 +20,7 @@ RUN opencode --version && glab --version && rg --version && copilot --version &&
     && test -x /usr/local/libexec/claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe
 # C09: `sandbox exec` login shell resets PATH; re-add go. GOPATH under writable HOME (/sandbox).
 RUN printf 'export PATH=/usr/local/go/bin:$PATH\nexport GOPATH=$HOME/go\n' > /etc/profile.d/z3r0-go.sh
-# VS Code server for `zero code` (#107), where Remote-SSH looks for it in the
+# VS Code server for VS Code (#107), where Remote-SSH looks for it in the
 # sandbox HOME (/go, uid 1000). Must equal the local VS Code commit
 # (`code --version`, second line); otherwise VS Code downloads its own as before.
 # Bump: curl https://update.code.visualstudio.com/api/versions/commit:<commit>/{server-linux-x64,cli-alpine-x64}/stable

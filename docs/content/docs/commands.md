@@ -92,7 +92,7 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | `zero workspace inspect` | `-w NAME`: sandbox, access, rules and port forward. `-o json\|yaml` for scripts |
 | `zero workspace add [PATH...]` | `-w NAME`: add directories |
 | `zero workspace drop [PATH...]` | `-w NAME`: take directories out of the workspace |
-| `zero workspace rename NEW` | `-w OLD`: rename; the sandbox and access stay. Also answers a rename made by hand in the config |
+| `zero -w OLD workspace rename NEW` | rename; the sandbox and access stay. Also answers a rename made by hand in the config |
 | `zero workspace rm [-y]` | `-w NAME`: delete the workspace and its sandbox; asks y or n (default n); `-y` does not ask |
 
 ## Host

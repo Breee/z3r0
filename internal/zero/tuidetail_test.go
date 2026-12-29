@@ -280,7 +280,7 @@ func TestDetailKeys(t *testing.T) {
 	}
 }
 
-// fakeWork replaces the in-process work of the screen (workspace new, add,
+// fakeWork replaces the in-process work of the screen (workspace create, add,
 // drop, VS Code). It records each call by its name and answers a line.
 func fakeWork(t *testing.T) *[]string {
 	t.Helper()
