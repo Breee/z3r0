@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PoC 56 (ADR 0098 PoC B): GitLab MCP with a read-only fine-grained PAT.
 # Creates its own throwaway non-admin user (unique name) on the local kind GitLab, and deletes
-# it, its tokens and its project at exit (tries, on success or failure; the user deletion may not finish on some GitLab versions). Never touches other users.
+# it, its tokens and its project at exit (tries, on success or failure; on the test GitLab the user deletion did not finish, see README caveat). Never touches other users.
 # Admin uses impersonation only to mint the PAT; the PAT itself is used for every check.
 # The token is written to a 0600 temp file and never printed.
 set -u
@@ -24,7 +24,7 @@ cleanup() {
         api "$GL/api/v4/users/$UID_POC/personal_access_tokens" 2>/dev/null | python3 -c '
 import sys,json
 for t in json.load(sys.stdin):
-    if t.get("name")=="poc56-mcp-ro": print(t["id"])' 2>/dev/null | while read -r TID; do
+    if t.get("name")=="mcp-readonly-test": print(t["id"])' 2>/dev/null | while read -r TID; do
             api -X DELETE "$GL/api/v4/users/$UID_POC/personal_access_tokens/$TID" -o /dev/null
         done
     fi
@@ -46,7 +46,7 @@ unset UPW
 api -X POST "$GL/api/v4/users/$UID_POC/impersonation_tokens" -d '{"name":"poc56-mint","scopes":["api"],"expires_at":"2026-12-30"}' > "$W/imp.json"
 IMP=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$W/imp.json")
 IT=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["token"])' "$W/imp.json")
-Q='mutation { personalAccessTokenCreate(input:{name:"poc56-mcp-ro",expiresAt:"2026-12-30",granularScopes:[{access:USER,permissions:["execute_mcp_tool"],resourceIds:[]},{access:ALL_MEMBERSHIPS,permissions:["read_code","read_merge_request","read_project"],resourceIds:[]}]}) { token errors } }'
+Q='mutation { personalAccessTokenCreate(input:{name:"mcp-readonly-test",expiresAt:"2026-12-30",granularScopes:[{access:USER,permissions:["execute_mcp_tool"],resourceIds:[]},{access:ALL_MEMBERSHIPS,permissions:["read_code","read_merge_request","read_project"],resourceIds:[]}]}) { token errors } }'
 curl -sk -H "Authorization: Bearer $IT" -H 'content-type: application/json' -d "$(python3 -c 'import json,sys;print(json.dumps({"query":sys.argv[1]}))' "$Q")" "$GL/api/graphql" > "$W/mint.json"
 python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));p=(d.get("data") or {}).get("personalAccessTokenCreate") or {};open(sys.argv[2],"w").write(p.get("token") or "")' "$W/mint.json" "$W/pat"
 chmod 600 "$W/pat"; unset IT
