@@ -103,6 +103,7 @@ type home struct {
 	startFlag      string     // the kind flag for the next start
 	startKind      []string   // the kind flags of an approved start again
 	startApprove   bool       // the next start gets --approve
+	agentNext      string     // the workspace whose agent opens when its start succeeds
 	parts          []partState
 	signIns        []partState // the slow checks, kept for one minute
 	signInAt       time.Time   // when their answer was received
@@ -316,6 +317,15 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.sp != nil {
 			m.sp.finished = true // never signal a reaped process group
+		}
+		if next := m.agentNext; next != "" {
+			// the agent of an o that started the sandbox: attach if it came up
+			m.agentNext = ""
+			if msg.err == nil && m.st != nil && next == m.st.name {
+				m.mode, m.st = m.base(), nil
+				agent, cmd := m.runAgent(next, nil)
+				return agent, tea.Batch(cmd, m.load())
+			}
 		}
 		if m.mode == homeStart && m.st != nil {
 			s := m.st.update(msg)
@@ -591,6 +601,13 @@ func (m home) action(k string, c *wsRow) (tea.Model, tea.Cmd) {
 // open runs the agent with the terminal, or VS Code in the background.
 func (m home) open(name, action string, env []string) (tea.Model, tea.Cmd) {
 	if action == "opencode" {
+		// as zero opencode: a sandbox that is not up is started through the
+		// API first, and the agent opens when that start succeeds
+		if r := m.rowNamed(name); r != nil && r.Status != "running" && r.Status != "none" {
+			m.agentNext = name
+			cmd := (&m).beginStart(name, nil)
+			return m, cmd
+		}
 		return m.runAgent(name, env)
 	}
 	return m.bg(name, "opening VS Code for "+name+" ...", "vscode "+name, func(w io.Writer) error {
