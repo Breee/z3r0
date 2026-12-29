@@ -20,6 +20,7 @@ import (
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/policy"
 	"github.com/Breee/z3r0/internal/sandbox/openshell"
+	"github.com/Breee/z3r0/internal/workspace"
 )
 
 //go:embed policy.yaml
@@ -47,9 +48,12 @@ type Sandbox struct {
 	// Models the agents may use through the model proxy; empty: no proxy.
 	Models []string
 	Model  string
-	// Image is the workspace's sandbox image; empty: Z3R0_IMAGE, then devImage.
-	Image     string
-	Providers []string
+	// Image is the workspace's image: key, any reference; empty: devImage.
+	Image string
+	// Build is the workspace's build: key; BuildApproved the hash the user approved.
+	Build         *workspace.Build
+	BuildApproved string
+	Providers     []string
 	// ProviderKeys: per key provider the command that prints its key.
 	ProviderKeys map[string]string
 	Repo         string       // basename of the first directory
@@ -116,23 +120,6 @@ func (s *Sandbox) resolveRuntime() error {
 	s.Runtime = rtName
 	s.setGateway(openshell.Gateways[rtName])
 	return nil
-}
-
-// image is the base image for a new sandbox. Precedence: the workspace's
-// image: key, then Z3R0_IMAGE, then the built-in dev image.
-func image(workspaceImage string) string {
-	return resolveImage(workspaceImage, os.Getenv("Z3R0_IMAGE"), devImage)
-}
-
-// resolveImage picks the first non-empty of the workspace image, the env value
-// and the default. It is pure so the precedence can be tested.
-func resolveImage(workspaceImage, env, def string) string {
-	for _, v := range []string{workspaceImage, env} {
-		if v != "" {
-			return v
-		}
-	}
-	return def
 }
 
 func (s *Sandbox) path(parts ...string) string {

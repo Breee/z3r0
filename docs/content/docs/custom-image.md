@@ -1,80 +1,78 @@
 ---
 title: Your own dev image
 weight: 27
-description: "Build the dev image on your machine and use it instead of the published ghcr.io/breee/z3r0-dev."
+description: "Use your own Containerfile, or any published image, as a workspace's sandbox image."
 ---
 
-New sandboxes start from a dev image. zero uses the published `ghcr.io/breee/z3r0-dev`, pinned by digest. To use an image you built yourself, build it into the gateway user's podman storage and set `Z3R0_IMAGE`.
+New sandboxes start from a dev image. By default zero uses the published `ghcr.io/breee/z3r0-dev`, pinned by digest. A workspace can use another image in one of two ways, set per workspace in `~/.config/zero/config.yaml` (or in its `workspaces.d/<name>.yaml`). The two keys are exclusive.
 
-## Where the image is defined
+## build: your own Containerfile
 
-The build recipe is `images/dev/Containerfile`. It is a Containerfile, so `podman` and `docker` both read it. The repo's own build script uses podman under the gateway user:
-
-```sh
-scripts/build-dev-image.sh            # tags localhost/z3r0-dev:latest
-scripts/build-dev-image.sh my/dev:1   # or pick the tag
+```yaml
+workspaces:
+  custom:
+    directories: [/home/me/src/x]
+    build: .                      # context; uses Containerfile, then Dockerfile
 ```
 
-The script runs `podman build` as the gateway user (`zero`, or your own user when that account does not exist). It needs sudo when the gateway user exists. It prints the image ID and size.
+Long form, for a Dockerfile elsewhere, build args and a target stage:
 
-To build without the script, using the same podman as the gateway:
-
-```sh
-sudo -u zero podman build -t localhost/z3r0-dev:latest - < images/dev/Containerfile
+```yaml
+    build: { context: ., dockerfile: docker/Dockerfile, args: { GO_VERSION: "1.24" }, target: dev }
 ```
 
-Docker works the same way (`docker build -t localhost/z3r0-dev:latest - < images/dev/Containerfile`), but only if the gateway runs on Docker. The sandbox runtime decides which store must hold the image.
+- Relative paths resolve against the workspace's first directory.
+- zero tags the image `localhost/zero-<workspace>`. There is no tag key.
+- Every `zero -w NAME up` that creates a sandbox runs the build. The podman layer cache keeps an unchanged build fast.
+- `FROM ghcr.io/breee/z3r0-dev-go:1` works as a base.
 
-## Point zero at it
+### Approve the build
 
-```sh
-export Z3R0_IMAGE=localhost/z3r0-dev:latest
-zero -w NAME up
+The build's `RUN` steps run on your machine, before any sandbox or policy. So the first build, and any build after the Containerfile changes, needs your approval:
+
+```console
+$ zero -w custom up
+zero: build of /home/me/src/x/Containerfile is not approved yet (sha256 1b67a0bc93f9d392934fead55d023faadab12bd2cdb9bad23e5e04a3e49150e5); review the file, then: zero -w custom up --approve
+$ zero -w custom up --approve
 ```
 
-`Z3R0_IMAGE` replaces the published image for every sandbox created in that shell. It is read when a sandbox is created, so set it before `zero up`. Sandboxes that already exist keep the image they were created with. Run `zero -w NAME down` and `zero rm NAME` first to rebuild them on the new image.
+zero stores the approved hash as `build_approved` in the workspace's config. If the file changes, the next `up` is refused until you approve again.
 
-To go back to the published image, unset the variable:
+The build gets only its context directory: no zero credentials, no SSH agent, no host secrets.
 
-```sh
-unset Z3R0_IMAGE
-```
-
-## Per workspace
-
-A workspace can name its own image with the `image:` key in `~/.config/zero/config.yaml` (or in its `workspaces.d/<name>.yaml` file):
+## image: any image reference
 
 ```yaml
 workspaces:
   api:
     directories: [/home/me/src/api]
-    image: localhost/z3r0-dev:latest
+    image: ghcr.io/breee/z3r0-dev-go:1
 ```
 
-The key is checked when zero loads the config: a value with spaces is refused, and the error names the workspace. It applies at the next sandbox creation, like `Z3R0_IMAGE`.
+- Same meaning as in Docker: `node` is `docker.io/library/node`.
+- The image is resolved to a digest at `zero up`, and zero prints it: `image ghcr.io/breee/z3r0-dev-go:1 -> sha256:...`.
+- The pull follows the podman policy. An unlisted registry is refused.
+- Use-case images are ordinary published images, listed in the docs. There is no alias layer.
 
-## Precedence
+## Neither key
 
-The first of these that is set wins:
+The workspace uses `ghcr.io/breee/z3r0-dev`, pinned by digest in the zero release.
 
-1. the workspace's `image:` key
-2. the `Z3R0_IMAGE` environment variable
-3. the built-in published dev image
+## Errors
 
-So a workspace with `image:` keeps its image even when `Z3R0_IMAGE` is set in the shell.
+- `image:` and `build:` both set: refused when the config loads:
 
-## Check
+  ```console
+  $ zero -w api up
+  zero: /home/me/.config/zero/config.yaml: workspace api: image and build are exclusive; keep one
+  ```
 
-```sh
-podman image inspect localhost/z3r0-dev:latest --format '{{.Id}}'   # as the gateway user
-zero doctor
-```
+- A Containerfile in a repo is never used without `build:`.
+- `Z3R0_IMAGE` is gone. Use `image:` per workspace.
 
-The podman policy written by `zero install` accepts `containers-storage` images, so a local tag needs no signature. Images pulled from other registries are refused unless the policy lists them.
+## Not in phase 1
 
-## Not verified
-
-This page was written without a container build on the development machine (it needs sudo). The commands above are the repo's own, but the end-to-end `zero up` with a local tag has not been run.
+Building inside the sandbox VM is not supported yet. `build:` on a MicroVM workspace is refused; use `image:` there.
 
 ## Next
 
