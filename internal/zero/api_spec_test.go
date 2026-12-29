@@ -78,6 +78,9 @@ func TestAPISpecMatchesRoutes(t *testing.T) {
 			if method == "post" && strings.HasSuffix(path, "/confirm") {
 				body = strings.NewReader(`{"answer":"no"}`)
 			}
+			if method == "post" && strings.HasSuffix(path, "/rename") {
+				body = strings.NewReader(`{"name":"x"}`)
+			}
 			w := call(t, strings.ToUpper(method), p, body, nil)
 			// the router answers an unknown path with the message "no such path";
 			// a routed path answers from its handler (an unknown ID is not that)
@@ -89,13 +92,13 @@ func TestAPISpecMatchesRoutes(t *testing.T) {
 		}
 	}
 	// the other direction: every routed path shape is in the spec
-	for _, want := range []string{"/v1/health", "/v1/overview", "/v1/workspaces", "/v1/workspaces/{id}", "/v1/workspaces/{id}/up", "/v1/workspaces/{id}/down", "/v1/workspaces/{id}/rm", "/v1/workspaces/{id}/logs", "/v1/workspaces/{id}/status", "/v1/workspaces/{id}/details", "/v1/workspaces/{id}/activity", "/v1/operations/{id}", "/v1/operations/{id}/confirm"} {
+	for _, want := range []string{"/v1/health", "/v1/overview", "/v1/workspaces", "/v1/workspaces/{id}", "/v1/workspaces/{id}/up", "/v1/workspaces/{id}/down", "/v1/workspaces/{id}/rm", "/v1/workspaces/{id}/logs", "/v1/workspaces/{id}/status", "/v1/workspaces/{id}/details", "/v1/workspaces/{id}/activity", "/v1/workspaces/{id}/rename", "/v1/operations/{id}", "/v1/operations/{id}/confirm"} {
 		if _, ok := s.Paths[want]; !ok {
 			t.Errorf("routed %s is not in the spec", want)
 		}
 	}
-	if len(s.Paths) != 13 {
-		t.Errorf("spec has %d paths; the routes are 13", len(s.Paths))
+	if len(s.Paths) != 14 {
+		t.Errorf("spec has %d paths; the routes are 14", len(s.Paths))
 	}
 	// and the router answers an unknown path with the message the spec test
 	// relies on

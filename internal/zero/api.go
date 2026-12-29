@@ -161,6 +161,7 @@ var routes = []route{
 	{"GET", func(p []string) bool { return len(p) == 1 && p[0] == "workspaces" }, serveList},
 	{"GET", func(p []string) bool { return len(p) == 2 && p[0] == "workspaces" }, serveGet},
 	{"POST", func(p []string) bool { return len(p) == 3 && p[0] == "workspaces" && opKind(p[2]) }, serveStart},
+	{"POST", func(p []string) bool { return len(p) == 3 && p[0] == "workspaces" && p[2] == "rename" }, serveRename},
 	{"GET", func(p []string) bool { return len(p) == 3 && p[0] == "workspaces" && p[2] == "logs" }, serveLogs},
 	{"GET", func(p []string) bool { return len(p) == 1 && p[0] == "overview" }, serveOverview},
 	{"GET", func(p []string) bool { return len(p) == 3 && p[0] == "workspaces" && p[2] == "status" }, serveStatus},
@@ -279,6 +280,50 @@ func serveStart(w http.ResponseWriter, r *http.Request, p []string) {
 		return runKind(s, kind, req, ask, out)
 	})
 	writeJSON(w, http.StatusAccepted, op)
+}
+
+// RenameRequest is the body of POST /v1/workspaces/{id}/rename.
+type RenameRequest struct {
+	Name string `json:"name"`
+}
+
+// serveRename renames a workspace. The ID stays, and so do its state and its
+// sandbox (ADR 0077); the name in the config and the ID map change. It takes
+// the same lock as an operation, so it never runs beside one. A workspace
+// renamed by hand in the config (the ID map still has the old name) is
+// answered here too: the path names the ID, and renameWorkspace moves the
+// mapping.
+func serveRename(w http.ResponseWriter, r *http.Request, p []string) {
+	var req RenameRequest
+	if err := decodeBody(w, r, &req); err != nil {
+		return
+	}
+	if req.Name == "" {
+		apiError(w, http.StatusBadRequest, codeBadRequest, "name is the new name of the workspace")
+		return
+	}
+	opMu.Lock()
+	defer opMu.Unlock()
+	c, err := loadConfig()
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, codeFailed, err.Error())
+		return
+	}
+	old := ""
+	for n := range c.IDs {
+		if workspace.Lookup(c.IDs, n) == p[1] {
+			old = n
+		}
+	}
+	if old == "" {
+		apiError(w, http.StatusNotFound, codeNotFound, "no workspace "+p[1]+" (zero workspace list lists them)")
+		return
+	}
+	if err := renameWorkspace(c, old, req.Name); err != nil {
+		apiError(w, http.StatusConflict, codeConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, WorkspaceInfo{ID: p[1], Name: req.Name, Owner: "local"})
 }
 
 // checkUp refuses a request the sandbox cannot use.

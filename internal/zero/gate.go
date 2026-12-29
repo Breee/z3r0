@@ -526,7 +526,8 @@ func gateNote(caps, msg string) func(*http.Response) error {
 }
 
 // gateUp reports whether the gate answers on its port.
-func gateUp() bool {
+// gateUp asks the gate on its port whether zero-cp answers. A test replaces it.
+var gateUp = func() bool {
 	c := http.Client{Timeout: time.Second}
 	resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/healthz", gatePort))
 	if err != nil {

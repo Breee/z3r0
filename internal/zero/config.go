@@ -319,23 +319,41 @@ func Workspace(out io.Writer, flag string, args []string) error {
 			fmt.Fprintf(out, "deleted workspace %s\n", args[0])
 			return c.Save()
 		}
-		s := sandboxOf(c, args[0])
-		if err := s.Rm(out, yes); err != nil {
+		// the sandbox is the server's: its removal is the rm operation of the
+		// API (ADR 0096); the config entry is removed here, after it ended
+		if !yes {
+			if err := confirmRemove(args[0]); err != nil {
+				return err
+			}
+		}
+		if _, err := Action("rm", args[0], nil, func(Operation) bool { return false }, func(line string) { fmt.Fprintln(out, line) }); err != nil {
+			return err
+		}
+		c, err := loadConfig()
+		if err != nil {
 			return err
 		}
 		if err := workspace.Leave(args[0]); err != nil {
 			return err
 		}
 		delete(c.Workspaces, args[0])
+		if err := c.Save(); err != nil {
+			return err
+		}
 		fmt.Fprintf(out, "deleted workspace %s\n", args[0])
+		return nil
 	case "rename":
 		if len(args) != 2 {
 			return fmt.Errorf("usage: zero workspace rename OLD NEW")
 		}
-		if err := renameWorkspace(c, args[0], args[1]); err != nil {
+		// a rename of a workspace the server owns goes through the API (ADR 0096).
+		// It returns here: this c is loaded before the rename, and saving it
+		// would undo the rename.
+		if err := RenameWorkspace(args[0], args[1]); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "renamed workspace %s to %s; its sandbox and access stay\n", args[0], args[1])
+		return nil
 	default:
 		return fmt.Errorf("usage: zero workspace [list | new NAME [PATH...] | add [PATH...] | drop [PATH...] | rename OLD NEW | rm [-y] NAME]")
 	}

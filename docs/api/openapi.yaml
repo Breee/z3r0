@@ -61,6 +61,21 @@ paths:
       responses:
         "202": {description: the operation, content: {application/json: {schema: {$ref: "#/components/schemas/Operation"}}}}
         "404": {$ref: "#/components/responses/Error"}
+  /v1/workspaces/{id}/rename:
+    post:
+      operationId: renameWorkspace
+      description: renames the workspace; its ID, state and sandbox stay (ADR 0077)
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RenameRequest"}
+      responses:
+        "200": {description: the renamed workspace, content: {application/json: {schema: {$ref: "#/components/schemas/Workspace"}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
   /v1/workspaces/{id}/logs:
     get:
       operationId: getLogs
@@ -233,6 +248,12 @@ components:
         approve: {type: boolean}
         maxInputMiB: {type: integer, minimum: 0}
         policy: {$ref: "#/components/schemas/Policy"}
+    RenameRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: {type: string, description: "the new name"}
     Confirm:
       type: object
       required: [answer]

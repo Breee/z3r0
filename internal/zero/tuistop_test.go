@@ -127,7 +127,7 @@ func TestRenamedQuestion(t *testing.T) {
 		t.Fatalf("n: %v %q", n.mode, n.msg)
 	}
 	y, cmd := m.renamedKey("y")
-	if cmd == nil || y.busy["my apps"] == "" || y.pick != "my apps" {
+	if cmd == nil || y.busy["apps"] == "" || y.pick != "my apps" {
 		t.Fatalf("y did not start the rename: %+v", y.busy)
 	}
 }
