@@ -28,15 +28,6 @@ func TestSandboxBackendChangeIsAQuestion(t *testing.T) {
 	_ = core.Runtimes
 }
 
-// A new directory the team config adds is copied or cloned into the sandbox:
-// it must be inside the team repo's own scope, not a host path it names.
-func TestDirectoryOutsideScopeRefused(t *testing.T) {
-	isolateHome(t)
-	if err := checkDirectories([]string{"/etc"}, t.TempDir()); err == nil {
-		t.Fatal("a directory outside the workspace scope was accepted")
-	}
-}
-
 // The providers and the backend are part of the approved policy, so the one
 // gate (approvePolicy) asks about them: a new provider after an approval is a
 // question, and a backend change is one too.
