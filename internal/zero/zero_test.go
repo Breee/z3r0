@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1661,13 +1662,12 @@ func TestProviderKeys(t *testing.T) {
 
 func TestStep(t *testing.T) {
 	var b bytes.Buffer
-	old, oldTTY := progress.out, progress.tty
-	defer func() { progress.out, progress.tty = old, oldTTY }()
 	sec := regexp.MustCompile(`\d+\.\ds`)
 
-	progress.out, progress.tty = &b, false
-	step("one")(nil)
-	end := step("bad")
+	plain := &progressSink{out: &b}
+	s := &Sandbox{prog: plain}
+	s.step("one")(nil)
+	end := s.step("bad")
 	end(fmt.Errorf("x"))
 	end(nil) // a second call prints nothing
 	want := "one ...\none: done (T)\nbad ...\nbad: failed (T)\n"
@@ -1676,16 +1676,17 @@ func TestStep(t *testing.T) {
 	}
 
 	b.Reset()
-	progress.tty = true
+	term := &progressSink{out: &b, tty: true}
+	s = &Sandbox{prog: term}
 	var o bytes.Buffer
-	end = step("slow")
+	end = s.step("slow")
 	time.Sleep(250 * time.Millisecond) // the spinner repaints meanwhile
-	fmt.Fprintln(stepWriter{&o}, "a line of the step")
+	fmt.Fprintln(stepWriter{p: term, w: &o}, "a line of the step")
 	end(nil)
-	step("broken")(fmt.Errorf("x"))
-	progress.Lock()
+	s.step("broken")(fmt.Errorf("x"))
+	term.Lock()
 	got := sec.ReplaceAllString(b.String(), "T")
-	progress.Unlock()
+	term.Unlock()
 	for _, w := range []string{"\r\x1b[K\x1b[32m✓\x1b[0m slow \x1b[2mT\x1b[0m\n", "\r\x1b[K\x1b[31m✗\x1b[0m broken \x1b[2mT\x1b[0m\n", "⠙"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("terminal: %q not in %q", w, got)
@@ -1693,6 +1694,34 @@ func TestStep(t *testing.T) {
 	}
 	if o.String() != "a line of the step\n" {
 		t.Errorf("step output: %q", o.String())
+	}
+}
+
+// TestTwoOperationsStepLinesStayApart: two operations (two workspaces) run
+// their steps at the same time; each one's step lines reach its own writer
+// only. With one process-wide writer the lines crossed. Run under -race.
+func TestTwoOperationsStepLinesStayApart(t *testing.T) {
+	var a, b bytes.Buffer
+	sa := &Sandbox{prog: newProgressSink(&a), Name: "one"}
+	sb := &Sandbox{prog: newProgressSink(&b), Name: "two"}
+	var wg sync.WaitGroup
+	run := func(s *Sandbox, tag string) {
+		defer wg.Done()
+		for i := 0; i < 50; i++ {
+			end := s.step(fmt.Sprintf("%s step %d", tag, i))
+			fmt.Fprintln(stepWriter{p: s.sink(), w: s.sink().out}, tag+" line")
+			end(nil)
+		}
+	}
+	wg.Add(2)
+	go run(sa, "alpha")
+	go run(sb, "beta")
+	wg.Wait()
+	if strings.Contains(a.String(), "beta") || strings.Contains(b.String(), "alpha") {
+		t.Fatal("a step line of one operation reached the other's writer")
+	}
+	if strings.Count(a.String(), "alpha line") != 50 || strings.Count(b.String(), "beta line") != 50 {
+		t.Errorf("lines lost: alpha %d beta %d", strings.Count(a.String(), "alpha line"), strings.Count(b.String(), "beta line"))
 	}
 }
 

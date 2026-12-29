@@ -56,13 +56,14 @@ type Sandbox struct {
 	Providers     []string
 	// ProviderKeys: per key provider the command that prints its key.
 	ProviderKeys map[string]string
-	Repo         string       // basename of the first directory
-	Top          string       // first directory on the host
-	Dir          string       // checkout path of the first directory inside the sandbox
-	State        string       // local state dir (0700)
-	Host         string       // ssh host alias from `openshell sandbox ssh-config`
-	gw           string       // OpenShell gateway that holds this sandbox, always by name
-	runtime      core.Runtime // set by tests only; nil: the provider of gw
+	Repo         string        // basename of the first directory
+	Top          string        // first directory on the host
+	Dir          string        // checkout path of the first directory inside the sandbox
+	State        string        // local state dir (0700)
+	Host         string        // ssh host alias from `openshell sandbox ssh-config`
+	gw           string        // OpenShell gateway that holds this sandbox, always by name
+	runtime      core.Runtime  // set by tests only; nil: the provider of gw
+	prog         *progressSink // this operation's step lines; nil: stderr (the CLI)
 
 	Approve bool
 	// decision is the user's yes for this operation (ADR 0096).
@@ -85,7 +86,9 @@ func (s *Sandbox) rt() core.Runtime {
 	if s.runtime != nil {
 		return s.runtime
 	}
-	return openshell.For(s.gw)
+	p := openshell.For(s.gw)
+	p.Phase = s.phaseLine
+	return p
 }
 
 // resolveRuntime fixes the backend and gateway before a sandbox is made or

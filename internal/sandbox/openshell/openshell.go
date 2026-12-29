@@ -18,6 +18,8 @@ import (
 // which sandbox service answers (#205).
 type Provider struct {
 	Gateway string
+	// Phase receives this provider's create phase lines; nil: PhaseLine.
+	Phase func(string)
 }
 
 // For returns the provider of a gateway; "" is the podman gateway.
@@ -175,7 +177,11 @@ func (p Provider) Create(name, image, policyFile string, creds, env []string, mo
 		case <-tick.C:
 			if ph := p.sandboxPhase(name); ph != "" && ph != last {
 				last = ph
-				PhaseLine("  sandbox " + ph)
+				if p.Phase != nil {
+					p.Phase("  sandbox " + ph)
+				} else {
+					PhaseLine("  sandbox " + ph)
+				}
 			}
 		}
 	}

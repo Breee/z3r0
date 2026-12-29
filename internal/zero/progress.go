@@ -8,47 +8,41 @@ import (
 	"time"
 
 	"github.com/Breee/z3r0/internal/core"
-	"github.com/Breee/z3r0/internal/sandbox/openshell"
 )
 
-func init() {
-	// Phase lines of a create go through the same writer as step output, so
-	// a spinner line is cleared before they print.
-	openshell.PhaseLine = func(s string) {
-		progress.Lock()
-		out := progress.out
-		progress.Unlock()
-		stepWriter{out}.Write([]byte(s + "\n"))
-	}
-}
-
-// progressTo sends the step lines of the work that runs now to out (an
-// operation's progress, ADR 0096); the returned func puts the previous writer
-// back. The writer is process-wide: two workspaces working at once can send
-// step lines to the wrong operation's progress. The lines are for the user's
-// screen only and the workspace lock keeps each workspace's own writes apart;
-// giving each step its own writer is the open limit (see the PR).
-func progressTo(out io.Writer) func() {
-	progress.Lock()
-	old := progress.out
-	progress.out = out
-	progress.Unlock()
-	return func() {
-		progress.Lock()
-		progress.out = old
-		progress.Unlock()
-	}
-}
-
-// progress shows the slow parts of a command on stderr: on a terminal a
-// spinner with the running time, replaced by a result line; otherwise plain
-// lines without control characters.
-var progress = struct {
+// progressSink is where one operation's step lines go: a spinner (on a
+// terminal) or plain lines, on out. Each operation has its own sink: the CLI
+// uses stderr, the API gives each operation its own, so two workspaces
+// working at once never write each other's step lines (ADR 0096).
+type progressSink struct {
 	sync.Mutex
 	out  io.Writer
 	tty  bool
 	name string // step on the spinner line, "" when none
-}{out: os.Stderr, tty: fancy(os.Stderr)}
+}
+
+// stderrSink is the CLI's sink: the spinner on a terminal, plain lines otherwise.
+var stderrSink = &progressSink{out: os.Stderr, tty: fancy(os.Stderr)}
+
+// sink is this sandbox's operation sink; a Sandbox without one (the CLI) uses stderr.
+func (s *Sandbox) sink() *progressSink {
+	if s.prog != nil {
+		return s.prog
+	}
+	return stderrSink
+}
+
+// newProgressSink is the sink of an API operation: plain lines on out, no spinner.
+func newProgressSink(out io.Writer) *progressSink {
+	return &progressSink{out: out}
+}
+
+// phaseLine prints a line from the openshell phase hook under this sandbox's
+// own sink, clear of its spinner.
+func (s *Sandbox) phaseLine(text string) {
+	p := s.sink()
+	stepWriter{p: p, w: p.out}.Write([]byte(text + "\n"))
+}
 
 func fancy(f *os.File) bool {
 	return colourWanted(core.IsTerminal(f), os.Getenv("NO_COLOR"), os.Getenv("TERM"))
@@ -63,8 +57,8 @@ func colourWanted(terminal bool, noColor, term string) bool {
 var spinner = []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
 
 // step names what happens next; the returned func ends it with its result.
-func step(name string) func(error) {
-	p := &progress
+func (s *Sandbox) step(name string) func(error) {
+	p := s.sink()
 	t0 := time.Now()
 	stop := make(chan struct{})
 	p.Lock()
@@ -132,11 +126,14 @@ func took(t0 time.Time) string {
 	return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
 }
 
-// stepWriter keeps lines a step prints out of the spinner line.
-type stepWriter struct{ w io.Writer }
+// stepWriter keeps lines a step prints out of the spinner line of sink p.
+type stepWriter struct {
+	p *progressSink
+	w io.Writer
+}
 
 func (s stepWriter) Write(b []byte) (int, error) {
-	p := &progress
+	p := s.p
 	p.Lock()
 	defer p.Unlock()
 	if p.tty && p.name != "" {
