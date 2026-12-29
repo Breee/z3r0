@@ -19,6 +19,7 @@ var cliAllowed = map[string]string{
 	"internal/setup":             "finds the openshell binary at start",
 	"internal/sandbox/openshell": "sets the openshell binary path at start (openshell.Bin); no sandbox calls from the CLI",
 	"internal/workspace":         "shell completion reads the config names only; no action",
+	"internal/completion":        "writes the shell completion scripts at install and removes them at uninstall (ADR 0097); no workspace action",
 }
 
 func TestCLIImportsOnlyClientPackages(t *testing.T) {

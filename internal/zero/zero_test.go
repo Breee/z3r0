@@ -639,7 +639,7 @@ func TestSelectWorkspace(t *testing.T) {
 		{"-w wins outside any workspace", "other", outside, null, "other", ""},
 		{"-w wins at a terminal too", "team", dir, os.Stdin, "team", ""},
 		{"outside any workspace names -w and the list", "", outside, null, "", "-w NAME"},
-		{"outside any workspace names zero workspace list", "", outside, null, "", "zero workspace list"},
+		{"outside any workspace names zero workspace ls", "", outside, null, "", "zero workspace ls"},
 		{"several workspaces, no terminal: names -w and the matches", "", dir, null, "", "hotfix, team"},
 		{"several workspaces, no terminal: names -w", "", dir, null, "", "-w NAME"},
 	}
@@ -1012,7 +1012,7 @@ func TestCtxRemoveMissingDirectory(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	if err := Workspace(&out, "", []string{"new", "w", a, b}); err != nil {
+	if err := Workspace(&out, "w", []string{"create", a, b}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(b); err != nil {
@@ -1126,15 +1126,15 @@ func TestRmLeftover(t *testing.T) {
 	os.WriteFile(filepath.Join(bin, "openshell"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	var out strings.Builder
-	if err := Workspace(&out, "", []string{"rm", "-y", "gone"}); err == nil || !strings.Contains(err.Error(), "nothing left") {
+	if err := Workspace(&out, "gone", []string{"rm", "-y"}); err == nil || !strings.Contains(err.Error(), "nothing left") {
 		t.Errorf("nothing there: %v", err)
 	}
-	if err := Workspace(&out, "", []string{"rm", "-y", "../x"}); err == nil {
+	if err := Workspace(&out, "../x", []string{"rm", "-y"}); err == nil {
 		t.Error("name with a path accepted")
 	}
 	state := filepath.Join(core.StateRoot(), "zero-gone")
 	os.MkdirAll(state, 0o700)
-	if err := Workspace(&out, "", []string{"rm", "-y", "gone"}); err != nil {
+	if err := Workspace(&out, "gone", []string{"rm", "-y"}); err != nil {
 		t.Fatal(err)
 	}
 	if core.FileExists(state) || !strings.Contains(out.String(), "removed sandbox zero-gone") {

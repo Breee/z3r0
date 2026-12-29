@@ -9,7 +9,7 @@ import (
 	"github.com/Breee/z3r0/internal/ops"
 )
 
-// zero workspace rm of a workspace with a sandbox is the rm operation of the
+// zero -w NAME workspace rm of a workspace with a sandbox is the rm operation of the
 // API (ADR 0096): with no zero-cp the command says so and keeps the workspace.
 func TestWorkspaceRmNeedsServer(t *testing.T) {
 	name, _ := startFirstRunServer(t)
@@ -20,7 +20,7 @@ func TestWorkspaceRmNeedsServer(t *testing.T) {
 	}
 	stopServer(t, sock)
 	var out strings.Builder
-	err = Workspace(&out, "", []string{"rm", "-y", name})
+	err = Workspace(&out, name, []string{"rm", "-y"})
 	if err == nil || !strings.Contains(err.Error(), "zero-cp is not running") {
 		t.Fatalf("no server: %v", err)
 	}
