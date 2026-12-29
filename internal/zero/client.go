@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"time"
@@ -169,7 +170,7 @@ func runOp(op Operation, ask func(Operation) bool, progress func(string)) (Opera
 			return op, opEnd(op)
 		}
 		if op.State == "needs_confirmation" {
-			if err := answerOp(op.ID, ask(op)); err != nil {
+			if err := answerOp(op.ID, askInterruptible(op, ask)); err != nil {
 				return op, err
 			}
 		}
@@ -178,6 +179,24 @@ func runOp(op Operation, ask func(Operation) bool, progress func(string)) (Opera
 		if op, err = pollOp(op.ID); err != nil {
 			return op, err
 		}
+	}
+}
+
+// askInterruptible asks the question. Ctrl-C while it is open answers No (the
+// safe default: the widening or removal does not happen) and says so; the
+// operation itself is the server's and ends there with that answer (#402).
+func askInterruptible(op Operation, ask func(Operation) bool) bool {
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt)
+	defer signal.Stop(sig)
+	ans := make(chan bool, 1)
+	go func() { ans <- ask(op) }()
+	select {
+	case yes := <-ans:
+		return yes
+	case <-sig:
+		fmt.Fprintln(os.Stderr, "interrupted: the question is answered no; the operation continues on zero-cp and ends with that answer")
+		return false
 	}
 }
 
