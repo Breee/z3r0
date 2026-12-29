@@ -280,11 +280,11 @@ func (o *overview) report() (leftovers, warnings []string) {
 			orphans = append(orphans, fmt.Sprintf("input copy %s (no workspace)%s", d, adopt(filepath.Base(d))))
 		}
 	}
-	if left, err := identityOrphans(dirs); err != nil {
+	left, err := identityOrphans(dirs)
+	if err != nil {
 		warn = append(warn, err.Error())
-	} else {
-		orphans = append(orphans, left...)
 	}
+	orphans = append(orphans, left...)
 	for i, l := range orphans {
 		orphans[i] = "leftover: " + l
 	}
