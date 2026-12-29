@@ -348,10 +348,89 @@ func git(dir string, args ...string) (string, error) {
 // the comments and every other key. Missing mappings are created. An empty
 // values list writes an empty list.
 func SetList(file string, path []string, values []string) error {
+	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	for _, v := range values {
+		seq.Content = append(seq.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v})
+	}
+	return Set(file, path, seq)
+}
+
+// Set puts val at path in the YAML file, keeping the comments and every other
+// key; missing mappings are created. val is a scalar or sequence node.
+func Set(file string, path []string, val *yaml.Node) error {
+	doc, cur, err := load(file)
+	if err != nil {
+		return err
+	}
+	for i, key := range path[:len(path)-1] {
+		next := mapValue(cur, key)
+		if next == nil {
+			next = &yaml.Node{Kind: yaml.MappingNode}
+			cur.Content = append(cur.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, next)
+		}
+		if next.Kind != yaml.MappingNode {
+			return fmt.Errorf("%s: %s is not a mapping", file, strings.Join(path[:i+1], "."))
+		}
+		cur = next
+	}
+	last := path[len(path)-1]
+	for i := 0; i+1 < len(cur.Content); i += 2 {
+		if cur.Content[i].Value == last {
+			val.HeadComment = cur.Content[i+1].HeadComment
+			val.LineComment = cur.Content[i+1].LineComment
+			cur.Content[i+1] = val
+			return write(file, &doc)
+		}
+	}
+	cur.Content = append(cur.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: last}, val)
+	return write(file, &doc)
+}
+
+// Value is the node at path in the YAML file, or nil when the path is not there.
+func Value(file string, path []string) (*yaml.Node, error) {
+	_, cur, err := load(file)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range path {
+		if cur.Kind != yaml.MappingNode {
+			return nil, nil
+		}
+		if cur = mapValue(cur, key); cur == nil {
+			return nil, nil
+		}
+	}
+	return cur, nil
+}
+
+// Unset removes the key at path; a missing key is not an error.
+func Unset(file string, path []string) error {
+	doc, cur, err := load(file)
+	if err != nil {
+		return err
+	}
+	for _, key := range path[:len(path)-1] {
+		if cur = mapValue(cur, key); cur == nil || cur.Kind != yaml.MappingNode {
+			return nil
+		}
+	}
+	last := path[len(path)-1]
+	for i := 0; i+1 < len(cur.Content); i += 2 {
+		if cur.Content[i].Value == last {
+			cur.Content = append(cur.Content[:i], cur.Content[i+2:]...)
+			return write(file, &doc)
+		}
+	}
+	return nil
+}
+
+// load reads the YAML file as a document whose top level is a mapping; a
+// missing or empty file is an empty mapping.
+func load(file string) (yaml.Node, *yaml.Node, error) {
 	var doc yaml.Node
 	if b, err := os.ReadFile(file); err == nil && len(bytes.TrimSpace(b)) > 0 {
 		if err := yaml.Unmarshal(b, &doc); err != nil {
-			return fmt.Errorf("%s: %w", file, err)
+			return doc, nil, fmt.Errorf("%s: %w", file, err)
 		}
 	}
 	if doc.Kind != yaml.DocumentNode {
@@ -359,34 +438,9 @@ func SetList(file string, path []string, values []string) error {
 	}
 	cur := doc.Content[0]
 	if cur.Kind != yaml.MappingNode {
-		return fmt.Errorf("%s: the top level is not a mapping", file)
+		return doc, nil, fmt.Errorf("%s: the top level is not a mapping", file)
 	}
-	for _, key := range path[:len(path)-1] {
-		next := mapValue(cur, key)
-		if next == nil {
-			next = &yaml.Node{Kind: yaml.MappingNode}
-			cur.Content = append(cur.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, next)
-		}
-		if next.Kind != yaml.MappingNode {
-			return fmt.Errorf("%s: %s is not a mapping", file, key)
-		}
-		cur = next
-	}
-	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-	for _, v := range values {
-		seq.Content = append(seq.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v})
-	}
-	last := path[len(path)-1]
-	for i := 0; i+1 < len(cur.Content); i += 2 {
-		if cur.Content[i].Value == last {
-			seq.HeadComment = cur.Content[i+1].HeadComment
-			seq.LineComment = cur.Content[i+1].LineComment
-			cur.Content[i+1] = seq
-			return write(file, &doc)
-		}
-	}
-	cur.Content = append(cur.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: last}, seq)
-	return write(file, &doc)
+	return doc, cur, nil
 }
 
 func mapValue(m *yaml.Node, key string) *yaml.Node {
