@@ -65,7 +65,7 @@ Names: free text chosen by the user, unique, at most 100 characters, no control 
 `-w NAME` names it and never asks (ADR 0083). Without `-w`:
 
 1. a directory that belongs to workspaces (the git repo around cwd, or cwd) asks at a terminal, listing the matching workspaces; the answer is used for this command only and nothing is remembered
-2. without a terminal, or outside any workspace directory: the command stops and names `-w NAME` (zero workspace list lists them)
+2. without a terminal, or outside any workspace directory: the command stops and names `-w NAME` (zero workspace ls lists them)
 
 There is no current workspace, no `ZERO_CONTEXT`, and no remembered choice per directory (ADR 0080 is superseded).
 
@@ -80,13 +80,13 @@ Every command that acts on a workspace prints its first line to stderr:
 ```
 zero workspace                         list the workspaces and their directories
 zero completion bash             bash completion, completes workspace names for -w
-zero workspace new NAME [PATH...]      create (default PATH = cwd). No sandbox yet.
+zero -w NAME workspace create [PATH...]  create (default PATH = cwd). No sandbox yet.
 zero workspace add [PATH...]           add directories to context (default cwd)
 zero workspace drop [PATH...]        remove directories from context
 zero workspace rm NAME                 = zero rm + delete config entry
 
 zero -w NAME up | web | code | status | down | logs | rm    act on the named workspace (or the one asked for)
-zero ls                          all workspaces + live status + orphans
+zero ps                          all workspaces + live status + orphans
 ```
 
 `ls` output:
@@ -116,11 +116,11 @@ No workspace matched → workspace `api` created from cwd. Same as today.
 ### 5.2 Multi-repo workspace
 
 ```
-$ zero workspace new team ~/src/api ~/src/web
+$ zero -w team workspace create ~/src/api ~/src/web
 $ zero up
 workspace: team (cwd)
 zero-team ready: http://127.0.0.1:31240 dir /tmp/zero/api /tmp/zero/web
-$ zero status
+$ zero -w team workspace inspect
 ...
 gitlab access: group/api, group/web; rules: git.read, git.commit, git.push, ...
 ```
@@ -192,8 +192,8 @@ A sandbox created again starts from the host checkout. Its merge request branche
 ### 5.8 Ambiguous cwd
 
 ```
-$ zero workspace new hotfix ~/src/api
-zero: ~/src/api is in workspaces team, hotfix; name one with -w NAME (zero workspace list lists them)
+$ zero -w hotfix workspace create ~/src/api
+zero: ~/src/api is in workspaces team, hotfix; name one with -w NAME (zero workspace ls lists them)
 ```
 
 ### 5.9 Two branches of one repo in parallel
@@ -281,5 +281,5 @@ Web UI (later, on the same config); GitHub forge; syncing input directories back
 2. multi-directory sandbox (repo directories, workspace policy block (ADR 0082), multi-project token)
 3. input directories (copy, read-only, exclude list)
 4. widening approval prompt
-5. `zero ls` with orphans; unpushed check on `rm`
+5. `zero ps` with orphans; unpushed check on `rm`
 6. completion (instead of a picker TUI)
