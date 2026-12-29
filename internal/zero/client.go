@@ -120,7 +120,11 @@ func startOp(kind, name string, body any) (Operation, error) {
 // pollOp reads the operation once.
 func pollOp(id string) (Operation, error) {
 	var op Operation
-	_, err := apiDo("GET", "/v1/operations/"+id, nil, &op)
+	code, err := apiDo("GET", "/v1/operations/"+id, nil, &op)
+	if code == http.StatusNotFound {
+		// operations live in zero-cp's memory: a restart forgets them
+		return op, fmt.Errorf("operation %s is gone: zero-cp restarted, or it ended long ago; run: zero -w NAME status", id)
+	}
 	return op, err
 }
 
