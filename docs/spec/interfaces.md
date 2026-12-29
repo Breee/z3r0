@@ -270,7 +270,7 @@ same way.
 ### State on 2026-11-28 (#190)
 
 Split and in use, each importing only `core`: `core`, `workspace` (config
-file, workspaces, model lists), `policy` (file, union, widening, first-run
+file, workspaces, model lists), `policy` (file, widening, first-run
 helpers), `gate` (push wire format and rules), `sandbox/openshell`,
 `forge/gitlab`, `model/litellm` (container, API, keys, tool entries),
 `guidance/hostfiles`, `agent/{opencode,copilot,claude}` (binaries, start

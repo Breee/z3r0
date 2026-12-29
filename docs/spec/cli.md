@@ -102,7 +102,7 @@ The screen runs the same commands a person would type and adds no flags. For a s
 A repo's own `.zero/policy.yaml` is not read; `zero up` refuses to start while one is present (ADR 0082).
 
 - No credentials in either file.
-- The policy of a workspace is the union of its repo directories' policies.
+- The policy of a workspace is the workspace's own `policy:` block (ADR 0082). There is no union of its repo directories' policies.
 - The repo file is untrusted input: the agent can edit it. A change that widens the policy takes effect only after approval on the host (`zero up` asks; `--approve` for scripts).
 
 ## 5. Guided start
