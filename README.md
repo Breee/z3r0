@@ -15,7 +15,7 @@ zero -w app opencode      # the agent, in this terminal
 
 ## What works today
 
-- **Install:** `make build`, then `sudo install -m 0755 bin/zero /usr/local/bin/zero`, then `sudo zero install` ([install guide](docs/content/docs/install.md)).
+- **Install:** `make build`, then `sudo install -m 0755 bin/zero bin/zero-cp /usr/local/bin/`, then `sudo zero install --podman` (or `--docker-rootless`, `--docker`) ([install guide](docs/content/docs/install.md)).
 - **Workspaces:** `zero workspace new NAME [PATH...]`, `zero workspace list`, and `-w NAME` to pick one (`zero -w app status`).
 - **Sandbox backends:** `--podman`, `--docker-rootless`, `--docker`, or `--sandbox-backend vm` on `zero up` for a new sandbox.
 - **Not yet:**
