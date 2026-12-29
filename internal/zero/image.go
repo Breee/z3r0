@@ -435,3 +435,24 @@ func (s *Sandbox) buildContextChecked() (string, string, error) {
 	}
 	return ctx, file, nil
 }
+
+// checkSentRef refuses a client-sent image reference that is not the workspace's
+// approved image: the dev image for a bare workspace, and for image: or build:
+// the approved repository (or the build tag). It runs before any question and
+// before any podman, so a foreign reference is never used.
+func (s *Sandbox) checkSentRef(ref string) error {
+	if s.Build == nil && s.Image == "" {
+		if ref == devImage || strings.HasPrefix(ref, imageRepo(devImage)+"@") {
+			return nil
+		}
+		return fmt.Errorf("image %s is not this workspace's image (the published dev image); a sent image must be the approved one", ref)
+	}
+	want := imageRepo(s.Image)
+	if s.Build != nil {
+		want = buildTag(s.Workspace)
+	}
+	if imageRepo(ref) == want || strings.HasPrefix(ref, want+"@") {
+		return nil
+	}
+	return fmt.Errorf("image %s is not this workspace's image %s; a sent image must be the approved one", ref, want)
+}

@@ -151,3 +151,25 @@ func TestBareWorkspaceForeignRefIsAQuestion(t *testing.T) {
 		t.Fatalf("a foreign ref on a bare workspace passed without a question: %v", err)
 	}
 }
+
+// A sent imageRef that is not the workspace's approved image is refused before
+// the question and before any create: the client cannot choose the image
+// (review of 70e24be; the client prepares, the server checks the identity).
+func TestSentForeignRefIsRefusedBeforeAnything(t *testing.T) {
+	isolateHome(t)
+	for name, s := range map[string]*Sandbox{
+		"bare":  {Name: "z-aaaaaaaaaaaa", Workspace: "app", State: t.TempDir()},
+		"image": {Name: "z-aaaaaaaaaaaa", Workspace: "app", State: t.TempDir(), Image: "ghcr.io/x/y:1"},
+	} {
+		asked, ran := false, 0
+		runCmdHook = func([]string) { ran++ }
+		err := s.upAsk(UpRequest{ImageRef: "docker.io/evil/thing@sha256:abc", Approve: true}, func(string, []string) bool { asked = true; return true }, io.Discard)
+		runCmdHook = nil
+		if err == nil {
+			t.Fatalf("%s: a foreign ref was accepted", name)
+		}
+		if ran > 0 || asked {
+			t.Fatalf("%s: a foreign ref ran podman (%d) or asked (%v) before refusal: %v", name, ran, asked, err)
+		}
+	}
+}
