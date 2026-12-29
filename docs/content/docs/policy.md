@@ -190,8 +190,7 @@ workspaces:
 
 ```yaml
 providers: [github_copilot, openrouter]
-provider_keys:
-  openrouter: pass show OPENROUTER_API_KEY
+# the command is personal: zero config set --global provider_keys.openrouter "pass show OPENROUTER_API_KEY"
 ```
 
 - zero runs the command at `zero up` of a workspace with models and hands the key to the service. The key is in no zero file and not in the sandbox.

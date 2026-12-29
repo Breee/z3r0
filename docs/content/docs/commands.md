@@ -95,6 +95,32 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | `zero -w OLD workspace rename NEW` | rename; the sandbox and access stay. Also answers a rename made by hand in the config |
 | `zero workspace rm [-y]` | `-w NAME`: delete the workspace and its sandbox; asks y or n (default n); `-y` does not ask |
 
+## Config
+
+| Command | What it does |
+|---|---|
+| `zero -w NAME config list` | every key of the workspace and its value. `-o json\|yaml` for scripts; `--global` for the global keys |
+| `zero -w NAME config get KEY` | one key's value |
+| `zero -w NAME config set KEY VALUE...` | set a key; a list key takes all its values (replaces the list) |
+| `zero -w NAME config add KEY VALUE...` | add values to a list key |
+| `zero -w NAME config remove KEY VALUE...` | take values out of a list key |
+| `zero -w NAME config unset KEY` | remove a key |
+| `zero -w NAME config edit` | open the workspace's config file in `$EDITOR`; kept only when it loads |
+| `zero config edit --personal` | opens your own file (`local.yaml`) in `$EDITOR`; never a team change. `--personal` is for `edit` only |
+| `zero config set --global KEY VALUE...` | the same verbs for the global keys (`providers`, `parts.models`). `provider_keys.<provider>` is personal: a command kept in your local file, shown as `set`, never printed |
+
+Workspace keys: `capabilities`, `network.allow`, `tools`, `instructions`, `skills` (lists); `model`, `sandbox_backend`, `image` (values). A key at the wrong level is refused and the refusal names the right command. An unknown key names the nearest one.
+
+A team change opens a merge request for the team config (`~/.config/zero`) and is not live until it is merged. A machine-local workspace is changed at once and takes effect at the next `zero up`.
+
+```
+$ zero -w mine config set network.allow example.test
+changed workspace mine (machine-local, ~/.local/state/zero/local.yaml); takes effect at the next zero up
+$ zero -w mine config list
+capabilities       git.read
+network.allow      example.test
+```
+
 ## Host
 
 | Command | What it does |

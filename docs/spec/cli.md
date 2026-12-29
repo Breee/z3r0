@@ -10,7 +10,7 @@ Status: draft (#185). PoC 31. ADR 0058. Runtime per workspace: #180. Styled outp
 | `zero opencode`, `zero vscode`, `zero claude`, `zero copilot` | Sandbox up, agent open. The everyday command. |
 | `zero up` | Prepares the sandbox, opens nothing. For scripts and warm-up. |
 | `zero ps`, `zero down`, `zero rm`, `zero doctor`, ... | Unchanged. |
-| `zero config set WORKSPACE KEY VALUE...` | Changes a workspace's policy in the team config and opens a merge request (ADR 0089). |
+| `zero config list\|get\|set\|unset\|add\|remove\|edit` | The keys of a workspace (`-w NAME`) or `--global`; a team change opens a merge request (ADR 0089, ADR 0099). |
 
 Rules:
 
@@ -23,11 +23,22 @@ Rules:
 
 On a terminal the help, `zero ps` and the workspace picker are coloured: headings and the current workspace bold, command names cyan, the status green (running), yellow (paused) or faint. The web UI colours the status the same way. Piped, with `NO_COLOR` set or with `TERM=dumb` the same text comes without colour; words, columns and exit codes are the same in both forms.
 
-### 1.1 Team config changes
+### 1.1 Config keys
 
-`zero config set WORKSPACE KEY VALUE...` changes one list of a workspace's policy in the team config, the git repo at `~/.config/zero` (ADR 0089). Keys: `capabilities`, `network.allow`. The values replace the list; no value clears it.
+`zero config` reads and changes the keys of zero's config (ADR 0099). One key table drives every verb. A key is a workspace key (`-w NAME`, or the workspace the directory is in) or a global key (`--global`).
 
-zero pulls the repo, makes the change on its own branch `zero/config-<user>-<date>` (a suffix `-2`, `-3`, ... when the name is taken), commits it, pushes the branch and opens a merge request into `main`. It prints the merge request URL. The change is not live for the team until that merge request is merged. zero never pushes to `main` and never merges.
+| Level | Keys | Kind |
+|---|---|---|
+| workspace | `capabilities`, `network.allow`, `tools`, `instructions`, `skills` | list |
+| workspace | `model`, `sandbox_backend`, `image` | value |
+| global | `providers`, `parts.models` | list, value |
+| global (`set --global` only; `--personal` is for `edit` only) | `provider_keys.<provider>` | a command that prints the key; personal (local.yaml), set only, never shown |
+
+Verbs: a `set KEY` with no value is an error; use `unset KEY` to clear. `list` (all keys, or `-o json|yaml`), `get KEY`, `set KEY VALUE...` (replaces a list or sets a value), `unset KEY`, `add KEY VALUE...` and `remove KEY VALUE...` (lists only), `edit` (opens the file in `$EDITOR`; the result is kept only when the config loads).
+
+Refused, with nothing changed: an unknown key (the nearest key is named), a key at the wrong level (the right command is named), `add` or `remove` on a value, a value the key does not take, a directory in several workspaces without a terminal (`-w NAME` is named). Reads in such a directory use the workspace the directory is in and print its name.
+
+A change to the team config (`config.yaml`, `workspaces.d/`, and every global key) is made on its own branch `zero/config-<user>-<date>`, committed, pushed, and offered as a merge request into `main` (ADR 0089). zero prints the merge request URL. The change is not live for the team until that merge request is merged. zero never pushes to `main` and never merges. A machine-local workspace (`local.yaml`) is changed at once; it takes effect at the next `zero up`. A widening of `capabilities` or `network.allow` is asked at that `up` (default No). `provider_keys` is personal: it is written to `local.yaml` only.
 
 Refused, with nothing changed: a pull that conflicts or fails (zero prints the `git rebase` commands to run by hand), a rebase in progress, local changes in the repo, a secret in the change, a file other than `config.yaml`, `.gitignore` or `workspaces.d/*.yaml` in the repo. Backups such as `config.yaml.bak-*` are never committed.
 
