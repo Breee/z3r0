@@ -162,22 +162,41 @@ func (s *Sandbox) loadIntoGateway(tag string) error {
 	if !ok {
 		return nil
 	}
-	save := exec.Command("podman", "save", tag)
+	return pipeImage(exec.Command("podman", "save", tag), load, tag)
+}
+
+// pipeImage streams save's stdout into load's stdin. The parent keeps no copy
+// of the read end, so when load exits early save gets SIGPIPE and the pipe
+// cannot block (issue #343: an io.Pipe from StdoutPipe hung in podman save).
+func pipeImage(save, load *exec.Cmd, tag string) error {
 	var errSave bytes.Buffer
 	save.Stderr = &errSave
-	pipe, err := save.StdoutPipe()
+	pr, pw, err := os.Pipe()
 	if err != nil {
 		return err
 	}
-	load.Stdin = pipe
+	save.Stdout = pw
+	load.Stdin = pr
 	var errLoad bytes.Buffer
 	load.Stderr = &errLoad
-	if err := save.Start(); err != nil {
+	if err := load.Start(); err != nil {
+		pr.Close()
+		pw.Close()
 		return err
 	}
-	if err := load.Run(); err != nil {
+	pr.Close()
+	if err := save.Start(); err != nil {
+		pw.Close()
+		load.Process.Kill()
+		load.Wait()
+		return err
+	}
+	pw.Close()
+	loadErr := load.Wait()
+	if loadErr != nil {
+		save.Process.Kill()
 		save.Wait()
-		return fmt.Errorf("load %s into the gateway user's podman: %w: %s", tag, err, strings.TrimSpace(errLoad.String()))
+		return fmt.Errorf("load %s into the gateway user's podman: %w: %s", tag, loadErr, strings.TrimSpace(errLoad.String()))
 	}
 	if err := save.Wait(); err != nil {
 		return fmt.Errorf("save %s: %w: %s", tag, err, strings.TrimSpace(errSave.String()))
@@ -196,8 +215,17 @@ func gatewayPodman(args ...string) (*exec.Cmd, bool) {
 	if cur, err := user.Current(); err == nil && cur.Uid == u.Uid {
 		return nil, false
 	}
+	return gatewayCommand(u, args...), true
+}
+
+// gatewayCommand is sudo running podman as the gateway user u. It runs from "/":
+// the gateway user cannot enter the workspace directory, and podman exits 1
+// there before it reads stdin (issue #343).
+func gatewayCommand(u *user.User, args ...string) *exec.Cmd {
 	argv := append([]string{"-u", u.Username, "env", "HOME=" + u.HomeDir, "XDG_RUNTIME_DIR=/run/user/" + u.Uid, "podman"}, args...)
-	return exec.Command("sudo", argv...), true
+	cmd := exec.Command("sudo", argv...)
+	cmd.Dir = "/"
+	return cmd
 }
 
 // resolveImageDigest pulls an image: reference into the gateway store and

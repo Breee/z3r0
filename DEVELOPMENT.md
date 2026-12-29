@@ -13,7 +13,7 @@ Core invariants (full list: `docs/architecture/02-core-security-invariants.md`):
 - The agent is never root and cannot reach the host's container tool or the host's files.
 - The agent never holds a real secret. It sees placeholders; the real value is put into the request outside the sandbox.
 - Pushes are limited to the session branch. The gate refuses everything else.
-- Every access is time-limited and revoked by `zero pause` / `zero rm`.
+- Every access is time-limited and revoked by `zero down` / `zero rm`.
 
 zero is a control layer. It does not implement the sandbox itself: that is [OpenShell](https://github.com/NVIDIA/OpenShell), driven through its `openshell` CLI (ADR 0001).
 
@@ -109,7 +109,7 @@ bin/                 build output (ignored by git)
 - Go (version in `go.mod`, currently 1.26).
 - OpenShell 0.1.12 or newer (`openshell`, `openshell-gateway`, a driver per container tool), owned by root, e.g. `uniget install openshell` (since 2026-12-15 with the gateway and drivers) or the OpenShell package. zero does not install it (ADR 0073); `zero doctor` shows what install recorded.
 - For live runs: rootless Podman or rootless Docker, `glab` logged in to gitlab.com, `jq`, `curl`, `ssh`.
-- For docs: Hugo extended (the theme is pinned in `docs/go.mod`).
+- For docs: Hugo extended 0.166.0, the version `.github/workflows/docs.yml` uses (the theme is pinned in `docs/go.mod`; Hugo 0.173 fails to render this theme, hextra v0.13.0).
 
 Nothing here is optional for a live test. Unit tests need only Go.
 
@@ -245,7 +245,13 @@ Quote command output only from a run of the current build.
   - **GOOD**: the quality bar.
   - **DONE**: checkable criteria.
   - **PROOF plan**: the commands that show each DONE item.
-- Project fields: Status (Backlog → Todo → In Progress → Review → Done), Phase (1–5, see `ai-docs/phases.md`), Severity for bug, security and caveat.
+- Project fields: Status (Backlog → Todo → In Progress → Review → Done), Phase (1–6 and Track, see `ai-docs/phases.md`), Severity for bug, security and caveat.
+- Board rules:
+  - Every new issue gets a Phase on creation. Unsure → `Track`.
+  - Closing an issue or merging a PR sets Status = Done. Leave Sprint unused.
+  - Status reports start with `make board-check` and only cover the current phase.
+  - When a phase exits, its leftovers move to the next phase in the same change.
+  - `make board-check` must pass before a PR is opened.
 
 ### 7.1 Closing an issue
 
@@ -295,6 +301,7 @@ When an upstream component (OpenShell, podman, glab, gh, GitLab, opencode) block
 ## 9. Checklist before you open a pull request
 
 - [ ] An issue exists with GOOD and DONE; the commits reference it.
+- [ ] A PR that changes user-visible behaviour has an EXAMPLES section (first in the description) with the real, unedited output of the new behaviour.
 - [ ] `gofmt -l internal cmd` prints nothing; `make test` passes.
 - [ ] New behaviour has a test that fails without it.
 - [ ] Live checks needed by the change ran; the output is in the issue.

@@ -112,7 +112,13 @@ func newRoot() *cobra.Command {
 			func(c *cobra.Command) { c.Flags().BoolP("follow", "f", false, "keep printing new lines") }),
 		&cobra.Command{Use: "down", Short: "stop the sandbox and revoke its access; files stay; zero up continues", Aliases: []string{"pause"}, Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("down", given(c, a...)) }},
-		withFlags(&cobra.Command{Use: "rm", Short: "delete the sandbox, after listing work not pushed", Args: cobra.NoArgs,
+		withFlags(&cobra.Command{Use: "rm", Short: "delete the sandbox, after listing work not pushed",
+			Args: func(_ *cobra.Command, a []string) error {
+				if len(a) > 0 {
+					return usageError(fmt.Sprintf("zero rm takes no name; the workspace is chosen with -w (ADR 0083); use: zero -w %s rm", a[0]))
+				}
+				return nil
+			},
 			RunE: func(c *cobra.Command, a []string) error { return execute("rm", given(c, a...)) }},
 			func(c *cobra.Command) { c.Flags().BoolP("y", "y", false, "do not ask") }),
 		&cobra.Command{Use: "ls", Short: "all workspaces with status, access and rules; leftovers", Args: cobra.NoArgs,

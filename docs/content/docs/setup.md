@@ -15,7 +15,7 @@ git clone https://github.com/Breee/z3r0 && cd z3r0
 scripts/setup.sh
 ```
 
-The script installs uniget's OpenShell and podman when they are missing, builds zero, copies it to `/usr/local/bin/zero`, and runs `sudo zero install`. It asks for your password for the install steps. Run it again any time; it installs only what is missing.
+The script installs uniget's OpenShell and podman when they are missing, builds zero, copies it to `/usr/local/bin/zero`, and runs `sudo zero install`. It does not copy `zero-cp`; after it runs, add `sudo install -m 0755 bin/zero-cp /usr/local/bin/zero-cp` and then `sudo zero install --podman` again. It asks for your password for the install steps. Run it again any time; it installs only what is missing.
 
 Check the result from any directory:
 
@@ -31,9 +31,9 @@ cd /tmp && zero doctor
 sudo uniget install openshell
 # 3. container tool
 sudo uniget install podman uidmap
-# 4. zero, then wire the host
-make build && sudo install -m 0755 bin/zero /usr/local/bin/zero
-sudo zero install
+# 4. zero, then wire the host (zero-cp must sit next to zero)
+make build && sudo install -m 0755 bin/zero bin/zero-cp /usr/local/bin/
+sudo zero install --podman
 zero doctor
 ```
 

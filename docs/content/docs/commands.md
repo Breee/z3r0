@@ -15,8 +15,8 @@ Name the workspace with `-w NAME`. It always wins and zero never asks.
 
 Without `-w`:
 
-- a directory that belongs to workspaces asks at a terminal which one to use, for this command only; nothing is remembered. A single match still asks.
-- without a terminal (scripts, agents) zero stops and names `-w NAME`.
+- a directory that belongs to workspaces asks at a terminal which one to use, for this command only; nothing is remembered. A single match still asks. The default (Enter) is the current workspace: the one that lists this directory as its own directory. Without one, the first match is the default.
+- without a terminal (scripts, agents) zero uses the current workspace if there is one, as before; otherwise it stops and names `-w NAME`.
 - outside any workspace directory zero stops and names `-w NAME`.
 
 `zero workspace list` shows the workspaces and their directories.
@@ -33,20 +33,30 @@ Every command that acts on a workspace prints it as its first line, for example 
 | `zero up --podman \| --docker-rootless \| --docker` | container tool for a new sandbox |
 | `zero up --sandbox-backend podman \| docker-rootless \| docker \| vm` | backend for a new workspace; `vm` is a MicroVM. Same as `sandbox_backend:` in the workspace |
 | `zero status` | sandbox, access, rules and port forward |
-| `zero down` | stop the sandbox and revoke its access; files stay |
-| `zero rm [-y]` | delete the sandbox; lists unpushed work first unless `-y` |
+| `zero down` | stop the sandbox and revoke its access; files stay. Alias: `pause` |
+| `zero rm [-y]` | delete the sandbox; lists unpushed work first unless `-y` (`-y` does not ask) |
 | `zero logs [-f]` | the agent's log; `-f` follows it |
 
 ## Working with the agent
 
 | Command | What it does |
 |---|---|
-| `zero opencode` | `up`, then opencode in this terminal. `--web` opens the browser |
+| `zero opencode` | `up`, then opencode in this terminal. `--web` opens the browser; `--tui` is the default. Alias: `attach`. Runtime flags below |
 | `zero run PROMPT` | `up`, then one prompt, without the UI |
-| `zero web` | opencode web page in the browser |
-| `zero vscode` | `up`, then VS Code with Remote-SSH into the sandbox |
+| `zero web` | same as `zero opencode --web` |
+| `zero vscode` | `up`, then VS Code with Remote-SSH into the sandbox. Alias: `code`. Runtime flags below |
 | `zero copilot [ARG...]` | `up`, then the Copilot CLI in the first repository |
 | `zero claude [ARG...]` | `up`, then Claude Code in the first repository. Needs a workspace with the AI model service |
+
+Runtime flags for a new sandbox, accepted by `up`, `opencode` and `vscode`:
+
+| Flag | Meaning |
+|---|---|
+| `--podman` | Podman sandbox |
+| `--docker-rootless` | rootless Docker sandbox |
+| `--docker` | system Docker sandbox |
+
+They only apply when the workspace is new. They cannot be combined with each other or with `--sandbox-backend`. `zero run` and `zero down` have none of them.
 
 Arguments after `copilot` and `claude` go to the tool, so put the workspace first: `zero -w app copilot -p "fix the test"`.
 
@@ -69,7 +79,7 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 
 | Command | What it does |
 |---|---|
-| `sudo zero install` | set up this computer: service user, sandbox services, zero helper. Options: `--podman`, `--docker-rootless`, `--docker`, `--vm`, `--user NAME`, `--plain`, `--identity`, `--no-identity` |
+| `sudo zero install` | set up this computer: service user, sandbox services, zero helper. Options: `--podman`, `--docker-rootless`, `--docker` (container tool of new sandboxes), `--vm`, `--user NAME`, `--plain`, `--identity`, `--no-identity` |
 | `sudo zero uninstall` | remove what `sudo zero install` set up: sandbox services and their service user, identity services, zero's OpenShell registrations, the uniget tools `scripts/setup.sh` installed, `/usr/local/bin/zero{,-cp}`, `/etc/zero`, zero's setup files. Your workspaces stay. Asks once; prints each removal; safe to run twice |
 | `zero uninstall --purge` | also delete your workspaces (sandboxes and GitLab access, via `zero workspace rm`), `~/.config/zero`, `~/.local/state/zero` and the input copies. Asks once. Runs without sudo for your own data; with sudo it also does the host part |
 | `zero doctor` | checks the sandbox services, host setup, identity, GitLab sign-in and model sign-in. Each failure names the fix |
@@ -78,7 +88,7 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | `zero version` | build commit and date |
 | `zero help [COMMAND]` | usage and options |
 
-Unknown options and arguments are refused before anything runs.
+Unknown options and arguments are refused before anything runs. Give one backend per command: `--podman`, `--docker-rootless`, `--docker` and `--sandbox-backend` cannot be combined (`zero up --podman --sandbox-backend vm` exits 2).
 
 ## Workspace screen
 
@@ -93,6 +103,7 @@ Run `zero` with no command in a terminal to open the workspace screen. Piped, it
 | `s` | stop |
 | `r` | remove, after typing the name |
 | `n` | new workspace |
+| `e` | rename the workspace; the new name is typed in the screen |
 | `/` | filter |
 | `?` | help |
 | `q` | quit |
