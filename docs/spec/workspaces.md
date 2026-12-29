@@ -278,7 +278,7 @@ Web UI (later, on the same config); GitHub forge; syncing input directories back
 ## 10. Implementation order (issues)
 
 1. config.yaml + context resolution + `zero workspace` + `-c` + migration
-2. multi-directory sandbox (repo directories, union policy, multi-project token)
+2. multi-directory sandbox (repo directories, workspace policy block (ADR 0082), multi-project token)
 3. input directories (copy, read-only, exclude list)
 4. widening approval prompt
 5. `zero ls` with orphans; unpushed check on `rm`
