@@ -71,7 +71,7 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ub upBody
-	if op == "up" {
+	if op == "up" || op == "rm" {
 		var err error
 		if ub, err = apiUpBody(w, r); err != nil {
 			return
@@ -88,6 +88,14 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		err = s.Status(&out)
 	case "up":
 		err = apiUp(w, s, ub, &out)
+	case "down":
+		err = s.Pause(&out)
+	case "rm":
+		err = apiRm(w, s, ub, &out)
+	case "logs":
+		err = s.Logs(&out, false)
+	case "connect":
+		err = apiConnect(s, &out)
 	default:
 		err = fmt.Errorf("%s is not on the API yet", op)
 	}
@@ -102,10 +110,11 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 	w.Write(out.Bytes())
 }
 
-// upBody is what the client sends to up: the approval record it got back
-// from an earlier refusal, if the user approved.
+// upBody is what the client sends to up and rm: the approval record it got
+// back from an earlier refusal, and for rm the user's confirmation.
 type upBody struct {
 	Approval string `json:"approval"`
+	Confirm  bool   `json:"confirm"`
 }
 
 // apiUpBody reads the body of up; on a bad body it writes the answer and
@@ -194,4 +203,26 @@ func apiSandbox(name string) (*Sandbox, error) {
 		return nil, fmt.Errorf("no workspace %q (zero workspace list lists them)", name)
 	}
 	return sandboxOf(c, name), nil
+}
+
+// apiRm deletes the sandbox only when the client sends confirm: the user's
+// answer to the question is the client's, not the server's (ADR 0096). Without
+// it the answer is the list of unpushed work, and nothing is deleted.
+func apiRm(w http.ResponseWriter, s *Sandbox, b upBody, out io.Writer) error {
+	if !b.Confirm {
+		fmt.Fprintf(out, "unpushed: %s\n", s.unpushed())
+		return errors.New("not removed: nothing changed; send confirm to remove the workspace and its sandbox")
+	}
+	return s.Rm(out, true)
+}
+
+// apiConnect is how a client attaches to the sandbox: the ssh host alias and
+// the directory. The client makes the connection; the server never opens a
+// terminal (ADR 0096).
+func apiConnect(s *Sandbox, out io.Writer) error {
+	if !s.exists() {
+		return s.errNoSandbox()
+	}
+	fmt.Fprintf(out, "host %s\nconfig %s\ndir %s\n", s.Host, s.path("ssh.conf"), s.Dir)
+	return nil
 }

@@ -136,3 +136,27 @@ func TestAPIUpBodyLimitAndJSON(t *testing.T) {
 		t.Fatalf("big body: %d, want 413", w.Code)
 	}
 }
+
+// TestAPIRmNeedsConfirm: rm without confirm deletes nothing and answers with
+// the unpushed work; the server never asks on a terminal.
+func TestAPIRmNeedsConfirm(t *testing.T) {
+	s := approvalSandbox(t)
+	var out strings.Builder
+	err := apiRm(httptest.NewRecorder(), s, upBody{}, &out)
+	if err == nil || !strings.Contains(err.Error(), "send confirm") {
+		t.Fatalf("rm without confirm must refuse with the reason: %v", err)
+	}
+	if !strings.Contains(out.String(), "unpushed:") {
+		t.Fatalf("rm without confirm must list the unpushed work: %q", out.String())
+	}
+}
+
+// TestAPIConnectNoSandbox: connect with no sandbox is an error that names the
+// fix, not an ssh session.
+func TestAPIConnectNoSandbox(t *testing.T) {
+	s := approvalSandbox(t)
+	var out strings.Builder
+	if err := apiConnect(s, &out); err == nil {
+		t.Fatal("connect without a sandbox must be an error")
+	}
+}

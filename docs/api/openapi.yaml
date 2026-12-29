@@ -42,9 +42,15 @@ paths:
   /v1/workspaces/{name}/rm:
     post:
       operationId: rmWorkspace
+      description: Deletes the sandbox only with confirm true; without it the answer is the unpushed work.
       parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpRequest"}
       responses:
         "200": {description: sandbox deleted}
+        "409": {description: not confirmed; nothing changed}
   /v1/workspaces/{name}/logs:
     get:
       operationId: logsWorkspace
@@ -64,6 +70,7 @@ components:
       properties:
         approve: {type: boolean, default: false}
         approval: {type: string, description: "id of an approval record from an earlier answer"}
+        confirm: {type: boolean, default: false}
       additionalProperties: false
     Approval:
       type: object
