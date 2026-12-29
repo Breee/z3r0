@@ -1,8 +1,8 @@
 #!/bin/sh
-# zero install: one sandbox service per selected driver, under a service user
-# (`zero` unless --user names another); the login user only gets the mTLS
-# client cert (F09, F15). Idempotent. Run as root.
-# $3 is a space-separated list of sandbox services (ADR 0061): podman, docker-rootless,
+# zero install: one OpenShell daemon (openshelld, ADR 0094) serves every selected
+# sandbox runtime, under a service user (`zero` unless --user names another); the
+# login user only gets the mTLS client cert (F09, F15). Idempotent. Run as root.
+# $3 is a space-separated list of sandbox runtimes (ADR 0061): podman, docker-rootless,
 # docker, vm; empty keeps /var/lib/zero/runtimes (first installs pass the detected
 # safe runtimes from install.go). $4 is the name of the system user, empty for
 # the recorded one or `zero`. $5 is `on` or `off` for the identity part
@@ -11,8 +11,10 @@ set -eu
 LU="$1"; EXE="${2:-}"
 # OpenShell is the host's (ADR 0073): install.go resolved and checked these.
 CLI="${ZERO_CLI:?run through: sudo zero install}"
-GW="${ZERO_GATEWAY:?run through: sudo zero install}"
-DRV="${ZERO_DRIVER_DIR:?run through: sudo zero install}"
+DAEMON="${ZERO_DAEMON:?run through: sudo zero install}"
+DPORT=17670
+DUNIT=openshelld.service
+DNAME=openshell
 OSV="${ZERO_OPENSHELL_VERSION:-}"
 RTS_IN="${3:-}"
 USER_IN="${4:-}"
@@ -99,30 +101,6 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 cd /
 
-# The fixed table (ADR 0061): name, port, unit, config, state, driver, socket,
-# dependency unit (- for none), PrivateTmp. Each gateway has its own port,
-# config, state and TLS dir; only the podman paths are the ones from before.
-runtime_fields() {
-  case $1 in
-    podman)
-      echo "openshell 17670 openshell-gateway.service $OH/.config/openshell/gateway.toml openshell/gateway podman /run/user/$OUID/podman/podman.sock podman.socket true";;
-    docker-rootless)
-      echo "openshell-docker 17672 openshell-gateway-docker.service $OH/.config/openshell/docker/gateway.toml openshell-docker docker /run/user/$OUID/docker.sock zero-docker.service false";;
-    docker)
-      echo "openshell-docker-root 17673 openshell-gateway-docker-root.service $OH/.config/openshell/docker-root/gateway.toml openshell-docker-root docker /var/run/docker.sock - true";;
-    vm)
-      echo "openshell-vm 17671 openshell-gateway-vm.service $OH/.config/openshell/gateway-vm.toml openshell-vm vm - - true";;
-  esac
-}
-
-# rt_fields RT puts that row in name, port, unit, cfg, state, drv, sock, dep
-# and ptmp. It reads them; `set --` would clobber the script's parameters.
-rt_fields() {
-  read -r name port unit cfg state drv sock dep ptmp <<EOF
-$(runtime_fields "$1")
-EOF
-}
-
 step "Checking this computer"
 # uidmap-setuid-begin
 # Rootless podman maps UIDs with newuidmap/newgidmap, which must be setuid root
@@ -195,16 +173,15 @@ grep -q "^$OU:" /etc/subgid || usermod --add-subgids 200000-265535 "$OU"
 loginctl enable-linger "$OU"
 OUID=$(id -u "$OU"); OH=$(getent passwd "$OU" | cut -d: -f6); LH=$(getent passwd "$LU" | cut -d: -f6)
 
-# A gateway that is about to be disabled must not hold sandboxes: disabling it
-# strands them (C62). Ask as the login user; a gateway that cannot answer is
-# already down and holds nothing we can strand.
+# A runtime that is about to be removed must not hold sandboxes: removing its
+# driver strands them (C62). Ask as the login user; a daemon that cannot answer
+# holds nothing we can strand.
 for rt in podman docker-rootless docker vm; do
   case " $RTS " in *" $rt "*) continue;; esac
-  rt_fields "$rt"
-  if boxes=$(sudo -u "$LU" "$CLI" --gateway "$name" sandbox list 2>/dev/null); then
+  if boxes=$(sudo -u "$LU" "$CLI" --gateway "$DNAME" sandbox list 2>/dev/null); then
     boxes=$(printf '%s\n' "$boxes" | tail -n +2)  # the first line is the header
     if [ -n "$boxes" ]; then
-      echo "zero install: the sandbox service $name still holds sandboxes; remove them first: zero rm in each workspace (zero ls shows them), then run: sudo zero install" >&2
+      echo "zero install: the runtime $rt still holds sandboxes; remove them first: zero rm in each workspace (zero ls shows them), then run: sudo zero install" >&2
       exit 1
     fi
   fi
@@ -217,16 +194,8 @@ put() { new=$(cat); [ "$(as cat "$2" 2>/dev/null)" = "$new" ] || { printf '%s\n'
 # A stopped gateway stops with its unit; keep the list for the failure message.
 down() { as systemctl --user disable --now "$1" 2>/dev/null || true; DOWN="${DOWN:+$DOWN }$1"; }
 
-# Tools no longer chosen: stop their sandbox service before any config changes.
+# Tools no longer chosen: their sandbox-side service stops before any config changes.
 step "Updating what was set up before"
-for rt in podman docker-rootless docker vm; do
-  case " $RTS " in *" $rt "*) continue;; esac
-  rt_fields "$rt"
-  if as systemctl --user is-enabled -q "$unit" 2>/dev/null || as systemctl --user is-active -q "$unit" 2>/dev/null; then
-    down "$unit"
-    echo "zero install: $rt no longer set up; sandbox service $name disabled and stopped" >&2
-  fi
-done
 case " $RTS " in
   *" docker-rootless "*) ;;
   *)
@@ -241,11 +210,11 @@ esac
 want_docker=no; case " $RTS " in *" docker "*) want_docker=yes;; esac
 INGRP=no; id -nG "$OU" | tr ' ' '\n' | grep -qx docker && INGRP=yes
 if [ "$want_docker" = yes ] && [ "$INGRP" = no ]; then
-  for rt in $RTS; do rt_fields "$rt"; down "$unit"; done
+  down "$DUNIT"
   usermod -aG docker "$OU"; systemctl restart "user@$OUID.service"
   echo "zero install: user $OU added to group docker for the system Docker sandbox service" >&2
 elif [ "$want_docker" = no ] && [ "$INGRP" = yes ]; then
-  for rt in $RTS; do rt_fields "$rt"; down "$unit"; done
+  down "$DUNIT"
   gpasswd -d "$OU" docker >/dev/null; systemctl restart "user@$OUID.service"
   echo "zero install: user $OU removed from group docker; the system Docker sandbox service is no longer set up" >&2
 fi
@@ -254,117 +223,81 @@ fi
 want_kvm=no; case " $RTS " in *" vm "*) want_kvm=yes;; esac
 INGRP=no; id -nG "$OU" | tr ' ' '\n' | grep -qx kvm && INGRP=yes
 if [ "$want_kvm" = yes ] && [ "$INGRP" = no ]; then
-  for rt in $RTS; do rt_fields "$rt"; down "$unit"; done
+  down "$DUNIT"
   usermod -aG kvm "$OU"; systemctl restart "user@$OUID.service"
   echo "zero install: user $OU added to group kvm for the MicroVM sandbox service" >&2
 elif [ "$want_kvm" = no ] && [ "$INGRP" = yes ]; then
-  for rt in $RTS; do rt_fields "$rt"; down "$unit"; done
+  down "$DUNIT"
   gpasswd -d "$OU" kvm >/dev/null; systemctl restart "user@$OUID.service"
   echo "zero install: user $OU removed from group kvm; the MicroVM sandbox service is no longer set up" >&2
 fi
 i=0; while [ ! -S "/run/user/$OUID/bus" ] && [ $i -lt 20 ]; do sleep 0.5; i=$((i+1)); done
 
-# Set up one gateway NAME on PORT with its own config, state and TLS dir.
-# STATE is the systemd StateDirectory value; its first part is the state home.
-# A gateway is restarted at most once, and only when something changed:
-# a gateway stopped while it starts its sandboxes leaves them stuck (C62).
-gateway() {
-  g_name=$1; g_port=$2; g_unit=$3; g_cfg=$4; g_state=$5
-  g_drv=$6; g_sock=$7; g_dep=$8; g_ptmp=$9
-  g_root=${g_state%%/*}
-  g_home="$OH/.local/state/$g_root"
-  g_tls="$g_home/tls"
-  g_cfg_sys="%h${g_cfg#"$OH"}"
-  g_after=default.target; g_req=
-  # The podman gateway keeps the state home it always had (no move of its data).
-  g_xdg="Environment=XDG_STATE_HOME=%h/.local/state/$g_root"
-  [ "$g_name" != openshell ] || g_xdg=
-  if [ "$g_dep" != - ]; then g_after="default.target $g_dep"; g_req="Requires=$g_dep"; fi
-  as mkdir -p "$(dirname "$g_cfg")" "$g_tls"
-  # Fail closed, telemetry off. Bind mounts are on for the read-only input
-  # mount (ADR 0039); they need driver config and resource admission off.
-  # Identity part (ADR 0068): the supervisor gets the agent's socket.
-  g_id=
-  [ "$IDENT" != on ] || g_id="
-provider_spiffe_workload_api_socket = \"$(id_sock "$g_name")\""
-  g_changed=0
-  if [ "$g_drv" = vm ]; then
-    # The VM driver owns its kernel, resources and networking. Container-only
-    # socket, bind-mount and admission keys are not valid in this table.
-    put g_changed "$g_cfg" <<TOML
-[openshell]
-version = 2
-
-[openshell.gateway]
-compute_driver = "vm"
-driver_dir = "$DRV"
-policy_validation_failure_mode = "fail_closed"
-
-[openshell.drivers.vm]
-vcpus = 2
-mem_mib = 2048
-overlay_disk_mib = 4096
-TOML
-  else
-    put g_changed "$g_cfg" <<TOML
-[openshell]
-version = 2
-
-[openshell.gateway]
-compute_driver = "$g_drv"
-driver_dir = "$DRV"
-policy_validation_failure_mode = "fail_closed"
-
-[openshell.drivers.$g_drv]
-socket_path = "$g_sock"
+# The one OpenShell daemon (ADR 0094): a user unit of the service user, with
+# the packaged base config and a drop-in that enables the selected runtimes.
+# The daemon is restarted only when something changed (C62).
+daemon() {
+  d_state=$OH/.local/state/openshell
+  d_drop=$OH/.config/openshell/gateway.d/10-zero.toml
+  d_changed=0
+  as mkdir -p "$OH/.config/openshell/gateway.d" "$OH/.config/systemd/user" "$d_state"
+  # The daemon serves every selected runtime (ADR 0094). The packaged base config
+  # carries the [openshell.drivers.*] tables; the daemon detects the drivers it
+  # has compiled in, so the drop-in only holds zero's gateway settings. There is
+  # no per-runtime driver list in this config (PoC 55, pocs/55-openshelld/README.md).
+  # zero hands each sandbox its read-only input as a bind mount, sent with
+  # --driver-config-json. The daemon refuses that unless the podman driver
+  # allows driver config (allow_driver_config) and resource admission is off
+  # for that driver (resource_admission.enabled = false): admission would need a
+  # trusted label resolver, which zero does not run (ADR 0094). The daemon also
+  # refuses podman bind mounts unless enable_bind_mounts is set for the podman
+  # driver. All three are per driver, so the other runtimes keep their defaults.
+  PODMAN_CFG=
+  case " $RTS " in *" podman "*) PODMAN_CFG='
+[openshell.drivers.podman]
 allow_driver_config = true
-enable_bind_mounts = true$g_id
+enable_bind_mounts = true
 
-[openshell.drivers.$g_drv.resource_admission]
-enabled = false
+[openshell.drivers.podman.resource_admission]
+enabled = false';; esac
+  put d_changed "$d_drop" <<TOML
+# zero install (ADR 0094): gateway settings for the one OpenShell daemon.
+[openshell]
+version = 2
+
+[openshell.gateway]
+policy_validation_failure_mode = "fail_closed"
+$PODMAN_CFG
 TOML
-  fi
-  # No PrivateTmp under docker-rootless: a user unit with it cannot reach
-  # the rootless Docker socket (C61).
-  put g_changed "$OH/.config/systemd/user/$g_unit" <<UNIT
+  put d_changed "$OH/.config/systemd/user/$DUNIT" <<UNIT
 [Unit]
-Description=Sandbox service ($g_name, zero)
-After=$g_after
-$g_req
+Description=OpenShell daemon (zero, ADR 0094)
+Documentation=https://github.com/ai-openshell/desktop
 
 [Service]
-Type=simple
-StateDirectory=$g_state
-$g_xdg
-Environment=OPENSHELL_LOCAL_TLS_DIR=%h/.local/state/$g_root/tls
-Environment=OPENSHELL_GATEWAY_CONFIG=$g_cfg_sys
-Environment=OPENSHELL_SERVER_PORT=$g_port
+Environment=XDG_STATE_HOME=%h/.local/state
+Environment=OPENSHELL_SERVER_PORT=$DPORT
 Environment=OPENSHELL_TELEMETRY_ENABLED=false
-ExecStartPre=$GW config preflight
-ExecStartPre=$GW generate-certs --output-dir \${OPENSHELL_LOCAL_TLS_DIR} --server-san host.openshell.internal
-ExecStart=$GW
+ExecStartPre=$DAEMON config preflight --config /etc/openshell/gateway.toml --config-dir %h/.config/openshell/gateway.d
+ExecStart=$DAEMON --config /etc/openshell/gateway.toml --config-dir %h/.config/openshell/gateway.d
 Restart=on-failure
 RestartSec=5s
-PrivateTmp=$g_ptmp
 UMask=0077
 
 [Install]
 WantedBy=default.target
 UNIT
   as systemctl --user daemon-reload
-  as systemctl --user enable "$g_unit"
-  if [ "$g_changed" = 1 ] || ! as systemctl --user is-active -q "$g_unit"; then
-    echo "zero install: restarting the sandbox service $g_name; sandboxes on it restart with it" >&2
-    as systemctl --user restart "$g_unit"
+  as systemctl --user enable "$DUNIT"
+  if [ "$d_changed" = 1 ] || ! as systemctl --user is-active -q "$DUNIT"; then
+    echo "zero install: restarting the OpenShell daemon; sandboxes on it restart with it" >&2
+    as systemctl --user restart "$DUNIT"
   else
-    echo "zero install: sandbox service $g_name unchanged, still running" >&2
+    echo "zero install: OpenShell daemon unchanged, still running" >&2
   fi
-  i=0; until [ -r "$g_tls/client/tls.key" ] && as systemctl --user is-active -q "$g_unit"; do
-    i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: sandbox service $g_name did not start; check: journalctl --user -u $g_unit, then run: sudo zero install" >&2; exit 1; }; sleep 1
+  i=0; until [ -r "$d_state/tls/client/tls.key" ] && as systemctl --user is-active -q "$DUNIT"; do
+    i=$((i+1)); [ $i -lt 30 ] || { echo "zero install: the OpenShell daemon did not start; check: journalctl --user -u $DUNIT, then run: sudo zero install" >&2; exit 1; }; sleep 1
   done
-  # Back up: drop it from the stopped gateways the failure message lists.
-  g_rest=; for u in $DOWN; do [ "$u" = "$g_unit" ] || g_rest="${g_rest:+$g_rest }$u"; done
-  DOWN=$g_rest
 }
 
 # 3. container tool. podman: allowed base systems, user socket. docker-rootless: a daemon
@@ -441,7 +374,7 @@ CONF
       # The podman gateway is a client of podman.service: take it down first,
       # so a restart of the runtime does not kill it mid-operation. It is not
       # active afterwards, so gateway() starts it again.
-      [ "$PC" = 0 ] || { down openshell-gateway.service; as systemctl --user stop podman.service || true; }
+      [ "$PC" = 0 ] || { down "$DUNIT"; as systemctl --user stop podman.service || true; }
       # A socket that hit its start limit while the bit was missing stays failed.
       as systemctl --user reset-failed podman.socket podman.service 2>/dev/null || true
       as systemctl --user enable --now podman.socket
@@ -510,8 +443,7 @@ if [ "$IDENT" = on ]; then
   if [ "$EXT" = 1 ]; then SRV_HOST=${ZERO_SPIRE_ADDR%:*}; SRV_PORT=${ZERO_SPIRE_ADDR##*:}; fi
   for rt in $RTS; do
     [ "$rt" != vm ] || continue # Docker workload attestation cannot attest a VM.
-    rt_fields "$rt"
-    a_dir="$OH/.config/zero-identity/$name"; a_state="$OH/.local/state/zero-identity/$name"
+    a_dir="$OH/.config/zero-identity/$rt"; a_state="$OH/.local/state/zero-identity/$rt"
     a_unit="zero-identity-agent-$rt.service"
     as mkdir -p "$a_dir" "$a_state/data" "$a_state/sock"
     if [ "$EXT" = 1 ]; then
@@ -536,7 +468,7 @@ agent {
     log_level = "INFO"
     server_address = "$SRV_HOST"
     server_port = "$SRV_PORT"
-    socket_path = "$(id_sock "$name")"
+    socket_path = "$(id_sock "$rt")"
     trust_domain = "$TD"
     trust_bundle_path = "$a_dir/root.crt"
     retry_bootstrap = true
@@ -547,10 +479,10 @@ plugins {
     WorkloadAttestor "docker" { plugin_data { docker_socket_path = "unix://$sock" } }
 }
 CONF
-    a_after=default.target; [ "$dep" = - ] || a_after="default.target $dep"
+    a_after="default.target $DUNIT"
     put a_changed "$OH/.config/systemd/user/$a_unit" <<UNIT
 [Unit]
-Description=Sandbox identities for $name (SPIRE agent, zero)
+Description=Sandbox identities for $rt (SPIRE agent, zero)
 After=$a_after
 
 [Service]
@@ -573,35 +505,26 @@ else
   done
   rm -f "$ID_DIR/on"
 fi
-for rt in $RTS; do step "Starting the sandbox service for $(rt_name "$rt")"; gateway $(runtime_fields "$rt"); done
+step "Starting the OpenShell daemon for $RTS"
+daemon
 
-# 4. login user: one registration per gateway, client cert only.
+# 4. login user: one registration for the one daemon, client cert only.
 step "Giving your login access to the sandbox services"
-first_rt=${RTS%% *}
-rt_fields "$first_rt"; FIRST=$name
-ACTIVE=openshell
-case " $RTS " in *" podman "*) ;; *) ACTIVE=$FIRST;; esac
-for rt in $RTS; do
-  rt_fields "$rt"
-  g_name=$name; g_port=$port; g_unit=$unit; g_state=$state
-  S="$OH/.local/state/${g_state%%/*}/tls"
-  M="$LH/.config/openshell/gateways/$g_name/mtls"
-  # The certificates first: `gateway add --local` needs them (PoC 47). Point
-  # its import at this gateway, not the login user's stale local state.
-  # It makes the new gateway the active one; the main one is selected again.
-  sudo -u "$LU" mkdir -p -m 700 "$M"
-  install -o "$LU" -g "$LU" -m 600 "$S/ca.crt" "$M/ca.crt"
-  install -o "$LU" -g "$LU" -m 600 "$S/client/tls.crt" "$M/tls.crt"
-  install -o "$LU" -g "$LU" -m 600 "$S/client/tls.key" "$M/tls.key"
-  [ -f "$LH/.config/openshell/gateways/$g_name/metadata.json" ] ||
-    sudo -u "$LU" env OPENSHELL_LOCAL_TLS_DIR="$S" "$CLI" gateway add --local --name "$g_name" "https://127.0.0.1:$g_port" >/dev/null
-  sudo -u "$LU" "$CLI" gateway select "$ACTIVE" >/dev/null
-  i=0; until sudo -u "$LU" "$CLI" --gateway "$g_name" gateway info >/dev/null 2>&1; do
-    i=$((i+1)); [ $i -lt 30 ] || { as journalctl --user -u "$g_unit" -n 5 --no-pager -o cat 2>/dev/null | cut -c1-300 >&2 || true; echo "zero install: the sandbox service $g_name does not answer; its last lines are above; check: zero doctor, then run: sudo zero install" >&2; exit 1; }; sleep 1
-  done
-  OK="${OK:+$OK }$rt"
-  GLIST="${GLIST:+$GLIST, }$g_name"
+S="$OH/.local/state/openshell/tls"
+M="$LH/.config/openshell/gateways/$DNAME/mtls"
+# The certificates first: `gateway add --local` needs them (PoC 47).
+sudo -u "$LU" mkdir -p -m 700 "$M"
+install -o "$LU" -g "$LU" -m 600 "$S/ca.crt" "$M/ca.crt"
+install -o "$LU" -g "$LU" -m 600 "$S/client/tls.crt" "$M/tls.crt"
+install -o "$LU" -g "$LU" -m 600 "$S/client/tls.key" "$M/tls.key"
+[ -f "$LH/.config/openshell/gateways/$DNAME/metadata.json" ] ||
+  sudo -u "$LU" env OPENSHELL_LOCAL_TLS_DIR="$S" "$CLI" gateway add --local --name "$DNAME" "https://127.0.0.1:$DPORT" >/dev/null
+sudo -u "$LU" "$CLI" gateway select "$DNAME" >/dev/null
+i=0; until sudo -u "$LU" "$CLI" --gateway "$DNAME" gateway info >/dev/null 2>&1; do
+  i=$((i+1)); [ $i -lt 30 ] || { as journalctl --user -u "$DUNIT" -n 5 --no-pager -o cat 2>/dev/null | cut -c1-300 >&2 || true; echo "zero install: the OpenShell daemon does not answer; its last lines are above; check: zero doctor, then run: sudo zero install" >&2; exit 1; }; sleep 1
 done
+OK="$RTS"
+GLIST=$DNAME
 
 # 5. zero-cp, the zero service (push gate, access upkeep), as a user unit of the login user
 step "Starting zero's helper that checks pushes and renews access"
@@ -717,14 +640,13 @@ elif [ -f "$LH/.config/systemd/user/zero-identity.service" ]; then
   rm -f "$LH/.config/systemd/user/zero-identity.service"
   echo "zero install: sandbox identities off"
 fi
-# Only gateways that answered are recorded.
+# Only a daemon that answered is recorded.
 : > "$RT_FILE"
 for rt in $OK; do echo "$rt" >> "$RT_FILE"; done
-[ -n "$GLIST" ] || GLIST=none
 for d in /usr/local/lib/zero/openshell-*; do
   [ -d "$d" ] && echo "zero install: $d is no longer used (OpenShell is now the host's); remove it: sudo rm -rf $d"
 done
-echo "zero install: done (sandbox services for $OU: $GLIST, OpenShell $OSV). Next: zero doctor"
+echo "zero install: done (OpenShell daemon $DNAME on 127.0.0.1:$DPORT for $OU, OpenShell $OSV). Next: zero doctor"
 # The screen ends on this: what was set up, in plain words.
 names=
 for rt in $RTS; do names="${names:+$names and }$(rt_name "$rt")"; done

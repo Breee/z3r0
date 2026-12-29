@@ -68,27 +68,7 @@ func candidates() []Candidate {
 	} else {
 		vm.Found = true
 	}
-	return withDrivers([]Candidate{podman, rootless, docker, vm})
-}
-
-// withDrivers marks a sandbox service whose OpenShell driver is not installed
-// as not usable, so the question and the default offer only what can run.
-func withDrivers(list []Candidate) []Candidate {
-	s, err := setup.Load(setup.File)
-	if err != nil {
-		return list
-	}
-	for i, c := range list {
-		if !c.Found {
-			continue
-		}
-		var de *setup.DriverError
-		if _, err := s.Resolve(os.Getenv, exec.LookPath, []string{c.Name}); errors.As(err, &de) {
-			list[i].Found = false
-			list[i].Missing = strings.Join(de.Missing, ", ") + " is not installed"
-		}
-	}
-	return list
+	return []Candidate{podman, rootless, docker, vm}
 }
 
 // Found lists the sandbox services this host can run, in install order.
@@ -190,13 +170,13 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 	if warn != "" {
 		fmt.Fprintf(os.Stderr, "zero install: warning: %s\n", warn)
 	}
-	if err := checkPorts(runtimes, user, lu, identity, legacy); err != nil {
+	if err := checkPorts(user, lu, identity); err != nil {
 		return err
 	}
 	cmd := exec.Command("sh", "-s", lu, exe, strings.Join(runtimes, " "), user, identity)
 	cmd.Stdin = strings.NewReader(installScript)
-	cmd.Env = append(os.Environ(), "ZERO_CLI="+paths.CLI, "ZERO_GATEWAY="+paths.Gateway,
-		"ZERO_DRIVER_DIR="+paths.DriverDir, "ZERO_OPENSHELL_VERSION="+version,
+	cmd.Env = append(os.Environ(), "ZERO_CLI="+paths.CLI, "ZERO_DAEMON="+paths.Daemon,
+		"ZERO_OPENSHELL_VERSION="+version,
 		"ZERO_SPIRE_SERVER="+paths.SpireServer, "ZERO_SPIRE_AGENT="+paths.SpireAgent, "ZERO_TRUST_DOMAIN="+paths.TrustDomain)
 	if paths.External {
 		cmd.Env = append(cmd.Env, externalEnv()...)
@@ -234,10 +214,10 @@ func resolve(runtimes []string) (p setup.Paths, version, warn string, err error)
 	if err != nil {
 		return p, "", "", fmt.Errorf("zero install: %w", err)
 	}
-	if p, err = s.Resolve(os.Getenv, exec.LookPath, runtimes); err != nil {
+	if p, err = s.Resolve(os.Getenv, exec.LookPath); err != nil {
 		return p, "", "", fmt.Errorf("zero install: %w", err)
 	}
-	cv, gv := binVersion(p.CLI), binVersion(p.Gateway)
+	cv, gv := binVersion(p.CLI), binVersion(p.Daemon)
 	if warn, err = setup.CheckVersions(cv, gv); err != nil {
 		return p, "", "", fmt.Errorf("zero install: %w", err)
 	}

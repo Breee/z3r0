@@ -46,7 +46,7 @@ func Doctor(out io.Writer) error {
 	}
 	fmt.Fprintln(out, "skip  credential store: run `sudo zero doctor`")
 
-	if problem := openshellSetup(out, setup.File, setup.PathsFile, installedRuntimes()); problem != "" {
+	if problem := openshellSetup(out, setup.File, setup.PathsFile); problem != "" {
 		check("openshell", problem)
 	} else {
 		check("openshell", "")
@@ -155,7 +155,7 @@ func credentialStore() string {
 	found := false
 	for _, c := range procs {
 		b, err := os.ReadFile(c)
-		if err != nil || strings.TrimSpace(string(b)) != "openshell-gatew" {
+		if err != nil || strings.TrimSpace(string(b)) != "openshelld" {
 			continue
 		}
 		found = true
@@ -222,7 +222,7 @@ func gatewayUser() string {
 	found := false
 	for _, c := range procs {
 		b, err := os.ReadFile(c)
-		if err != nil || strings.TrimSpace(string(b)) != "openshell-gatew" {
+		if err != nil || strings.TrimSpace(string(b)) != "openshelld" {
 			continue
 		}
 		found = true
@@ -251,7 +251,7 @@ func gatewayInDockerGroup() bool {
 	status, _ := filepath.Glob("/proc/[0-9]*/status")
 	for _, f := range status {
 		b, err := os.ReadFile(f)
-		if err != nil || !bytes.HasPrefix(b, []byte("Name:\topenshell-gatew\n")) {
+		if err != nil || !bytes.HasPrefix(b, []byte("Name:\topenshelld\n")) {
 			continue
 		}
 		for _, l := range strings.Split(string(b), "\n") {
@@ -303,7 +303,7 @@ var trustedPath = setup.Trusted
 
 // openshellSetup shows the host's OpenShell as install recorded it and where
 // each part came from (ADR 0073); it returns the problem, if any.
-func openshellSetup(out io.Writer, file, record string, runtimes []string) string {
+func openshellSetup(out io.Writer, file, record string) string {
 	if core.FileExists(file) {
 		fmt.Fprintf(out, "info  setup: %s\n", file)
 	} else {
@@ -316,11 +316,10 @@ func openshellSetup(out io.Writer, file, record string, runtimes []string) strin
 	if p.CLI == "" {
 		return "not recorded by install; run: sudo zero install"
 	}
-	cv, gv := openshell.BinVersion(p.CLI), openshell.BinVersion(p.Gateway)
+	cv, dv := openshell.BinVersion(p.CLI), openshell.BinVersion(p.Daemon)
 	fmt.Fprintf(out, "info  openshell %s (%s) %s\n", p.CLI, p.CLIFrom, cv)
-	fmt.Fprintf(out, "info  openshell-gateway %s (%s) %s\n", p.Gateway, p.GatewayFrom, gv)
-	fmt.Fprintf(out, "info  openshell drivers %s (%s)\n", p.DriverDir, p.DriverDirFrom)
-	for _, b := range []struct{ bin, v string }{{p.CLI, cv}, {p.Gateway, gv}} {
+	fmt.Fprintf(out, "info  openshelld %s (%s) %s\n", p.Daemon, p.DaemonFrom, dv)
+	for _, b := range []struct{ bin, v string }{{p.CLI, cv}, {p.Daemon, dv}} {
 		if b.v == "" {
 			return b.bin + " does not answer; install OpenShell again (e.g. uniget install openshell), then run: sudo zero install"
 		}
@@ -328,10 +327,7 @@ func openshellSetup(out io.Writer, file, record string, runtimes []string) strin
 			return err.Error() + "; install OpenShell owned by root, then run: sudo zero install"
 		}
 	}
-	if missing := setup.MissingDrivers(p.DriverDir, runtimes); len(missing) > 0 {
-		return strings.Join(missing, ", ") + " not in " + p.DriverDir + "; install the OpenShell drivers there, then run: sudo zero install"
-	}
-	warn, err := setup.CheckVersions(cv, gv)
+	warn, err := setup.CheckVersions(cv, dv)
 	if err != nil {
 		return err.Error() + ", then run: sudo zero install"
 	}
