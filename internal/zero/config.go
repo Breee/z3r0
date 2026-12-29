@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/Breee/z3r0/internal/core"
-	"github.com/Breee/z3r0/internal/ops"
 	"github.com/Breee/z3r0/internal/guidance/hostfiles"
+	"github.com/Breee/z3r0/internal/ops"
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
