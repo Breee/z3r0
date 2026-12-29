@@ -18,31 +18,6 @@ type SandboxProvider interface {
 	Unbind(name, id string) error
 }
 
-// Connector is optional: a provider editors can reach over ssh.
-type Connector interface {
-	SSHConfig(name string) (alias, config string, err error)
-}
-
-// Rotator is optional: a provider that takes a new secret without a restart.
-type Rotator interface {
-	Rotate(id string, c Credential) error
-}
-
-// Forge is where the code lives and where the agent pushes.
-type Forge interface {
-	Name() string
-	Match(remote string) (project string, ok bool)
-	Check() []Check
-	Permissions(caps, tools []string) ([]string, error)
-	Mint(label string, projects, perms []string) (c Credential, id string, err error)
-	Tokens() ([]Token, error)
-	Egress(projects []string) (allow, deny []Egress)
-	GitUser() string
-	Env() []string
-	Guardrails(project string) (missing []string, err error)
-	DefinitionChanged(c Credential, project, sha string) (file string, err error)
-}
-
 // ModelProvider gives a workspace its models.
 type ModelProvider interface {
 	Name() string
@@ -86,20 +61,4 @@ type InstructionsProvider interface {
 type SkillProvider interface {
 	Name() string
 	Skills(refs []string) ([]Dir, error)
-}
-
-// Agent is a coding agent zero starts in a sandbox.
-type Agent interface {
-	Name() string
-	// Configure writes the agent's own config in the sandbox from plain data.
-	Configure(sb Exec, c AgentConfig) error
-	// Start gives the command zero runs for the user (attach, editor, CLI).
-	Start(sb Exec, dir string, args []string) (Launch, error)
-	Egress() []Egress // what the agent itself needs
-}
-
-// Server is optional: an agent that keeps a server running in the sandbox.
-type Server interface {
-	Serve(sb Exec) error
-	Ready(sb Exec) error
 }
