@@ -11,6 +11,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/sandbox/openshell"
@@ -186,6 +187,7 @@ func (s *Sandbox) syncIdentity() error {
 // rm. Every later drop retries the pending entries; zero ls lists them.
 func (s *Sandbox) dropIdentity() error {
 	have := s.read("identity.entry")
+	id := s.read("identity.id")
 	os.Remove(s.path("identity.id"))
 	retryPending()
 	if have == "" {
@@ -194,7 +196,7 @@ func (s *Sandbox) dropIdentity() error {
 	if err := deleteEntry(have, s.Name); err != nil {
 		log.Printf("identity: %v; the entry is kept in %s and is retried on the next rm or down, or remove it by hand: %s entry delete -entryID %s -socketPath %s",
 			err, identityPendingFile(), identityPaths().SpireServer, have, filepath.Join(identityDir(), "api.sock"))
-		if rerr := addPending(have, "/openshell/sandbox/"+s.Name); rerr != nil {
+		if rerr := addPending(have, "/openshell/sandbox/"+id); rerr != nil {
 			return fmt.Errorf("identity: record pending entry %s: %w", have, rerr)
 		}
 	}
@@ -224,8 +226,42 @@ func deleteEntry(id, name string) error {
 // in a sandbox dir, so rm of the sandbox keeps it.
 func identityPendingFile() string { return filepath.Join(identityDir(), "pending") }
 
-func readPending() []identityEntry {
-	raw, _ := os.ReadFile(identityPendingFile())
+// withPending runs fn with the pending record locked (flock on its own lock
+// file, as withIDs does), so two rm or down runs cannot drop each other's
+// entries. fn gets the current list and returns the list to keep.
+func withPending(fn func(list []identityEntry) ([]identityEntry, error)) error {
+	if err := os.MkdirAll(identityDir(), 0o700); err != nil {
+		return err
+	}
+	l, err := os.OpenFile(identityPendingFile()+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	if err := syscall.Flock(int(l.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	defer syscall.Flock(int(l.Fd()), syscall.LOCK_UN)
+	list, err := readPending()
+	if err != nil {
+		return err
+	}
+	keep, err := fn(list)
+	if err != nil {
+		return err
+	}
+	return writePending(keep)
+}
+
+// readPending reads the pending record. A missing file is an empty list.
+func readPending() ([]identityEntry, error) {
+	raw, err := os.ReadFile(identityPendingFile())
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	var out []identityEntry
 	for _, line := range strings.Split(string(raw), "\n") {
 		id, path, ok := strings.Cut(line, "\t")
@@ -236,44 +272,58 @@ func readPending() []identityEntry {
 		e.SpiffeID.Path = path
 		out = append(out, e)
 	}
-	return out
+	return out, nil
 }
 
+// writePending replaces the record; an empty list removes it.
 func writePending(list []identityEntry) error {
+	if len(list) == 0 {
+		err := os.Remove(identityPendingFile())
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
 	var b strings.Builder
 	for _, e := range list {
 		b.WriteString(e.ID + "\t" + e.SpiffeID.Path + "\n")
 	}
-	if len(list) == 0 {
-		os.Remove(identityPendingFile())
-		return nil
-	}
-	if err := os.MkdirAll(identityDir(), 0o700); err != nil {
+	tmp := identityPendingFile() + ".tmp"
+	if err := os.WriteFile(tmp, []byte(b.String()), 0o600); err != nil {
 		return err
 	}
-	return os.WriteFile(identityPendingFile(), []byte(b.String()), 0o600)
+	return os.Rename(tmp, identityPendingFile())
 }
 
 func addPending(id, path string) error {
-	e := identityEntry{ID: id}
-	e.SpiffeID.Path = path
-	return writePending(append(readPending(), e))
+	return withPending(func(list []identityEntry) ([]identityEntry, error) {
+		e := identityEntry{ID: id}
+		e.SpiffeID.Path = path
+		return append(list, e), nil
+	})
 }
 
 // retryPending deletes the pending entries the server can now remove. Those
-// it cannot reach stay pending. A failure is logged, never returned.
+// it cannot reach stay pending. The record is locked for the whole retry. A
+// failure is logged once per drop, not per entry, and never returned.
 func retryPending() {
-	list := readPending()
-	if len(list) == 0 {
-		return
-	}
-	var left []identityEntry
-	for _, e := range list {
-		if err := deleteEntry(e.ID, e.SpiffeID.Path); err != nil {
-			left = append(left, e)
+	err := withPending(func(list []identityEntry) ([]identityEntry, error) {
+		var left []identityEntry
+		var first error
+		for _, e := range list {
+			if err := deleteEntry(e.ID, e.SpiffeID.Path); err != nil {
+				left = append(left, e)
+				if first == nil {
+					first = err
+				}
+			}
 		}
-	}
-	if err := writePending(left); err != nil {
+		if first != nil {
+			log.Printf("identity: %d pending entr(y/ies) kept; first error: %v", len(left), first)
+		}
+		return left, nil
+	})
+	if err != nil {
 		log.Printf("identity: update pending entries: %v", err)
 	}
 }
@@ -282,7 +332,10 @@ func retryPending() {
 // pending entries (deletes that failed). With the part off and nothing
 // pending there is nothing to list.
 func identityOrphans(dirs []string) ([]string, error) {
-	pending := readPending()
+	pending, err := readPending()
+	if err != nil {
+		return nil, err
+	}
 	pendingIDs := map[string]bool{}
 	var out []string
 	for _, e := range pending {

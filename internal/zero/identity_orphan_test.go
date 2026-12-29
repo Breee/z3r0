@@ -1,6 +1,7 @@
 package zero
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,8 +94,8 @@ func TestDropIdentityServerDownKeepsPending(t *testing.T) {
 	if err := s.dropIdentity(); err != nil {
 		t.Fatalf("drop with server down must not refuse: %v", err)
 	}
-	pend := readPending()
-	if len(pend) != 1 || pend[0].ID != "e-stale" || pend[0].SpiffeID.Path != "/openshell/sandbox/zero-s1" {
+	pend, _ := readPending()
+	if len(pend) != 1 || pend[0].ID != "e-stale" || pend[0].SpiffeID.Path != "/openshell/sandbox/s1" {
 		t.Fatalf("pending = %+v", pend)
 	}
 	// the sandbox dir is removed by rm; the pending record must not be in it
@@ -113,7 +114,7 @@ func TestDropIdentityServerDownKeepsPending(t *testing.T) {
 func TestPendingRetriedAndCleared(t *testing.T) {
 	calls := fakeSpire(t, false)
 	identityOff(t)
-	if err := addPending("e-stale", "/openshell/sandbox/zero-s1"); err != nil {
+	if err := addPending("e-stale", "/openshell/sandbox/s1"); err != nil {
 		t.Fatal(err)
 	}
 	other := stateSandbox(t, "zero-other")
@@ -124,8 +125,8 @@ func TestPendingRetriedAndCleared(t *testing.T) {
 	if !strings.Contains(string(log), "entry delete -entryID e-stale") {
 		t.Fatalf("pending entry not retried:\n%s", log)
 	}
-	if len(readPending()) != 0 {
-		t.Errorf("pending not cleared: %+v", readPending())
+	if left, _ := readPending(); len(left) != 0 {
+		t.Errorf("pending not cleared: %+v", left)
 	}
 }
 
@@ -134,7 +135,7 @@ func TestPendingRetriedAndCleared(t *testing.T) {
 func TestOrphansWithPendingWhenServerDown(t *testing.T) {
 	fakeSpire(t, true)
 	identityOnMarker(t)
-	if err := addPending("e-stale", "/openshell/sandbox/zero-s1"); err != nil {
+	if err := addPending("e-stale", "/openshell/sandbox/s1"); err != nil {
 		t.Fatal(err)
 	}
 	orphans, err := identityOrphans(nil)
@@ -143,5 +144,46 @@ func TestOrphansWithPendingWhenServerDown(t *testing.T) {
 	}
 	if len(orphans) != 1 || !strings.Contains(orphans[0], "e-stale") {
 		t.Fatalf("pending entry lost when the server is down: %v", orphans)
+	}
+}
+
+// Two concurrent adds must both survive (the read-modify-write is locked).
+func TestConcurrentAddPendingKeepsAll(t *testing.T) {
+	fakeSpire(t, true)
+	identityOff(t)
+	const n = 40
+	done := make(chan error, n)
+	for i := 0; i < n; i++ {
+		go func(i int) {
+			done <- addPending(fmt.Sprintf("e-%02d", i), "/openshell/sandbox/s"+fmt.Sprint(i))
+		}(i)
+	}
+	for i := 0; i < n; i++ {
+		if err := <-done; err != nil {
+			t.Fatalf("addPending: %v", err)
+		}
+	}
+	pend, err := readPending()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pend) != n {
+		t.Fatalf("%d of %d pending entries survived concurrent adds", len(pend), n)
+	}
+}
+
+// A sandbox whose delete fails goes to pending with the sandbox ID in the
+// SPIFFE path, the same path zero ls and the SPIRE listing use.
+func TestPendingUsesSandboxID(t *testing.T) {
+	fakeSpire(t, true)
+	identityOff(t)
+	s := stateSandbox(t, "zero-s1")
+	s.write("identity.id", "s1", 0o600)
+	if err := s.dropIdentity(); err != nil {
+		t.Fatal(err)
+	}
+	pend, _ := readPending()
+	if len(pend) != 1 || pend[0].SpiffeID.Path != "/openshell/sandbox/s1" {
+		t.Fatalf("pending path = %+v; want /openshell/sandbox/<sandbox ID>", pend)
 	}
 }
