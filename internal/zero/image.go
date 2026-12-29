@@ -162,22 +162,41 @@ func (s *Sandbox) loadIntoGateway(tag string) error {
 	if !ok {
 		return nil
 	}
-	save := exec.Command("podman", "save", tag)
+	return pipeImage(exec.Command("podman", "save", tag), load, tag)
+}
+
+// pipeImage streams save's stdout into load's stdin. The parent keeps no copy
+// of the read end, so when load exits early save gets SIGPIPE and the pipe
+// cannot block (issue #343: an io.Pipe from StdoutPipe hung in podman save).
+func pipeImage(save, load *exec.Cmd, tag string) error {
 	var errSave bytes.Buffer
 	save.Stderr = &errSave
-	pipe, err := save.StdoutPipe()
+	pr, pw, err := os.Pipe()
 	if err != nil {
 		return err
 	}
-	load.Stdin = pipe
+	save.Stdout = pw
+	load.Stdin = pr
 	var errLoad bytes.Buffer
 	load.Stderr = &errLoad
-	if err := save.Start(); err != nil {
+	if err := load.Start(); err != nil {
+		pr.Close()
+		pw.Close()
 		return err
 	}
-	if err := load.Run(); err != nil {
+	pr.Close()
+	if err := save.Start(); err != nil {
+		pw.Close()
+		load.Process.Kill()
+		load.Wait()
+		return err
+	}
+	pw.Close()
+	loadErr := load.Wait()
+	if loadErr != nil {
+		save.Process.Kill()
 		save.Wait()
-		return fmt.Errorf("load %s into the gateway user's podman: %w: %s", tag, err, strings.TrimSpace(errLoad.String()))
+		return fmt.Errorf("load %s into the gateway user's podman: %w: %s", tag, loadErr, strings.TrimSpace(errLoad.String()))
 	}
 	if err := save.Wait(); err != nil {
 		return fmt.Errorf("save %s: %w: %s", tag, err, strings.TrimSpace(errSave.String()))

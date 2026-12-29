@@ -2,9 +2,11 @@ package zero
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Breee/z3r0/internal/workspace"
 )
@@ -104,5 +106,23 @@ func TestBuildApprovalHash(t *testing.T) {
 	err = s.checkBuildApproval(file)
 	if err == nil || !strings.Contains(err.Error(), "changed since it was approved") {
 		t.Fatalf("changed file: err = %v", err)
+	}
+}
+
+// TestLoadIntoGatewayNoBlock: a load that exits without reading the image must
+// fail the load, not leave save blocked on the pipe (issue #343).
+func TestLoadIntoGatewayNoBlock(t *testing.T) {
+	done := make(chan error, 1)
+	go func() {
+		done <- pipeImage(exec.Command("sh", "-c", "yes x | head -c 50000000"),
+			exec.Command("sh", "-c", "exit 3"), "localhost/x")
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("load exited 3; want an error")
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("loadIntoGateway blocked: save never returned after load exited")
 	}
 }
