@@ -132,6 +132,7 @@ func TestAPISpecSchemasMatchTypes(t *testing.T) {
 		"LogPage":   LogPage{},
 		"UpRequest": UpRequest{},
 		"Policy":    PolicyOf{},
+		"Row":       WorkspaceRow{},
 	}
 	for name, v := range types {
 		sc, ok := s.Components.Schemas[name]

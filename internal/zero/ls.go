@@ -23,6 +23,8 @@ import (
 type wsRow struct {
 	ID, Name, Status, Runtime, Token, Policy string
 	Directories                              int
+	gateway                                  string // the openshell gateway of the sandbox ("" when none)
+	usage                                    Usage  // from zero-cp's overview: the agent, CPU and MEM of the sandbox
 	info                                     wsInfo // the detail view's facts, read with the row
 }
 
@@ -154,7 +156,7 @@ func loadOverview() (*overview, error) {
 			policy = sandboxOf(c, n).policyState()
 		}
 		rows = append(rows, wsRow{ID: workspace.Lookup(c.IDs, n), Name: n, Status: status, Runtime: runtime, Token: token, Policy: policy,
-			Directories: len(c.Workspaces[n].Directories), info: rowInfo(dir, runtime, gw)})
+			Directories: len(c.Workspaces[n].Directories), gateway: gw, info: rowInfo(dir, runtime, gw)})
 	}
 	return &overview{c: c, rows: rows, tokens: tokens, liveTokens: liveTokens, sandboxes: sandboxes, reachable: reachable, dirs: dirs, warn: warn, forges: forges}, nil
 }
