@@ -7,85 +7,93 @@ requirements: [Z-INV-1, Z-INV-4, Z-INV-6]
 
 # 0098. GitLab and Kubernetes MCP, read-only, on three paths
 
-Refers to #297, #379, #178, #133, ADR 0043, 0049, 0055, 0084, 0087, 0093.
+Refers to #297, #379, #178, #133, #419, ADR 0043, 0049, 0055, 0082, 0084, 0087, 0090, 0093.
 
 ## Context and Problem Statement
 
-The first step is two MCP servers, read-only: GitLab and Kubernetes. A user must reach them three ways: through the team LiteLLM (`litellm.localhost`), locally through zero, and through agentgateway. The sandbox is untrusted. No long-lived credential may sit in it. MCP servers never run in the sandbox (#379).
+The first step is two MCP servers, read-only: GitLab and Kubernetes. The user wants them three ways: through the team LiteLLM (`litellm.localhost`), locally through zero, and through agentgateway. The sandbox is untrusted. No long-lived credential may sit in it. MCP servers never run in the sandbox (#379).
 
-The repo already has the pieces, proven in PoCs but not in zero's code:
+What exists:
 
-- PoC 15 (GitLab's endpoint behind agentgateway, 32/32) and PoC 14 (kubernetes-mcp-server behind agentgateway, 25/25): both need SPIRE and zero-cp.
-- PoC 27 (GitLab's endpoint behind LiteLLM, 17 PASS, LiteLLM v1.110.3): per-key tool lists, one upstream token per server entry.
-- PoC 16 (Warden 0.23.0, 19/19 local): MCP tool filtering and identity, no GitLab or Kubernetes yet.
+- zero has the seam: `core.ToolProvider` (`internal/core/interfaces.go`, ADR 0084). `mcpProvider` (`internal/zero/mcpproxy.go`) already gives a workspace an entry in the LiteLLM MCP gateway (ADR 0055, PoC 27). That is code, not a PoC.
+- agentgateway: PoC 15 (GitLab, SPIRE) and PoC 37 (GitLab, tool key, 35/35 PASS, agentgateway 1.7.0). Not in zero's code. Not deployed in the cluster.
+- kubernetes-mcp-server behind agentgateway: PoC 14 (25/25). Not in zero's code.
+- Warden (PoC 16, 19/19): policy and audit only; no GitLab or Kubernetes provider.
 
-What the cluster shows (checked read-only on the dev cluster, 2026-12-29):
+What the dev cluster shows (read-only checks, 2026-12-29):
 
-- LiteLLM v1.115.0 runs (`litellm` namespace), with `/v1/mcp/server` answering. It holds one server, `artifacts` (`allow_all_keys: true`). No GitLab or Kubernetes MCP server is registered.
-- GitLab 19.7.0-ce runs in the `gitlab` namespace behind the ingress. Its MCP endpoint answers 401 without a token (the well-known metadata answers 200). The admin token in `~/.config/stack/secrets.env` is **revoked** (`invalid_token`); it was not used further. A fresh token is needed for any live run.
-- Warden v0.23.0 runs in the `warden` namespace, unsealed, not yet used for MCP.
-- agentgateway is not deployed in the cluster. Its PoCs ran as host or podman processes.
-- SPIRE runs (`spire-server-0`), but the identity path zero uses on a laptop is ADR 0068 (local CA), not this cluster.
+- LiteLLM v1.115.0 answers `/v1/mcp/server`. It holds one server, `artifacts`, with `allow_all_keys: true`. No GitLab or Kubernetes server.
+- GitLab 19.7.0-ce: the MCP endpoint answers 401 without a token. The stored admin token is **revoked** (`invalid_token`). A fresh token is needed for any live run.
+- Warden v0.23.0 runs, unsealed, not used for MCP.
+- agentgateway is not deployed in the cluster.
 
 ## Decision Drivers
 
 * Z-INV-1: the host or team owner decides what runs and what is reachable, not the agent.
-* Z-INV-4: the token never enters the sandbox; each call names one identity.
+* Z-INV-4: the upstream token never enters the sandbox; each call is checked against one grant.
 * Z-INV-6: a removed grant ends access within the token lifetime.
-* Read-only is enforced by the credential (token scope and RBAC), not by the MCP server's `read_only` flag, which is best-effort (see Findings).
-* Fewer moving parts: one way to define a server, one way to grant it.
+* Read-only is enforced by the upstream credential (GitLab token permissions, Kubernetes RBAC). MCP server flags are a second layer.
+* Fewest moving parts for a user: one endpoint in the sandbox, one place that grants.
 
 ## Considered Options
 
-* **A. LiteLLM MCP gateway as the one front door for every path.** The dev cluster already runs it. Per-key `mcp_servers`; upstream token in a server entry. Needs LiteLLM and a database.
-* **B. agentgateway with SPIRE in front of each MCP server.** Strongest identity (SVID per sandbox). Needs SPIRE, zero-cp, agentgateway: three services for one read tool.
-* **C. zero's own host-side MCP proxy (`ToolProvider`, ADR 0084).** No new service; grant per workspace; no SPIRE. Needs a new listener and a sandbox identity without SPIRE (ADR 0090).
-* **D. Warden as the broker for all three paths.** Warden already filters MCP tools by identity and audits denials (PoC 16). Needs a GitLab and Kubernetes provider to be proven; the docs say the GitLab provider chains a root credential per request.
+* **A. LiteLLM as the one front door.** Already deployed. Needs Postgres for per-key lists. The sandbox would reach the team LiteLLM, so every workspace depends on it.
+* **B. agentgateway with SPIRE in front of each server.** Strongest identity. Needs SPIRE, zero-cp and agentgateway for one read tool.
+* **C. zero's host-side proxy as the one front door; LiteLLM and agentgateway as optional upstreams behind it.** The sandbox sees one endpoint, zero's. The grant lives in zero's workspace policy (ADR 0082, 0087). The sandbox key is a bearer that names the workspace's tools.
+* **D. Warden as the broker for all paths.** Needs GitLab and Kubernetes providers that are not proven.
 
 ## Decision Outcome
 
-Proposed: **one server definition, read-only, behind the path that the user picks; the default is the LiteLLM path** (option A, plus C's grant model for the local path). Details:
+Proposed: **option C.** zero's host-side proxy is the only MCP endpoint a sandbox can reach. It is one decision with three entry points:
 
-1. **Upstream credentials live in the MCP host, never in the sandbox.** GitLab: one fine-grained token per workspace with read scopes only; the exact scope set per tool is to be checked on GitLab 19.7 (PoC 15 found GitLab checks one permission per tool). Kubernetes: a ServiceAccount bound to the built-in `view` ClusterRole **minus Secrets**, or a namespaced Role (see the threat notes in the examples doc). The token is read from an env var or a file the MCP host owns, never written into a config that is committed.
-2. **Read-only is enforced twice:** by the credential (GitLab scope, Kubernetes RBAC) and by the MCP server (`read_only = true`, `denied_resources` for Secret). The server flag alone is not a control.
-3. **Per sandbox key, an explicit tool list.** LiteLLM: `mcp_servers` per key (PoC 27). zero's grant model: the list in the workspace policy (ADR 0087 rule 3). Empty list = `no-mcp-servers`, fail closed.
-4. **MCP servers run on the host or on the host or in the cluster, never in the sandbox** (#379).
-5. **The same server definition for all three paths.** The config shape is one file per server (name, URL or command, token env name, tool list). LiteLLM, zero and agentgateway each take it in their own syntax. Only the path differs.
-6. **Warden is evaluated, not adopted yet.** It is the candidate broker for the GitLab path (PoC 16 proves policy; GitLab and Kubernetes providers not yet proven). Phase 1 does not depend on it.
+1. **Sandbox.** The sandbox gets one server name and URL per granted server, both from zero's proxy on `127.0.0.1`. It never gets an upstream URL, token or LiteLLM master key. Its bearer key names the workspace's tool list; it carries no per-request identity (Findings 7).
+2. **Upstream per server, set in the workspace policy (`via:`).** `direct`: zero calls the GitLab or Kubernetes MCP server with a host-side token. `litellm`: zero forwards to LiteLLM's MCP endpoint (ADR 0055, existing code). `agentgateway`: zero forwards to agentgateway, which checks identity (PoC 15/37 shape). Only `direct` and `litellm` are in code today; `agentgateway` is opt-in and waits for its PoC.
+3. **Users outside a sandbox** may also use the other two entry points directly: `litellm.localhost` with their own LiteLLM key (path 1), and the agentgateway URL (path 3). They use the same server definitions. This is a convenience, not a second grant system.
+
+Rules:
+
+1. **Upstream credentials stay on the host.** GitLab: a fine-grained personal access token per workspace with the MCP tool resource (Execute) and read-only permissions on the resources the tools read. Not a `mcp`-scope OAuth token, not a legacy PAT (the endpoint refuses legacy PATs; the `mcp` OAuth scope does not carry per-action checks, see Findings 3). Kubernetes: a ServiceAccount bound to the built-in `view` ClusterRole, token from `kubectl create token --duration`. Tokens come from an env var name (`token_env`) or a file the host owns, never a committed config.
+2. **Read-only is enforced twice:** by the upstream credential (GitLab permissions, Kubernetes RBAC) and by the MCP server (kubernetes-mcp-server `read_only = true` and `denied_resources`; GitLab `X-Gitlab-Mcp-Server-Read-Only: true`). The server settings alone are not a control.
+3. **Per workspace, an explicit tool list.** The list lives in the workspace policy (ADR 0087 rule 3). A role picks a subset (ADR 0087 rule 5). Empty list = no tools, fail closed.
+4. **MCP servers run on the host or in the cluster, never in the sandbox** (#379).
+5. **One server definition for all paths.** One block per server (name, URL, transport, `token_env`, tool list). zero writes it for each upstream in that upstream's syntax.
+6. **Warden is evaluated, not adopted.** It is a candidate broker for the `direct` path after its GitLab and Kubernetes providers pass a PoC. Phase 1 does not depend on it.
 
 ### Path summary
 
-| Path | Who serves it | Sandbox sees | Token location | Identity | Needs |
+| Path | Who serves it | Sandbox sees | Upstream token | Identity | Built in zero |
 |---|---|---|---|---|---|
-| 1. LiteLLM (`<litellm host>`) | LiteLLM MCP gateway (team proxy) | one endpoint, key placeholder | LiteLLM env / server entry | LiteLLM key per sandbox | stack LiteLLM (Postgres for per-key lists) |
-| 2. zero local | zero's host-side proxy (ToolProvider) | server name + URL | zero state, host side | sandbox key (ADR 0090) | zero only |
-| 3. agentgateway | agentgateway in front of the MCP servers | URL + SVID/JWT | gateway backendAuth / zero-cp | SPIFFE ID (ADR 0093) | agentgateway, SPIRE, zero-cp |
-
-Warden (option D) is a later replacement for path 2 or 3's token broker, if its GitLab and Kubernetes providers pass the PoC.
+| Front door (zero) | zero's host-side proxy (ToolProvider) | server name + URL on `127.0.0.1` | host env / state, never sandbox | sandbox bearer key, one per workspace | no (new listener; PoC first) |
+| `via: litellm` | LiteLLM MCP gateway behind zero | same as front door | LiteLLM `mcp_servers` entry (`os.environ/`) | LiteLLM key per workspace | partly (ADR 0055) |
+| `via: agentgateway` | agentgateway behind zero | same as front door | gateway backendAuth | SPIFFE ID or tool key (PoC 37) | no (opt-in) |
+| Direct: litellm.localhost | LiteLLM | user's own LiteLLM key | LiteLLM env | LiteLLM key | yes (team stack) |
 
 ## Consequences
 
-* (+) One read-only definition per server; three entry points, each small.
-* (+) No GitLab or Kubernetes credential in any sandbox or in a repo.
-* (-) Path 1 needs a database and LiteLLM's per-key lists; path 3 needs SPIRE. Path 2 has no identity beyond the sandbox key.
-* (-) The GitLab token is a long-lived secret on the host until rotated; the Kubernetes token is a ServiceAccount token (use a bounded `kubectl create token --duration`).
-* (~) Phase 1 proves the chain with the MCP servers; no write tools exist, so the write path is untested by design.
+* (+) The sandbox learns one endpoint and one grant model. Adding an upstream does not change the sandbox.
+* (+) No GitLab, Kubernetes or LiteLLM master credential in any sandbox or repo.
+* (-) zero's proxy is a new listener to build and keep up. Path 2 has no per-request identity beyond the sandbox key (unproven, see Findings 7).
+* (-) The GitLab token is a long-lived secret on the host until rotated; the Kubernetes token is bounded only if created with `--duration`.
+* (~) Phase 1 proves the chain with read tools only. No write tools exist, so the write path is untested by design.
 
 ## Confirmation
 
-Not accepted until each path has a PoC run (see the step list in `docs/mcp-access-examples.md`). Threat rows P47–P55 in `docs/attack-paths.md`. Each row in the path summary becomes a checked box. No path is claimed live until its PoC prints PASS.
+Not accepted until each step below prints PASS. Threat rows P47–P56 in `docs/attack-paths.md`. No path is claimed live until its PoC runs. Step list: `docs/mcp-access-examples.md` section 9.
 
-## Findings from research (sources in the examples doc)
+## Findings (sources; "unproven" = not checked in this run)
 
-1. kubernetes-mcp-server: `read_only`, `disable_destructive`, `toolsets`, `denied_resources` are "best-effort guardrails" (docs/configuration.md, Cluster authorization). `read_only` keeps tools with `readOnlyHint=true`, "which can still read any object that identity can get, including Secrets". RBAC on the identity is the control. A built-in `view` ClusterRole has no Secret rule (checked on kind-stack).
-2. kubernetes-mcp-server v0.2.0 (released 2026-12-07) with `read_only = true` lists 14 read tools with no cluster (real output in the examples).
-3. MCP authorization spec 2025-11-25: MCP servers MUST accept only tokens issued for them (audience, RFC 8707); MUST NOT pass through the client's token upstream; stdio SHOULD NOT use the OAuth flow and reads credentials from the environment.
-4. LiteLLM MCP docs: stdio is off unless `LITELLM_ENABLE_MCP_STDIO=true` in the proxy's process environment; `allow_all_keys: true` makes a server available to every key; `auth_type: bearer_token` and `oauth2_token_exchange` exist; per-key lists via `/key/update`.
-5. agentgateway: PoC 13/14/15 show `jwtAuth`, `extAuthz` (zero-cp) and `mcpAuthorization` work; no agentgateway in the cluster yet.
-6. Warden 0.23.0: PoC 16 19/19 locally (policy, identity, audit). Its GitLab provider needs GitLab 19.2+ for fine-grained PATs. Warden announced a git branch/tag gate on main (not in v0.23.0); that gate is not in scope here.
+1. **kubernetes-mcp-server** (docs/configuration.md on main): `read_only`, `denied_resources` (`[[denied_resources]]` with group, version, kind), `disable_destructive`. The file says validation and confirmation are "best-effort guardrail[s]" that "do not change the cluster permissions of the identity". The `read_only` semantics ("keeps tools with `readOnlyHint=true`, which can still read any object") come from the examples doc and the Cluster authorization section, which was not re-read: **unproven here**. Local run: v0.2.0 lists 14 read tools with `read_only = true` (examples doc, REAL, 2026-12-29).
+2. **Kubernetes `view` excludes Secrets** (Kubernetes RBAC docs, user-facing roles): "This role does not allow viewing Secrets". Also checked on the dev cluster: no Secret rule in `view` (REAL). So "`view` minus Secrets" is just `view`.
+3. **GitLab MCP endpoint** (GitLab docs, MCP server, GitLab 19.7): accepts an OAuth token with the `mcp` scope or a fine-grained PAT with the MCP tool resource (Execute). Legacy PATs, project and group tokens are refused. A fine-grained PAT must also hold the permission of each resource a tool changes (e.g. Merge Request: Create for `save_merge_request`). The `mcp` OAuth scope is not checked against per-action permissions. Missing read permission returns null fields; missing write permission usually fails. Server header `X-Gitlab-Mcp-Server-Read-Only: true` (19.7) filters the list and rejects non-read calls: a filter, not a credential. **Unproven:** the exact read permission set per tool on 19.7 (token revoked; not run).
+4. **MCP authorization spec 2025-11-25** (modelcontextprotocol.io, Authorization): MCP servers MUST validate tokens issued for them as the audience (RFC 8707). MCP servers MUST NOT accept or transit any other tokens. MCP clients MUST NOT send tokens to the server other than ones issued by the server's authorization server. So zero must not pass the sandbox's bearer through to GitLab or Kubernetes.
+5. **LiteLLM MCP** (docs.litellm.ai, MCP config reference): `mcp_servers` with `url`, `transport: http`, `auth_type: bearer_token`, `auth_value: os.environ/NAME` (verified). `allow_all_keys: true` makes a server available to every key (verified). Stdio is off unless the proxy's process environment has `LITELLM_ENABLE_MCP_STDIO=true`; config or database settings do not switch it on (verified). Per-key lists (`object_permission.mcp_servers` via `/key/update`): **unproven on v1.115.0 in this run**; PoC 27 covers v1.110.3 (17 PASS).
+6. **agentgateway** field names (`mcp.port`, `policies.jwtAuth`, `policies.extAuthz`, `mcpAuthorization.rules`, `targets[].mcp.host`, `backendAuth.key.expression`): taken from PoC 15 and PoC 37 files that ran (PoC 37: 35/35 PASS). Checked against the agentgateway docs: **not in this run** (the docs page fetch did not return the names).
+7. **Sandbox key** is a bearer. zero's code (`mcpproxy.go`) says "the sandbox's proxy key names the entry and the tools". LiteLLM documents the `x-litellm-end-user-id` header for tracking, not authentication. So a sandbox request carries no per-request identity beyond the key: **the bearer claim is from code; the LiteLLM side is unproven here.** ADR 0084 rule 3 ("identity per sandbox") is therefore an open claim until PoC 37-style tests run on the front door.
+8. **Egress rules.** ADR 0084 has no egress rule; its rule 2 says the tool credential never enters the sandbox. The egress rules are ADR 0049 point 5 ("Network: egress rule") and ADR 0082 (`policy.network.allow`: "the egress hosts"). Whether the MCP host is kept out of `network.allow` is **unproven**; a PoC must check it.
+9. **Warden 0.23.0**: PoC 16 19/19 (policy, identity, audit, local). No GitLab or Kubernetes provider proven.
 
 ## More Information
 
-* Supersedes nothing. Narrows #297's open question on stdio (not for phase 1).
-* Open: #379 (stdio rule) is answered here as "never in the sandbox"; ADR 0087 rule 6 still says remote https only, which is consistent.
-* Number 0098: main ends at 0096; open PR #418 holds 0097 (CLI layout). Checked 2026-12-29 against open PRs.
+* Supersedes nothing. Narrows #297's stdio question (not for phase 1).
+* #379 (stdio rule) is answered as "never in the sandbox". ADR 0087 rule 6 (remote https only) is consistent.
+* Number 0098: main ends at 0096; PR #418 holds 0097 (CLI layout; checked 2026-12-29 with `gh pr view 418`).
