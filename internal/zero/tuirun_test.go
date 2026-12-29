@@ -264,3 +264,35 @@ func TestHelpListsNewKeys(t *testing.T) {
 		t.Error("directory hints off the overview tab")
 	}
 }
+
+// o on a sandbox that is not running starts it through the API first, as
+// zero opencode does (apiUpFirst): no attach before the start succeeds, and
+// the agent opens after it.
+func TestAgentStartsStoppedSandbox(t *testing.T) {
+	m := home{exe: "/bin/true", w: 80, h: 24, mode: homeOpen,
+		rows: []wsRow{{Name: "dev", Status: "stopped"}},
+		op:   &openView{name: "dev"}}
+	x, cmd := keys(m, "enter")
+	if x.mode != homeStart || x.st == nil || x.agentNext != "dev" || cmd == nil {
+		t.Fatalf("o on a stopped sandbox did not start it: mode %v next %q", x.mode, x.agentNext)
+	}
+	// the start finishes well: the agent opens for the same workspace
+	n, next := x.Update(startExit{gen: x.startGen})
+	y := n.(home)
+	if y.agentNext != "" || y.mode == homeStart {
+		t.Fatalf("a finished start kept the view or the agent: mode %v next %q", y.mode, y.agentNext)
+	}
+	if next == nil {
+		t.Fatal("no command after the start: the agent did not open")
+	}
+}
+
+// A failed start does not open the agent.
+func TestAgentStartFailureNoAttach(t *testing.T) {
+	m := home{exe: "/bin/true", w: 80, h: 24, mode: homeStart, st: newStartView("dev"),
+		startGen: 1, agentNext: "dev"}
+	n, _ := m.Update(startExit{gen: 1, err: errors.New("no")})
+	if y := n.(home); y.agentNext != "" || y.mode != homeStart {
+		t.Errorf("a failed start opened the agent: mode %v next %q", y.mode, y.agentNext)
+	}
+}
