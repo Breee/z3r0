@@ -100,11 +100,6 @@ type File struct{ Path string }
 // Dir is a directory on the host, by absolute path.
 type Dir struct{ Path string }
 
-// Exec runs a command in one sandbox.
-type Exec interface {
-	Run(script string) (string, error)
-}
-
 // Launch is the command zero runs on the host for the user.
 type Launch struct {
 	Name string
