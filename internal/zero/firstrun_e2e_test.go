@@ -105,12 +105,17 @@ func policyOf(t *testing.T, name string) policy.Policy {
 func drive(t *testing.T, name string, yes bool) (string, error, []string) {
 	t.Helper()
 	var asked []string
+	var lines []string
 	out, err := doAction("up", name, UpRequest{}, func(op Operation) bool {
 		if op.Result != nil {
 			asked = append(asked, op.Result.Kind)
 		}
 		return yes
-	}, func(string) {})
+	}, func(l string) { lines = append(lines, l) })
+	// the outcome the user sees: the last progress line, or the result when it is not one
+	if out == "" && len(lines) > 0 {
+		out = lines[len(lines)-1]
+	}
 	return out, err, asked
 }
 
