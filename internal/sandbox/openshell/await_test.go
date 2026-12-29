@@ -15,7 +15,7 @@ D="$STUB_DIR"
 [ "$1" = --gateway ] && shift 2
 case "$1 $2" in
 "sandbox create") exit 0 ;;
-"sandbox get") echo "Phase: $(cat "$D/phase")" ;;
+"sandbox get") [ -f "$D/fail-get" ] && { echo "gateway unreachable" >&2; exit 1; }; echo "Phase: $(cat "$D/phase")" ;;
 esac
 exit 0
 `
@@ -77,5 +77,24 @@ func TestCreateFailsFastOnError(t *testing.T) {
 	}
 	if d := time.Since(start); d > 5*time.Second {
 		t.Errorf("Error phase took %v; it must fail at once", d)
+	}
+}
+
+// Item 8 (#402): a gateway that does not answer fails the wait after a few
+// reads with openshell's error; it does not wait out ReadyTimeout silently.
+func TestCreateFailsWhenGatewayDoesNotAnswer(t *testing.T) {
+	dir := phaseStub(t, "Ready")
+	ReadyTimeout = time.Hour
+	// the stub's get fails: its exit code is non-zero and prints nothing useful
+	if err := os.WriteFile(filepath.Join(dir, "fail-get"), []byte("1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	err := Provider{}.Create("box", "img", "policy.yaml", nil, nil, "", "")
+	if err == nil || !strings.Contains(err.Error(), "does not answer") {
+		t.Fatalf("Create err = %v, want the gateway-not-answering error", err)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Errorf("a down gateway took %v to fail", d)
 	}
 }
