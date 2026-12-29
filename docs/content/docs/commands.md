@@ -33,20 +33,30 @@ Every command that acts on a workspace prints it as its first line, for example 
 | `zero up --podman \| --docker-rootless \| --docker` | container tool for a new sandbox |
 | `zero up --sandbox-backend podman \| docker-rootless \| docker \| vm` | backend for a new workspace; `vm` is a MicroVM. Same as `sandbox_backend:` in the workspace |
 | `zero status` | sandbox, access, rules and port forward |
-| `zero down` | stop the sandbox and revoke its access; files stay |
-| `zero rm [-y]` | delete the sandbox; lists unpushed work first unless `-y` |
+| `zero down` | stop the sandbox and revoke its access; files stay. Alias: `pause` |
+| `zero rm [-y]` | delete the sandbox; lists unpushed work first unless `-y` (`-y` does not ask) |
 | `zero logs [-f]` | the agent's log; `-f` follows it |
 
 ## Working with the agent
 
 | Command | What it does |
 |---|---|
-| `zero opencode` | `up`, then opencode in this terminal. `--web` opens the browser |
+| `zero opencode` | `up`, then opencode in this terminal. `--web` opens the browser; `--tui` is the default. Alias: `attach`. Runtime flags below |
 | `zero run PROMPT` | `up`, then one prompt, without the UI |
-| `zero web` | opencode web page in the browser |
-| `zero vscode` | `up`, then VS Code with Remote-SSH into the sandbox |
+| `zero web` | same as `zero opencode --web` |
+| `zero vscode` | `up`, then VS Code with Remote-SSH into the sandbox. Alias: `code`. Runtime flags below |
 | `zero copilot [ARG...]` | `up`, then the Copilot CLI in the first repository |
 | `zero claude [ARG...]` | `up`, then Claude Code in the first repository. Needs a workspace with the AI model service |
+
+Runtime flags for a new sandbox, accepted by `up`, `opencode` and `vscode`:
+
+| Flag | Meaning |
+|---|---|
+| `--podman` | Podman sandbox |
+| `--docker-rootless` | rootless Docker sandbox |
+| `--docker` | system Docker sandbox |
+
+They only apply when the workspace is new. They cannot be combined with each other or with `--sandbox-backend`. `zero run` and `zero down` have none of them.
 
 Arguments after `copilot` and `claude` go to the tool, so put the workspace first: `zero -w app copilot -p "fix the test"`.
 
