@@ -1053,3 +1053,16 @@ func (s *Sandbox) Logs(out io.Writer, follow bool) error {
 	fmt.Fprintln(out, text)
 	return nil
 }
+
+// logLines is the web service log as lines, the last 200 are what the API
+// pages through (the cursor is the count of lines seen).
+func (s *Sandbox) logLines() ([]string, error) {
+	if !s.exists() {
+		return nil, s.errNoSandbox()
+	}
+	text, err := s.ssh("if test -f ~/.local/share/opencode/log/opencode.log; then cat ~/.local/share/opencode/log/opencode.log; fi")
+	if err != nil {
+		return nil, err
+	}
+	return strings.Split(strings.TrimRight(text, "\n"), "\n"), nil
+}

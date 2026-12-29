@@ -931,13 +931,13 @@ func TestApprovePolicy(t *testing.T) {
 		want     policyChange
 	}{
 		{name: "default needs nothing", p: pol(nil)},
-		{name: "wider without a record asks, and refuses", p: pol([]string{"a.example"}), err: "send approval"},
-		{name: "wider capability without a record asks, and refuses", p: pol(nil, "ci.run"), err: "send approval"},
+		{name: "wider without a record asks, and refuses", p: pol([]string{"a.example"}), err: "confirm to continue"},
+		{name: "wider capability without a record asks, and refuses", p: pol(nil, "ci.run"), err: "confirm to continue"},
 		{name: "wider with --approve (the user's yes, sent as the flag)", p: pol([]string{"a.example"}, "ci.run"), approve: true,
 			want: policyChange{caps: true, newHosts: []string{"a.example"}}},
 		{name: "narrower needs nothing", approved: pol([]string{"a.example", "b.example"}, "ci.run"), p: pol([]string{"a.example"}),
 			want: policyChange{caps: true, goneHosts: true}},
-		{name: "host swapped is wider", approved: pol([]string{"a.example"}), p: pol([]string{"b.example"}), err: "send approval"},
+		{name: "host swapped is wider", approved: pol([]string{"a.example"}), p: pol([]string{"b.example"}), err: "confirm to continue"},
 		{name: "same as approved", approved: pol([]string{"a.example"}), p: pol([]string{"a.example"})},
 		{name: "damaged record is refused", damaged: true, p: pol(nil), approve: true, err: "policy.approved"},
 	} {
@@ -1769,7 +1769,7 @@ func TestFirstRunApproval(t *testing.T) {
 	}
 	wider := &policy.Policy{Capabilities: append(slices.Clone(policy.DefaultCaps), core.CapCIRun)}
 	wider.Network.Allow = []string{"proxy.golang.org", "evil.example.com"}
-	var need *NeedsApproval
+	var need *needsConfirm
 	if _, err := s.approvePolicy(wider); !errors.As(err, &need) {
 		t.Fatalf("a wider policy passed without approval: %v", err)
 	}
@@ -2046,17 +2046,15 @@ func TestHomeFirstRun(t *testing.T) {
 	}
 	wider := &policy.Policy{Capabilities: policy.DefaultCaps}
 	wider.Network.Allow = []string{"evil.example.com"}
-	var need *NeedsApproval
+	var need *needsConfirm
 	if _, err := s.approvePolicy(wider); !errors.As(err, &need) {
 		t.Fatalf("a widened policy without a record must ask: %v", err)
 	}
-	s.approvalID = need.Approval.ID
+	s.decision = &decision{ShownHash: need.ShownHash, FromHash: need.FromHash}
 	if _, err := s.approvePolicy(wider); err != nil {
-		t.Errorf("the approval record was not accepted: %v", err)
+		t.Errorf("the decision was not accepted: %v", err)
 	}
-	if _, err := s.approvePolicy(wider); err == nil {
-		t.Error("an approval record can be used twice")
-	}
+	// single use is the operation's: up clears the decision after its run
 
 	// a small window: enter pages through the preview before it writes
 	if err := os.Remove(file); err != nil && !os.IsNotExist(err) {

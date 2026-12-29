@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"os"
@@ -450,23 +451,40 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 }
 
 // apiCommands run through zero-cp's socket: the CLI asks, the API answers.
-var apiCommands = []string{"up", "status", "down", "rm", "logs"}
+var apiCommands = []string{"up", "down", "rm"}
 
-// apiDispatch is the CLI side of an API operation. A refused up answers with
-// an approval record: the CLI shows the widened lines, asks, and sends the
-// record back only on a yes (no answer = No).
+// apiDispatch is the CLI side of an operation. A widened policy stops the
+// operation in needs_confirmation: the CLI shows the lines and asks here. No
+// answer, or no terminal, is No (ADR 0096).
 func apiDispatch(cmd string, args []string) error {
 	name := workspaceName
 	if name == "" {
 		return fmt.Errorf("zero %s needs -w NAME (zero workspace list lists them)", cmd)
 	}
-	err := zero.CLIAPI(os.Stdout, cmd, name, args)
-	var need *zero.NeedsApproval
-	if !errors.As(err, &need) {
-		return err
+	ask := func(op zero.Operation) bool {
+		return askWidened(os.Stdin, os.Stderr, op)
 	}
-	if !zero.Yes(os.Stdin, os.Stderr, need.Approval) {
-		return errors.New("policy widening not approved; nothing changed")
+	out, err := zero.Action(cmd, name, ask, func(line string) { fmt.Println(line) })
+	if out != "" {
+		fmt.Println(out)
 	}
-	return zero.CLIApproved(os.Stdout, cmd, name, need.Approval.ID)
+	return err
+}
+
+// askWidened asks the user about the lines a policy widens by. Only y or yes is
+// a yes; without a terminal it is No.
+func askWidened(in *os.File, out *os.File, op zero.Operation) bool {
+	if !core.IsTerminal(in) {
+		return false
+	}
+	fmt.Fprintln(out, "policy widens:")
+	if op.Result != nil {
+		for _, l := range op.Result.Widens {
+			fmt.Fprintln(out, "  + "+l)
+		}
+	}
+	fmt.Fprint(out, "approve? [y/N] ")
+	ans, _ := bufio.NewReader(in).ReadString('\n')
+	t := strings.ToLower(strings.TrimSpace(ans))
+	return t == "y" || t == "yes"
 }

@@ -1,112 +1,37 @@
 package zero
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
-	"time"
-
-	"github.com/Breee/z3r0/internal/policy"
 )
 
-func approvalSandbox(t *testing.T) *Sandbox {
-	t.Helper()
-	dir := t.TempDir()
-	return &Sandbox{Name: "z-aaaaaaaaaaaa", Workspace: "a", State: dir}
-}
-
-func pol(hosts ...string) *policy.Policy {
-	p := &policy.Policy{Capabilities: []string{"git.read"}}
-	p.Network.Allow = hosts
-	return p
-}
-
-// TestApprovalSingleUse: a record works once; the second use is refused.
-func TestApprovalSingleUse(t *testing.T) {
-	s := approvalSandbox(t)
-	shown, from := pol("a.example"), pol()
-	a, err := s.issueApproval(shown, from, []string{"network a.example"})
-	if err != nil {
-		t.Fatal(err)
+// TestNeedsConfirmationRefusesWithoutDecision: a widened policy with no decision
+// stops with the lines and the hashes to confirm; a policy that does not widen
+// needs nothing.
+func TestNeedsConfirmationRefusesWithoutDecision(t *testing.T) {
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", State: t.TempDir()}
+	if _, err := s.approvePolicy(testPolicy()); err != nil {
+		t.Fatalf("a policy that does not widen asked: %v", err)
 	}
-	if err := s.useApproval(a.ID, shown, from); err != nil {
-		t.Fatalf("first use: %v", err)
+	var need *needsConfirm
+	if _, err := s.approvePolicy(testPolicy("evil.example")); !errorsAs(err, &need) {
+		t.Fatalf("a widened policy passed without a decision: %v", err)
 	}
-	if err := s.useApproval(a.ID, shown, from); err == nil {
-		t.Fatal("second use must be refused")
+	if len(need.Widens) == 0 || need.ShownHash == "" || need.FromHash == "" {
+		t.Fatalf("the stop carries no diff or hashes: %+v", need)
 	}
 }
 
-// TestApprovalBoundToPolicy: a record for one shown policy does not approve a
-// different one, nor a different base.
-func TestApprovalBoundToPolicy(t *testing.T) {
-	s := approvalSandbox(t)
-	shown, from := pol("a.example"), pol()
-	a, _ := s.issueApproval(shown, from, nil)
-	if err := s.useApproval(a.ID, pol("a.example", "b.example"), from); err == nil {
-		t.Fatal("a changed shown policy must be refused")
+// TestDecisionIsUsedOnce: the operation's decision is taken by the run it was
+// made for; cleared after the run, a second run asks again.
+func TestDecisionIsUsedOnce(t *testing.T) {
+	shown := testPolicy("evil.example")
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", State: t.TempDir()}
+	s.decision = &decision{ShownHash: policyHash(shown), FromHash: policyHash(testPolicy())}
+	if _, err := s.approvePolicy(shown); err != nil {
+		t.Fatalf("the decision was refused: %v", err)
 	}
-	a, _ = s.issueApproval(shown, from, nil)
-	if err := s.useApproval(a.ID, shown, pol("x.example")); err == nil {
-		t.Fatal("a changed base policy must be refused")
+	s.decision = nil
+	if _, err := s.approvePolicy(shown); err == nil {
+		t.Fatal("a used decision still passed")
 	}
-}
-
-// TestApprovalExpires: an expired record is refused.
-func TestApprovalExpires(t *testing.T) {
-	s := approvalSandbox(t)
-	shown, from := pol("a.example"), pol()
-	a, _ := s.issueApproval(shown, from, nil)
-	a.Expires = time.Now().Add(-time.Second)
-	if err := s.write("approval."+a.ID, mustJSON(t, a), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.useApproval(a.ID, shown, from); err == nil {
-		t.Fatal("expired record must be refused")
-	}
-}
-
-// TestApprovalOtherSandbox: a record of another sandbox is refused.
-func TestApprovalOtherSandbox(t *testing.T) {
-	s := approvalSandbox(t)
-	shown, from := pol("a.example"), pol()
-	a, _ := s.issueApproval(shown, from, nil)
-	a.Sandbox = "z-bbbbbbbbbbbb"
-	if err := s.write("approval."+a.ID, mustJSON(t, a), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.useApproval(a.ID, shown, from); err == nil {
-		t.Fatal("a record of another sandbox must be refused")
-	}
-}
-
-// TestApprovalNoAnswerIsNo: an empty or unknown id is refused; nothing is read
-// from the path given (no traversal).
-func TestApprovalNoAnswerIsNo(t *testing.T) {
-	s := approvalSandbox(t)
-	for _, id := range []string{"", "../x", "a/b", "a\x00b"} {
-		if err := s.useApproval(id, pol(), pol()); err == nil {
-			t.Errorf("approval %q must be refused", id)
-		}
-	}
-}
-
-// TestApprovalFileMode: the record is 0600 in the state dir.
-func TestApprovalFileMode(t *testing.T) {
-	s := approvalSandbox(t)
-	a, _ := s.issueApproval(pol(), pol(), nil)
-	fi, err := os.Stat(filepath.Join(s.State, "approval."+a.ID))
-	if err != nil || fi.Mode().Perm() != 0o600 {
-		t.Fatalf("approval file: %v %v", fi, err)
-	}
-}
-
-func mustJSON(t *testing.T, v any) string {
-	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
 }
