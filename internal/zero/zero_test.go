@@ -1225,11 +1225,12 @@ func TestGuidance(t *testing.T) {
 		}
 	}
 
-	if got := guidanceConfig(nil, nil, nil, "", false); got != "" {
-		t.Errorf("no guidance: config %q", got)
+	// zero's own file is always named first, even with no user guidance
+	if got := guidanceConfig(nil, nil, nil, "", false); !strings.Contains(got, `"~/.config/zero/zero.md"`) || strings.Contains(got, "skills") {
+		t.Errorf("no user guidance: config %q", got)
 	}
 	got := guidanceConfig(instr, skills, nil, "", false)
-	for _, want := range []string{`"/tmp/zero-input/.zero/instructions/review.md"`, `"/tmp/zero-input/.zero/skills"`, `"$schema"`} {
+	for _, want := range []string{`"~/.config/zero/zero.md"`, `"/tmp/zero-input/.zero/instructions/review.md"`, `"/tmp/zero-input/.zero/skills"`, `"$schema"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("config lacks %s:\n%s", want, got)
 		}
@@ -2417,5 +2418,46 @@ func TestCheckRepoCommits(t *testing.T) {
 	}
 	if err := checkRepoCommits([]string{dir}); err != nil {
 		t.Errorf("repo with a commit refused: %v", err)
+	}
+}
+
+func TestBuiltinInstructions(t *testing.T) {
+	has := func(caps ...string) string { return builtinText(caps, true) }
+	// the default: no ci.run, no gitlab.mr.create
+	def := has()
+	for _, want := range []string{
+		"You run inside a zero sandbox", "on behalf of the user", "refs/heads/zero/<topic>",
+		"one path segment", "You may update only the zero/ branches this workspace created",
+		"the gate adds ci.skip", "This workspace may not open merge requests",
+		"Do not call the GitLab API to open merge requests", "Do not work around a refusal",
+	} {
+		if !strings.Contains(def, want) {
+			t.Errorf("default text lacks %q:\n%s", want, def)
+		}
+	}
+	if strings.Contains(def, "merge_request.create") || strings.Contains(def, "[skip ci]") {
+		t.Errorf("default text offers merge requests:\n%s", def)
+	}
+	mr := has(core.CapMRCreate)
+	for _, want := range []string{"-o merge_request.create", "merge_request.title=<title>", "merge_request.target=<branch>", `"[skip ci] "`} {
+		if !strings.Contains(mr, want) {
+			t.Errorf("gitlab.mr.create text lacks %q:\n%s", want, mr)
+		}
+	}
+	if strings.Contains(mr, "may not open merge requests") {
+		t.Errorf("gitlab.mr.create text still refuses merge requests:\n%s", mr)
+	}
+	both := has(core.CapMRCreate, core.CapCIRun)
+	if strings.Contains(both, "[skip ci]") || !strings.Contains(both, "pipeline definition") {
+		t.Errorf("ci.run text:\n%s", both)
+	}
+	if strings.Contains(has(core.CapCIRun), "ci.skip") {
+		t.Error("ci.run text says ci.skip")
+	}
+	if strings.Contains(builtinText(nil, false), "refs/heads") {
+		t.Error("workspace without repositories mentions the push rules")
+	}
+	if !strings.Contains(builtinScript(nil, true), "~/.config/zero/zero.md") && !strings.Contains(builtinScript(nil, true), `"$HOME/.config/zero/zero.md"`) {
+		t.Errorf("script does not write the file: %s", builtinScript(nil, true))
 	}
 }
