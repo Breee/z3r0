@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (the UI and its port 18097 are superseded by ADR 0096)
 date: 2026-11-27
 deciders: bree
 requirements: [Z-INV-1, Z-INV-3, Z-INV-4]
