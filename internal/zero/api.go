@@ -105,10 +105,26 @@ type UpRequest struct {
 // depends on the interface, package ops holds the implementation.
 var store ops.Operations = ops.New()
 
-// opMu runs one operation at a time: the step lines of the work go to the
-// operation's progress through one process-wide writer (progressTo). A
-// waiting question holds it; that is the price of the one writer.
-var opMu sync.Mutex
+// wsLocks runs one operation at a time per workspace. A workspace's operation
+// holds its own lock, and only that one: a question that waits for the user's
+// answer holds the lock of its workspace and nobody else's. The
+// workspace file lock (acquireLock) is the same rule across processes.
+var (
+	wsLocksMu sync.Mutex
+	wsLocks   = map[string]*sync.Mutex{}
+)
+
+// wsMu is the in-process lock of one workspace.
+func wsMu(name string) *sync.Mutex {
+	wsLocksMu.Lock()
+	defer wsLocksMu.Unlock()
+	m := wsLocks[name]
+	if m == nil {
+		m = &sync.Mutex{}
+		wsLocks[name] = m
+	}
+	return m
+}
 
 // apiServer serves the socket.
 func apiServer(l net.Listener) error {
@@ -274,9 +290,11 @@ func serveStart(w http.ResponseWriter, r *http.Request, p []string) {
 		return
 	}
 	op := store.Start(ws.ID, kind, func(ask func(string, []string) bool, out io.Writer) error {
-		opMu.Lock()
-		defer opMu.Unlock()
-		defer progressTo(out)()
+		mu := wsMu(ws.Name)
+		mu.Lock()
+		defer mu.Unlock()
+		restore := progressTo(out)
+		defer restore()
 		return runKind(s, kind, req, ask, out)
 	})
 	writeJSON(w, http.StatusAccepted, op)
@@ -302,8 +320,9 @@ func serveRename(w http.ResponseWriter, r *http.Request, p []string) {
 		apiError(w, http.StatusBadRequest, codeBadRequest, "name is the new name of the workspace")
 		return
 	}
-	opMu.Lock()
-	defer opMu.Unlock()
+	mu := wsMu(p[1])
+	mu.Lock()
+	defer mu.Unlock()
 	c, err := loadConfig()
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, codeFailed, err.Error())

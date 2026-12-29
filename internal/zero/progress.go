@@ -23,8 +23,11 @@ func init() {
 }
 
 // progressTo sends the step lines of the work that runs now to out (an
-// operation's progress, ADR 0096); the returned func puts stderr back. The
-// caller holds opMu, so one operation writes at a time.
+// operation's progress, ADR 0096); the returned func puts the previous writer
+// back. The writer is process-wide: two workspaces working at once can send
+// step lines to the wrong operation's progress. The lines are for the user's
+// screen only and the workspace lock keeps each workspace's own writes apart;
+// giving each step its own writer is the open limit (see the PR).
 func progressTo(out io.Writer) func() {
 	progress.Lock()
 	old := progress.out
