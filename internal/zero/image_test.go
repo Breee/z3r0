@@ -2,6 +2,8 @@ package zero
 
 import (
 	"os"
+	"os/user"
+
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -124,5 +126,19 @@ func TestLoadIntoGatewayNoBlock(t *testing.T) {
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("loadIntoGateway blocked: save never returned after load exited")
+	}
+}
+
+// TestGatewayPodmanRunsFromRoot: the gateway user cannot enter the workspace
+// directory, so its podman command must run from "/", not the current directory
+// (issue #343: podman load exited 1 from the workspace).
+func TestGatewayPodmanRunsFromRoot(t *testing.T) {
+	u := &user.User{Username: "zero", HomeDir: "/home/zero", Uid: "1001"}
+	cmd := gatewayCommand(u, "load")
+	if cmd.Dir != "/" {
+		t.Errorf("gateway podman Dir = %q, want /", cmd.Dir)
+	}
+	if got := strings.Join(cmd.Args, " "); !strings.Contains(got, "-u zero env HOME=/home/zero") || !strings.HasSuffix(got, "podman load") {
+		t.Errorf("gateway argv = %q", got)
 	}
 }
