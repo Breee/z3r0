@@ -219,6 +219,9 @@ func TestTokenLeftover(t *testing.T) {
 func TestWorkspaceIDAndRename(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	// the test serves its own socket: a runtime dir of its own, never the
+	// user's, which a running zero-cp may hold
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	t.Setenv("PATH", t.TempDir())
 	dir, err := core.RealPath(t.TempDir())
 	if err != nil {
