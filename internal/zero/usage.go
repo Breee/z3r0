@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -19,10 +20,13 @@ import (
 
 // The usage of a sandbox (#393, #394): which agent runs in it, and its CPU and
 // memory. zero-cp samples these in the background and caches the answer; the
-// overview only reads the cache, so it never waits for a sandbox. Sandbox and
-// container-tool output is untrusted: it is capped, cleaned and matched against
-// fixed forms; only fixed words or matched numbers leave this file. A sample
-// only reads: no command writes and no process is signalled.
+// overview only reads the cache, so it never waits for a sandbox. One bounded
+// ssh exec runs in the sandbox and reads /proc: the agent from the command
+// lines, CPU from two samples of each process's utime and stime, and MEM from
+// VmRSS. The numbers are approximate: they cover the processes the sandbox
+// user can see. The output is untrusted: it is capped and parsed strictly as
+// numbers and fixed words; only those leave this file. A sample only reads: no
+// command writes and no process is signalled.
 
 const (
 	usageDeadline = 10 * time.Second // one overall deadline per sample
@@ -75,47 +79,6 @@ func agentOf(cmdlines string) string {
 	return "none"
 }
 
-var (
-	cpuRe = regexp.MustCompile(`^[0-9]{1,5}(\.[0-9]{1,2})?%$`)
-	memRe = regexp.MustCompile(`^[0-9]{1,6}(\.[0-9]{1,3})?[A-Za-z]{1,3} / [0-9]{1,6}(\.[0-9]{1,3})?[A-Za-z]{1,3}$`)
-)
-
-// statsOf reads the line of `stats --no-stream --format {{.CPUPerc}}|{{.MemUsage}}`.
-// Any other text is not shown: ok is false.
-func statsOf(line string) (cpu, mem string, ok bool) {
-	c, m, found := strings.Cut(strings.TrimSpace(core.Clean(line)), "|")
-	if !found || !cpuRe.MatchString(c) || !memRe.MatchString(m) {
-		return "", "", false
-	}
-	return c, m, true
-}
-
-// containerOf is the container of the sandbox name, "" when none holds it.
-func containerOf(names, sandbox string) string {
-	if sandbox == "" {
-		return ""
-	}
-	for _, n := range strings.Split(core.Clean(names), "\n") {
-		n = strings.TrimSpace(n)
-		if strings.Contains(n, sandbox) {
-			return n
-		}
-	}
-	return ""
-}
-
-// toolEnv is the container tool of a runtime and its environment: a rootless
-// docker answers on its socket in the user's runtime dir.
-func toolEnv(runtime string) (bin string, env []string) {
-	if runtime == "docker-rootless" {
-		if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
-			return "docker", []string{"DOCKER_HOST=unix://" + filepath.Join(dir, "docker.sock")}
-		}
-		return "docker", nil
-	}
-	return runtime, nil
-}
-
 // capBuf keeps at most max bytes and reports the rest as dropped; it never
 // fails, so a command that writes more is not stopped by a write error.
 type capBuf struct {
@@ -138,9 +101,19 @@ func (c *capBuf) Write(p []byte) (int, error) {
 // holds stdout cannot keep it waiting: WaitDelay closes the pipes, and the
 // whole process group is killed at the deadline.
 func run(ctx context.Context, env []string, name string, args ...string) (string, error) {
+	return runIn(ctx, env, "", name, args...)
+}
+
+// runIn is run with stdin: the input is fed to the command (a sandbox script
+// is sent this way, so no quoting reaches the remote login shell).
+func runIn(ctx context.Context, env []string, stdin, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), env...)
-	cmd.Stdin = nil
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	} else {
+		cmd.Stdin = nil
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 500 * time.Millisecond
@@ -179,38 +152,121 @@ func capLines(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// sampleUsage samples one running workspace under one deadline: the agent over
-// the sandbox's ssh config, and the CPU and memory of its container from the
-// container tool. runtime is the container tool ("" for a VM); gw its gateway.
-func sampleUsage(s *Sandbox, runtime, gw string) Usage {
+// probeScript runs in the sandbox as the sandbox user, once per sample. It
+// prints the command lines (one per process), then the summed utime+stime of
+// every visible process at two instants one second apart, then each process's
+// VmRSS in kB. Only numbers and the ticks/clock leave it; the command lines are
+// read by agentOf and never shown.
+const probeScript = `t() { for p in /proc/[0-9]*; do s=$(cut -d' ' -f14,15 "$p/stat" 2>/dev/null) && echo "${p#/proc/} $s"; done | sort; }
+for f in /proc/[0-9]*/cmdline; do tr '\0' ' ' < "$f" 2>/dev/null; echo; done
+echo ===
+t > /tmp/.zero-a.$$; sleep 1; t > /tmp/.zero-b.$$
+echo "ticks $(getconf CLK_TCK)"
+join /tmp/.zero-a.$$ /tmp/.zero-b.$$ | awk '{print "cpu", $1, $2, $3, $4, $5}'
+rm -f /tmp/.zero-a.$$ /tmp/.zero-b.$$
+for p in /proc/[0-9]*; do r=$(awk '/^VmRSS:/{print $2}' "$p/status" 2>/dev/null) && [ -n "$r" ] && echo "rss ${p#/proc/} $r"; done`
+
+// sampleUsage samples one running sandbox under one deadline, over its ssh
+// config. A VM driver reports no usage (the probe is not run for it).
+func sampleUsage(s *Sandbox, gw string) Usage {
 	ctx, cancel := context.WithTimeout(context.Background(), usageDeadline)
 	defer cancel()
 	u := Usage{Agent: "unknown", CPU: "n/a", Mem: "n/a"}
-	// -- ends the ssh options, so the host alias can never be read as an option.
-	if out, err := run(ctx, nil, "ssh", "-F", s.path("ssh.conf"), "--", s.Host, agentScript); err == nil {
-		u.Agent = agentOf(capLines(out))
-	} else {
-		u.Note = "the sandbox did not answer over ssh; check: zero doctor"
-	}
-	if isVM(gw) || runtime == "" {
+	if isVM(gw) {
+		u.Agent = "unknown"
 		return withNote(u, "the vm driver reports no CPU or memory")
 	}
-	bin, env := toolEnv(runtime)
-	names, err := run(ctx, env, bin, "ps", "--format", "{{.Names}}")
-	name := containerOf(names, s.Name)
-	if err != nil || name == "" {
-		return withNote(u, "no container of the sandbox; check: zero doctor")
-	}
-	line, err := run(ctx, env, bin, "stats", "--no-stream", "--format", "{{.CPUPerc}}|{{.MemUsage}}", name)
+	// -- ends the ssh options, so the host alias can never be read as an option.
+	out, err := runIn(ctx, nil, probeScript, "ssh", "-F", s.path("ssh.conf"), "--", s.Host, "sh", "-s")
 	if err != nil {
-		return withNote(u, bin+" did not answer; check: zero doctor")
+		return withNote(u, "the sandbox did not answer over ssh; check: zero doctor")
 	}
-	c, m, ok := statsOf(line)
+	procs, cpu, mem, ok := parseProbe(capLines(out))
 	if !ok {
-		return withNote(u, "unreadable stats from "+bin)
+		return withNote(u, "unreadable /proc output from the sandbox")
 	}
-	u.CPU, u.Mem = c, m
+	u.Agent = agentOf(procs)
+	u.CPU, u.Mem = cpu, mem
+	u.Note = "approximate: visible processes only"
 	return u
+}
+
+var (
+	numRe   = regexp.MustCompile(`^[0-9]{1,12}$`)
+	cpuLine = regexp.MustCompile(`^cpu [0-9]{1,7} [0-9]{1,12} [0-9]{1,12} [0-9]{1,12} [0-9]{1,12}$`)
+	rssLine = regexp.MustCompile(`^rss [0-9]{1,7} [0-9]{1,12}$`)
+)
+
+// parseProbe reads the probe's output: the command lines (before ===), then
+// "ticks N", "cpu PID u1 s1 u2 s2" for each process seen twice, and "rss PID
+// KB". Anything else is refused; ok is false when the probe is not complete.
+// CPU is the summed ticks over the one-second window as a percent of one core
+// (approximate: only the visible processes); MEM is the summed VmRSS as MiB.
+// The process list is returned for agentOf. A limit is never shown: /proc has
+// no sandbox limit.
+func parseProbe(out string) (procs, cpu, mem string, ok bool) {
+	// the separator is a line of its own: "===" at the start or after a newline
+	var head, body string
+	switch {
+	case strings.HasPrefix(out, "===\n"):
+		body = out[len("===\n"):]
+	default:
+		i := strings.Index(out, "\n===\n")
+		if i < 0 {
+			return "", "", "", false
+		}
+		head, body = out[:i], out[i+len("\n===\n"):]
+	}
+	var ticks, sumTicks, sumKB int64
+	var clk int64
+	seenTicks, seenCPU, seenRSS := false, false, false
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "":
+		case strings.HasPrefix(line, "ticks "):
+			n := strings.TrimPrefix(line, "ticks ")
+			if !numRe.MatchString(n) {
+				return "", "", "", false
+			}
+			clk = atoi(n)
+			seenTicks = true
+		case strings.HasPrefix(line, "cpu "):
+			if !cpuLine.MatchString(line) {
+				return "", "", "", false
+			}
+			f := strings.Fields(line)
+			d := (atoi(f[4]) + atoi(f[5])) - (atoi(f[2]) + atoi(f[3]))
+			if d < 0 {
+				d = 0 // a process that exited and came back under the same pid
+			}
+			sumTicks += d
+			ticks++
+			seenCPU = true
+		case strings.HasPrefix(line, "rss "):
+			if !rssLine.MatchString(line) {
+				return "", "", "", false
+			}
+			sumKB += atoi(strings.Fields(line)[2])
+			seenRSS = true
+		default:
+			return "", "", "", false
+		}
+	}
+	if !seenTicks || clk <= 0 || !seenCPU || !seenRSS {
+		return "", "", "", false
+	}
+	// one second window: percent of one core = ticks / clk * 100
+	pct := float64(sumTicks) / float64(clk) * 100
+	return core.Clean(head), fmt.Sprintf("%.2f%%", pct), fmt.Sprintf("%.1fMiB", float64(sumKB)/1024), true
+}
+
+func atoi(s string) int64 {
+	var n int64
+	for _, c := range s {
+		n = n*10 + int64(c-'0')
+	}
+	return n
 }
 
 func withNote(u Usage, note string) Usage {
@@ -240,7 +296,7 @@ type cached struct {
 // samples is the process-wide sampler of zero-cp.
 var samples = &sampler{cache: map[string]cached{}, queued: map[string]bool{}, sem: make(chan struct{}, usageWorkers)}
 
-// job is one sample to take: the sandbox, its container tool and gateway.
+// job is one sample to take: the sandbox and its gateway.
 type job struct {
 	id, name, runtime, gw string
 	s                     *Sandbox
@@ -299,7 +355,7 @@ func (s *sampler) want(jobs []job) {
 // take runs one sample when a worker slot is free, and stores the answer.
 func (s *sampler) take(j job) {
 	s.sem <- struct{}{}
-	u := sampleUsage(j.s, j.runtime, j.gw)
+	u := sampleUsage(j.s, j.gw)
 	<-s.sem
 	s.mu.Lock()
 	s.cache[j.id] = cached{u: u, when: time.Now()}

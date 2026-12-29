@@ -208,8 +208,8 @@ components:
         status: {type: string, enum: [running, paused, none, unknown]}
         tool: {type: string, description: container tool or vm; empty when none}
         agent: {type: string, enum: [opencode, vscode, none, unknown, pending, "-"], description: "opencode or VS Code running in the sandbox; none; unknown when the sandbox did not answer; pending until the first sample of this sandbox is back; - when the workspace is not running"}
-        cpu: {type: string, description: "CPU of the sandbox in percent of one core, e.g. 12.50%; n/a when it cannot be read or is pending; - when the workspace is not running"}
-        mem: {type: string, description: "memory of the sandbox, e.g. 290.8MiB / 2GiB; n/a when it cannot be read or is pending; - when the workspace is not running"}
+        cpu: {type: string, description: "approximate CPU of the visible processes of the sandbox in percent of one core, e.g. 12.50%; n/a when it cannot be read or is pending; - when the workspace is not running"}
+        mem: {type: string, description: "approximate memory (summed VmRSS) of the visible processes of the sandbox, e.g. 159.5MiB; no limit is shown; n/a when it cannot be read or is pending; - when the workspace is not running"}
         usage: {type: string, description: "why a value is n/a or unknown, one short line; empty when all are known"}
         directories: {type: integer}
         access: {type: string, description: GitLab sign-in and time left, or none, or no answer}
