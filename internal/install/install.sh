@@ -265,14 +265,6 @@ version = 2
 
 [openshell.gateway]
 policy_validation_failure_mode = "fail_closed"
-$PODMAN_CFG
-TOML
-# zero install (ADR 0094): gateway settings for the one OpenShell daemon.
-[openshell]
-version = 2
-
-[openshell.gateway]
-policy_validation_failure_mode = "fail_closed"
 
 [openshell.drivers.podman]
 allow_driver_config = true
