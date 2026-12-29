@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/Breee/z3r0/internal/core"
-	"github.com/Breee/z3r0/internal/gate"
 	"github.com/Breee/z3r0/internal/model/litellm"
 	"github.com/Breee/z3r0/internal/policy"
 	"github.com/Breee/z3r0/internal/workspace"
@@ -197,7 +196,7 @@ func uiDetail(c *workspace.Config, row wsRow) uiWorkspace {
 		}
 	}
 	if s.read("gate.key") != "" {
-		w.Branch = strings.TrimPrefix(gate.SessionBranch(s.Name), "refs/heads/")
+		w.Branch = "zero/<topic>"
 	}
 	return w
 }
@@ -438,7 +437,7 @@ th{font-weight:600}code{background:#f3f3f3;padding:0 .2rem}th,td{overflow-wrap:a
 <tr><th>Forge token</th><td>{{if .Token}}{{.Token}}{{else}}none{{end}}</td></tr>
 <tr><th>Projects it reaches</th><td>{{if .Projects}}{{join .Projects ", "}}{{else}}none{{end}}</td></tr>
 <tr><th>Capabilities</th><td>{{if .Capabilities}}{{join .Capabilities ", "}}{{else}}none recorded{{end}}</td></tr>
-<tr><th>Pushes to</th><td>{{if .Branch}}<code>{{.Branch}}</code> and below{{else}}nothing{{end}}</td></tr>
+<tr><th>Pushes to</th><td>{{if .Branch}}<code>{{.Branch}}</code>, own branches only{{else}}nothing{{end}}</td></tr>
 <tr><th>Other hosts</th><td>{{if .Hosts}}{{join .Hosts ", "}}{{else}}none{{end}}</td></tr>
 <tr><th>Models</th><td>{{if .Models}}{{join .Models ", "}} (through the model proxy){{else}}not through the model proxy{{end}}</td></tr>
 <tr><th>Tools</th><td>{{if .Tools}}{{join .Tools ", "}}{{else}}none{{end}}</td></tr>
