@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-12-30
 deciders: Breee
-requirements: []
+requirements: [Z-INV-1, Z-INV-2, Z-INV-3, Z-INV-6, G6, G8]
 ---
 
 # 0096. The local API is HTTP on a Unix socket owned by the user
@@ -43,7 +43,7 @@ Chosen option: "HTTP on a Unix socket with a peer-uid check", because a socket o
 
 ### The server
 
-* The socket is in `$XDG_RUNTIME_DIR/zero/zero-cp.sock`. The directory is 0700 and the socket 0600; the umask is set before listen. Without `XDG_RUNTIME_DIR` there is no API (no fallback path).
+* The socket is in `$XDG_RUNTIME_DIR/zero/zero-cp.sock`. The directory is 0700 and the socket is chmod 0600 right after listen. The process umask is not changed (a process-wide change races other goroutines' file creation). Without `XDG_RUNTIME_DIR` there is no API (no fallback path).
 * A stale socket is removed only when it is a socket owned by the same uid **and** a dial to it fails. A socket that answers is another zero-cp: the new one refuses.
 * Each connection is checked with `SO_PEERCRED`; a different uid is closed before any request is read.
 * No TCP listener for the API. A request with any `Origin` header is refused (403), so browsers cannot send them.
@@ -67,9 +67,12 @@ Rule: a write that acts on state zero-cp owns (sandboxes, operations, the ID map
 * The CLI and the TUI call the socket. They do not run `zero` as a child for these operations.
 * The CLI asks a widened policy with `[y/N]` in its own terminal; without a terminal the answer is no. The TUI asks in its own screen; its first-run yes carries the answer to the operation.
 
-### Known limit (stated, not fixed)
+### Threat model
 
-A process running as the same user can call the API. It can approve a widened policy and remove a workspace with `confirm`. The socket does not tell the user apart from a program the user runs. We do not add a token file (the same uid can read it) and we do not add confirmation codes: the user asked for simple. The "no answer is no" rule protects against an absent user, not against a local program.
+* Same-uid programs are trusted. The user's own programs can call the API, approve a widened policy and remove a workspace. "If someone is my user he can do whatever he wants" (the user's decision). Nothing records which program approved; no attribution log exists, and none is claimed.
+* The untrusted party is the sandbox (Z-INV-1). It must not reach the socket, the UI paths or the API, and its input to the gate is bounded (sizes, counts, timeouts).
+* The "no answer is no" rule protects against an absent user, not against a local program.
+* No Landlock or other filesystem sandbox for zero-cp. zero-cp runs as a user unit with NoNewPrivileges, RestrictSUIDSGID, RestrictNamespaces, RestrictAddressFamilies, LockPersonality, MemoryDenyWriteExecute and SystemCallArchitectures. It has no mount namespace (PrivateTmp, ProtectSystem, ProtectHome): ssh started by it fails under one (#402). Its ssh children run with the user's authority anyway.
 
 ### Future transports (not built)
 
@@ -79,9 +82,9 @@ A web UI, a bot, or a team server would be new transports with their own authent
 
 * (+) One server path, no UI port, no cookie or code login.
 * (+) A sandbox that cannot reach the socket or the gate's API paths cannot act as the user (attack test in `tests/attacks`, run in z207).
-* (-) The known limit above.
+* (-) Same-uid programs are trusted by design (threat model above); nothing attributes an approval to a process.
 * (-) Breaking changes: `zero ui` is removed (port 18097 is gone); the old `/api` UI routes are gone; the TUI no longer runs `zero` as a child for up, down, rm; `zero up --approve` still skips the question in the CLI, as the user asked for it on the command line; the server never sees it as a yes.
 
 ## Confirmation
 
-Tests named in the PR's Security section check each rule: socket mode and path, stale and live socket, peer uid (the listener test fails without the check), Origin refusal, the real-socket integration test, route and spec drift, error codes, operation confirm states, and the sandbox attack test in z207.
+The invariant table in the PR body lists, per Z-INV, the test or command that shows each one holds (or that it is not verified). Tests named in the PR's Security section check each rule: socket mode and path, stale and live socket, peer uid (the listener test fails without the check), Origin refusal, the real-socket integration test, route and spec drift, error codes, operation confirm states, and the sandbox attack test in z207.
