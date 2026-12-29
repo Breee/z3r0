@@ -70,6 +70,11 @@ func (s *Sandbox) syncModels(out io.Writer, providers []string) ([]core.Model, e
 	if s.read("mcp.id") != "" {
 		mp.ToolEntry = litellm.MCPName(s.Name)
 	}
+	// The key goes to each endpoint's base_url: a team endpoint the user has
+	// not approved is a question first (ADR 0096), before the proxy starts.
+	if err := s.endpointGate(mp.Endpoints); err != nil {
+		return nil, err
+	}
 	if err := mp.Ensure(out); err != nil {
 		return nil, err
 	}
