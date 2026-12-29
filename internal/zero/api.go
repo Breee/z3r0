@@ -338,7 +338,7 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 		return err
 	}
 	for {
-		_, err := s.up(out)
+		_, err := sandboxUp(s, out)
 		var need *needsConfirm
 		if !errors.As(err, &need) {
 			return err
@@ -351,6 +351,10 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 }
 
 var errNotConfirmed = errors.New("not confirmed: nothing changed")
+
+// sandboxUp is the sandbox work of up. A test replaces it with a fake (no
+// sandbox service here); the questions and the socket around it are real.
+var sandboxUp = func(s *Sandbox, out io.Writer) (int, error) { return s.up(out) }
 
 // serveOp answers the operation by its ID.
 func serveOp(w http.ResponseWriter, _ *http.Request, p []string) {

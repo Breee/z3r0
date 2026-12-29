@@ -3,15 +3,12 @@ package zero
 import (
 	"bytes"
 	"fmt"
-	"maps"
-	"os"
-	"os/exec"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
+
+	"github.com/Breee/z3r0/internal/core"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -34,16 +31,28 @@ type startTick struct {
 	now time.Time
 }
 
-// startProc is the child the screen owns; the pure view never sees it.
+// startQuestion is the operation's question (a first run or a widened
+// policy): the screen asks, and y or n answers it through the API.
+type startQuestion struct {
+	gen   int
+	kind  string
+	lines []string
+}
+
+// startAnswered: the question was answered; the operation goes on.
+type startAnswered struct{ gen int }
+
+// startProc is the operation the screen follows: its messages come from a
+// poll of the API (ADR 0096). The pure view never sees it.
 type startProc struct {
-	ch        chan tea.Msg
-	cmd       *exec.Cmd
-	done      chan struct{}
-	quit      chan struct{}
-	once      sync.Once
-	finished  bool
-	stopping  bool
-	killAfter time.Duration
+	ch       chan tea.Msg
+	done     chan struct{}
+	quit     chan struct{}
+	once     sync.Once
+	finished bool
+	stopping bool
+	op       string    // the operation ID on the server, "" before it starts
+	answer   chan bool // the screen's answer to a question
 }
 
 func (p *startProc) stopReads() {
@@ -80,6 +89,7 @@ type startView struct {
 	now           time.Time
 	ended, failed bool
 	widened       bool
+	question      *startQuestion // asked now; nil when nothing is asked
 }
 
 func newStartView(name string) *startView {
@@ -181,11 +191,15 @@ func (s startView) line(text string) startView {
 	return s
 }
 
-// update feeds the pure view with the messages the child produces.
+// update feeds the pure view with the messages the operation produces.
 func (s startView) update(msg tea.Msg) startView {
 	switch msg := msg.(type) {
 	case startLine:
 		return s.line(msg.text)
+	case startQuestion:
+		s.question = &msg
+	case startAnswered:
+		s.question = nil
 	case startExit:
 		s = s.closeStep(msg.err != nil, "")
 		s.ended, s.failed = true, msg.err != nil
@@ -225,9 +239,9 @@ func startTickCmd(gen int) tea.Cmd {
 	return tea.Tick(200*time.Millisecond, func(t time.Time) tea.Msg { return startTick{gen: gen, now: t} })
 }
 
-// nextStartMsg waits for the next line or exit from the child, as bubbletea's
-// realtime example does. Each message re-arms it in home.Update. The process
-// being done ends the wait, so the command never lives longer than the child.
+// nextStartMsg waits for the next message of the poll, as bubbletea's
+// realtime example does. Each message re-arms it in home.Update. The poll
+// ending ends the wait, so nothing outlives the operation.
 func (m home) nextStartMsg() tea.Cmd {
 	p := m.sp
 	if p == nil {
@@ -261,29 +275,14 @@ func (m home) nextStartMsg() tea.Cmd {
 	}
 }
 
-// startArgs is the command a start runs: the kind of a new sandbox, and
-// --approve only when the person pressed a on the widened lines.
+// startArgs is the request of a start: the kind of a new sandbox, and
+// approve only when the person pressed a on the widened lines.
 func startArgs(name string, kind ...string) []string {
 	return append([]string{"-w", name, "up"}, kind...)
 }
 
-// startCommand builds the child: its own session lets the screen stop the
-// whole group without stopping itself.
-func startCommand(exe, name string, env []string, kind ...string) *exec.Cmd {
-	return commandOf(exe, startArgs(name, kind...), env)
-}
-
-func commandOf(exe string, args []string, env []string) *exec.Cmd {
-	cmd := exec.Command(exe, args...)
-	if env != nil {
-		cmd.Env = append(os.Environ(), env...)
-	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	return cmd
-}
-
-// beginStart starts zero up behind the screen and opens its start view. The
-// child has no terminal: its lines become messages.
+// beginStart starts zero up through the API behind the screen and opens its
+// start view. The operation's progress becomes the view's messages.
 func (m *home) beginStart(name string, env []string) tea.Cmd {
 	if m.sp != nil {
 		m.sp.stopReads()
@@ -291,16 +290,9 @@ func (m *home) beginStart(name string, env []string) tea.Cmd {
 	m.startGen++
 	gen := m.startGen
 	p := &startProc{
-		ch:        make(chan tea.Msg, 64),
-		done:      make(chan struct{}),
-		quit:      make(chan struct{}),
-		killAfter: startKillAfter,
-	}
-	send := func(msg tea.Msg) {
-		select {
-		case p.ch <- msg:
-		case <-p.quit:
-		}
+		ch:   make(chan tea.Msg, 64),
+		done: make(chan struct{}),
+		quit: make(chan struct{}),
 	}
 	var kind []string
 	if m.startFlag != "" {
@@ -309,88 +301,127 @@ func (m *home) beginStart(name string, env []string) tea.Cmd {
 	if m.startKind != nil {
 		kind = m.startKind
 	}
-	flags := kind
-	if m.startApprove {
-		flags = append(slices.Clone(kind), "--approve")
-	}
+	approve := m.startApprove
 	m.startFlag, m.startKind, m.startApprove = "", nil, false
-	cmd := startCommand(m.exe, name, env, flags...)
-	verb := "up"
-	p.cmd = cmd
-	w := &lineWriter{fn: func(line string) { send(startLine{gen: gen, text: line}) }}
-	cmd.Stdout, cmd.Stderr = w, w
-	if err := cmd.Start(); err != nil {
-		send(startLine{gen: gen, text: err.Error()})
-		send(startExit{gen: gen, err: err})
-		close(p.ch)
-		close(p.done)
-	} else {
-		go func() {
-			err := cmd.Wait()
-			w.flush()
-			send(startExit{gen: gen, err: err})
-			close(p.ch)
-			close(p.done)
-		}()
-	}
 	m.mode, m.st = homeStart, newStartView(name)
-	m.st.verb = verb
+	m.st.verb = "up"
 	m.st.kind = kind
-	// Show work on the first frame: the child stays silent until its first
-	// step, so a running step with a timer is seeded now. The child's first
-	// step line closes it.
-	seed := "starting " + name
-	if verb == "pause" {
-		seed = "stopping " + name
-	}
-	m.st.steps = []startStep{{name: seed, state: startRunning, start: time.Now(), seeded: true}}
-	if verb == "pause" {
-		// A teardown holds the workspace like a background action does.
-		m.busy = maps.Clone(m.busy)
-		if m.busy == nil {
-			m.busy = map[string]string{}
-		}
-		m.busy[name] = "stopping " + name + " ..."
-		m.msg = "stopping " + name + " ..."
-	}
+	// Show work on the first frame: the first step line closes the seed.
+	m.st.steps = []startStep{{name: "starting " + name, state: startRunning, start: time.Now(), seeded: true}}
 	m.msg = ""
 	m.sp = p
+	p.answer = make(chan bool, 1)
+	go pollStart(p, gen, name, upRequestOf(kind, approve))
 	return tea.Batch(m.nextStartMsg(), startTickCmd(gen))
 }
 
-// stopStart signals the child's group, not just its main process, so tools it
-// started are stopped too. The screen takes ctrl+c, so the child never sees it.
-func (m home) stopStart() {
-	p := m.sp
-	if p == nil || p.finished || p.stopping || p.cmd == nil || p.cmd.Process == nil {
-		return
+// upRequestOf is the body of an up started from the screen: the backend flag
+// the kind question chose (kindFlag), and the approval the screen got.
+func upRequestOf(kind []string, approve bool) UpRequest {
+	req := UpRequest{Approve: approve}
+	for _, k := range kind {
+		for _, rt := range core.Runtimes {
+			if kindFlag(rt) == k {
+				req.Runtime = rt
+			}
+		}
 	}
-	select {
-	case <-p.done: // already reaped: its group id may be reused
-		p.finished = true
-		return
-	default:
-	}
-	p.stopping = true
-	pid := p.cmd.Process.Pid
-	_ = syscall.Kill(-pid, syscall.SIGTERM)
-	go func() {
-		time.Sleep(p.killAfter)
-		// A descendant may have ignored SIGTERM even though the child went.
-		_ = syscall.Kill(-pid, syscall.SIGKILL)
-	}()
+	return req
 }
 
-// closeStart ends a start the screen still owns. It stops the child and waits
-// for it before the screen goes away, so nothing is left in its own session.
+// pollStart runs up through the API and sends its progress as start messages.
+// It ends with startExit; a question stops the poll until the screen answers
+// it (see startAnswer).
+func pollStart(p *startProc, gen int, name string, req UpRequest) {
+	send := func(msg tea.Msg) bool {
+		select {
+		case p.ch <- msg:
+			return true
+		case <-p.quit:
+			return false
+		}
+	}
+	defer func() {
+		close(p.ch)
+		close(p.done)
+	}()
+	op, err := startOp("up", name, req)
+	if err != nil {
+		send(startLine{gen: gen, text: err.Error()})
+		send(startExit{gen: gen, err: err})
+		return
+	}
+	p.op = op.ID
+	seen := 0
+	answered := false // this stop has its answer already
+	for {
+		for ; seen < len(op.Progress); seen++ {
+			if !send(startLine{gen: gen, text: op.Progress[seen]}) {
+				return
+			}
+		}
+		if e := opEnd(op); e != nil || op.State == "succeeded" {
+			send(startExit{gen: gen, err: e})
+			return
+		}
+		// Each stop is asked once. A stop ends when the server leaves
+		// needs_confirmation; a poll that still sees the answered stop does
+		// not ask it again.
+		if op.State != "needs_confirmation" {
+			answered = false
+		}
+		if op.State == "needs_confirmation" && op.Result != nil && !answered {
+			answered = true
+			if !send(startQuestion{gen: gen, kind: op.Result.Kind, lines: op.Result.Lines}) {
+				return
+			}
+			var yes bool
+			select {
+			case yes = <-p.answer:
+			case <-p.quit:
+			}
+			if err := answerOp(op.ID, yes); err != nil {
+				send(startExit{gen: gen, err: err})
+				return
+			}
+			if !send(startAnswered{gen: gen}) {
+				return
+			}
+		}
+		time.Sleep(300 * time.Millisecond)
+		if op, err = pollOp(op.ID); err != nil {
+			send(startExit{gen: gen, err: err})
+			return
+		}
+	}
+}
+
+// answerStart gives the screen's answer to the question the poll waits on.
+func (p *startProc) answerStart(yes bool) {
+	select {
+	case p.answer <- yes:
+	default:
+	}
+}
+
+// stopStart stops following the operation. The server keeps it running: the
+// operations are the server's, and a stop of the view is not a cancel.
+func (m home) stopStart() {
+	p := m.sp
+	if p == nil || p.finished || p.stopping {
+		return
+	}
+	p.stopping = true
+	p.stopReads()
+}
+
+// closeStart ends a start the screen still owns; it stops following it.
 func (m *home) closeStart() {
 	p := m.sp
 	if p == nil {
 		return
 	}
 	p.stopReads()
-	m.stopStart()
-	<-p.done
 	p.finished = true
 }
 
@@ -497,12 +528,35 @@ func startWrap(s string, w int) []string {
 	return out
 }
 
+// questionLines draws the question of the operation: a first run shows the
+// policy it proposes, a widened stop the lines that widen. The key line says
+// how to answer.
+func questionLines(q *startQuestion, tw int) []string {
+	head := "The rules widen."
+	if q.kind == "first_run" {
+		head = "First run: zero proposes this policy."
+	}
+	var out []string
+	for _, l := range startWrap(head, tw-1) {
+		out = append(out, " "+cHead.Render(l))
+	}
+	for _, l := range q.lines {
+		for _, part := range startWrap(l, tw-1) {
+			out = append(out, " "+cFaint.Render(part))
+		}
+	}
+	return append(out, " "+cKey.Render("y")+cFaint.Render(" approve · ")+cKey.Render("n")+cFaint.Render(" no (default)"), "")
+}
+
 // lines draws the steps, the output tail and the ending into h lines of w
 // cells. The steps and the key line stay in view: it is the older output that
 // makes room when the body is full.
 func (s startView) lines(w, h int) []string {
 	tw := max(w, 10)
 	var lines []string
+	if q := s.question; q != nil {
+		lines = append(lines, questionLines(q, tw)...)
+	}
 	for _, st := range s.steps {
 		lines = append(lines, s.stepLine(st, tw-1))
 		for i, k := range st.kids {
@@ -532,6 +586,9 @@ func (s startView) lines(w, h int) []string {
 		outEnd = len(lines)
 	}
 	foot := cKey.Render("ctrl+c") + cFaint.Render(" stop")
+	if s.question != nil {
+		foot = cKey.Render("y") + cFaint.Render(" approve · ") + cKey.Render("n") + cFaint.Render(" no")
+	}
 	if s.ended {
 		lines = append(lines, "")
 		switch {
@@ -555,11 +612,7 @@ func (s startView) lines(w, h int) []string {
 				lines = append(lines, " "+cOK.Render(l))
 			}
 		}
-		if s.widened {
-			foot = cKey.Render("a") + cFaint.Render(" approve and start again · enter back")
-		} else {
-			foot = cKey.Render("enter") + cFaint.Render(" back")
-		}
+		foot = cKey.Render("enter") + cFaint.Render(" back")
 	}
 	if s.verb != "pause" && !s.failed && !s.widened {
 		// The next actions show from the start, so the person knows what to
@@ -605,11 +658,14 @@ func (m home) startKey(k string) (tea.Model, tea.Cmd) {
 		}
 		m.stopStart()
 		m.mode = m.base()
-		return m, m.nextStartMsg() // keep draining the child until it exits
-	case "a":
-		if s.ended && s.widened {
-			m.startKind, m.startApprove = slices.Clone(s.kind), true
-			return m, (&m).beginStart(s.name, nil)
+		return m, m.nextStartMsg() // keep draining the poll until it ends
+	case "y", "n":
+		if s.question != nil && m.sp != nil {
+			m.sp.answerStart(k == "y")
+			m.msg = ""
+			s := m.st
+			s.question = nil
+			m.st = s
 		}
 	case "enter":
 		if s.ended {
