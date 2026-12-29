@@ -2386,3 +2386,22 @@ func TestBuiltinInstructions(t *testing.T) {
 		t.Errorf("script does not write the file: %s", builtinScript(nil, true))
 	}
 }
+
+// add and drop on a workspace that does not exist return an error that names
+// the fix; they must not panic on the nil entry (#424).
+func TestWorkspaceAddDropUnknownWorkspace(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("XDG_RUNTIME_DIR", root)
+	dir := filepath.Join(root, "a")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	for _, sub := range []string{"add", "drop"} {
+		err := Workspace(&out, "nosuch", []string{sub, dir})
+		if err == nil || !strings.Contains(err.Error(), "no workspace nosuch") {
+			t.Errorf("%s on an unknown workspace: %v", sub, err)
+		}
+	}
+}
