@@ -238,3 +238,20 @@ func TestPendingQuestionDoesNotBlockOtherWorkspaces(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestAPIRejectsTrailingJSON: one JSON value per body. A second value or
+// junk after the first is a bad request, not silently ignored. Without the
+// check in decodeBody the trailing data is accepted.
+func TestAPIRejectsTrailingJSON(t *testing.T) {
+	isolateHome(t)
+	for _, body := range []string{`{"answer":"yes"} {"answer":"no"}`, `{"answer":"yes"}garbage`} {
+		w := call(t, "POST", "/v1/operations/op-none/confirm", strings.NewReader(body), nil)
+		if w.Code != http.StatusBadRequest || errOf(t, w).Code != codeBadRequest {
+			t.Errorf("body %q: %d %s; want 400 bad_request", body, w.Code, w.Body.String())
+		}
+	}
+	w := call(t, "POST", "/v1/operations/op-none/confirm", strings.NewReader(`{"answer":"yes"}   `), nil)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("trailing whitespace is not a second value: %d", w.Code)
+	}
+}
