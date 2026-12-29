@@ -202,11 +202,11 @@ func (s *Setup) ResolveIdentity(env func(string) string, look func(string) (stri
 		return s.resolveExternal(env, look)
 	}
 	if p.SpireServer, p.SpireServerFrom, err = pick("spire-server", "identity.spire_server", "ZERO_SPIRE_SERVER_BIN", env, s.Identity.SpireServer, look,
-		"install SPIRE (distro package, release tarball or container)"); err != nil {
+		"install SPIRE (sudo uniget install spire, or a distro package)"); err != nil {
 		return p, err
 	}
 	if p.SpireAgent, p.SpireAgentFrom, err = pick("spire-agent", "identity.spire_agent", "ZERO_SPIRE_AGENT_BIN", env, s.Identity.SpireAgent, look,
-		"install SPIRE (distro package, release tarball or container)"); err != nil {
+		"install SPIRE (sudo uniget install spire, or a distro package)"); err != nil {
 		return p, err
 	}
 	p.TrustDomain = s.Identity.TrustDomain
@@ -224,7 +224,7 @@ func (s *Setup) resolveExternal(env func(string) string, look func(string) (stri
 	var p Paths
 	var err error
 	if p.SpireAgent, p.SpireAgentFrom, err = pick("spire-agent", "identity.spire_agent", "ZERO_SPIRE_AGENT_BIN", env, s.Identity.SpireAgent, look,
-		"install SPIRE (distro package, release tarball or container)"); err != nil {
+		"install SPIRE (sudo uniget install spire, or a distro package)"); err != nil {
 		return p, err
 	}
 	for _, f := range []string{e.Bundle, e.AgentCert} {
