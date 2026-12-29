@@ -36,24 +36,9 @@ func Serve() error {
 	}()
 	addr := fmt.Sprintf("127.0.0.1:%d", gatePort)
 	log.Printf("zero-cp: push gate on %s, upkeep every %s", addr, upkeepEvery)
-	sock, err := SocketPath()
-	if err != nil {
-		return err
-	}
-	l, err := listenSock(sock)
-	if err != nil {
-		// no API is not fatal to the gate (ADR 0096): say why and go on
-		log.Printf("zero-cp: no API: %v", err)
-		l = nil
-	}
-	log.Printf("zero-cp: API on %s", sock)
 	// the API failing never stops the gate: it is logged, and the gate runs on
 	// (ADR 0096). A transient Accept error is retried inside apiServer.
-	go func() {
-		if err := apiServer(l); err != nil {
-			log.Printf("zero-cp: API stopped, the gate still runs: %v", err)
-		}
-	}()
+	startAPI() // logs and goes on without an API when the socket fails
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           http.HandlerFunc(gateHandler),
@@ -64,6 +49,28 @@ func Serve() error {
 		MaxHeaderBytes:    64 << 10,
 	}
 	return srv.ListenAndServe()
+}
+
+// startAPI serves the API on the socket in the background. A socket that
+// cannot be made is logged and no API runs; the gate does not depend on it.
+func startAPI() bool {
+	sock, err := SocketPath()
+	if err != nil {
+		log.Printf("zero-cp: no API: %v", err)
+		return false
+	}
+	l, err := listenSock(sock)
+	if err != nil {
+		log.Printf("zero-cp: no API: %v", err)
+		return false
+	}
+	log.Printf("zero-cp: API on %s", sock)
+	go func() {
+		if err := apiServer(l); err != nil {
+			log.Printf("zero-cp: API stopped, the gate still runs: %v", err)
+		}
+	}()
+	return true
 }
 
 func readState(dir, name string) string {

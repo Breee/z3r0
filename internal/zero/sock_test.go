@@ -129,3 +129,24 @@ func TestListenSockRefusesLiveServer(t *testing.T) {
 		t.Fatal("the live socket was removed")
 	}
 }
+
+// TestServeSockFailureKeepsGate: a socket that cannot be made is logged and
+// the API is not started; the gate's process must not panic on a nil listener.
+// Without the guard in serve.go, apiServer(nil) panics in its goroutine.
+func TestServeSockFailureKeepsGate(t *testing.T) {
+	isolateHome(t)
+	// a regular file where the socket's directory should be: listenSock fails
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "zero"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	if _, err := listenSock(filepath.Join(dir, "zero", "zero-cp.sock")); err == nil {
+		t.Fatal("listenSock did not fail; the test needs it to")
+	}
+	// no API is started: a nil listener would panic in apiServer, which
+	// would kill the gate
+	if startAPI() {
+		t.Fatal("an API started on a socket that could not be made")
+	}
+}
