@@ -33,6 +33,8 @@ var copilotEndpoints = []string{
 // Up creates or reuses the sandbox, clones the repo in on first use, starts
 // `opencode serve` and the local forward, and prints the ready line. It
 // returns the forward port. The state lock is held only for its duration.
+// Up is the sandbox up of the CLI and the editor and agent paths. A test
+// replaces the sandbox work (sandboxUp) and keeps the rest of the path real.
 func (s *Sandbox) Up(out io.Writer) (int, error) {
 	lk, err := s.acquireLock()
 	if err != nil {
@@ -45,7 +47,7 @@ func (s *Sandbox) Up(out io.Writer) (int, error) {
 	if err := s.resolveRuntime(); err != nil {
 		return 0, err
 	}
-	return s.up(out)
+	return sandboxUp(s, out)
 }
 
 func (s *Sandbox) up(out io.Writer) (int, error) {
@@ -617,7 +619,14 @@ func (s *Sandbox) Attach(out io.Writer) error {
 	if _, err := s.Up(out); err != nil {
 		return err
 	}
-	return core.Passthrough("ssh", "-t", "-F", s.path("ssh.conf"), s.Host, "cd "+core.ShellQuote(s.Dir)+" && "+opencodeCmd(""))
+	argv := attachArgv(s)
+	return core.Passthrough(argv[0], argv[1:]...)
+}
+
+// attachArgv is the ssh command of zero opencode: a terminal over the
+// sandbox's own ssh config, in the checkout, running opencode.
+func attachArgv(s *Sandbox) []string {
+	return []string{"ssh", "-t", "-F", s.path("ssh.conf"), s.Host, "cd " + core.ShellQuote(s.Dir) + " && " + opencodeCmd("")}
 }
 
 // opencodeCmd is the sandbox opencode command line. OPENCODE_DISABLE_PROJECT_CONFIG
