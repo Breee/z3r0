@@ -550,10 +550,24 @@ func (s *Sandbox) waitReady(port int, startErr error) error {
 
 var pairLink = regexp.MustCompile(`http://127\.0\.0\.1:\d+/auth/connect/\S+`)
 
+// agentUp is the agent commands' sandbox step. They never create or widen a
+// sandbox: the API's up (with its question, default No) runs before them
+// (cmd/zero apiUpFirst). It refuses a sandbox that is not up, so a caller that
+// skips that step cannot make one here. It returns the forward port.
+func (s *Sandbox) agentUp() (int, error) {
+	if !s.exists() || s.rt().Stopped(s.Name) {
+		return 0, fmt.Errorf("sandbox %s is not up; zero up makes it (with its question)", s.Name)
+	}
+	if f := s.currentForward(); f != nil {
+		return f.port, nil
+	}
+	return 0, fmt.Errorf("sandbox %s has no forward; run zero up, then the command again", s.Name)
+}
+
 // Web is up + the opencode web UI in the browser, opened with a one-time
 // pairing link from the sandbox service.
 func (s *Sandbox) Web(out io.Writer) error {
-	port, err := s.Up(out)
+	port, err := s.agentUp()
 	if err != nil {
 		return err
 	}
@@ -616,7 +630,7 @@ func (s *Sandbox) Attach(out io.Writer) error {
 	if err := NeedTerminal(); err != nil {
 		return err
 	}
-	if _, err := s.Up(out); err != nil {
+	if _, err := s.agentUp(); err != nil {
 		return err
 	}
 	argv := attachArgv(s)
@@ -665,7 +679,7 @@ func (s *Sandbox) Copilot(out io.Writer, args []string) error {
 	if proxy && !core.HasModelArg(args) {
 		return fmt.Errorf("zero copilot in this workspace needs a model: zero copilot --model PROVIDER/MODEL ..., or model: for the workspace in zero's config (models of the workspace: %s)", strings.Join(s.Models, ", "))
 	}
-	if _, err := s.Up(out); err != nil {
+	if _, err := s.agentUp(); err != nil {
 		return err
 	}
 	if !proxy && s.read("copilot") == "" {
@@ -730,7 +744,7 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 	if !core.HasModelArg(args) {
 		return fmt.Errorf("zero claude needs a model: zero claude --model PROVIDER/MODEL ..., or model: for the workspace in zero's config (models of the workspace: %s)", strings.Join(s.Models, ", "))
 	}
-	if _, err := s.Up(out); err != nil {
+	if _, err := s.agentUp(); err != nil {
 		return err
 	}
 	if _, err := s.ssh("test -x " + claude.Bin); err != nil {
@@ -745,7 +759,7 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 
 // Run is up (silent) + a one-shot opencode run inside the sandbox.
 func (s *Sandbox) Run(out io.Writer, prompt []string) error {
-	if _, err := s.Up(io.Discard); err != nil {
+	if _, err := s.agentUp(); err != nil {
 		return err
 	}
 	script := "cd " + core.ShellQuote(s.Dir) + " && " + opencodeCmd(" run --")
@@ -958,7 +972,7 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 
 // Code is up + VS Code Remote-SSH on the same sandbox (Copilot runs inside).
 func (s *Sandbox) Code(out io.Writer) error {
-	if _, err := s.Up(out); err != nil {
+	if _, err := s.agentUp(); err != nil {
 		return err
 	}
 	if len(s.Models) > 0 {

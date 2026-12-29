@@ -382,6 +382,13 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 	if slices.Contains(apiCommands, cmd) {
 		return apiDispatch(cmd, args, wantRuntime)
 	}
+	// the agent commands bring the sandbox up through the API first: the same
+	// up and question loop as zero up (ADR 0096, Z-INV-1/2), then they attach
+	if slices.Contains(agentCommands, cmd) {
+		if err := apiUpFirst(args, wantRuntime); err != nil {
+			return err
+		}
+	}
 
 	create := slices.Contains(createCommands, cmd)
 	if cmd == "opencode" && !slices.Contains(args, "--web") {
@@ -396,11 +403,6 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 	}
 	if cmd == "claude" {
 		if err := zero.ClaudeNeedsTerminal(args); err != nil {
-			return err
-		}
-	}
-	if cmd == "up" {
-		if err := zero.SyncTeamConfig(os.Stderr); err != nil {
 			return err
 		}
 	}
@@ -453,6 +455,18 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 // apiCommands run through zero-cp's socket: the CLI asks, the API answers.
 var apiCommands = []string{"up", "down", "rm"}
 
+// agentCommands need the sandbox up before they run their tool. They make it
+// up through the API, never in process: a first run and a widened policy are
+// asked the same way as zero up (default No).
+var agentCommands = []string{"opencode", "web", "vscode", "copilot", "claude", "run"}
+
+// apiUpFirst is up through the API for an agent command. The flags of up
+// (--approve, --max-input) are the agent command's own; the workspace is the one
+// the command acts on (-w, or the one here).
+func apiUpFirst(args []string, runtime string) error {
+	return apiDispatch("up", args, runtime)
+}
+
 // apiDispatch is the CLI side of an operation (ADR 0096). The API never asks:
 // a question of the operation (first run, widened policy) is asked here, and
 // without a terminal it is No unless --approve was given.
@@ -463,6 +477,10 @@ func apiDispatch(cmd string, args []string, runtime string) error {
 	}
 	var body any
 	if cmd == "up" {
+		// the team config is pulled before the sandbox is brought up (ADR 0089, point 6)
+		if err := zero.SyncTeamConfig(os.Stderr); err != nil {
+			return err
+		}
 		req, err := upRequest(args, runtime)
 		if err != nil {
 			return err
@@ -483,7 +501,7 @@ func apiDispatch(cmd string, args []string, runtime string) error {
 	}
 	switch cmd {
 	case "up":
-		fmt.Println("next: zero opencode")
+		fmt.Println("next: zero " + upNext(name))
 	case "rm":
 		fmt.Printf("workspace %s is kept; to delete it: zero workspace rm %s\n", name, name)
 	}
@@ -491,6 +509,16 @@ func apiDispatch(cmd string, args []string, runtime string) error {
 		fmt.Println(out)
 	}
 	return nil
+}
+
+// upNext is the hint after up. It names the workspace when the command was
+// given -w or the directory is not the workspace's own (item 9): then the
+// bare "zero opencode" would pick another workspace or none.
+func upNext(name string) string {
+	if workspaceName != "" || !zero.InWorkspaceDir(name) {
+		return "opencode -w " + name
+	}
+	return "opencode"
 }
 
 // upRequest reads the up flags: --approve and --max-input MiB; runtime is the

@@ -1,13 +1,18 @@
 package zero
 
 import (
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/sandbox/openshell"
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
@@ -67,7 +72,38 @@ func editorSandbox(t *testing.T, dirs []string) *Sandbox {
 	if err := os.WriteFile(s.path("ssh.conf"), []byte("Host "+s.Host+"\n  HostName 127.0.0.1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	fakeForward(t, s)
 	return s
+}
+
+// fakeForward makes the sandbox's forward live for currentForward: a process
+// whose command line is the forward spec, recorded as fwd.pid. The guard in
+// agentUp reads exactly this; nothing bypasses it.
+func fakeForward(t *testing.T, s *Sandbox) {
+	t.Helper()
+	s.runtime = upRuntime{Runtime: openshell.For(""), name: s.Name}
+	spec := fmt.Sprintf("127.0.0.1:41000:127.0.0.1:%d", servePort)
+	// sh keeps running; the spec is its $0, so it is in the cmdline like a tunnel's
+	cmd := exec.Command("sh", "-c", "sleep 60", spec)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	if err := s.write("fwd.pid", strconv.Itoa(cmd.Process.Pid), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// the process must show the spec in its cmdline before the test relies on it
+	// (sh execs its argv only after start): wait for it, not sleep
+	for i := 0; ; i++ {
+		b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", cmd.Process.Pid))
+		if strings.Contains(string(b), spec) {
+			return
+		}
+		if i > 500 {
+			t.Fatal("the stand-in forward never showed its spec")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
 }
 
 func logLines(t *testing.T, log string) []string {
@@ -151,3 +187,13 @@ func TestAttachArgv(t *testing.T) {
 }
 
 func filepathReal(p string) (string, error) { return filepath.EvalSymlinks(p) }
+
+// upRuntime is a runtime where the sandbox exists and runs (the API's up made
+// it). The other methods are the real provider's, not called by these tests.
+type upRuntime struct {
+	core.Runtime
+	name string
+}
+
+func (r upRuntime) Exists(n string) bool { return n == r.name }
+func (r upRuntime) Stopped(string) bool  { return false }
