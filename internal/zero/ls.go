@@ -352,6 +352,26 @@ func (s *Sandbox) unpushed() string {
 	return strings.Join(parts, "; ")
 }
 
+// answerRemove is the user's answer to the rm question of the server. It shows
+// the lines the server shows (what only the sandbox holds, the unpushed work)
+// before it asks; -y answers yes; without a terminal the answer is no. The
+// default is No: an empty answer or anything but y or yes is no.
+func answerRemove(yes bool, lines []string, in *os.File, out io.Writer) bool {
+	if yes {
+		return true
+	}
+	if !core.IsTerminal(in) {
+		return false
+	}
+	for _, l := range lines {
+		fmt.Fprintln(out, l)
+	}
+	fmt.Fprint(out, "remove the sandbox? [y/N] ")
+	ans, _ := bufio.NewReader(in).ReadString('\n')
+	t := strings.ToLower(strings.TrimSpace(ans))
+	return t == "y" || t == "yes"
+}
+
 // confirmRemove asks y or n for the removal of name; the default is No, so
 // an empty answer or anything but y or yes aborts.
 func confirmRemove(name string) error {

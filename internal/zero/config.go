@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/ops"
 	"github.com/Breee/z3r0/internal/guidance/hostfiles"
 	"github.com/Breee/z3r0/internal/workspace"
 )
@@ -320,14 +321,17 @@ func Workspace(out io.Writer, flag string, args []string) error {
 			return c.Save()
 		}
 		// the sandbox is the server's: its removal is the rm operation of the
-		// API (ADR 0096); the config entry is removed here, after it ended
-		if !yes {
-			if err := confirmRemove(args[0]); err != nil {
-				return err
+		// API (ADR 0096); the config entry is removed here, after it ended.
+		// The server's question is answered by the user here, with the lines
+		// it shows (the unpushed work); -y answers yes, no terminal is no.
+		// Z-INV-2 / G8: the answer is bound to what was shown.
+		ask := func(op Operation) bool {
+			if op.Result == nil || op.Result.Kind != ops.Rm {
+				return false
 			}
+			return answerRemove(yes, op.Result.Lines, os.Stdin, out)
 		}
-		// the user answered above (or -y); the server's rm question is yes
-		if _, err := Action("rm", args[0], nil, func(Operation) bool { return true }, func(line string) { fmt.Fprintln(out, line) }); err != nil {
+		if _, err := Action("rm", args[0], nil, ask, func(line string) { fmt.Fprintln(out, line) }); err != nil {
 			return err
 		}
 		c, err := loadConfig()
