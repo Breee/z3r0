@@ -74,7 +74,7 @@ MOCK-UP key (zero holds this per-workspace LiteLLM key; the sandbox never gets i
 ```bash
 curl -X POST https://litellm.localhost/key/update \
   -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" \
-  -d '{"key": "<sandbox key>", "object_permission": {"mcp_servers": ["gitlab_readonly"]}}'
+  -d '{"key": "<zero workspace key>", "object_permission": {"mcp_servers": ["gitlab_readonly"]}}'
 ```
 
 Known from PoC 27 (PoC 27 run on LiteLLM v1.110.3; the cluster runs v1.115.0, not yet re-run there): a key with a list sees only those tools; `no-mcp-servers` sees none; a changed list holds at the next request. Stdio is off by default (`LITELLM_ENABLE_MCP_STDIO`); this design uses HTTP only.
