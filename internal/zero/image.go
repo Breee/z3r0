@@ -1,0 +1,257 @@
+package zero
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/workspace"
+)
+
+// The sandbox base image of a workspace (issue #343). Neither key set: the
+// published dev image, pinned by digest. image: is any reference, resolved to a
+// digest at create. build: is built from the workspace's own Containerfile and
+// tagged localhost/zero-<workspace>; the file must be approved first.
+
+// buildTag is the local tag of a workspace's built image.
+func buildTag(workspace string) string {
+	return "localhost/zero-" + workspace
+}
+
+// baseImage is the reference the sandbox is created from. With build: the image
+// is built first, on every create; with image: it is resolved to a digest;
+// with neither, the published dev image.
+func (s *Sandbox) baseImage() (string, error) {
+	switch {
+	case s.Build != nil:
+		if isVM(s.gw) {
+			return "", fmt.Errorf("workspace %s: build: is not supported on the MicroVM backend yet; use image: or a container backend", s.Workspace)
+		}
+		return s.build()
+	case s.Image != "":
+		return s.resolveImageDigest(s.Image)
+	}
+	return devImage, nil
+}
+
+// buildContext resolves the build of the workspace against its first
+// directory: the context directory and the Containerfile or Dockerfile.
+func (s *Sandbox) buildContext() (ctx, file string, err error) {
+	b := s.Build
+	ctx = resolveWorkspacePath(s.Top, b.Context)
+	if b.Dockerfile != "" {
+		file = resolveWorkspacePath(s.Top, b.Dockerfile)
+	} else {
+		file = filepath.Join(ctx, "Containerfile")
+		if !core.FileExists(file) {
+			file = filepath.Join(ctx, "Dockerfile")
+		}
+	}
+	if !core.FileExists(file) {
+		return "", "", fmt.Errorf("build: no Dockerfile at %s; set build: { dockerfile: ... } or add a Containerfile to %s", file, ctx)
+	}
+	return ctx, file, nil
+}
+
+// resolveWorkspacePath makes p absolute against the workspace's first directory.
+func resolveWorkspacePath(top, p string) string {
+	if filepath.IsAbs(p) {
+		return filepath.Clean(p)
+	}
+	return filepath.Join(top, p)
+}
+
+// fileSHA256 is the hex sha256 of a file: the value build_approved holds.
+func fileSHA256(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// checkBuildApproval refuses a build whose Containerfile is not the approved
+// one. With --approve it records the new hash in the workspace config.
+func (s *Sandbox) checkBuildApproval(file string) error {
+	sum, err := fileSHA256(file)
+	if err != nil {
+		return err
+	}
+	if sum == s.BuildApproved {
+		return nil
+	}
+	if !s.Approve {
+		if s.BuildApproved == "" {
+			return fmt.Errorf("build of %s is not approved yet (sha256 %s); review the file, then: zero -w %s up --approve", file, sum, s.Workspace)
+		}
+		return fmt.Errorf("%s changed since it was approved (sha256 %s, approved %s); review it, then: zero -w %s up --approve", file, sum, s.BuildApproved, s.Workspace)
+	}
+	c, err := workspace.Load()
+	if err != nil {
+		return err
+	}
+	if err := c.SetBuildApproved(s.Workspace, sum); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "build approved: %s sha256 %s\n", file, sum)
+	s.BuildApproved = sum
+	return nil
+}
+
+// build makes the workspace's image: podman build in the user's store, then the
+// image is copied into the gateway user's store, where the sandbox runs. The
+// build gets its context only, no zero credentials and no SSH agent.
+func (s *Sandbox) build() (string, error) {
+	ctx, file, err := s.buildContext()
+	if err != nil {
+		return "", err
+	}
+	if err := s.checkBuildApproval(file); err != nil {
+		return "", err
+	}
+	tag := buildTag(s.Workspace)
+	args := []string{"build", "--tag", tag, "--file", file}
+	if s.Build.Target != "" {
+		args = append(args, "--target", s.Build.Target)
+	}
+	keys := make([]string, 0, len(s.Build.Args))
+	for k := range s.Build.Args {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		args = append(args, "--build-arg", k+"="+s.Build.Args[k])
+	}
+	args = append(args, ctx)
+	done := step("building the sandbox image " + tag)
+	err = runCmd(exec.Command(buildBin(s.Runtime), args...))
+	done(err)
+	if err != nil {
+		return "", fmt.Errorf("build %s: %w", file, err)
+	}
+	if s.Runtime == "podman" || s.Runtime == "" {
+		if err := s.loadIntoGateway(tag); err != nil {
+			return "", err
+		}
+	}
+	return tag, nil
+}
+
+// buildBin is the container tool that builds for a backend.
+func buildBin(runtime string) string {
+	if strings.HasPrefix(runtime, "docker") {
+		return "docker"
+	}
+	return "podman"
+}
+
+// loadIntoGateway copies a local image into the gateway user's podman store.
+// Nothing is copied when the gateway user is the current user or does not exist.
+func (s *Sandbox) loadIntoGateway(tag string) error {
+	load, ok := gatewayPodman("load")
+	if !ok {
+		return nil
+	}
+	save := exec.Command("podman", "save", tag)
+	var errSave bytes.Buffer
+	save.Stderr = &errSave
+	pipe, err := save.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	load.Stdin = pipe
+	var errLoad bytes.Buffer
+	load.Stderr = &errLoad
+	if err := save.Start(); err != nil {
+		return err
+	}
+	if err := load.Run(); err != nil {
+		save.Wait()
+		return fmt.Errorf("load %s into the gateway user's podman: %w: %s", tag, err, strings.TrimSpace(errLoad.String()))
+	}
+	if err := save.Wait(); err != nil {
+		return fmt.Errorf("save %s: %w: %s", tag, err, strings.TrimSpace(errSave.String()))
+	}
+	return nil
+}
+
+// gatewayPodman is podman as the gateway user (scripts/podman-gw.sh). The bool is
+// false when the gateway user is the current user or missing: then the
+// user's own store is the gateway's.
+func gatewayPodman(args ...string) (*exec.Cmd, bool) {
+	u, err := user.Lookup(core.SystemUser())
+	if err != nil {
+		return nil, false
+	}
+	if cur, err := user.Current(); err == nil && cur.Uid == u.Uid {
+		return nil, false
+	}
+	argv := append([]string{"-u", u.Username, "env", "HOME=" + u.HomeDir, "XDG_RUNTIME_DIR=/run/user/" + u.Uid, "podman"}, args...)
+	return exec.Command("sudo", argv...), true
+}
+
+// resolveImageDigest pulls an image: reference into the gateway store and
+// returns repo@sha256:... of it. Printed as "image REF -> DIGEST" (issue #343).
+func (s *Sandbox) resolveImageDigest(ref string) (string, error) {
+	if strings.Contains(ref, "@sha256:") {
+		return ref, nil
+	}
+	pull, ok := gatewayPodman("pull", "--quiet", ref)
+	if !ok {
+		pull = exec.Command("podman", "pull", "--quiet", ref)
+	}
+	done := step("pulling the sandbox image " + ref)
+	err := runCmd(pull)
+	done(err)
+	if err != nil {
+		return "", fmt.Errorf("image %s: %w; a registry must be allowed by the podman policy (zero doctor)", ref, err)
+	}
+	insp, ok := gatewayPodman("image", "inspect", "--format", "{{.Digest}}", ref)
+	if !ok {
+		insp = exec.Command("podman", "image", "inspect", "--format", "{{.Digest}}", ref)
+	}
+	out, err := insp.Output()
+	if err != nil {
+		return "", fmt.Errorf("image %s: %w", ref, err)
+	}
+	digest := strings.TrimSpace(string(out))
+	if !strings.HasPrefix(digest, "sha256:") {
+		// A local image has no registry digest; it is used by its reference.
+		fmt.Fprintf(os.Stderr, "image %s (local, no registry digest)\n", ref)
+		return ref, nil
+	}
+	fmt.Fprintf(os.Stderr, "image %s -> %s\n", ref, digest)
+	return imageRepo(ref) + "@" + digest, nil
+}
+
+// imageRepo is a reference without its tag: "ghcr.io/x/y:1" is "ghcr.io/x/y".
+func imageRepo(ref string) string {
+	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
+		return ref[:i]
+	}
+	return ref
+}
+
+// runCmd runs a command and keeps its stderr for the error.
+func runCmd(cmd *exec.Cmd) error {
+	var errBuf bytes.Buffer
+	cmd.Stderr = &errBuf
+	if err := cmd.Run(); err != nil {
+		detail := strings.TrimSpace(errBuf.String())
+		if detail == "" {
+			return err
+		}
+		return errors.New(err.Error() + ": " + detail)
+	}
+	return nil
+}

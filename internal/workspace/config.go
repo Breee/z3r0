@@ -38,10 +38,53 @@ type Workspace struct {
 	// SandboxBackend is the sandbox backend chosen at the first up; empty means
 	// the default (ADR 0061). One of core.Runtimes.
 	SandboxBackend string `yaml:"sandbox_backend,omitempty"`
-	// Image is the sandbox base image of the workspace, a reference such as
-	// localhost/z3r0-dev:latest. Empty means Z3R0_IMAGE, then the built-in
-	// default (docs/content/docs/custom-image.md).
+	// Image is the sandbox base image of the workspace: any image reference.
+	// Empty means the built-in dev image. Exclusive with Build (ADR 0083).
 	Image string `yaml:"image,omitempty"`
+	// Build makes the sandbox base image from a Containerfile or Dockerfile
+	// (docs/content/docs/custom-image.md). Exclusive with Image.
+	Build *Build `yaml:"build,omitempty"`
+	// BuildApproved is the sha256 of the Containerfile the user approved with
+	// zero -w NAME up --approve. Empty: no build approved yet.
+	BuildApproved string `yaml:"build_approved,omitempty"`
+}
+
+// Build is how the sandbox image of a workspace is built. The short form
+// `build: .` sets only Context; the long form sets the rest (Compose and
+// devcontainer.json names). Relative paths resolve against the workspace's
+// first directory.
+type Build struct {
+	Context    string            `yaml:"context,omitempty"`
+	Dockerfile string            `yaml:"dockerfile,omitempty"`
+	Args       map[string]string `yaml:"args,omitempty"`
+	Target     string            `yaml:"target,omitempty"`
+}
+
+// UnmarshalYAML reads a scalar as the context, or a mapping as the long form.
+func (b *Build) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		if n.Value == "" {
+			return fmt.Errorf("build needs a context path, for example build: .")
+		}
+		*b = Build{Context: n.Value}
+		return nil
+	}
+	type plain Build
+	var p plain
+	if err := n.Decode(&p); err != nil {
+		return err
+	}
+	*b = Build(p)
+	return nil
+}
+
+// MarshalYAML writes the short form when only the context is set.
+func (b Build) MarshalYAML() (any, error) {
+	if b.Dockerfile == "" && len(b.Args) == 0 && b.Target == "" && b.Context != "" {
+		return b.Context, nil
+	}
+	type plain Build
+	return plain(b), nil
 }
 
 // Policy is the permission set of one workspace (ADR 0082). Capabilities are
@@ -121,20 +164,24 @@ func Load() (*Config, error) {
 		if w.SandboxBackend != "" && !slices.Contains(core.Runtimes, w.SandboxBackend) {
 			return nil, fmt.Errorf("%s: workspace %s: sandbox_backend %q is not allowed; use %s", Path(), name, w.SandboxBackend, strings.Join(core.Runtimes, ", "))
 		}
-		if err := checkImage(w.Image); err != nil {
-			return nil, fmt.Errorf("%s: workspace %s: %w", Path(), name, err)
+		if err := checkImage(name, w); err != nil {
+			return nil, fmt.Errorf("%s: %w", Path(), err)
 		}
 	}
 	return c, nil
 }
 
-// checkImage refuses an image reference that is blank or has spaces.
-func checkImage(img string) error {
-	if img == "" {
-		return nil
+// checkImage refuses an image reference with spaces, image and build set
+// together, and a build with no context. The error names the workspace.
+func checkImage(name string, w *Workspace) error {
+	if w.Image != "" && w.Build != nil {
+		return fmt.Errorf("workspace %s: image and build are exclusive; keep one", name)
 	}
-	if strings.ContainsAny(img, " \t\r\n") {
-		return fmt.Errorf("image %q has spaces; give one image reference", img)
+	if strings.ContainsAny(w.Image, " \t\r\n") {
+		return fmt.Errorf("workspace %s: image %q has spaces; give one image reference", name, w.Image)
+	}
+	if w.Build != nil && w.Build.Context == "" {
+		return fmt.Errorf("workspace %s: build needs a context; use build: .", name)
 	}
 	return nil
 }
@@ -184,7 +231,7 @@ func (c *Config) loadDropins() error {
 		if w.SandboxBackend != "" && !slices.Contains(core.Runtimes, w.SandboxBackend) {
 			return fmt.Errorf("%s: sandbox_backend %q is not allowed; use %s", file, w.SandboxBackend, strings.Join(core.Runtimes, ", "))
 		}
-		if err := checkImage(w.Image); err != nil {
+		if err := checkImage(base, &w); err != nil {
 			return fmt.Errorf("%s: %w", file, err)
 		}
 		c.Workspaces[base] = &w
@@ -377,4 +424,44 @@ func (c *Config) Adopt(top string) bool {
 	}
 	c.Workspaces[name] = &Workspace{Directories: []string{top}}
 	return true
+}
+
+// SetBuildApproved records the sha256 of the Containerfile the user approved
+// for the workspace's build (zero -w NAME up --approve). It goes to the
+// workspace's own file when it has one, else to config.yaml.
+func (c *Config) SetBuildApproved(name, sum string) error {
+	w := c.Workspaces[name]
+	if w == nil {
+		return fmt.Errorf("no workspace %s", name)
+	}
+	w.BuildApproved = sum
+	file, drop := dropinOf(name)
+	if !drop {
+		return c.Save()
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		return fmt.Errorf("%s: %w", file, err)
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return fmt.Errorf("%s: not a workspace", file)
+	}
+	var val yaml.Node
+	if err := val.Encode(sum); err != nil {
+		return err
+	}
+	setKey(doc.Content[0], "build_approved", &val)
+	out, err := yaml.Marshal(&doc)
+	if err != nil {
+		return err
+	}
+	tmp := file + ".tmp"
+	if err := os.WriteFile(tmp, out, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, file)
 }
