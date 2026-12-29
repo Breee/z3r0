@@ -173,7 +173,12 @@ func (p Provider) Create(name, image, policyFile string, creds, env []string, mo
 	for {
 		select {
 		case r := <-res:
-			return r.err
+			if r.err != nil {
+				return r.err
+			}
+			// create --detach returns while the sandbox is still provisioning.
+			// Nothing may use it (ssh admission, upload) before it is Ready (#402).
+			return p.awaitReady(name, &last)
 		case <-tick.C:
 			if ph := p.sandboxPhase(name); ph != "" && ph != last {
 				last = ph
@@ -185,6 +190,48 @@ func (p Provider) Create(name, image, policyFile string, creds, env []string, mo
 			}
 		}
 	}
+}
+
+// Readiness is how long awaitReady waits for a sandbox to become Ready
+// after create returned, and how often it polls the phase.
+var (
+	ReadyTimeout = 10 * time.Minute
+	readyPoll    = time.Second
+)
+
+// awaitReady polls until the sandbox is Ready. An Error or unknown terminal
+// phase fails at once; a sandbox still provisioning after ReadyTimeout fails
+// with the last phase seen. last holds the phase already printed.
+func (p Provider) awaitReady(name string, last *string) error {
+	deadline := time.Now().Add(ReadyTimeout)
+	for {
+		ph := p.sandboxPhase(name)
+		if ph != "" && ph != *last {
+			*last = ph
+			if p.Phase != nil {
+				p.Phase("  sandbox " + ph)
+			} else {
+				PhaseLine("  sandbox " + ph)
+			}
+		}
+		switch ph {
+		case "Ready":
+			return nil
+		case "Error", "Failed":
+			return fmt.Errorf("sandbox %s failed to provision (phase %s); check: openshell --gateway %s sandbox get %s", name, ph, p.gatewayName(), name)
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("sandbox %s not ready %s after create (phase %q); check: zero doctor", name, ReadyTimeout, ph)
+		}
+		time.Sleep(readyPoll)
+	}
+}
+
+func (p Provider) gatewayName() string {
+	if p.Gateway == "" {
+		return DefaultGateway
+	}
+	return p.Gateway
 }
 
 func (p Provider) Delete(name string) error {
