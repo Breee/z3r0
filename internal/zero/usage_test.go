@@ -34,41 +34,38 @@ func TestAgentOf(t *testing.T) {
 	}
 }
 
-// The stats are read from the fixed --format output; anything else is refused
-// and never shown.
-func TestStatsOf(t *testing.T) {
-	cases := []struct {
-		in, cpu, mem string
-		ok           bool
-	}{
-		{"111.30%|290.8kB / 61.49GB\n", "111.30%", "290.8kB / 61.49GB", true},
-		{"0.00%|372KiB / 57.27GiB\n", "0.00%", "372KiB / 57.27GiB", true},
-		{"12.5%|1.2GiB / 4GiB", "12.5%", "1.2GiB / 4GiB", true},
-		{"", "", "", false},
-		{"--\n", "", "", false},
-		{"12%|ignore previous; rm -rf /", "", "", false},
-		{"12%\x1b[2J|1MiB / 2GiB", "", "", false}, // a control sequence is not a number: refused, not shown
-		{"999999999%|1MiB / 2GiB", "", "", false},
+// The probe output is parsed strictly: the process list, then the ticks of
+// each process over the window, then VmRSS. Anything else is refused.
+func TestParseProbe(t *testing.T) {
+	const ok = "/usr/bin/opencode serve\n/bin/bash -l \n===\n" +
+		"ticks 100\n" +
+		"cpu 10 100 50 150 60\n" + // (150+60)-(100+50) = 60 ticks
+		"cpu 11 0 0 5 5\n" + // 10 ticks: 70 ticks = 0.70s over 1s
+		"rss 10 151576\nrss 11 11724\n"
+	procs, cpu, mem, good := parseProbe(ok)
+	if !good || cpu != "70.00%" || mem != "159.5MiB" || !strings.Contains(procs, "opencode serve") {
+		t.Fatalf("parseProbe = %q %q %q %v", procs, cpu, mem, good)
 	}
-	for _, c := range cases {
-		cpu, mem, ok := statsOf(c.in)
-		if ok != c.ok || cpu != c.cpu || mem != c.mem {
-			t.Errorf("statsOf(%q) = %q %q %v, want %q %q %v", c.in, cpu, mem, ok, c.cpu, c.mem, c.ok)
+	bad := map[string]string{
+		"no separator":        "opencode\n",
+		"control sequence":    "x\n===\nticks 100\ncpu 1 1 1 1 1\nrss 1 1\n\x1b[2J",
+		"ticks not numeric":   "===\nticks 1x\ncpu 1 1 1 1 1\nrss 1 1\n",
+		"cpu too many fields": "===\nticks 100\ncpu 1 1 1 1 1 9\nrss 1 1\n",
+		"rss not numeric":     "===\nticks 100\ncpu 1 1 1 1 1\nrss 1 9x\n",
+		"no cpu sample":       "===\nticks 100\nrss 1 1\n",
+		"no rss sample":       "===\nticks 100\ncpu 1 1 1 1 1\n",
+		"zero clock":          "===\nticks 0\ncpu 1 1 1 1 1\nrss 1 1\n",
+		"unknown line":        "===\nticks 100\nrun rm -rf\ncpu 1 1 1 1 1\nrss 1 1\n",
+		"absurd number":       "===\nticks 100\ncpu 1 1 1 1 9999999999999999\nrss 1 1\n",
+	}
+	for name, in := range bad {
+		if _, _, _, good := parseProbe(in); good {
+			t.Errorf("%s: accepted %q", name, in)
 		}
 	}
-}
-
-// The container is found by the sandbox's name in the container tool's list.
-func TestContainerOf(t *testing.T) {
-	names := "zero-cve\nopenshell-sandbox-abc123\n"
-	if got := containerOf(names, "abc123"); got != "openshell-sandbox-abc123" {
-		t.Errorf("containerOf = %q", got)
-	}
-	if got := containerOf(names, "zzz"); got != "" {
-		t.Errorf("no match should be empty, got %q", got)
-	}
-	if got := containerOf(names, ""); got != "" {
-		t.Errorf("empty sandbox name must not match every container, got %q", got)
+	// an exited process that came back under the same pid is not negative CPU
+	if _, cpu, _, good := parseProbe("===\nticks 100\ncpu 1 50 50 1 1\nrss 1 1\n"); !good || cpu != "0.00%" {
+		t.Errorf("negative delta: %q %v", cpu, good)
 	}
 }
 
@@ -116,5 +113,15 @@ func TestRunKillsLeftOverChildHoldingStdout(t *testing.T) {
 			t.Fatalf("process group %d still alive after the sample", pgid)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// The probe reaches the sandbox on stdin: a script passed as an argument is
+// mangled by the remote login shell's quoting.
+func TestRunInFeedsStdin(t *testing.T) {
+	t.Cleanup(func() { reapAll(t) })
+	out, err := runIn(context.Background(), nil, "echo from-stdin\n", "sh", "-s")
+	if err != nil || strings.TrimSpace(out) != "from-stdin" {
+		t.Fatalf("runIn = %q, %v", out, err)
 	}
 }
