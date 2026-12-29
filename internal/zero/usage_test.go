@@ -22,6 +22,7 @@ func TestAgentOf(t *testing.T) {
 		{"both: opencode wins", "node /home/dev/.vscode-server/bin/x/server.js \nopencode run \n", "opencode"},
 		{"name in an argument is not the agent", "grep opencode file.txt \n", "none"},
 		{"control characters are dropped", "\x1b[31mopencode\x1b[0m \n", "none"},
+		{"packaged opencode.exe (seen in a live sandbox)", "/usr/local/libexec/opencode/node_modules/@opencode/cli/bin/opencode.exe serve --service \n", "opencode"},
 		{"empty", "", "none"},
 	}
 	for _, c := range cases {
