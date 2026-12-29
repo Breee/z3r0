@@ -179,11 +179,14 @@ func ensureServe() error {
 		}
 		go cmd.Wait()
 	}
-	for i := 0; i < 50; i++ {
+	// systemctl start returns before zero-cp has bound its gate and socket
+	// (after a restart the old process may still hold the port): poll for
+	// readiness, up to 15 s, instead of failing at the first look (#402)
+	for i := 0; i < 150; i++ {
 		if gateUp() {
 			return nil
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return fmt.Errorf("zero-cp not answering on 127.0.0.1:%d (see %s)", gatePort, out)
+	return fmt.Errorf("zero-cp not answering on 127.0.0.1:%d after 15s (see %s)", gatePort, out)
 }
