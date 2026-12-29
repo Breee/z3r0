@@ -645,6 +645,7 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
+RestrictRealtime=yes
 
 [Install]
 WantedBy=default.target
