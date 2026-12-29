@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -23,7 +22,7 @@ import (
 // command acts on (-w, or the one here); global is --global. Reads print the
 // config; a change goes to the team config as a merge request, or to
 // local.yaml at once for a machine-local workspace (ADR 0089).
-func ConfigCommand(out io.Writer, ws string, global bool, verb string, args []string) error {
+func ConfigCommand(out io.Writer, ws string, global, personal bool, verb string, args []string) error {
 	switch verb {
 	case "list":
 		return configList(out, ws, global, args)
@@ -52,7 +51,7 @@ func ConfigCommand(out io.Writer, ws string, global bool, verb string, args []st
 		}
 		return configUnset(out, ws, global, args[0])
 	case "edit":
-		return configEdit(out, ws, global)
+		return configEdit(out, ws, global, personal)
 	}
 	return fmt.Errorf("zero config: unknown verb %q; one of: list, get, set, unset, add, remove, edit", verb)
 }
@@ -239,16 +238,24 @@ func configUnset(out io.Writer, ws string, global bool, name string) error {
 	return change(out, ws, k, global, fmt.Sprintf("zero: unset %s of %s", k.name, target(ws, global)), edit)
 }
 
-// configEdit opens the file of the scope in $EDITOR. The editor works on a
-// temp copy; the copy replaces the real file only when it loads (#404). A
-// machine-local or personal file is written at once; a team file goes to the
-// team config as a merge request.
-func configEdit(out io.Writer, ws string, global bool) error {
+// configEdit opens one file in $EDITOR, on a copy. The file is chosen by the
+// scope, never by the caller's guess: a workspace's file (its own drop-in, its
+// machine-local file, or the team config); --global is the team config, where
+// the global settings are; --personal is local.yaml, the file for personal
+// settings such as provider_keys. The edited copy replaces the file only when
+// the config loads; a team file goes to the team config as a merge request.
+func configEdit(out io.Writer, ws string, global, personal bool) error {
+	if personal && (global || ws != "") {
+		return fmt.Errorf("--personal is its own scope: zero config edit --personal")
+	}
 	k := setting{name: "edit", level: levelGlobal}
-	file := workspace.Path()
-	if global {
+	var file string
+	switch {
+	case personal:
 		file = workspace.LocalPath()
-	} else {
+	case global:
+		file = workspace.Path()
+	default:
 		if ws == "" {
 			return fmt.Errorf("name the workspace: zero -w NAME config edit, or zero config edit --global")
 		}
@@ -266,7 +273,8 @@ func configEdit(out io.Writer, ws string, global bool) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".edit-*.yaml")
+	// the copy lives outside the file's directory: a team repo must stay clean
+	tmp, err := os.CreateTemp("", "zero-edit-*.yaml")
 	if err != nil {
 		return err
 	}
@@ -289,19 +297,39 @@ func configEdit(out io.Writer, ws string, global bool) error {
 		fmt.Fprintln(out, "no change")
 		return nil
 	}
-	// the copy must load before the real file is touched
+	if personal {
+		// the personal file is not a team change: check it, then keep it
+		if err := checkCopy(file, after); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "changed personal settings (%s); never in the team config\n", file)
+		return nil
+	}
+	if global || !isLocalWorkspace(ws) {
+		// the team config: the edit is the whole file, sent as a merge request
+		return teamChange(out, "zero: edit the team config", k, ws, true, func(f string, _ []string) error {
+			if f != file {
+				return fmt.Errorf("edit: %s is not the team config", f)
+			}
+			return workspace.WriteAtomic(f, after)
+		})
+	}
 	if err := checkCopy(file, after); err != nil {
 		return err
 	}
-	edit := func(f string, _ []string) error {
-		return workspace.WriteAtomic(f, after)
-	}
-	return change(out, ws, k, global, fmt.Sprintf("zero: edit config of %s", target(ws, global)), edit)
+	fmt.Fprintf(out, "changed workspace %s (machine-local, %s); takes effect at the next zero up\n", ws, file)
+	return nil
 }
 
-// checkCopy is the edit's validation: the content is written over the real
-// file, the config is loaded, and the old bytes are put back when it does not
-// load. The real file holds the new content only while it is checked.
+// isLocalWorkspace reports whether ws lives in the machine-local file.
+func isLocalWorkspace(ws string) bool {
+	return workspace.IsLocalFile(ws)
+}
+
+// checkCopy validates an edit before it is kept. The content is written over
+// file, the whole config is loaded, and the old bytes come back when it does
+// not load (the file then holds exactly what it held before). On success the
+// content stays in file.
 func checkCopy(file string, content []byte) error {
 	before, err := os.ReadFile(file)
 	if err != nil && !os.IsNotExist(err) {
@@ -316,7 +344,7 @@ func checkCopy(file string, content []byte) error {
 		}
 		return fmt.Errorf("%w\nzero: config not changed", err)
 	}
-	return restore(file, before)
+	return nil
 }
 
 // change applies one edit: edit(file, at) changes the key's file. A global

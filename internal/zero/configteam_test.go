@@ -58,7 +58,7 @@ func TestConfigTeamChangeOpensMergeRequest(t *testing.T) {
 	git(cfg, "config", "url.file://"+origin+".insteadOf", "https://gitlab.example.com/g/cfg.git")
 
 	var out strings.Builder
-	if err := ConfigCommand(&out, "app", false, "set", []string{"network.allow", "example.test"}); err != nil {
+	if err := ConfigCommand(&out, "app", false, false, "set", []string{"network.allow", "example.test"}); err != nil {
 		t.Fatalf("team set: %v", err)
 	}
 	if !strings.Contains(out.String(), "merge request: https://gitlab.example.com/g/cfg/-/merge_requests/7") {
@@ -84,7 +84,7 @@ func TestConfigTeamChangeOpensMergeRequest(t *testing.T) {
 
 	// a refused change pushes nothing and asks glab nothing more
 	before, _ := os.ReadFile(calls)
-	if err := ConfigCommand(&out, "app", false, "set", []string{"capabilities", "bogus.cap"}); err == nil {
+	if err := ConfigCommand(&out, "app", false, false, "set", []string{"capabilities", "bogus.cap"}); err == nil {
 		t.Fatal("a bad capability was accepted")
 	}
 	if after, _ := os.ReadFile(calls); string(after) != string(before) {
