@@ -69,7 +69,7 @@ mcp_servers:
     # no auth: the kube MCP server holds its own ServiceAccount token
 ```
 
-MOCK-UP key (what a sandbox's proxy key gets, per role; zero sends this through `/key/update`):
+MOCK-UP key (zero holds this per-workspace LiteLLM key; the sandbox never gets it. zero sends the grant through `/key/update`; the key value is the one zero minted with `/key/generate`, not the sandbox's bearer):
 
 ```bash
 curl -X POST https://litellm.localhost/key/update \
@@ -142,7 +142,7 @@ Proven earlier (PoC 14 and 15, REAL then, in their own READMEs): one identity ge
 | GitLab MCP endpoint answers 401 without a token | REAL (2026-12-29) |
 | GitLab MCP with the stored admin token | **blocked: token revoked** (`invalid_token`, 2026-12-29); not used further |
 | Path 1 (LiteLLM with GitLab and kube servers) | NOT RUN |
-| Path 2 (zero local) | NOT BUILT |
+| Path 2 (zero local, the sandbox front door) | NOT BUILT |
 | Path 3 (agentgateway in the cluster) | NOT RUN (no agentgateway deployed) |
 | Warden for GitLab/Kubernetes | NOT RUN (PoC 16 covers policy only) |
 
@@ -152,7 +152,7 @@ Rows in `docs/attack-paths.md`: P47–P56. Mapping of the threats below to those
 
 | Threat | Row | Mitigation in this design |
 |---|---|---|
-| T1 Sandbox calls an MCP server or upstream directly | P47 | Servers bind to loopback or the cluster network; the sandbox reaches only zero's front door (ADR 0049 point 5 egress rule; ADR 0082 `network.allow` must not list the MCP host: unproven, PoC) |
+| T1 Sandbox calls an MCP server or upstream directly | P47 | Servers bind to loopback or the cluster network; the sandbox reaches only zero's front door (ADR 0049 point 5 egress rule; ADR 0082 `policy.network.allow` must not list the MCP host: unproven, PoC D) |
 | T2 Upstream token leaks into the sandbox through a config or an error | P48 | Token only in the host's env or file; the sandbox gets a server name and URL |
 | T3 Write through a read tool | P49 | Upstream permissions are the control: GitLab fine-grained PAT with read permissions only (the `mcp` OAuth scope is not checked per action); `read_only` / `X-Gitlab-Mcp-Server-Read-Only` are a second layer |
 | T4 Kubernetes Secret read via `resources_get` | P50 | `view` has no Secret rule (REAL, dev cluster); `denied_resources` Secret entry as second layer |
@@ -164,7 +164,7 @@ Rows in `docs/attack-paths.md`: P47–P56. Mapping of the threats below to those
 
 ## 8. Recommendation
 
-**One front door: zero's host-side proxy.** The sandbox gets one server name and URL per granted server, from zero on `127.0.0.1`. zero forwards each server to its upstream: direct (host token), LiteLLM (`litellm.localhost`, ADR 0055, in code today), or agentgateway (opt-in after its PoC). Users outside a sandbox may also use `litellm.localhost` or the agentgateway URL directly with the same server definitions.
+**One front door for sandboxes: zero's host-side proxy.** A sandbox reaches the proxy at `host.openshell.internal` on a fixed port (`127.0.0.1` inside a sandbox is the sandbox itself). It gets one server name and URL per granted server. Upstream ports (kube 18093, LiteLLM, agentgateway 18091) must not be reachable from a sandbox: **unproven**, PoC D tests it. zero forwards each server to its upstream: direct (host token), LiteLLM (`litellm.localhost`, ADR 0055, in code today), or agentgateway (opt-in after its PoC). Users outside a sandbox may also use `litellm.localhost` or the agentgateway URL directly with the same server definitions.
 
 Warden: evaluate for the `direct` token broker after a GitLab and Kubernetes provider PoC. Do not switch Phase 1 to it.
 
@@ -176,7 +176,7 @@ Each step is one PR. A step's zero code starts only after its PoC prints PASS.
 2. **PoC A (Kubernetes read-only):** kubernetes-mcp-server with `read_only = true`, `denied_resources` for Secret, and a ServiceAccount bound to `view`. Prints PASS when a `secrets` read is refused and a pod read works. Output to `pocs/`.
 3. **PoC B (GitLab read-only):** GitLab MCP with a fresh fine-grained PAT (MCP tool Execute + read permissions). Prints PASS when a read tool works and a write tool is refused. Needs a fresh token (the stored one is revoked).
 4. **PoC C (LiteLLM path):** GitLab and kube servers behind `litellm.localhost` with `allow_all_keys: false` and per-key `object_permission.mcp_servers`. Prints PASS for a granted key and a refused key. Runs on the team LiteLLM (v1.115.0) or a local one.
-5. **PoC D (front door):** zero's host-side listener accepts only the workspace's bearer key, forwards only granted servers, and refuses an upstream URL from the sandbox. Prints PASS for each check. Identity question (ADR 0098 Finding 7) is answered here.
+5. **PoC D (front door):** from inside a sandbox, PASS needs all of: (a) the proxy address `host.openshell.internal:<port>` answers with the workspace's bearer key; (b) it forwards only granted servers; (c) a direct connection from the sandbox to the kube server (18093), LiteLLM and agentgateway (18091) is refused or times out; (d) `127.0.0.1` in the sandbox does not reach any of them; (e) a request with no or another workspace's key is refused. Prints PASS for each check. Identity question (ADR 0098 Finding 7) is answered here.
 6. **zero code, small PRs:** (a) `mcp:` block in workspace policy (name, URL, `token_env`, tool list), `zero config check` fails on a clash (P43); (b) the front-door listener and `via: direct`; (c) `via: litellm`, reusing `mcpProvider`; (d) kube server start/stop with the workspace (ToolProvider, ADR 0084).
 7. **agentgateway (`via: agentgateway`)**, opt-in, after PoC 15 or 37 passes against the front door and SPIRE or the tool key is decided (ADR 0090, 0093).
 8. **Warden comparison PoC** for GitLab and Kubernetes (separate issue; ADR before any switch).

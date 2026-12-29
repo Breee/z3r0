@@ -52,12 +52,17 @@ Proposed: **option C.** zero's host-side proxy is the only MCP endpoint a sandbo
 
 Rules:
 
-1. **Upstream credentials stay on the host.** GitLab: a fine-grained personal access token per workspace with the MCP tool resource (Execute) and read-only permissions on the resources the tools read. Not a `mcp`-scope OAuth token, not a legacy PAT (the endpoint refuses legacy PATs; the `mcp` OAuth scope does not carry per-action checks, see Findings 3). Kubernetes: a ServiceAccount bound to the built-in `view` ClusterRole, token from `kubectl create token --duration`. Tokens come from an env var name (`token_env`) or a file the host owns, never a committed config.
-2. **Read-only is enforced twice:** by the upstream credential (GitLab permissions, Kubernetes RBAC) and by the MCP server (kubernetes-mcp-server `read_only = true` and `denied_resources`; GitLab `X-Gitlab-Mcp-Server-Read-Only: true`). The server settings alone are not a control.
-3. **Per workspace, an explicit tool list.** The list lives in the workspace policy (ADR 0087 rule 3). A role picks a subset (ADR 0087 rule 5). Empty list = no tools, fail closed.
-4. **MCP servers run on the host or in the cluster, never in the sandbox** (#379).
-5. **One server definition for all paths.** One block per server (name, URL, transport, `token_env`, tool list). zero writes it for each upstream in that upstream's syntax.
-6. **Warden is evaluated, not adopted.** It is a candidate broker for the `direct` path after its GitLab and Kubernetes providers pass a PoC. Phase 1 does not depend on it.
+1. **Sandbox (only).** The sandbox gets one server name and URL per granted server, from zero's proxy. "One front door" applies to sandboxes only. The sandbox never gets an upstream URL, an upstream token, or the LiteLLM master key. zero holds a per-workspace LiteLLM key (`/key/generate`, `internal/model/litellm/provider.go`); the sandbox never gets it. The sandbox's bearer key names the workspace's tool list and carries no per-request identity (Finding 7).
+   - **Network model (checked in code).** `127.0.0.1` inside a sandbox is the sandbox itself, not the host. A sandbox reaches zero's host services as `host.openshell.internal` (`core.SandboxHost`) on fixed ports: the gate on 18095 (`internal/zero/gate.go`) and the LiteLLM proxy on 18096 (`internal/model/litellm/litellm.go`). Each reachable address is a `GrantEndpoint` (`internal/core/types.go`). zero's own listeners bind `127.0.0.1` on the host.
+   - **Upstream ports must not be reachable from a sandbox**: kubernetes-mcp-server (18093), LiteLLM's MCP entry, agentgateway (18091). Why it should hold: none is a `GrantEndpoint` of any sandbox, and the kube server binds loopback (`bind_address = "127.0.0.1"`). **Unproven**: no run has checked it. PoC D tests it (step 5).
+2. **Upstream per server, set in the workspace policy (`via:`).** `direct`: zero calls the GitLab or Kubernetes MCP server with a host-side token. `litellm`: zero forwards to LiteLLM's MCP endpoint (ADR 0055, existing code). `agentgateway`: zero forwards to agentgateway (PoC 15/37 shape). Only `direct` and `litellm` are in code or planned; `agentgateway` is opt-in and waits for its PoC.
+3. **Users outside a sandbox** may call `litellm.localhost` with their own LiteLLM key, or the agentgateway URL, using the same server definitions. These are not the sandbox front door and get no sandbox grant.
+4. **Upstream credentials stay on the host.** GitLab: a fine-grained personal access token per workspace with the MCP tool resource (Execute) and read-only permissions on the resources the tools read. Not a `mcp`-scope OAuth token, not a legacy PAT (the endpoint refuses legacy PATs; the `mcp` OAuth scope is not checked per action, see Finding 3). Kubernetes: a ServiceAccount bound to the built-in `view` ClusterRole, token from `kubectl create token --duration`. Tokens come from an env var name (`token_env`) or a file the host owns, never a committed config.
+5. **Read-only is enforced twice:** by the upstream credential (GitLab permissions, Kubernetes RBAC) and by the MCP server (kubernetes-mcp-server `read_only = true` and `denied_resources`; GitLab `X-Gitlab-Mcp-Server-Read-Only: true`). The server settings alone are not a control.
+6. **Per workspace, an explicit tool list.** The list lives in the workspace policy (ADR 0082 `policy`, ADR 0087 rule 3). A role picks a subset (ADR 0087 rule 5). Empty list = no tools, fail closed.
+7. **MCP servers run on the host or in the cluster, never in the sandbox** (#379).
+8. **One server definition for all paths.** One block per server (name, URL, transport, `token_env`, tool list). zero writes it for each upstream in that upstream's syntax.
+9. **Warden is evaluated, not adopted.** It is a candidate broker for the `direct` path after its GitLab and Kubernetes providers pass a PoC. Phase 1 does not depend on it.
 
 ### Path summary
 
@@ -72,13 +77,13 @@ Rules:
 
 * (+) The sandbox learns one endpoint and one grant model. Adding an upstream does not change the sandbox.
 * (+) No GitLab, Kubernetes or LiteLLM master credential in any sandbox or repo.
-* (-) zero's proxy is a new listener to build and keep up. Path 2 has no per-request identity beyond the sandbox key (unproven, see Findings 7).
+* (-) zero's proxy is a new listener to build and keep up, and it adds a sandbox-reachable address that must be the only one. Path 2 has no per-request identity beyond the sandbox key (unproven, see Findings 7).
 * (-) The GitLab token is a long-lived secret on the host until rotated; the Kubernetes token is bounded only if created with `--duration`.
 * (~) Phase 1 proves the chain with read tools only. No write tools exist, so the write path is untested by design.
 
 ## Confirmation
 
-Not accepted until each step below prints PASS. Threat rows P47–P56 in `docs/attack-paths.md`. No path is claimed live until its PoC runs. Step list: `docs/mcp-access-examples.md` section 9.
+Not accepted until each step below prints PASS. This ADR closes nothing: #419 stays open until its DONE list is checked. Threat rows P47–P56 in `docs/attack-paths.md`. No path is claimed live until its PoC runs. Step list: `docs/mcp-access-examples.md` section 9.
 
 ## Findings (sources; "unproven" = not checked in this run)
 
