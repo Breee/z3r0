@@ -4,9 +4,9 @@ The roadmap. Issue lists live on the board, not here: <https://github.com/users/
 
 ## 1 Usable by outsiders
 
-Goal: groundwork and docs are ready so a stranger can install zero and run an app in a sandbox from the public docs alone. zero installs the latest OpenShell package via uniget (#247, #248). `sudo zero uninstall` lets a user start again from scratch. Breee has personally reviewed all docs for ease of use.
+Goal: groundwork and docs are ready so a stranger can install zero and run an app in a sandbox from the public docs alone. `sudo zero uninstall` lets a user start again from scratch. Breee has personally reviewed all docs for ease of use.
 
-Exit check: a fresh VM runs `sudo zero install`, `zero -w app up` and `zero doctor` green using only the docs on Pages; zero installs the latest OpenShell package via uniget; `sudo zero uninstall` returns the VM to a clean state; Breee has signed off the docs review.
+Exit check: a fresh VM runs `sudo zero install`, `zero -w app up` and `zero doctor` green using only the docs on Pages; `sudo zero uninstall` returns the VM to a clean state; Breee has signed off the docs review.
 
 ## 2 Identity & credentials
 
@@ -42,7 +42,7 @@ Exit check: the containment and attack suites pass on the VM driver.
 
 ## Track
 
-Upstream issues, caveats and anything not yet assigned to a phase. Not a delivery phase; items move out of Track into a numbered phase when scheduled.
+Upstream issues, caveats and anything not yet assigned to a phase. Moved here from Phase 1: the latest OpenShell via uniget (#247, #248, PR #373) waits for a stable OpenShell release (zero is on 0.1.12 until ai-openshell/openshell install.sh ships a newer one). Not a delivery phase; items move out of Track into a numbered phase when scheduled.
 
 ## History
 
