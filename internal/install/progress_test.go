@@ -360,3 +360,13 @@ func TestTrustDomainOnlyWithIdentity(t *testing.T) {
 		t.Errorf("trust domain check is not inside the identity-on branch")
 	}
 }
+
+// A MicroVM has no SPIRE agent certificate (Docker workload attestation cannot
+// attest a VM), so the login user's copy of the agent certificates must skip
+// vm too, or the install stops at "Starting zero's helper..." (#208).
+func TestIdentityCopySkipsMicroVM(t *testing.T) {
+	want := `for rt in $RTS; do [ "$rt" != vm ] || continue; install -o "$LU" -g "$LU" -m 644 "$ID_DIR/agent-$rt.crt" "$S_DIR/agent-$rt.crt"; done`
+	if !strings.Contains(installScript, want) {
+		t.Fatalf("login user copies agent certificates of the MicroVM, which has none: want %q", want)
+	}
+}
