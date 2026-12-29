@@ -60,6 +60,10 @@ GitHub issues + GitHub Project **zero** (https://github.com/users/Breee/projects
 3. Commits reference the issue: `<what> (#N)`. Always push every commit to `origin main` immediately, including work awaiting review.
 4. Closing requires **PROOF**: a comment with commit(s) and the exact commands run + decisive output that show each DONE criterion met.
 5. Closing requires **REVIEW**: a subagent reviews the change/result against GOOD/DONE before closing; findings and their resolution go into the closing comment.
-6. Status changes (blocked, postponed, moved, not planned) are reflected immediately: project Status/Phase/Sprint, `status:blocked` label, comment with reason.
+6. Status changes (blocked, postponed, moved, not planned) are reflected immediately: project Status/Phase, `status:blocked` label, comment with reason.
+7. Every new issue gets a Phase on creation (see `ai-docs/phases.md`). Unsure → `Track`.
+8. Closing an issue or merging a PR sets project Status = Done. The Sprint field is not used.
+9. Status reports start with `make board-check` and only cover the current phase.
+10. When a phase exits, its leftovers move to the next phase in the same change.
 
 More rules: `ai-docs/AGENTS.md`. User guide (Hugo site): `docs/AGENTS.md`.
