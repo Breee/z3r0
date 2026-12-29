@@ -41,5 +41,5 @@ func NoForgeHere(remote string) string {
 	if !ok || slices.Contains(NotGitlab, host) {
 		return "origin " + remote + " is not on GitLab; the agent cannot push; set a GitLab origin: git remote set-url origin URL, then: zero rm && zero up"
 	}
-	return "origin is on " + host + " with no GitLab sign-in; the agent cannot push; if it is a GitLab: glab auth login --hostname " + host + " --use-keyring, then: zero rm && zero up. The project settings are not checked until then"
+	return "origin is on " + host + " with no GitLab sign-in; the agent cannot push; if it is a GitLab: zero auth login --hostname " + host + ", then: zero rm && zero up. The project settings are not checked until then"
 }

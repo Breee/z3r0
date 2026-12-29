@@ -146,6 +146,7 @@ func newRoot() *cobra.Command {
 				c.Flags().Bool("offer", false, "ask first whether to start it")
 				c.Flags().Bool("plain", false, "as plain text")
 			}),
+		authCommand(),
 		&cobra.Command{Use: "doctor", Short: "check the setup and, inside a repository, its GitLab project settings", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("doctor", given(c, a...)) }},
 		&cobra.Command{Use: "version", Short: "version of this build", Args: cobra.NoArgs,
@@ -674,4 +675,46 @@ func outputOf(args []string) string {
 		}
 	}
 	return ""
+}
+
+// authCommand is zero auth: the sign-in to a forge host (ADR 0097). The
+// provider word is optional: gitlab is the only forge zero has.
+func authCommand() *cobra.Command {
+	auth := &cobra.Command{Use: "auth", Short: "sign in to a forge host: login, status, logout", Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			c.Help()
+			return usageError("usage: zero auth login|status|logout [gitlab] [--hostname HOST]")
+		}}
+	for _, verb := range []string{"login", "status", "logout"} {
+		verb := verb
+		sub := &cobra.Command{Use: verb + " [gitlab]", Short: authShort[verb], Args: cobra.MaximumNArgs(1),
+			ValidArgs: []string{"gitlab"},
+			RunE: func(c *cobra.Command, a []string) error {
+				if len(a) == 1 && a[0] != "gitlab" {
+					return usageError(fmt.Sprintf("zero auth %s: unknown provider %q; gitlab is the one forge", verb, a[0]))
+				}
+				host, _ := c.Flags().GetString("hostname")
+				format, _ := c.Flags().GetString("output")
+				if format != "" && format != "json" && format != "yaml" {
+					return usageError(fmt.Sprintf("zero auth %s: -o takes json or yaml, got %q", verb, format))
+				}
+				if format != "" && verb != "status" {
+					return usageError("-o is for zero auth status only")
+				}
+				return zero.Auth(os.Stdout, verb, host, format)
+			}}
+		sub.Flags().String("hostname", "", "GitLab host (default gitlab.com)")
+		sub.Flags().StringP("output", "o", "", "status as json or yaml")
+		sub.RegisterFlagCompletionFunc("output", func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+			return []string{"json", "yaml"}, cobra.ShellCompDirectiveNoFileComp
+		})
+		auth.AddCommand(sub)
+	}
+	return auth
+}
+
+var authShort = map[string]string{
+	"login":  "sign in to GitLab (glab, token in the OS keyring)",
+	"status": "signed in to GitLab? -o json|yaml for scripts",
+	"logout": "remove the stored GitLab sign-in",
 }

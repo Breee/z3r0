@@ -785,7 +785,7 @@ func (s *Sandbox) noForgeLine() string {
 
 // noForge is the line for a workspace whose repositories are on no GitLab
 // host: there is no access and no push gate.
-const noForge = "GitLab sign-in: none, the agent cannot push; sign in first: glab auth login --hostname HOST --use-keyring, then: zero rm && zero up"
+const noForge = "GitLab sign-in: none, the agent cannot push; sign in first: zero auth login --hostname HOST, then: zero rm && zero up"
 
 // errNoSandbox is the error of a command that needs an existing sandbox.
 func (s *Sandbox) errNoSandbox() error {

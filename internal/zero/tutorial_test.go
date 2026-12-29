@@ -216,7 +216,7 @@ func TestTutorialParts(t *testing.T) {
 	}})
 	out := tutPlain(m)
 	for _, want := range []string{"Podman:", "not answering", "sudo zero install", "GitLab:", "not signed in",
-		"glab auth login --hostname HOST --use-keyring", "Model sign-in:", "opencode auth login", "Press r to check again."} {
+		"zero auth login --hostname HOST", "Model sign-in:", "opencode auth login", "Press r to check again."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
@@ -329,7 +329,7 @@ func TestTutorialPlain(t *testing.T) {
 	TutorialPlain(&b)
 	out := b.String()
 	for _, want := range []string{"1. What zero is", "2. Checks", "3. First workspace", "4. What the agent may do",
-		"5. Start", "6. Next", "glab auth login", "opencode auth login", "zero -w NAME up", "zero opencode", "zero rm", "zero tutorial"} {
+		"5. Start", "6. Next", "zero auth login", "opencode auth login", "zero -w NAME up", "zero opencode", "zero rm", "zero tutorial"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("plain text has no %q in\n%s", want, out)
 		}

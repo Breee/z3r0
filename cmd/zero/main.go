@@ -35,6 +35,7 @@ Workspaces
 This machine
   install     set up this computer (sudo)
   uninstall   remove what install set up (sudo)
+  auth        sign in to GitLab: login, status, logout (-o json|yaml for status)
   doctor      check the setup and, inside a repository, its GitLab project settings
   tutorial    short guided start (also offered at the first zero)
   completion  shell completion: zero completion bash|zsh|fish

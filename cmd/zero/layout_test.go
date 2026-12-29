@@ -14,7 +14,7 @@ func TestCommandLayout(t *testing.T) {
 	for _, c := range root.Commands() {
 		names = append(names, c.Name())
 	}
-	for _, want := range []string{"up", "opencode", "vscode", "copilot", "claude", "run", "ps", "logs", "down", "rm", "workspace", "install", "uninstall", "completion"} {
+	for _, want := range []string{"up", "opencode", "vscode", "copilot", "claude", "run", "ps", "logs", "down", "rm", "workspace", "auth", "install", "uninstall", "completion"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("top-level %s missing; have %v", want, names)
 		}

@@ -12,7 +12,7 @@ description: "Take one repository from a fresh install to an agent working on a 
 - `go` 1.27 and `make`
 - `podman` (or Docker)
 - OpenShell 0.1.12 or newer; `openshell --version` and `openshell-gateway --version` print the same version. See [Install](../install/).
-- `glab`, signed in to your GitLab host: `glab auth login --hostname HOST --use-keyring`
+- `glab`, signed in to your GitLab host: `zero auth login --hostname HOST`
 - `opencode`, signed in to GitHub Copilot: `opencode auth login`
 - A Git repository whose `origin` is on GitLab, with at least one commit (`zero up` refuses a repository with no commit)
 

@@ -102,6 +102,9 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | `sudo zero install` | set up this computer: service user, sandbox services, zero helper, shell completion (bash, zsh, fish). Options: `--podman`, `--docker-rootless`, `--docker` (container tool of new sandboxes), `--vm`, `--user NAME`, `--plain`, `--identity`, `--no-identity` |
 | `sudo zero uninstall` | remove what `sudo zero install` set up: sandbox services and their service user, identity services, zero's OpenShell registrations, the uniget tools `scripts/setup.sh` installed, `/usr/local/bin/zero{,-cp}`, `/etc/zero`, zero's setup files, the shell completion scripts. Lists every sandbox on every gateway (with its workspace) and deletes them after one `yes`; unpushed work in them is lost. Your workspaces stay. Prints each removal; safe to run twice |
 | `zero uninstall --purge` | also delete your workspaces (sandboxes and GitLab access, via `zero -w NAME workspace rm`), `~/.config/zero`, `~/.local/state/zero` and the input copies. Asks once. Runs without sudo for your own data; with sudo it also does the host part |
+| `zero auth login [gitlab] [--hostname HOST]` | sign in to GitLab through glab; the token goes to the OS keyring. Host defaults to gitlab.com |
+| `zero auth status [gitlab] [--hostname HOST]` | signed in? Prints the reason when not. Exit 1 when not signed in. `-o json\\|yaml` for scripts |
+| `zero auth logout [gitlab] [--hostname HOST]` | remove the stored GitLab sign-in |
 | `zero doctor` | checks the sandbox services, host setup, identity, GitLab sign-in and model sign-in. Each failure names the fix |
 | `zero tutorial` | guided first start in the screen |
 | `zero completion bash\|zsh\|fish` | the completion script for one shell, to print or source. `sudo zero install` installs all three; `sudo zero uninstall` removes them. They complete commands, flags, `-w` workspace names and arguments |
