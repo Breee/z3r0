@@ -363,9 +363,9 @@ func confirmRemove(name string) error {
 	return nil
 }
 
-// unpushedOf is what zero rm prints for a workspace before it asks; it reads
+// UnpushedOf is what zero rm prints for a workspace before it asks; it reads
 // and changes nothing, and leaves the gateway of the process as it was.
-func unpushedOf(name string) (string, error) {
+func UnpushedOf(name string) (string, error) {
 	c, err := loadConfig()
 	if err != nil {
 		return "", err

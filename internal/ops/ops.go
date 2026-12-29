@@ -36,11 +36,18 @@ type Error struct {
 	Message string `json:"message"`
 }
 
-// Result is the diff of a needs_confirmation stop, or the last line of a
-// finished operation.
+// Kinds of a question the user answers (Result.Kind).
+const (
+	FirstRun = "first_run" // the workspace has no policy yet; the policy is shown
+	Widen    = "widen"     // a policy widens; the lines that widen are shown
+)
+
+// Result is the question of a needs_confirmation stop (Kind, and the Lines
+// shown), or the last line of a finished operation (Text).
 type Result struct {
-	Widens []string `json:"widens,omitempty"`
-	Text   string   `json:"text,omitempty"`
+	Kind  string   `json:"kind,omitempty"`
+	Lines []string `json:"lines,omitempty"`
+	Text  string   `json:"text,omitempty"`
 }
 
 // Operation is what the API answers for up, down and rm.
@@ -54,9 +61,9 @@ type Operation struct {
 	Result    *Result  `json:"result,omitempty"`
 }
 
-// Work is what an operation does. It calls ask with the lines a policy widens
-// by; ask returns true only for a yes. Its output is the progress.
-type Work func(ask func(widens []string) bool, out io.Writer) error
+// Work is what an operation does. It calls ask with the kind of question and
+// the lines shown; ask returns true only for a yes. Its output is the progress.
+type Work func(ask func(kind string, lines []string) bool, out io.Writer) error
 
 // Errors of Confirm.
 var (
@@ -106,19 +113,19 @@ func (s *Store) Start(workspace, kind string, work Work) Operation {
 
 func (s *Store) run(st *op, work Work) {
 	w := &progress{s: s, st: st}
-	err := work(func(widens []string) bool { return s.ask(st, widens) }, w)
+	err := work(func(kind string, lines []string) bool { return s.ask(st, kind, lines) }, w)
 	w.flush()
 	s.finish(st, err)
 }
 
 // ask stops the operation until the answer comes or Timeout passes. It returns
 // true only for yes; no answer, a no and a timeout are all false.
-func (s *Store) ask(st *op, widens []string) bool {
+func (s *Store) ask(st *op, kind string, lines []string) bool {
 	ch := make(chan bool, 1)
 	s.mu.Lock()
 	st.pending, st.answer = true, ch
 	st.o.State = NeedsConfirmation
-	st.o.Result = &Result{Widens: append([]string(nil), widens...)}
+	st.o.Result = &Result{Kind: kind, Lines: append([]string(nil), lines...)}
 	s.mu.Unlock()
 	select {
 	case yes := <-ch:

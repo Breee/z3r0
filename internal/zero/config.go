@@ -97,50 +97,13 @@ func gitTop() string {
 // selectWorkspace). With create, a missing workspace is made from the git repo
 // around cwd.
 func Open(flag string, create bool) (*Sandbox, error) {
+	name, err := ResolveWorkspace(flag, create)
+	if err != nil {
+		return nil, err
+	}
 	c, err := loadConfig()
 	if err != nil {
 		return nil, err
-	}
-	dir, err := selectDir()
-	if err != nil {
-		return nil, err
-	}
-	top := gitTop()
-	adopted := ""
-	if top != "" && c.Adopt(top) {
-		// the adopted workspace is machine state, not team config
-		adopted = workspace.Name(filepath.Base(top))
-		c.AddLocal(adopted, c.Workspaces[adopted])
-	}
-	changed := adopted != ""
-	created := false
-	if flag == "" && create && len(c.At(dir)) == 0 {
-		if top == "" {
-			return nil, fmt.Errorf("no workspace here: run zero up in a git repository, or name one with -w NAME (zero workspace list lists them)")
-		}
-		name := workspace.Name(filepath.Base(top))
-		if name == "" || c.Workspaces[name] != nil {
-			return nil, fmt.Errorf("cannot make a workspace for %s; use zero workspace new NAME PATH", top)
-		}
-		c.AddLocal(name, &workspace.Workspace{Directories: []string{top}})
-		flag, changed, created = name, true, true
-	}
-	name, err := selectWorkspace(c, flag, dir, os.Stdin, os.Stdout)
-	if err != nil {
-		return nil, err
-	}
-	if c.Workspaces[name] == nil {
-		return nil, fmt.Errorf("no workspace %q (zero workspace list lists them)", name)
-	}
-	if changed {
-		if err := c.Save(); err != nil {
-			return nil, err
-		}
-	}
-	if create {
-		if err := ensureID(c, name, created); err != nil {
-			return nil, err
-		}
 	}
 	fmt.Fprintf(os.Stderr, "workspace: %s\n", name)
 	s := sandboxOf(c, name)

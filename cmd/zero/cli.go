@@ -379,7 +379,7 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 	}
 
 	if slices.Contains(apiCommands, cmd) {
-		return apiDispatch(cmd, args)
+		return apiDispatch(cmd, args, wantRuntime)
 	}
 
 	create := slices.Contains(createCommands, cmd)
@@ -452,35 +452,101 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 // apiCommands run through zero-cp's socket: the CLI asks, the API answers.
 var apiCommands = []string{"up", "down", "rm"}
 
-// apiDispatch is the CLI side of an operation. A widened policy stops the
-// operation in needs_confirmation: the CLI shows the lines and asks here. No
-// answer, or no terminal, is No (ADR 0096).
-func apiDispatch(cmd string, args []string) error {
-	name := workspaceName
-	if name == "" {
-		return fmt.Errorf("zero %s needs -w NAME (zero workspace list lists them)", cmd)
+// apiDispatch is the CLI side of an operation (ADR 0096). The API never asks:
+// a question of the operation (first run, widened policy) is asked here, and
+// without a terminal it is No unless --approve was given.
+func apiDispatch(cmd string, args []string, runtime string) error {
+	name, err := zero.ResolveWorkspace(workspaceName, cmd == "up")
+	if err != nil {
+		return err
+	}
+	var body any
+	if cmd == "up" {
+		req, err := upRequest(args, runtime)
+		if err != nil {
+			return err
+		}
+		body = req
+	}
+	if cmd == "rm" && !slices.Contains(args, "-y") {
+		if err := confirmRm(name); err != nil {
+			return err
+		}
 	}
 	ask := func(op zero.Operation) bool {
-		return askWidened(os.Stdin, os.Stderr, op)
+		return askQuestion(os.Stdin, os.Stderr, op, slices.Contains(args, "--approve"))
 	}
-	out, err := zero.Action(cmd, name, ask, func(line string) { fmt.Println(line) })
-	if out != "" {
+	out, err := zero.Action(cmd, name, body, ask, func(line string) { fmt.Fprintln(os.Stderr, line) })
+	if err != nil {
+		return err
+	}
+	switch cmd {
+	case "up":
+		fmt.Println("next: zero opencode")
+	case "rm":
+		fmt.Printf("workspace %s is kept; to delete it: zero workspace rm %s\n", name, name)
+	}
+	if out != "" && cmd != "up" {
 		fmt.Println(out)
 	}
-	return err
+	return nil
 }
 
-// askWidened asks the user about the lines a policy widens by. Only y or yes is
-// a yes; without a terminal it is No.
-func askWidened(in *os.File, out *os.File, op zero.Operation) bool {
-	if !core.IsTerminal(in) {
+// upRequest reads the up flags: --approve and --max-input MiB; runtime is the
+// backend flag, already taken out of args (execute).
+func upRequest(args []string, runtime string) (zero.UpRequest, error) {
+	req := zero.UpRequest{Runtime: runtime, Approve: slices.Contains(args, "--approve")}
+	if i := slices.Index(args, "--max-input"); i >= 0 {
+		if i+1 >= len(args) {
+			return req, usageError("zero up: --max-input needs MiB")
+		}
+		mib, err := strconv.Atoi(args[i+1])
+		if err != nil || mib < 0 {
+			return req, usageError("zero up: --max-input needs a number of MiB, got " + args[i+1])
+		}
+		req.MaxInputMiB = int64(mib)
+	}
+	return req, nil
+}
+
+// confirmRm asks y or n for the removal of workspace name; the default is No.
+// It shows what only the sandbox holds first.
+func confirmRm(name string) error {
+	if !core.IsTerminal(os.Stdin) {
+		return fmt.Errorf("not removed: nothing changed (zero rm -y skips the question)")
+	}
+	if un, err := zero.UnpushedOf(name); err == nil {
+		fmt.Fprintf(os.Stderr, "unpushed: %s\n", un)
+	}
+	fmt.Fprintf(os.Stderr, "remove workspace %s and its sandbox? [y/N] ", name)
+	ans, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	if t := strings.ToLower(strings.TrimSpace(ans)); t != "y" && t != "yes" {
+		return fmt.Errorf("not removed: nothing changed (zero rm -y skips the question)")
+	}
+	return nil
+}
+
+// askQuestion asks the user the question of an operation and returns the
+// answer: a first run shows the policy, a widened stop the lines that widen.
+// Only y or yes is a yes. --approve answers yes to both; without a terminal
+// the answer is No.
+func askQuestion(in *os.File, out *os.File, op zero.Operation, approve bool) bool {
+	if op.Result == nil {
 		return false
 	}
-	fmt.Fprintln(out, "policy widens:")
-	if op.Result != nil {
-		for _, l := range op.Result.Widens {
-			fmt.Fprintln(out, "  + "+l)
-		}
+	switch {
+	case approve:
+		return true
+	case !core.IsTerminal(in):
+		return false
+	}
+	if op.Result.Kind == "first_run" {
+		fmt.Fprintln(out, "first run: zero proposes this policy for the workspace:")
+	} else {
+		fmt.Fprintln(out, "policy widens:")
+	}
+	for _, l := range op.Result.Lines {
+		fmt.Fprintln(out, "  "+l)
 	}
 	fmt.Fprint(out, "approve? [y/N] ")
 	ans, _ := bufio.NewReader(in).ReadString('\n')
