@@ -60,7 +60,7 @@ Start the agent:
 
 ```sh
 zero -w app opencode   # in this terminal, inside the sandbox
-zero -w app web        # same agent, in the browser
+zero -w app opencode --web   # same agent, in the browser
 ```
 
 The agent commits in the sandbox and pushes to `zero/app`. Only that branch is writable from the sandbox.

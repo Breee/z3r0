@@ -210,15 +210,32 @@ func (g Forge) LoginProblem() string {
 // environment overrides the stored login (glab auth login --help).
 func LoginReason(out string, getenv func(string) string) string {
 	last := ""
+	// glab's failure line starts with "x "; it may wrap onto the next lines,
+	// indented by two spaces, which belong to it. The first such line is the
+	// reason; a later "x " line is a further error and is not added.
+	var msg []string
 	for _, l := range strings.Split(out, "\n") {
-		l = strings.TrimSpace(l)
-		if r, ok := strings.CutPrefix(l, "x "); ok {
-			last = strings.TrimSpace(r)
-			break
+		t := strings.TrimSpace(l)
+		if r, ok := strings.CutPrefix(t, "x "); ok {
+			if len(msg) > 0 {
+				break
+			}
+			msg = append(msg, strings.TrimSpace(r))
+			continue
 		}
-		if l != "" && l != "ERROR" {
-			last = l
+		if len(msg) > 0 {
+			if t == "" || !strings.HasPrefix(l, "  ") || strings.HasPrefix(l, "   ") || strings.HasPrefix(t, "!") || t == "ERROR" {
+				break
+			}
+			msg = append(msg, t)
+			continue
 		}
+		if t != "" && t != "ERROR" {
+			last = t
+		}
+	}
+	if len(msg) > 0 {
+		last = strings.Join(msg, " ")
 	}
 	for _, e := range TokenEnv {
 		if getenv(e) != "" {

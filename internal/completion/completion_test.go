@@ -81,3 +81,57 @@ func TestScriptRejectsUnknownShell(t *testing.T) {
 		t.Error("tcsh has no script")
 	}
 }
+
+// Install refuses a target that is a symlink: writing through it would change
+// a file the link points at, possibly outside the completion directory.
+func TestInstallRefusesSymlinkTarget(t *testing.T) {
+	dir := fixture(t)
+	victim := filepath.Join(dir, "victim")
+	if err := os.WriteFile(victim, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(Dirs["bash"], 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, filepath.Join(Dirs["bash"], "zero")); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Install(root(), &out); err == nil {
+		t.Fatal("a symlink target was written")
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "keep" {
+		t.Errorf("the symlink target was changed: %q", b)
+	}
+}
+
+// Install refuses a target that is a directory or another non-regular file.
+func TestInstallRefusesNonRegularTarget(t *testing.T) {
+	fixture(t)
+	if err := os.MkdirAll(filepath.Join(Dirs["zsh"], "_zero"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Install(root(), &out); err == nil {
+		t.Fatal("a directory target was replaced")
+	}
+}
+
+// Remove refuses to delete a symlink or directory at a target: it removes only
+// a regular script (as root, at uninstall).
+func TestRemoveRefusesNonRegularTarget(t *testing.T) {
+	dir := fixture(t)
+	victim := filepath.Join(dir, "victim")
+	os.WriteFile(victim, []byte("keep"), 0o644)
+	if err := os.MkdirAll(Dirs["fish"], 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.Symlink(victim, filepath.Join(Dirs["fish"], "zero.fish"))
+	var out bytes.Buffer
+	if err := Remove(&out, true); err == nil {
+		t.Fatal("a symlink was removed")
+	}
+	if _, err := os.Stat(victim); err != nil {
+		t.Errorf("the symlink target was removed: %v", err)
+	}
+}

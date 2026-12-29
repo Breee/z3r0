@@ -50,7 +50,7 @@ Free for later use: e, i, m, l, p, t, v, y. `a` (add directory), `x` (remove dir
 ## Stop (`s`)
 
 - Dialog `stop(NAME)` centred over the list. Text names what happens: sandbox stops, tool token and model key revoked, forge paused, files stay.
-- `y` starts `zero -w NAME pause` in the start view. `n`, `esc`, `enter`, `q` cancel.
+- `y` starts `zero -w NAME down` in the start view. `n`, `esc`, `enter`, `q` cancel.
 
 ## Logs (`zero logs -f`, issue #204)
 
