@@ -67,7 +67,6 @@ func (s *Sandbox) firstRun() error {
 	if err := policy.WriteFirstRun(s.Workspace, shown); err != nil {
 		return err
 	}
-	s.shown = shown
 	return nil
 }
 

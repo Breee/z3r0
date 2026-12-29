@@ -118,19 +118,12 @@ func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
 				m.fr.err = err.Error()
 				return m, nil
 			}
-			sb := c.IDs[f.name]
 			m.mode, m.fr = m.base(), nil
 			(&m).selectName(f.name)
-			v, err := shownValue(f.shown)
-			if err != nil {
-				m.msg = err.Error()
-				return m, nil
-			}
-			env := []string{shownEnv + "=" + sb + "\n" + v}
 			if f.action == "up" {
-				return m, (&m).beginStart(f.name, env)
+				return m, (&m).beginStart(f.name, nil)
 			}
-			return m.open(f.name, f.action, env)
+			return m.open(f.name, f.action, nil)
 		}
 		return m, nil
 	}

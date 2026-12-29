@@ -237,7 +237,7 @@ func TestFirstRunVSCodeEnv(t *testing.T) {
 	if cmd == nil || y.mode != homeList || isQuit(cmd()) {
 		t.Fatalf("yes: mode %v err %q", y.mode, y.fr.err)
 	}
-	if !slices.Equal((*ran)[0], []string{"-w", "apps", "vscode"}) || len(fakeEnv) != 1 || !strings.HasPrefix(fakeEnv[0], shownEnv+"=zero-apps\n") {
+	if !slices.Equal((*ran)[0], []string{"-w", "apps", "vscode"}) || len(fakeEnv) != 0 {
 		t.Errorf("vscode ran %v env %v", *ran, fakeEnv)
 	}
 }

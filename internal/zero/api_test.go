@@ -1,6 +1,8 @@
 package zero
 
 import (
+	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -8,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Breee/z3r0/internal/policy"
 )
 
 // apiDo sends one request through the handler and returns the status.
@@ -92,5 +96,43 @@ func TestAPINoPromptOnSandboxLookup(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if _, err := apiSandbox("nobody"); err == nil {
 		t.Fatal("unknown workspace must be an error")
+	}
+}
+
+// TestAPIUpAnswersWithRecord: an up that needs a decision answers 409 with an
+// approval record and does not prompt; the record carries no secret.
+func TestAPIUpAnswersWithRecord(t *testing.T) {
+	s := approvalSandbox(t)
+	wider := &policy.Policy{Capabilities: policy.DefaultCaps}
+	wider.Network.Allow = []string{"evil.example.com"}
+	if err := s.saveApproved(&policy.Policy{Capabilities: policy.DefaultCaps}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.approvePolicy(wider)
+	var need *NeedsApproval
+	if !errors.As(err, &need) {
+		t.Fatalf("want a record, got %v", err)
+	}
+	b, _ := json.Marshal(need.Approval)
+	if strings.Contains(string(b), "token") || strings.Contains(string(b), "secret") {
+		t.Fatalf("approval record leaks: %s", b)
+	}
+	if need.Approval.Sandbox != s.Name || need.Approval.Expires.IsZero() {
+		t.Fatalf("record not bound to the sandbox or not expiring: %+v", need.Approval)
+	}
+}
+
+// TestAPIUpBodyLimitAndJSON: a body that is not the expected JSON is refused
+// with 400, an oversized body with 413.
+func TestAPIUpBodyLimitAndJSON(t *testing.T) {
+	w := apiDo(t, "POST", "/v1/workspaces/a/up", strings.NewReader("not json"), nil)
+	// the workspace "a" does not exist in this test home: the body is read
+	// first, so a bad body is 400 before any lookup
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("bad json: %d, want 400", w.Code)
+	}
+	big := strings.NewReader(`{"approval":"` + strings.Repeat("x", apiBodyLimit) + `"}`)
+	if w := apiDo(t, "POST", "/v1/workspaces/a/up", big, nil); w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("big body: %d, want 413", w.Code)
 	}
 }
