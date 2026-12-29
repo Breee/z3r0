@@ -291,6 +291,24 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.st = &s
 		}
 		return m, m.nextStartMsg()
+	case startQuestion:
+		if msg.gen != m.startGen {
+			return m, nil
+		}
+		if m.mode == homeStart && m.st != nil {
+			s := m.st.update(msg)
+			m.st = &s
+		}
+		return m, m.nextStartMsg()
+	case startAnswered:
+		if msg.gen != m.startGen {
+			return m, nil
+		}
+		if m.mode == homeStart && m.st != nil {
+			s := m.st.update(msg)
+			m.st = &s
+		}
+		return m, m.nextStartMsg()
 	case startExit:
 		if msg.gen != m.startGen {
 			return m, nil
