@@ -39,7 +39,7 @@ func setupConfig(t *testing.T, team, local string) {
 func TestConfigSetLocalWritesLocalFileOnly(t *testing.T) {
 	setupConfig(t, "", "workspaces:\n  mine:\n    directories: [/src/mine]\n")
 	var out strings.Builder
-	if err := ConfigCommand(&out, "mine", false, "set", []string{"network.allow", "example.test"}); err != nil {
+	if err := ConfigCommand(&out, "mine", false, false, "set", []string{"network.allow", "example.test"}); err != nil {
 		t.Fatalf("local set: %v", err)
 	}
 	b, _ := os.ReadFile(workspace.LocalPath())

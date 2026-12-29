@@ -48,7 +48,7 @@ func TestWriteAtomicKeepsMode(t *testing.T) {
 // A new local.yaml is 0600 (point 1, file modes).
 func TestNewLocalFileMode(t *testing.T) {
 	setupConfig(t, "", "")
-	if err := ConfigCommand(&strings.Builder{}, "mine", false, "set", []string{"network.allow", "a.test"}); err == nil {
+	if err := ConfigCommand(&strings.Builder{}, "mine", false, false, "set", []string{"network.allow", "a.test"}); err == nil {
 		// the workspace does not exist; the refusal is expected
 	}
 	if err := workspace.WriteAtomic(workspace.LocalPath(), []byte("x: 1\n")); err != nil {
@@ -67,7 +67,7 @@ func TestConfigWriteWithoutTerminalNamesWorkspace(t *testing.T) {
 	team := "workspaces:\n  app:\n    directories: [" + dir + "]\n  other:\n    directories: [" + dir + "]\n"
 	setupConfig(t, team, "")
 	t.Chdir(dir)
-	err := ConfigCommand(&strings.Builder{}, "", false, "set", []string{"network.allow", "a.test"})
+	err := ConfigCommand(&strings.Builder{}, "", false, false, "set", []string{"network.allow", "a.test"})
 	if err == nil {
 		t.Fatal("a write without -w in two workspaces was accepted")
 	}
@@ -85,7 +85,7 @@ func TestProviderKeysPersonalOnly(t *testing.T) {
 func TestProviderKeySetWritesLocalOnly(t *testing.T) {
 	setupConfig(t, "providers: [openai]\nparts:\n  models: llm\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
 	var out strings.Builder
-	if err := ConfigCommand(&out, "", true, "set", []string{"provider_keys.openai", "pass show oai"}); err != nil {
+	if err := ConfigCommand(&out, "", true, false, "set", []string{"provider_keys.openai", "pass show oai"}); err != nil {
 		t.Fatal(err)
 	}
 	local, _ := os.ReadFile(workspace.LocalPath())
@@ -106,19 +106,19 @@ func TestProviderKeySetWritesLocalOnly(t *testing.T) {
 func TestProviderKeyNeverPrinted(t *testing.T) {
 	setupConfig(t, "providers: [openai]\nparts:\n  models: llm\nworkspaces:\n  app:\n    directories: [/src/app]\n", "provider_keys:\n  openai: pass show oai\n")
 	var out strings.Builder
-	if err := ConfigCommand(&out, "", true, "list", nil); err != nil {
+	if err := ConfigCommand(&out, "", true, false, "list", nil); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "pass show") || !strings.Contains(out.String(), "set") {
 		t.Errorf("list: %q; want set, not the command", out.String())
 	}
-	if err := ConfigCommand(&out, "", true, "get", []string{"provider_keys.openai"}); err == nil || strings.Contains(out.String(), "pass show") {
+	if err := ConfigCommand(&out, "", true, false, "get", []string{"provider_keys.openai"}); err == nil || strings.Contains(out.String(), "pass show") {
 		t.Errorf("get printed the command or succeeded: %v %q", err, out.String())
 	}
-	if err := ConfigCommand(&out, "", true, "set", []string{"provider_keys.openai", "  "}); err == nil {
+	if err := ConfigCommand(&out, "", true, false, "set", []string{"provider_keys.openai", "  "}); err == nil {
 		t.Error("an empty command was accepted")
 	}
-	if err := ConfigCommand(&out, "", true, "set", []string{"provider_keys.bogus", "x"}); err == nil {
+	if err := ConfigCommand(&out, "", true, false, "set", []string{"provider_keys.bogus", "x"}); err == nil {
 		t.Error("an unknown provider was accepted")
 	}
 }
@@ -126,7 +126,7 @@ func TestProviderKeyNeverPrinted(t *testing.T) {
 // set KEY without a value is an error (point 5 note).
 func TestSetWithoutValueIsError(t *testing.T) {
 	setupConfig(t, "workspaces:\n  app:\n    directories: [/src/app]\n", "")
-	if err := ConfigCommand(&strings.Builder{}, "app", false, "set", []string{"network.allow"}); err == nil {
+	if err := ConfigCommand(&strings.Builder{}, "app", false, false, "set", []string{"network.allow"}); err == nil {
 		t.Error("set KEY with no value was accepted")
 	}
 }

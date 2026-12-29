@@ -12,7 +12,7 @@ import (
 // One key table (#404): an unknown key is refused with the nearest known key.
 func TestConfigUnknownKeySuggestsNearest(t *testing.T) {
 	setupConfig(t, "workspaces:\n  app:\n    directories: [/src/app]\n", "")
-	err := ConfigCommand(&strings.Builder{}, "app", false, "set", []string{"network.alow", "x"})
+	err := ConfigCommand(&strings.Builder{}, "app", false, false, "set", []string{"network.alow", "x"})
 	if err == nil || !strings.Contains(err.Error(), "did you mean network.allow") {
 		t.Fatalf("err = %v; want a suggestion for network.allow", err)
 	}
@@ -21,11 +21,11 @@ func TestConfigUnknownKeySuggestsNearest(t *testing.T) {
 // Wrong level is refused and names the right command (the design's example).
 func TestConfigWrongLevelNamesRightCommand(t *testing.T) {
 	setupConfig(t, "workspaces:\n  app:\n    directories: [/src/app]\n", "")
-	err := ConfigCommand(&strings.Builder{}, "app", true, "set", []string{"model", "x"})
+	err := ConfigCommand(&strings.Builder{}, "app", true, false, "set", []string{"model", "x"})
 	if err == nil || !strings.Contains(err.Error(), "zero -w app config set model") {
 		t.Fatalf("err = %v; want the -w form for model, naming the workspace", err)
 	}
-	err = ConfigCommand(&strings.Builder{}, "app", false, "set", []string{"providers", "openai"})
+	err = ConfigCommand(&strings.Builder{}, "app", false, false, "set", []string{"providers", "openai"})
 	if err == nil || !strings.Contains(err.Error(), "zero config set --global providers") {
 		t.Fatalf("err = %v; want the --global form for providers", err)
 	}
@@ -41,18 +41,18 @@ func TestConfigAddRemoveLists(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(ConfigCommand(&out, "mine", false, "add", []string{"network.allow", "a.test"}))
-	must(ConfigCommand(&out, "mine", false, "add", []string{"network.allow", "b.test", "a.test"}))
-	must(ConfigCommand(&out, "mine", false, "remove", []string{"network.allow", "a.test"}))
+	must(ConfigCommand(&out, "mine", false, false, "add", []string{"network.allow", "a.test"}))
+	must(ConfigCommand(&out, "mine", false, false, "add", []string{"network.allow", "b.test", "a.test"}))
+	must(ConfigCommand(&out, "mine", false, false, "remove", []string{"network.allow", "a.test"}))
 	var got strings.Builder
-	must(ConfigCommand(&got, "mine", false, "get", []string{"network.allow"}))
+	must(ConfigCommand(&got, "mine", false, false, "get", []string{"network.allow"}))
 	if got.String() != "b.test\n" {
 		t.Errorf("network.allow = %q; want b.test only", got.String())
 	}
-	if err := ConfigCommand(&out, "mine", false, "add", []string{"model", "x"}); err == nil || !strings.Contains(err.Error(), "config set") {
+	if err := ConfigCommand(&out, "mine", false, false, "add", []string{"model", "x"}); err == nil || !strings.Contains(err.Error(), "config set") {
 		t.Errorf("add on a single value: %v", err)
 	}
-	if err := ConfigCommand(&out, "mine", false, "remove", []string{"model", "x"}); err == nil || !strings.Contains(err.Error(), "config unset") {
+	if err := ConfigCommand(&out, "mine", false, false, "remove", []string{"model", "x"}); err == nil || !strings.Contains(err.Error(), "config unset") {
 		t.Errorf("remove on a single value: %v", err)
 	}
 }
@@ -61,7 +61,7 @@ func TestConfigAddRemoveLists(t *testing.T) {
 func TestConfigUnsetAndList(t *testing.T) {
 	setupConfig(t, "", "workspaces:\n  mine:\n    directories: [/src/mine]\n    policy:\n      network:\n        allow: [a.test]\n")
 	var out strings.Builder
-	if err := ConfigCommand(&out, "mine", false, "unset", []string{"network.allow"}); err != nil {
+	if err := ConfigCommand(&out, "mine", false, false, "unset", []string{"network.allow"}); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(workspace.LocalPath())
@@ -69,7 +69,7 @@ func TestConfigUnsetAndList(t *testing.T) {
 		t.Errorf("unset kept the list:\n%s", b)
 	}
 	var list strings.Builder
-	if err := ConfigCommand(&list, "mine", false, "list", nil); err != nil {
+	if err := ConfigCommand(&list, "mine", false, false, "list", nil); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(list.String(), "network.allow") {
@@ -82,7 +82,7 @@ func TestConfigUnsetAndList(t *testing.T) {
 func TestConfigLocalChangeRolledBack(t *testing.T) {
 	local := "workspaces:\n  mine:\n    directories: [/src/mine]\n"
 	setupConfig(t, "", local)
-	if err := ConfigCommand(&strings.Builder{}, "mine", false, "set", []string{"model", "nope"}); err == nil {
+	if err := ConfigCommand(&strings.Builder{}, "mine", false, false, "set", []string{"model", "nope"}); err == nil {
 		t.Fatal("a model the workspace does not list was accepted")
 	}
 	b, _ := os.ReadFile(workspace.LocalPath())
@@ -94,10 +94,10 @@ func TestConfigLocalChangeRolledBack(t *testing.T) {
 // Global keys are refused before any git step when the value is bad.
 func TestConfigGlobalValueChecked(t *testing.T) {
 	setupConfig(t, "workspaces:\n  app:\n    directories: [/src/app]\n", "")
-	if err := ConfigCommand(&strings.Builder{}, "", true, "set", []string{"parts.models", "nope"}); err == nil || !strings.Contains(err.Error(), "unknown value") {
+	if err := ConfigCommand(&strings.Builder{}, "", true, false, "set", []string{"parts.models", "nope"}); err == nil || !strings.Contains(err.Error(), "unknown value") {
 		t.Errorf("parts.models nope: %v", err)
 	}
-	if err := ConfigCommand(&strings.Builder{}, "", true, "set", []string{"providers", "bogus"}); err == nil || !strings.Contains(err.Error(), "unknown provider") {
+	if err := ConfigCommand(&strings.Builder{}, "", true, false, "set", []string{"providers", "bogus"}); err == nil || !strings.Contains(err.Error(), "unknown provider") {
 		t.Errorf("providers bogus: %v", err)
 	}
 }
