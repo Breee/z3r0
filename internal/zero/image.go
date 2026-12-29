@@ -326,10 +326,12 @@ func (s *Sandbox) needsImagePrep() bool {
 // state is per sandbox (policy.approved), never the team config, so a team
 // edit alone cannot grant an image or a build (ADR 0096).
 func (s *Sandbox) baseImageIfApproved() (string, error) {
-	if s.preImage != "" {
-		return s.preImage, nil
-	}
+	// A reference the caller sent is not an approval: the question comes first
+	// whether or not preImage is set (ADR 0096).
 	if s.Build == nil && s.Image == "" {
+		if s.preImage != "" {
+			return s.preImage, nil
+		}
 		return devImage, nil
 	}
 	want := s.imageRef()
@@ -341,6 +343,9 @@ func (s *Sandbox) baseImageIfApproved() (string, error) {
 	}
 	if old.Image != want {
 		return "", &needsConfirm{Widens: []string{"image " + dev(old.Image) + " -> " + dev(want)}, ShownHash: policyHashString(want), FromHash: policyHashString(old.Image)}
+	}
+	if s.preImage != "" {
+		return s.preImage, nil
 	}
 	return s.baseImage()
 }

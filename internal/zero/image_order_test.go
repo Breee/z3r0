@@ -3,7 +3,10 @@ package zero
 import (
 	"errors"
 	"io"
+	"os"
 	"testing"
+
+	"github.com/Breee/z3r0/internal/policy"
 )
 
 // The image of an unapproved workspace is not prepared: no podman build and
@@ -65,5 +68,56 @@ func TestImageApprovalIsRecordedAndSpecific(t *testing.T) {
 	s.Image = "ghcr.io/x/y:2"
 	if _, err := s.baseImageIfApproved(); !errors.As(err, new(*needsConfirm)) {
 		t.Fatalf("a changed image passed: %v", err)
+	}
+}
+
+// A local API caller that sends an imageRef for an unapproved image gets the
+// question too: the server does not take a sent reference as the approval.
+func TestSentImageRefStillNeedsApproval(t *testing.T) {
+	isolateHome(t)
+	ran := 0
+	runCmdHook = func([]string) { ran++ }
+	defer func() { runCmdHook = nil }()
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", Workspace: "app", State: t.TempDir(), Image: "ghcr.io/x/y:1"}
+	asked := false
+	err := s.upAsk(UpRequest{ImageRef: "ghcr.io/x/y@sha256:abc"}, func(string, []string) bool { asked = true; return false }, io.Discard)
+	if !asked {
+		t.Fatalf("a sent imageRef skipped the image question; upAsk returned: %v", err)
+	}
+	if ran > 0 {
+		t.Fatal("podman ran for a sent imageRef before the yes")
+	}
+	// the sent reference was not recorded as an approval
+	if p, _ := policyFileImage(s); p != "" {
+		t.Fatalf("a sent imageRef was recorded as approved: %q", p)
+	}
+}
+
+func policyFileImage(s *Sandbox) (string, error) {
+	b, err := os.ReadFile(s.path("policy.approved"))
+	if err != nil {
+		return "", nil
+	}
+	p, err := policy.Parse(b)
+	if err != nil {
+		return "", err
+	}
+	return p.Image, nil
+}
+
+// An approved image with a prepared reference from the CLI still resolves to
+// that reference, with no second question.
+func TestApprovedPreparedImageResolvesWithoutAsking(t *testing.T) {
+	isolateHome(t)
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", Workspace: "app", State: t.TempDir(), Image: "ghcr.io/x/y:1"}
+	s.Approve = true
+	if err := s.recordImageApproval(); err != nil {
+		t.Fatal(err)
+	}
+	s.Approve = false
+	s.preImage = "ghcr.io/x/y@sha256:abc"
+	ref, err := s.baseImageIfApproved()
+	if err != nil || ref != "ghcr.io/x/y@sha256:abc" {
+		t.Fatalf("approved prepared image: ref %q, err %v", ref, err)
 	}
 }
