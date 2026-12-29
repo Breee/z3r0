@@ -245,6 +245,19 @@ daemon() {
   # carries the [openshell.drivers.*] tables; the daemon detects the drivers it
   # has compiled in, so the drop-in only holds zero's gateway settings. There is
   # no per-runtime driver list in this config (PoC 55, pocs/55-openshelld/README.md).
+  # zero hands each sandbox its read-only input as a bind mount, sent with
+  # --driver-config-json. The daemon refuses that unless the podman driver
+  # allows driver config (allow_driver_config) and resource admission is off
+  # for that driver (resource_admission.enabled = false): admission would need a
+  # trusted label resolver, which zero does not run (ADR 0094). The setting is
+  # per driver, so the other runtimes keep their own admission defaults.
+  PODMAN_CFG=
+  case " $RTS " in *" podman "*) PODMAN_CFG='
+[openshell.drivers.podman]
+allow_driver_config = true
+
+[openshell.drivers.podman.resource_admission]
+enabled = false';; esac
   put d_changed "$d_drop" <<TOML
 # zero install (ADR 0094): gateway settings for the one OpenShell daemon.
 [openshell]
@@ -252,6 +265,20 @@ version = 2
 
 [openshell.gateway]
 policy_validation_failure_mode = "fail_closed"
+$PODMAN_CFG
+TOML
+# zero install (ADR 0094): gateway settings for the one OpenShell daemon.
+[openshell]
+version = 2
+
+[openshell.gateway]
+policy_validation_failure_mode = "fail_closed"
+
+[openshell.drivers.podman]
+allow_driver_config = true
+
+[openshell.drivers.podman.resource_admission]
+enabled = false
 TOML
   put d_changed "$OH/.config/systemd/user/$DUNIT" <<UNIT
 [Unit]
