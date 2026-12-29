@@ -3,6 +3,7 @@ package zero
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -33,14 +34,14 @@ const (
 
 // Usage is the sampled usage of one workspace (schema Row: agent, cpu, mem, usage).
 type Usage struct {
-	Agent string // opencode, vscode, none, unknown, or "-" when the workspace is not running
+	Agent string // opencode, vscode, none, unknown, pending, or "-" when the workspace is not running
 	CPU   string // e.g. 12.50%, "n/a" until known, or "-"
 	Mem   string // e.g. 290.8MiB / 2GiB, "n/a" until known, or "-"
 	Note  string // why a value is n/a or unknown, one short line; "" when all are known
 }
 
 // pending is the usage of a workspace whose sample has not come back yet.
-var pending = Usage{Agent: "unknown", CPU: "n/a", Mem: "n/a", Note: "not sampled yet"}
+var pending = Usage{Agent: "pending", CPU: "n/a", Mem: "n/a", Note: "not sampled yet"}
 
 // agentScript prints the command line of every process, one per line. It only
 // reads /proc; no ps is needed in the image.
@@ -146,9 +147,23 @@ func run(ctx context.Context, env []string, name string, args ...string) (string
 	out := &capBuf{max: usageOutCap}
 	cmd.Stdout = out
 	cmd.Stderr = io.Discard
-	err := cmd.Run()
+	err := cmd.Start()
+	if err == nil {
+		startedGroup(cmd.Process.Pid)
+		err = cmd.Wait()
+	}
+	// The command exited, but a child it left behind held stdout: the pipes
+	// were closed after WaitDelay. The output is complete when the command
+	// itself exited 0.
+	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
+		err = nil
+	}
 	return out.buf.String(), err
 }
+
+// startedGroup is called with the process group id of every command run starts.
+// Tests use it to reap groups a stalled command left behind; it does nothing else.
+var startedGroup = func(pid int) {}
 
 // capLines keeps the first usageLineCap lines of s.
 func capLines(s string) string {
@@ -236,15 +251,21 @@ func usageOf(o *overview) map[string]Usage {
 			out[r.Name] = Usage{Agent: "-", CPU: "-", Mem: "-"}
 			continue
 		}
-		u, fresh := samples.get(r.ID)
+		k := usageKey(r.Name, r.ID)
+		u, fresh := samples.get(k)
 		if !fresh {
-			jobs = append(jobs, job{id: r.ID, name: r.Name, runtime: r.Runtime, gw: r.gateway, s: sandboxOf(o.c, r.Name)})
+			jobs = append(jobs, job{id: k, name: r.Name, runtime: r.Runtime, gw: r.gateway, s: sandboxOf(o.c, r.Name)})
 		}
 		out[r.Name] = u
 	}
 	samples.want(jobs)
 	return out
 }
+
+// usageKey keys the cache and the queue by name and ID: an ID can be empty
+// (workspace.Lookup finds none for a workspace without state), and two such
+// workspaces must not share a slot.
+func usageKey(name, id string) string { return name + "\x00" + id }
 
 // get is the cached usage of id, and whether it is fresh. Unknown is pending.
 func (s *sampler) get(id string) (Usage, bool) {
