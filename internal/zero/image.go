@@ -31,6 +31,9 @@ func buildTag(workspace string) string {
 // is built first, on every create; with image: it is resolved to a digest;
 // with neither, the published dev image.
 func (s *Sandbox) baseImage() (string, error) {
+	if s.preImage != "" {
+		return s.preImage, nil
+	}
 	switch {
 	case s.Build != nil:
 		if isVM(s.gw) {
@@ -282,4 +285,26 @@ func runCmd(cmd *exec.Cmd) error {
 		return errors.New(err.Error() + ": " + detail)
 	}
 	return nil
+}
+
+// PrepareImage makes the workspace's image as the calling user, before the up
+// request: build: is built and copied into the gateway store, image: is pulled
+// and resolved to a digest. The reference it returns goes in UpRequest.ImageRef,
+// so the server (zero-cp, NoNewPrivileges) never runs podman itself. An empty
+// reference means the published dev image (no work here).
+func PrepareImage(name string) (string, error) {
+	s, err := apiSandbox(name)
+	if err != nil {
+		return "", err
+	}
+	if isVM(s.gw) || (s.Build == nil && s.Image == "") {
+		return "", nil
+	}
+	return s.baseImage()
+}
+
+// needsImagePrep is true when the workspace's image is built or pulled, which
+// the server must not do itself.
+func (s *Sandbox) needsImagePrep() bool {
+	return s.Build != nil || s.Image != ""
 }
