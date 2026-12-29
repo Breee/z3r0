@@ -7,8 +7,8 @@
 # usage: scripts/phase1-check.sh [VM_NAME]
 #   VM_NAME defaults to phase1-<timestamp>. The VM is deleted on exit unless KEEP_VM=1.
 # Known manual step, skipped: GitHub Copilot sign-in (`opencode auth login`).
-# Needs: scripts/dev-vm prerequisites, a reachable KubeVirt cluster, and a GitLab
-# login inside the VM for `zero -w app up` (GLAB_HOST, default gitlab.com).
+# Needs: scripts/dev-vm prerequisites, a reachable KubeVirt cluster, a terminal (for the
+# GitLab login: `glab auth login` inside the VM, prompted if not signed in) for `zero -w app up` (GLAB_HOST, default gitlab.com).
 set -uo pipefail
 
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -120,8 +120,21 @@ step "sudo zero install" '
 	sudo zero install' || finish
 
 # Sign-in steps. Copilot is a known manual step (opencode auth login, interactive).
-# glab is needed for the GitLab token; it is interactive too, so it is checked, not run.
 skip "opencode auth login (GitHub Copilot)"
+step "glab installed" 'sudo uniget install glab && glab --version' || finish
+
+# glab login needs a pasted token, so it runs in the terminal (ssh -t) when status fails.
+glab_status() {
+	"${ssh_cmd[@]}" "bash -lc $(printf '%q' "glab auth status --hostname $glab_host")" >/dev/null 2>&1
+}
+if ! glab_status; then
+	if [[ ! -t 0 ]]; then
+		fail=$((fail + 1))
+		printf 'FAIL glab signed in to %s: not signed in, and no TTY to run glab auth login (run this script from a terminal)\n' "$glab_host"
+		finish
+	fi
+	"${ssh_cmd[@]}" -t "bash -lc $(printf '%q' "glab auth login --hostname $glab_host")" || true
+fi
 step "glab signed in to $glab_host" "glab auth status --hostname $glab_host" || finish
 
 # getting-started.md "First workspace": clone the GitLab project into the VM.
