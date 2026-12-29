@@ -400,7 +400,7 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case m.mode == homeNew && m.nv != nil:
 			return m.newKey(k, msg.Text)
 		case m.mode == homeRemove && m.rv != nil:
-			return m.removeKey(k, msg.Text)
+			return m.removeKey(k)
 		case m.mode == homeDirRm && m.dv != nil:
 			return m.dirKey(k)
 		case m.mode == homeStop && m.sv != nil:

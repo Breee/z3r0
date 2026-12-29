@@ -372,12 +372,13 @@ func (s *Sandbox) unpushed() string {
 	return strings.Join(parts, "; ")
 }
 
-// confirmName asks the user to type name; anything else aborts.
-func confirmName(name string) error {
-	fmt.Fprintf(os.Stderr, "type workspace name to delete: ")
+// confirmRemove asks y or n for the removal of name; the default is No, so
+// an empty answer or anything but y or yes aborts.
+func confirmRemove(name string) error {
+	fmt.Fprintf(os.Stderr, "remove workspace %s and its sandbox? [y/N] ", name)
 	ans, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-	if strings.TrimSpace(ans) != name {
-		return fmt.Errorf("not removed: the name typed is not %q (zero rm -y skips the question)", name)
+	if a := strings.ToLower(strings.TrimSpace(ans)); a != "y" && a != "yes" {
+		return fmt.Errorf("not removed: nothing changed (zero workspace rm -y skips the question)")
 	}
 	return nil
 }

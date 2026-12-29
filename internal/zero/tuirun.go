@@ -143,10 +143,10 @@ func (m home) agentEnded(msg agentDone) (home, tea.Cmd) {
 }
 
 // rmView asks before the sandbox of a workspace is removed: it shows what only
-// the sandbox holds, and the workspace name must be typed.
+// the sandbox holds, and asks y or n (default No).
 type rmView struct {
-	name, unpushed, typed, err string
-	loading                    bool
+	name, unpushed string
+	loading        bool
 }
 
 func (m home) openRemove(name string) (tea.Model, tea.Cmd) {
@@ -161,29 +161,15 @@ func (m home) openRemove(name string) (tea.Model, tea.Cmd) {
 	}
 }
 
-func (m home) removeKey(k, text string) (tea.Model, tea.Cmd) {
-	v := *m.rv
-	m.rv = &v
+func (m home) removeKey(k string) (tea.Model, tea.Cmd) {
 	rk := newRemoveKeys()
 	switch {
-	case is(k, rk.Back):
+	case is(k, rk.Yes):
+		v := m.rv
 		m.mode, m.rv = m.base(), nil
-	case is(k, rk.Confirm):
-		switch strings.TrimSpace(v.typed) {
-		case "":
-			m.mode, m.rv, m.msg = m.base(), nil, "remove "+v.name+": cancelled"
-		case v.name:
-			m.mode, m.rv = m.base(), nil
-			return m.bg(v.name, "removing "+v.name+" ...", "rm "+v.name, nil, cmdWorkspaceRm(v.name)...)
-		default:
-			v.err = "the name typed is not " + v.name + "; nothing removed"
-		}
-	case k == "backspace":
-		if r := []rune(v.typed); len(r) > 0 {
-			v.typed = string(r[:len(r)-1])
-		}
-	default:
-		v.typed += text
+		return m.bg(v.name, "removing "+v.name+" ...", "rm "+v.name, nil, cmdWorkspaceRm(v.name)...)
+	case is(k, rk.No), k == "enter":
+		m.mode, m.rv, m.msg = m.base(), nil, "remove "+m.rv.name+": cancelled"
 	}
 	return m, nil
 }
@@ -196,17 +182,14 @@ func (m home) removeLines(w, h int) []string {
 		un = "reading ..."
 	}
 	var lines []string
-	for _, l := range wrap("Remove the sandbox of "+v.name+". The workspace and its directories stay.", tw) {
+	for _, l := range wrap("Remove the workspace "+v.name+" and its sandbox. Its directories on the host stay.", tw) {
 		lines = append(lines, " "+l)
 	}
 	lines = append(lines, "")
 	for _, l := range startWrap("unpushed: "+un, tw) {
 		lines = append(lines, " "+cLabel.Render(l))
 	}
-	lines = append(lines, "", " "+clipTo("Type "+v.name+" to remove; enter alone cancels:", tw), " "+clipLeft(v.typed, tw-1)+"█")
-	if v.err != "" {
-		lines = append(lines, " "+cBad.Render(clipTo(v.err, tw)))
-	}
+	lines = append(lines, "", " "+cHead.Render("Remove "+v.name+"?"))
 	return fill(lines, h, footer(newRemoveKeys()), tw)
 }
 

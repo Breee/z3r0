@@ -71,22 +71,22 @@ func TestRemoveDialog(t *testing.T) {
 	sizes(t, "remove reading", r, "remove(developer)", "unpushed: reading ...")
 	n, _ := r.Update(cmd())
 	r = n.(home)
-	sizes(t, "remove", r, "unpushed: repo: zero/f1 (2 commits)", "Type developer to remove", "enter remove · esc cancel")
-	// enter with nothing typed is the default: cancel
-	if x, c := keys(r, "enter"); x.mode != homeList || c != nil || !strings.Contains(plainHome(x), "cancelled") {
-		t.Error("enter did not cancel")
+	sizes(t, "remove", r, "unpushed: repo: zero/f1 (2 commits)", "Remove developer?", "y remove · n cancel")
+	if strings.Contains(plainHome(r), "Type developer") {
+		t.Error("the remove dialog still asks to type the name")
 	}
-	if x, c := keys(r, "esc"); x.mode != homeList || c != nil {
-		t.Error("esc did not cancel")
+	// anything but y keeps the workspace; enter alone is the default No
+	for _, k := range []string{"enter", "n", "esc"} {
+		if x, c := keys(r, k); x.mode != homeList || c != nil || !strings.Contains(plainHome(x), "cancelled") {
+			t.Errorf("%s did not cancel", k)
+		}
 	}
-	w, c := keys(r, "d", "e", "v", "enter")
-	if w.mode != homeRemove || c != nil || !strings.Contains(plainHome(w), "the name typed is not developer") {
-		t.Errorf("a wrong name was taken:\n%s", plainHome(w))
+	if len(*ran) != 0 {
+		t.Fatalf("a cancelled remove ran %v", *ran)
 	}
-	ks := append(strings.Split("developer", ""), "enter")
-	y, c := keys(r, ks...)
+	y, c := keys(r, "y")
 	if y.mode != homeList || c == nil || !y.busyFor("developer") || isQuit(c()) {
-		t.Fatal("the typed name did not remove")
+		t.Fatal("y did not remove")
 	}
 	if !slices.Equal((*ran)[0], []string{"-w", "developer", "rm", "-y"}) {
 		t.Errorf("rm ran %v", *ran)
