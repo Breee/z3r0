@@ -135,19 +135,29 @@ func apiServer(l net.Listener) error {
 		IdleTimeout:       time.Minute,
 		MaxHeaderBytes:    64 << 10,
 	}
-	return srv.Serve(&peerListener{l})
+	return srv.Serve(&peerListener{Listener: l, ok: peerOK})
 }
 
+// (apiServer returns only when the listener is closed for good: Serve retries
+// temporary Accept errors itself, so one bad connection does not end the API.)
+
 // peerListener drops every connection whose peer is not this user.
-type peerListener struct{ net.Listener }
+type peerListener struct {
+	net.Listener
+	ok func(net.Conn) bool // peerOK in production; a test sets its own
+}
 
 func (p *peerListener) Accept() (net.Conn, error) {
 	for {
 		c, err := p.Listener.Accept()
 		if err != nil {
+			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				time.Sleep(50 * time.Millisecond)
+				continue
+			}
 			return nil, err
 		}
-		if peerOK(c) {
+		if p.ok(c) {
 			return c, nil
 		}
 		c.Close()

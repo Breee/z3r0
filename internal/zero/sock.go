@@ -40,6 +40,11 @@ func listenSock(path string) (net.Listener, error) {
 		if fi.Mode()&os.ModeSocket == 0 || !ok || int(st.Uid) != os.Geteuid() {
 			return nil, fmt.Errorf("%s exists and is not a socket of this user; remove it by hand", path)
 		}
+		// a socket that answers is a live zero-cp: never remove it
+		if c, err := net.Dial("unix", path); err == nil {
+			c.Close()
+			return nil, fmt.Errorf("%s answers: another zero-cp runs; stop it first", path)
+		}
 		if err := os.Remove(path); err != nil {
 			return nil, err
 		}
