@@ -402,7 +402,9 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 	s.preImage = req.ImageRef
 	// An image the user has not approved is asked for first. After the yes
 	// the server prepares it: the CLI's PrepareImage is only the fast path.
-	if req.ImageRef == "" && s.needsImagePrep() {
+	// The approval is checked whether or not the caller sent a reference: a
+	// sent imageRef is a prepared image, not a yes (ADR 0096).
+	if s.needsImagePrep() {
 		if _, err := s.baseImageIfApproved(); err != nil {
 			if !errors.As(err, new(*needsConfirm)) {
 				return err
