@@ -47,12 +47,21 @@ done
 # 1. uniget: installs OpenShell, podman and the rest (https://docs.uniget.dev).
 have uniget || die "uniget not found; install it first: https://docs.uniget.dev"
 
+# uniget tools this run installs are recorded in /var/lib/zero/uniget, so
+# `sudo zero uninstall` removes exactly those (and no tool that was there before).
+UNIGET_RECORD=/var/lib/zero/uniget
+record() {
+	run sudo install -d -m 0755 /var/lib/zero
+	if [ "$dry" -eq 0 ]; then printf '%s\n' "$1" | sudo tee -a "$UNIGET_RECORD" >/dev/null; fi
+}
+
 # 2. OpenShell (CLI, gateway and drivers).
 if have openshell && have openshell-gateway; then
 	say "OpenShell present: $(openshell --version)"
 else
 	say "installing OpenShell with uniget"
 	run sudo uniget install openshell
+	record openshell
 fi
 
 # 3. Container tool.
@@ -61,6 +70,8 @@ if have podman; then
 else
 	say "installing podman with uniget"
 	run sudo uniget install podman uidmap
+	record podman
+	record uidmap
 fi
 
 # 4. Build zero and put it on the PATH.
