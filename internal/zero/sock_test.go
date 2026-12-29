@@ -1,0 +1,113 @@
+package zero
+
+import (
+	"net"
+	"os"
+	"path/filepath"
+	"syscall"
+	"testing"
+)
+
+func TestSocketPathNeedsRuntimeDir(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	if _, err := SocketPath(); err == nil {
+		t.Fatal("no XDG_RUNTIME_DIR must fail closed, not fall back")
+	}
+	t.Setenv("XDG_RUNTIME_DIR", "relative")
+	if _, err := SocketPath(); err == nil {
+		t.Fatal("a relative XDG_RUNTIME_DIR must fail closed")
+	}
+	t.Setenv("XDG_RUNTIME_DIR", "/run/user/1000")
+	p, err := SocketPath()
+	if err != nil || p != "/run/user/1000/zero/zero-cp.sock" {
+		t.Fatalf("path = %q, %v", p, err)
+	}
+}
+
+// TestListenSockModes: directory 0700, socket 0600.
+func TestListenSockModes(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "zero", "zero-cp.sock")
+	l, err := listenSock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	fi, _ := os.Stat(path)
+	if fi.Mode().Perm() != 0o600 || fi.Mode()&os.ModeSocket == 0 {
+		t.Fatalf("socket mode = %v", fi.Mode())
+	}
+	di, _ := os.Stat(filepath.Dir(path))
+	if di.Mode().Perm() != 0o700 {
+		t.Fatalf("dir mode = %v", di.Mode())
+	}
+}
+
+// TestListenSockStale: an old socket of this user is replaced; a regular file
+// at the path is never deleted.
+func TestListenSockStale(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "zero-cp.sock")
+	old, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.(*net.UnixListener).SetUnlinkOnClose(false)
+	old.Close()
+	l, err := listenSock(path)
+	if err != nil {
+		t.Fatalf("stale socket of this user must be replaced: %v", err)
+	}
+	l.Close()
+
+	regular := filepath.Join(dir, "file")
+	if err := os.WriteFile(regular, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listenSock(regular); err == nil {
+		t.Fatal("a regular file at the socket path must be refused")
+	}
+	if _, err := os.Stat(regular); err != nil {
+		t.Fatal("the regular file must not be removed")
+	}
+}
+
+// TestPeerOK: a connection from this process (same uid) is accepted.
+func TestPeerOK(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.sock")
+	l, err := listenSock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	done := make(chan bool, 1)
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			done <- false
+			return
+		}
+		defer c.Close()
+		done <- peerOK(c)
+	}()
+	c, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if !<-done {
+		t.Fatal("same-uid peer must be accepted")
+	}
+	if uid := os.Geteuid(); uid != syscall.Getuid() && uid == 0 {
+		t.Log("running as root; uid check covered by the same-uid case")
+	}
+}
+
+func TestRefusedOrigin(t *testing.T) {
+	if !refusedOrigin("http://localhost:3000") {
+		t.Fatal("any Origin must be refused")
+	}
+	if refusedOrigin("") || refusedOrigin("   ") {
+		t.Fatal("no Origin is not refused")
+	}
+}

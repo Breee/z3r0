@@ -123,8 +123,6 @@ func newRoot() *cobra.Command {
 			func(c *cobra.Command) { c.Flags().BoolP("y", "y", false, "do not ask") }),
 		&cobra.Command{Use: "ls", Short: "all workspaces with status, access and rules; leftovers", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("ls", given(c, a...)) }},
-		&cobra.Command{Use: "ui", Short: "web page: workspaces, what each agent may reach, decisions", Args: cobra.NoArgs,
-			RunE: func(c *cobra.Command, a []string) error { return execute("ui", given(c, a...)) }},
 		workspaceCommand(),
 		configCommand(),
 		withFlags(&cobra.Command{Use: "install", Short: "set up this computer (sudo)", Args: cobra.NoArgs,
@@ -373,8 +371,6 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		return uninstall.Run(os.Stdout, os.Stdin, slices.Contains(args, "--purge"))
 	case "doctor":
 		return zero.Doctor(os.Stdout)
-	case "ui":
-		return zero.UI(os.Stdout)
 	case "ls":
 		return zero.Ls(os.Stdout)
 	case "workspace":
