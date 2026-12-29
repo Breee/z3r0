@@ -312,8 +312,10 @@ func TestGateLimits(t *testing.T) {
 		}
 		frees = append(frees, free)
 	}
-	if _, ok := pushSlot("zero-other"); !ok {
+	if free, ok := pushSlot("zero-other"); !ok {
 		t.Error("another sandbox got no slot")
+	} else {
+		free()
 	}
 	w = httptest.NewRecorder()
 	gateHandler(w, post())
