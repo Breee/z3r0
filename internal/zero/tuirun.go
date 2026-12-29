@@ -84,6 +84,26 @@ func (m home) bg(name, note, what string, env []string, args ...string) (home, t
 	}
 }
 
+// bgRename renames a workspace through the API in the background.
+func (m home) bgRename(from, to string) (home, tea.Cmd) {
+	if b := m.busy[from]; b != "" {
+		m.msg = from + ": wait, " + b
+		return m, nil
+	}
+	m.busy = maps.Clone(m.busy)
+	if m.busy == nil {
+		m.busy = map[string]string{}
+	}
+	note := "renaming " + from + " ..."
+	m.busy[from] = note
+	m.msg = note
+	pick := m.pick == from
+	return m, func() tea.Msg {
+		err := renameAPI(from, to)
+		return bgDone{name: to, what: "rename " + from, err: err, pick: pick}
+	}
+}
+
 // bgAPI runs down or rm through the API in the background. The screen asked
 // the user already; a confirmation stop that comes back is a No (ADR 0096).
 func (m home) bgAPI(name, note, what, op string) (home, tea.Cmd) {

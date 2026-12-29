@@ -462,7 +462,7 @@ func (m home) typed(k, text string) (tea.Model, tea.Cmd) {
 		}
 		if to := strings.TrimSpace(c); mode == homeRename && to != "" && to != m.renameFrom {
 			m.pick = to
-			return m.bg(m.renameFrom, "renaming "+m.renameFrom+" ...", "rename "+m.renameFrom, nil, cmdWorkspaceRename(m.renameFrom, to)...)
+			return m.bgRename(m.renameFrom, to)
 		}
 		return m, nil
 	default:

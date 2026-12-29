@@ -240,6 +240,17 @@ func TestWorkspaceIDAndRename(t *testing.T) {
 	os.MkdirAll(s.State, 0o700)
 	s.write("forge.id", "5", 0o600)
 
+	// the rename goes through zero-cp's socket (ADR 0096): serve it here
+	sock, err := SocketPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := listenSock(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go apiServer(l)
+	t.Cleanup(func() { l.Close() })
 	if err := Workspace(&out, "", []string{"rename", long, "apps"}); err != nil {
 		t.Fatal(err)
 	}

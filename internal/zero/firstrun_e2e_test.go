@@ -72,7 +72,22 @@ func startFirstRunServer(t *testing.T) (name string, ups *int) {
 	}
 	go apiServer(l)
 	t.Cleanup(func() { l.Close() })
+	serving[sock] = l
 	return name, &n
+}
+
+// serving is the listener of each test server, so a test can stop one.
+var serving = map[string]interface{ Close() error }{}
+
+// stopServer closes the test server on sock, so the socket answers nothing.
+func stopServer(t *testing.T, sock string) {
+	t.Helper()
+	l, ok := serving[sock]
+	if !ok {
+		t.Fatalf("no server on %s", sock)
+	}
+	l.Close()
+	delete(serving, sock)
 }
 
 // policyOf reads the workspace's saved policy block.

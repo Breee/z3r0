@@ -253,3 +253,32 @@ func ResolveWorkspace(flag string, create bool) (string, error) {
 	}
 	return name, nil
 }
+
+// renameAPI renames workspace name to to through the API (ADR 0096); the ID,
+// the state and the sandbox stay.
+func renameAPI(name, to string) error {
+	if err := apiHealth(); err != nil {
+		return err
+	}
+	// the ID comes from the ID map (ADR 0077), not the list: a workspace
+	// renamed by hand is only in the map under its old name
+	id := workspace.Lookup(mustIDs(), name)
+	if id == "" {
+		return fmt.Errorf("no workspace %q (zero workspace list lists them)", name)
+	}
+	_, err := apiDo("POST", "/v1/workspaces/"+id+"/rename", RenameRequest{Name: to}, nil)
+	return err
+}
+
+// mustIDs reads the ID map; a read error leaves it empty, so the rename is
+// refused with the name not found.
+func mustIDs() map[string]string {
+	ids, err := workspace.IDs()
+	if err != nil {
+		return map[string]string{}
+	}
+	return ids
+}
+
+// RenameWorkspace is zero workspace rename OLD NEW for the CLI and the TUI.
+var RenameWorkspace = renameAPI

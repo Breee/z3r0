@@ -167,3 +167,32 @@ func TestAPINoTCPListener(t *testing.T) {
 		t.Fatalf("listener is %T, not a unix socket", l.Addr())
 	}
 }
+
+// TestAPIRename: the rename route answers 404 for an unknown ID, 400 for an
+// empty name, 409 when the new name is taken, and 200 with the renamed
+// workspace under the same ID.
+func TestAPIRename(t *testing.T) {
+	name, _ := startFirstRunServer(t)
+	id := idOf(name)
+	if w := call(t, "POST", "/v1/workspaces/z-000000000000/rename", strings.NewReader(`{"name":"x"}`), nil); w.Code != 404 {
+		t.Errorf("unknown ID: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, "POST", "/v1/workspaces/"+id+"/rename", strings.NewReader(`{"name":""}`), nil); w.Code != 400 {
+		t.Errorf("empty name: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, "POST", "/v1/workspaces/"+id+"/rename", strings.NewReader(`{"name":"x","bogus":1}`), nil); w.Code != 400 {
+		t.Errorf("unknown field: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, "POST", "/v1/workspaces/"+id+"/rename", strings.NewReader(`{"name":"first"}`), nil); w.Code != 409 {
+		t.Errorf("own name is taken: %d %s", w.Code, w.Body.String())
+	}
+	w := call(t, "POST", "/v1/workspaces/"+id+"/rename", strings.NewReader(`{"name":"renamed"}`), nil)
+	if w.Code != 200 {
+		t.Fatalf("rename: %d %s", w.Code, w.Body.String())
+	}
+	var ws WorkspaceInfo
+	json.Unmarshal(w.Body.Bytes(), &ws)
+	if ws.ID != id || ws.Name != "renamed" || ws.Owner != "local" {
+		t.Errorf("answer: %+v, want the same ID under the new name", ws)
+	}
+}

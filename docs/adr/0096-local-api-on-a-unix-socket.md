@@ -50,6 +50,17 @@ Chosen option: "HTTP on a Unix socket with a peer-uid check", because a socket o
 * If the API cannot start, the gate still runs and the reason is logged. A failed Accept is retried; the API does not stop the gate.
 * The API writes take the same per-workspace lock as the upkeep loop.
 
+### Which writes go through the API
+
+Rule: a write that acts on state zero-cp owns (sandboxes, operations, the ID map the gate and upkeep key on) goes through the API. A write to the user's own config stays in-process. Routes are minimal: one per action that needs the server.
+
+* `up`, `down`, `rm` (CLI, TUI): the API (operations).
+* `workspace rename` (CLI, TUI rename dialog): the API, `POST /v1/workspaces/{id}/rename`; it moves the ID map the gate keys on.
+* `workspace rm NAME` of a workspace in the config: the API's `rm` operation; the config entry is removed after it ends. A leftover (no config entry) stays in-process: the API lists config entries only.
+* `workspace new`, `add`, `drop`: in-process; they edit the user's config only, and a sandbox picks the change up on its next `up`.
+* `doctor`: in-process and reads zero-cp's state (its gate port and state files); it works with zero-cp down and never calls the socket.
+* `workspace list`, `ls`, `status`, `logs`: read through the API (the read routes).
+
 ### The client
 
 * The CLI and the TUI call the socket. They do not run `zero` as a child for these operations.
