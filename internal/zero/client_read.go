@@ -54,7 +54,7 @@ func mrsFrom(in []MR) []mrRecord {
 	return out
 }
 
-// statusRead is zero status of one workspace, from the API.
+// statusRead is zero workspace inspect of one workspace, from the API.
 func statusRead(name string) ([]string, error) {
 	id, err := workspaceID(name)
 	if err != nil {
@@ -133,7 +133,7 @@ func followLog(name string, activity bool, out chan<- string, stop <-chan struct
 }
 
 // Ls prints every workspace with its live state, and what is left over
-// without a workspace: the table of zero ls (ADR 0096: the answer of zero-cp).
+// without a workspace: the table of zero ps (ADR 0096: the answer of zero-cp).
 func Ls(out io.Writer) error {
 	o, leftovers, _, err := overviewRead()
 	if err != nil {
@@ -160,7 +160,7 @@ func Ls(out io.Writer) error {
 	return nil
 }
 
-// Status prints zero status of a workspace: the lines zero-cp answers.
+// StatusCmd prints zero workspace inspect of a workspace: the lines zero-cp answers.
 func StatusCmd(out io.Writer, name string) error {
 	lines, err := statusRead(name)
 	if err != nil {
@@ -196,4 +196,50 @@ func Logs(out io.Writer, name string, follow bool) error {
 		fmt.Fprintln(out, l)
 	}
 	return nil
+}
+
+// PsOut prints zero ps: the table, or with format json or yaml the overview as
+// the API answers it (ADR 0097).
+func PsOut(out io.Writer, format string) error {
+	if format == "" {
+		return Ls(out)
+	}
+	var ov Overview
+	if _, err := apiDo("GET", "/v1/overview", nil, &ov); err != nil {
+		return err
+	}
+	return Format(out, format, ov)
+}
+
+// WorkspaceListOut prints zero workspace ls: the table of ps, or -o json|yaml
+// of the same overview.
+func WorkspaceListOut(out io.Writer, format string) error {
+	return PsOut(out, format)
+}
+
+// InspectOut prints zero workspace inspect of one workspace: the status lines
+// (plain), or with format json or yaml the status and the details the API
+// answers (ADR 0097).
+func InspectOut(out io.Writer, name, format string) error {
+	if format == "" {
+		return StatusCmd(out, name)
+	}
+	id, err := workspaceID(name)
+	if err != nil {
+		return err
+	}
+	var st Status
+	if _, err := apiDo("GET", "/v1/workspaces/"+id+"/status", nil, &st); err != nil {
+		return err
+	}
+	var d Details
+	if _, err := apiDo("GET", "/v1/workspaces/"+id+"/details", nil, &d); err != nil {
+		return err
+	}
+	return Format(out, format, struct {
+		Name    string  `json:"name"`
+		ID      string  `json:"id"`
+		Status  Status  `json:"status"`
+		Details Details `json:"details"`
+	}{name, id, st, d})
 }

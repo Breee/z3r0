@@ -26,7 +26,7 @@ type wsRow struct {
 	info                                     wsInfo // the detail view's facts, read with the row
 }
 
-// overview is the live state behind `zero ls`.
+// overview is the live state behind `zero ps`.
 type overview struct {
 	c          *workspace.Config
 	rows       []wsRow
@@ -217,7 +217,7 @@ func writeRows(out io.Writer, rows []wsRow) error {
 	return tw.Flush()
 }
 
-// report is what `zero ls` lists under the table: leftovers (things without a
+// report is what `zero ps` lists under the table: leftovers (things without a
 // workspace) and warnings. zero-cp computes it; the CLI prints it.
 func (o *overview) report() (leftovers, warnings []string) {
 	c, tokens, liveTokens, sandboxes, dirs := o.c, o.tokens, o.liveTokens, o.sandboxes, o.dirs
@@ -243,7 +243,7 @@ func (o *overview) report() (leftovers, warnings []string) {
 		return false
 	}
 	adopt := func(sb string) string {
-		return "; to remove it: zero workspace rm " + leftoverName(sb)
+		return "; to remove it: zero -w " + leftoverName(sb) + " workspace rm"
 	}
 	var orphans []string
 	// Without the machine id no name can be shown as this machine's; the
@@ -384,7 +384,7 @@ func confirmRemove(name string) error {
 	fmt.Fprintf(os.Stderr, "remove workspace %s and its sandbox? [y/N] ", name)
 	ans, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 	if a := strings.ToLower(strings.TrimSpace(ans)); a != "y" && a != "yes" {
-		return fmt.Errorf("not removed: nothing changed (zero workspace rm -y skips the question)")
+		return fmt.Errorf("not removed: nothing changed (zero -w NAME workspace rm -y skips the question)")
 	}
 	return nil
 }
@@ -397,7 +397,7 @@ func UnpushedOf(name string) (string, error) {
 		return "", err
 	}
 	if c.Workspaces[name] == nil {
-		return "", fmt.Errorf("no workspace %q (zero ls lists them)", name)
+		return "", fmt.Errorf("no workspace %q (zero ps lists them)", name)
 	}
 	return sandboxOf(c, name).unpushed(), nil
 }
@@ -416,7 +416,7 @@ func tokenLeftover(t core.Token, suffix string) (string, bool) {
 	switch {
 	case s.read("forge.id") == t.ID && s.label("forge") == t.Name,
 		s.read("mcp.id") == t.ID && s.label("mcp") == t.Name:
-		return "no workspace); to remove it: zero workspace rm " + leftoverName(sb), true
+		return "no workspace); to remove it: zero -w " + leftoverName(sb) + " workspace rm", true
 	case s.read("forge.minting") == t.Name:
 		return "stopped mint; the next zero up of " + leftoverName(sb) + " revokes it)", true
 	case suffix != "" && strings.HasPrefix(t.Name, sb+suffix+"/"):

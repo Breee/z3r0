@@ -260,7 +260,7 @@ func apiWorkspace(w http.ResponseWriter, id string) (WorkspaceInfo, bool) {
 			return WorkspaceInfo{ID: id, Name: name, Owner: "local"}, true
 		}
 	}
-	apiError(w, http.StatusNotFound, codeNotFound, "no workspace "+id+" (zero workspace list lists them)")
+	apiError(w, http.StatusNotFound, codeNotFound, "no workspace "+id+" (zero workspace ls lists them)")
 	return WorkspaceInfo{}, false
 }
 
@@ -331,7 +331,7 @@ func serveRename(w http.ResponseWriter, r *http.Request, p []string) {
 		}
 	}
 	if old == "" {
-		apiError(w, http.StatusNotFound, codeNotFound, "no workspace "+p[1]+" (zero workspace list lists them)")
+		apiError(w, http.StatusNotFound, codeNotFound, "no workspace "+p[1]+" (zero workspace ls lists them)")
 		return
 	}
 	// the lock is keyed by the name the operations use (serveStart): the ID
@@ -567,7 +567,7 @@ func apiSandbox(name string) (*Sandbox, error) {
 		return nil, err
 	}
 	if c.Workspaces[name] == nil {
-		return nil, fmt.Errorf("no workspace %q (zero workspace list lists them)", name)
+		return nil, fmt.Errorf("no workspace %q (zero workspace ls lists them)", name)
 	}
 	return sandboxOf(c, name), nil
 }

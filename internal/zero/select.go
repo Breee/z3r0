@@ -44,7 +44,7 @@ func selectWorkspace(c *workspace.Config, flag, dir string, in, out *os.File) (s
 	}
 	here := c.At(dir)
 	if len(here) == 0 {
-		return "", errors.New("no workspace here; name one with -w NAME (zero workspace list lists them)")
+		return "", errors.New("no workspace here; name one with -w NAME (zero workspace ls lists them)")
 	}
 	cur := currentWorkspace(c, here, dir)
 	if !core.IsTerminal(in) || !core.IsTerminal(out) {
@@ -52,7 +52,7 @@ func selectWorkspace(c *workspace.Config, flag, dir string, in, out *os.File) (s
 		if cur != "" {
 			return cur, nil
 		}
-		return "", fmt.Errorf("%s is in workspaces %s; name one with -w NAME (zero workspace list lists them)", dir, strings.Join(here, ", "))
+		return "", fmt.Errorf("%s is in workspaces %s; name one with -w NAME (zero workspace ls lists them)", dir, strings.Join(here, ", "))
 	}
 	return askWorkspace(c, here, dir, cur)
 }
