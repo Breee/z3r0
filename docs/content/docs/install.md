@@ -134,13 +134,13 @@ To start from scratch, remove what `sudo zero install` set up:
 sudo zero uninstall
 ```
 
-It lists what it will remove, asks for `yes`, then prints each thing it removes. Your workspaces, team config and state stay. To delete those too:
+It lists what it will remove, including every sandbox on every gateway with its workspace, and asks for `yes`. Unpushed work in those sandboxes is lost. After `yes` it deletes the sandboxes (GitLab access is revoked, as with `zero -w NAME rm`), then prints each thing it removes. Your workspaces, team config and state stay. To delete those too:
 
 ```sh
 zero uninstall --purge
 ```
 
-`--purge` deletes each workspace with its sandbox and GitLab access, then `~/.config/zero` and `~/.local/state/zero`. Run it without sudo for your own data; add sudo to also remove the host setup. Running either twice is safe.
+`--purge` lists the workspaces it deletes in the plan, then deletes each workspace with its sandbox and GitLab access, then `~/.config/zero` and `~/.local/state/zero`. Run it without sudo for your own data; add sudo to also remove the host setup. Running either twice is safe.
 
 Tools that `scripts/setup.sh` installed with uniget are removed; tools you installed another way stay.
 

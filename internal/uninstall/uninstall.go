@@ -63,7 +63,20 @@ func Run(out io.Writer, in io.Reader, purge bool) error {
 		return fmt.Errorf("zero uninstall: %w", err)
 	}
 	e := &env{out: out, root: root, purge: purge, login: login, home: u.HomeDir}
-	if err := confirm(out, in, e.plan(purge)); err != nil {
+	sbs, err := e.sandboxes()
+	if err != nil {
+		return err
+	}
+	var names []string
+	if purge {
+		if names, err = e.workspaceNames(); err != nil {
+			return err
+		}
+	}
+	if err := confirm(out, in, e.plan(purge, sbs, names)); err != nil {
+		return err
+	}
+	if err := e.removeSandboxes(sbs); err != nil {
 		return err
 	}
 	if purge {
@@ -101,14 +114,24 @@ func loginName(root bool) (string, error) {
 	return lu, nil
 }
 
-// plan says what the run removes, before anything is removed.
-func (e *env) plan(purge bool) string {
+// plan says what the run removes, before anything is removed: every sandbox
+// on every gateway, and with purge every workspace by name.
+func (e *env) plan(purge bool, sbs []sandbox, names []string) string {
 	var b strings.Builder
+	if len(sbs) > 0 {
+		b.WriteString("This deletes these sandboxes on this computer. Work in them that is not pushed is lost:\n")
+		for _, s := range sbs {
+			fmt.Fprintf(&b, "  %s\n", s.describe())
+		}
+	}
 	if e.root {
 		fmt.Fprintf(&b, "This removes what sudo zero install set up: the sandbox services and their service user (with its home and containers), the identity services, the OpenShell registrations of %s, the uniget tools zero's setup installed, /usr/local/bin/zero, /usr/local/bin/zero-cp, /etc/zero and zero's setup files in %s.\n", e.login, VarDir)
 	}
 	if purge {
-		fmt.Fprintf(&b, "--purge also deletes every workspace of %s: their sandboxes, and their GitLab access (zero workspace rm revokes it), the team config repo in ~/.config/zero (changes not pushed to its remote are lost too) and the state in ~/.local/state/zero.\n", e.login)
+		fmt.Fprintf(&b, "--purge also deletes every workspace of %s (%s): their sandboxes, and their GitLab access (zero workspace rm revokes it), the team config repo in ~/.config/zero (changes not pushed to its remote are lost too) and the state in ~/.local/state/zero.\n", e.login, strings.Join(names, ", "))
+		if len(names) == 0 {
+			b.WriteString("--purge: no workspaces to delete.\n")
+		}
 	} else {
 		b.WriteString("Your workspaces, team config and state stay (zero uninstall --purge removes them).\n")
 	}
@@ -130,9 +153,6 @@ func confirm(out io.Writer, in io.Reader, plan string) error {
 // zero workspace rm as that user, so sandboxes and GitLab access go too.
 func (e *env) purgeUser() error {
 	if err := e.deleteWorkspaces(); err != nil {
-		return err
-	}
-	if err := e.refuseSandboxes(); err != nil {
 		return err
 	}
 	return e.removeUserData()
@@ -219,27 +239,72 @@ func setHome(home string) func() {
 	}
 }
 
-// refuseSandboxes stops when a sandbox is still on a gateway install set up.
-// A gateway that does not answer holds nothing we can see, as in install.
-func (e *env) refuseSandboxes() error {
+// sandbox is a sandbox still on a gateway, with the workspace it belongs to
+// ("" when no workspace of the login user has its ID).
+type sandbox struct {
+	gw, id, ws string
+}
+
+// describe is the line the plan prints for the sandbox.
+func (s sandbox) describe() string {
+	if s.ws == "" {
+		return fmt.Sprintf("%s on gateway %s (no workspace known; removed by its ID)", s.id, s.gw)
+	}
+	return fmt.Sprintf("%s on gateway %s (workspace %s)", s.id, s.gw, s.ws)
+}
+
+// sandboxes lists the sandboxes on every gateway install set up, across all
+// of them. A gateway that does not answer holds nothing we can see, as in install.
+func (e *env) sandboxes() ([]sandbox, error) {
+	restore := setHome(e.home)
+	ids, err := workspace.IDs()
+	restore()
+	if err != nil {
+		return nil, fmt.Errorf("zero uninstall: read workspaces: %w", err)
+	}
+	byID := map[string]string{}
+	for n, id := range ids {
+		byID[id] = n
+	}
+	var out []sandbox
 	for _, rt := range core.ReadRuntimes(filepath.Join(VarDir, "runtimes")) {
 		gw := openshell.Gateways[rt]
-		out, err := e.runAs(e.login, openshell.Bin, "--gateway", gw, "sandbox", "list", "--names", "--page-size", "1000")
+		raw, err := e.runAs(e.login, openshell.Bin, "--gateway", gw, "sandbox", "list", "--names", "--page-size", "1000")
 		if err != nil {
 			continue
 		}
-		if names := strings.Fields(out); len(names) > 0 {
-			return fmt.Errorf("zero uninstall: sandboxes remain on %s: %s; remove them with zero workspace rm -y NAME (or zero uninstall --purge), then run this again", gw, strings.Join(names, " "))
+		for _, id := range strings.Fields(raw) {
+			out = append(out, sandbox{gw: gw, id: id, ws: byID[id]})
 		}
+	}
+	return out, nil
+}
+
+// removeSandboxes deletes each sandbox the way zero does for its workspace:
+// zero -w NAME rm -y (GitLab access is revoked). A sandbox with no known
+// workspace is removed by its ID, which zero workspace rm -y accepts as a
+// leftover. It stops at the first one that cannot be removed.
+func (e *env) removeSandboxes(sbs []sandbox) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	for _, s := range sbs {
+		args := []string{"workspace", "rm", "-y", s.id}
+		if s.ws != "" {
+			args = []string{"-w", s.ws, "rm", "-y"}
+		}
+		if _, err := e.runAs(e.login, append([]string{exe}, args...)...); err != nil {
+			return fmt.Errorf("zero uninstall: remove sandbox %s: %w (fix it, then run: sudo zero uninstall again)", s.id, err)
+		}
+		fmt.Fprintf(e.out, "removed sandbox %s on gateway %s\n", s.id, s.gw)
+		e.count++
 	}
 	return nil
 }
 
 // host reverses what install set up as root.
 func (e *env) host() error {
-	if err := e.refuseSandboxes(); err != nil {
-		return err
-	}
 	if err := e.loginUserUnits(); err != nil {
 		return err
 	}
@@ -293,11 +358,18 @@ func (e *env) gatewayRegistrations() error {
 		if _, err := os.Lstat(dir); err != nil {
 			continue
 		}
-		if _, err := e.runAs(e.login, openshell.Bin, "gateway", "remove", gw); err != nil {
-			return fmt.Errorf("zero uninstall: remove gateway %s: %w", gw, err)
+		// openshell gateway remove needs metadata.json; without it (a run
+		// after one that removed it) only the leftover files are there.
+		if _, err := os.Lstat(filepath.Join(dir, "metadata.json")); err == nil {
+			if _, err := e.runAs(e.login, openshell.Bin, "gateway", "remove", gw); err != nil {
+				return fmt.Errorf("zero uninstall: remove gateway %s: %w", gw, err)
+			}
+			fmt.Fprintf(e.out, "removed OpenShell gateway %s for %s\n", gw, e.login)
+			e.count++
 		}
-		fmt.Fprintf(e.out, "removed OpenShell gateway %s for %s\n", gw, e.login)
-		e.count++
+		if err := e.remove(dir, "leftover OpenShell gateway files "+dir); err != nil {
+			return err
+		}
 	}
 	return nil
 }
