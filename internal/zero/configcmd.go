@@ -287,7 +287,7 @@ func change(out io.Writer, ws string, k setting, global bool, title string, edit
 		if err := edit(file, at); err != nil {
 			return err
 		}
-		if _, err := workspace.Load(); err != nil {
+		if _, err := loadConfig(); err != nil {
 			if before == nil {
 				os.Remove(file)
 			} else {
@@ -325,7 +325,7 @@ func teamChange(out io.Writer, title string, k setting, ws string, global bool, 
 			return edit(file, at)
 		},
 		Validate: func() error {
-			_, err := workspace.Load()
+			_, err := loadConfig()
 			return err
 		},
 		OpenMR: func(b, t, body string) (string, error) {
