@@ -1,9 +1,6 @@
 package zero
 
 import (
-	"bytes"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,10 +9,10 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/ops"
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
@@ -71,23 +68,12 @@ type WorkspaceInfo struct {
 }
 
 // Operation is what up, down and rm answer with (202) and what
-// GET /v1/operations/{id} returns.
-type Operation struct {
-	ID        string   `json:"id"`
-	Workspace string   `json:"workspace"`
-	Kind      string   `json:"kind"`
-	State     string   `json:"state"` // running, needs_confirmation, succeeded, failed, cancelled
-	Progress  []string `json:"progress"`
-	Error     *Error   `json:"error,omitempty"`
-	Result    *Result  `json:"result,omitempty"`
-}
+// GET /v1/operations/{id} returns. The store is package ops.
+type Operation = ops.Operation
 
 // Result is the diff of a needs_confirmation operation, or the outcome of one
 // that finished.
-type Result struct {
-	Widens []string `json:"widens,omitempty"`
-	Text   string   `json:"text,omitempty"`
-}
+type Result = ops.Result
 
 // LogPage answers GET /v1/workspaces/{id}/logs?after=<cursor>.
 type LogPage struct {
@@ -100,30 +86,9 @@ type Confirm struct {
 	Answer string `json:"answer"` // yes or no
 }
 
-// ops is the operation store: in memory, one per zero-cp.
-type ops struct {
-	mu sync.Mutex
-	m  map[string]*opState
-}
-
-type opState struct {
-	op      Operation
-	sb      *Sandbox
-	kind    string
-	pending *needsConfirm
-	answer  chan bool
-	timer   *time.Timer
-}
-
-var errNotConfirmed = errors.New("not confirmed: nothing changed")
-
-var store = &ops{m: map[string]*opState{}}
-
-func newOpID() string {
-	b := make([]byte, 8)
-	rand.Read(b)
-	return "op-" + hex.EncodeToString(b)
-}
+// store is the operations of this server (ADR 0096), in memory: the API
+// depends on the interface, package ops holds the implementation.
+var store ops.Operations = ops.New()
 
 // apiServer serves the socket.
 func apiServer(l net.Listener) error {
@@ -259,107 +224,69 @@ func apiWorkspace(w http.ResponseWriter, id string) (WorkspaceInfo, bool) {
 }
 
 // serveStart starts up, down or rm as an operation and answers 202.
-func serveStart(w http.ResponseWriter, r *http.Request, p []string) {
+func serveStart(w http.ResponseWriter, _ *http.Request, p []string) {
 	ws, ok := apiWorkspace(w, p[1])
 	if !ok {
 		return
 	}
-	kind := p[2]
 	s, err := apiSandbox(ws.Name)
 	if err != nil {
 		apiError(w, http.StatusNotFound, codeNotFound, err.Error())
 		return
 	}
-	st := &opState{sb: s, kind: kind}
-	st.op = Operation{ID: newOpID(), Workspace: ws.ID, Kind: kind, State: "running", Progress: []string{}}
-	store.mu.Lock()
-	store.m[st.op.ID] = st
-	store.mu.Unlock()
-	go st.run()
-	writeJSON(w, http.StatusAccepted, store.snapshot(st))
+	kind := p[2]
+	op := store.Start(ws.ID, kind, func(ask func([]string) bool, out io.Writer) error {
+		return runKind(s, kind, ask, out)
+	})
+	writeJSON(w, http.StatusAccepted, op)
 }
 
-// run executes the operation. A widened policy stops it in needs_confirmation
-// until the answer comes or confirmTimeout passes (no answer is No).
-func (st *opState) run() {
-	var out bytes.Buffer
-	var err error
-	switch st.kind {
+// runKind is the work of one operation. A widened policy stops it in
+// needs_confirmation until the answer comes (ops.Store.ask); no is a no.
+func runKind(s *Sandbox, kind string, ask func([]string) bool, out io.Writer) error {
+	switch kind {
 	case "up":
-		err = st.up(&out)
+		return s.upAsk(ask, out)
 	case "down":
-		err = st.sb.Pause(&out)
+		return s.Pause(out)
 	case "rm":
-		err = st.sb.Rm(&out, true)
+		return s.Rm(out, true)
 	}
-	store.finish(st, out.String(), err)
+	return errors.New("no such operation " + kind)
 }
 
-func (st *opState) up(out io.Writer) error {
-	lk, err := st.sb.acquireLock()
+// upAsk runs up under the workspace lock. Each widened stop asks once; a yes
+// covers that one run only (single use).
+func (s *Sandbox) upAsk(ask func([]string) bool, out io.Writer) error {
+	lk, err := s.acquireLock()
 	if err != nil {
 		return err
 	}
 	defer lk.release()
-	defer func() { st.sb.decision = nil }() // single use: the yes covers this run only
+	defer func() { s.decision = nil }()
 	for {
-		_, err := st.sb.up(out)
+		_, err := s.up(out)
 		var need *needsConfirm
 		if !errors.As(err, &need) {
 			return err
 		}
-		if !store.ask(st, need) {
+		if !ask(need.Widens) {
 			return errNotConfirmed
 		}
-		st.sb.decision = &decision{ShownHash: need.ShownHash, FromHash: need.FromHash}
+		s.decision = &decision{ShownHash: need.ShownHash, FromHash: need.FromHash}
 	}
 }
 
-// ask puts the operation in needs_confirmation and waits for the answer. It
-// returns true only for yes, and false on no or after the timeout.
-func (s *ops) ask(st *opState, need *needsConfirm) bool {
-	st.answer = make(chan bool, 1)
-	s.mu.Lock()
-	st.pending = need
-	st.op.State = "needs_confirmation"
-	st.op.Result = &Result{Widens: need.Widens}
-	s.mu.Unlock()
-	select {
-	case yes := <-st.answer:
-		return yes
-	case <-time.After(confirmTimeout):
-		return false
-	}
-}
+var errNotConfirmed = errors.New("not confirmed: nothing changed")
 
-func (s *ops) finish(st *opState, text string, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st.pending = nil
-	st.op.Result = &Result{Text: lastLine(text)}
-	if err != nil {
-		st.op.State = "failed"
-		st.op.Error = &Error{Code: codeFailed, Message: core.Clean(err.Error())}
-		return
-	}
-	st.op.State = "succeeded"
-}
-
-func (s *ops) snapshot(st *opState) Operation {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return st.op
-}
-
+// serveOp answers the operation by its ID.
 func serveOp(w http.ResponseWriter, _ *http.Request, p []string) {
-	store.mu.Lock()
-	st, ok := store.m[p[1]]
-	store.mu.Unlock()
+	op, ok := store.Get(p[1])
 	if !ok {
 		apiError(w, http.StatusNotFound, codeNotFound, "no operation "+p[1])
 		return
 	}
-	writeJSON(w, http.StatusOK, store.snapshot(st))
+	writeJSON(w, http.StatusOK, op)
 }
 
 // serveConfirm takes the user's answer to a needs_confirmation operation. Any
@@ -373,25 +300,15 @@ func serveConfirm(w http.ResponseWriter, r *http.Request, p []string) {
 		apiError(w, http.StatusBadRequest, codeBadRequest, `answer must be "yes" or "no"`)
 		return
 	}
-	store.mu.Lock()
-	st, ok := store.m[p[1]]
-	pending := ok && st.pending != nil
-	if pending {
-		st.pending = nil
-		st.op.State = "running"
-		st.op.Result = nil
-	}
-	store.mu.Unlock()
-	if !ok {
+	switch err := store.Confirm(p[1], c.Answer == "yes"); {
+	case errors.Is(err, ops.ErrUnknown):
 		apiError(w, http.StatusNotFound, codeNotFound, "no operation "+p[1])
-		return
-	}
-	if !pending {
+	case errors.Is(err, ops.ErrNotWaiting):
 		apiError(w, http.StatusConflict, codeNoConfirm, "operation "+p[1]+" is not waiting for an answer")
-		return
+	default:
+		op, _ := store.Get(p[1])
+		writeJSON(w, http.StatusAccepted, op)
 	}
-	st.answer <- c.Answer == "yes"
-	writeJSON(w, http.StatusAccepted, store.snapshot(st))
 }
 
 // serveLogs returns the log lines after the cursor; the cursor is the line

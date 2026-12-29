@@ -124,38 +124,14 @@ func TestAPIConfirmStates(t *testing.T) {
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("unknown op: %d", w.Code)
 	}
-	st := &opState{op: Operation{ID: "op-idle", State: "running"}}
-	store.mu.Lock()
-	store.m["op-idle"] = st
-	store.mu.Unlock()
-	w = call(t, "POST", "/v1/operations/op-idle/confirm", strings.NewReader(`{"answer":"yes"}`), nil)
+	op := store.Start("z-aaaaaaaaaaaa", "up", func(func([]string) bool, io.Writer) error { return nil })
+	w = call(t, "POST", "/v1/operations/"+op.ID+"/confirm", strings.NewReader(`{"answer":"yes"}`), nil)
 	if w.Code != http.StatusConflict || errOf(t, w).Code != codeNoConfirm {
 		t.Fatalf("not waiting: %d %s", w.Code, w.Body.String())
 	}
-	w = call(t, "POST", "/v1/operations/op-idle/confirm", strings.NewReader(`{"answer":"maybe"}`), nil)
+	w = call(t, "POST", "/v1/operations/"+op.ID+"/confirm", strings.NewReader(`{"answer":"maybe"}`), nil)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("bad answer: %d", w.Code)
-	}
-}
-
-// TestAPIConfirmSingleUse: the first answer to a waiting operation is taken;
-// a second answer is refused, and no is a no.
-func TestAPIConfirmSingleUse(t *testing.T) {
-	isolateHome(t)
-	st := &opState{op: Operation{ID: "op-wait", State: "needs_confirmation"}, pending: &needsConfirm{}, answer: make(chan bool, 1)}
-	store.mu.Lock()
-	store.m["op-wait"] = st
-	store.mu.Unlock()
-	w := call(t, "POST", "/v1/operations/op-wait/confirm", strings.NewReader(`{"answer":"no"}`), nil)
-	if w.Code != http.StatusAccepted {
-		t.Fatalf("first answer: %d %s", w.Code, w.Body.String())
-	}
-	if <-st.answer {
-		t.Fatal("no was taken as yes")
-	}
-	w = call(t, "POST", "/v1/operations/op-wait/confirm", strings.NewReader(`{"answer":"yes"}`), nil)
-	if w.Code != http.StatusConflict {
-		t.Fatalf("second answer: %d", w.Code)
 	}
 }
 
