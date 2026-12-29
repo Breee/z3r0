@@ -21,6 +21,22 @@ Without `-w`:
 
 `zero workspace list` shows the workspaces and their directories.
 
+## Examples
+
+Captured with `zero` built from this branch (`make build`), a fresh HOME and runtime dir, and a git repo at `~/src/app`:
+
+```
+$ zero workspace new demo ~/src/app
+$ zero workspace list
+demo                 /home/you/src/app
+$ zero status
+zero: name the workspace: zero -w NAME status
+$ zero ui
+zero: unknown command "ui"; try: zero help
+```
+
+`zero status` outside a workspace directory stops with exit 1 and names the flag. `zero -w NAME status` talks to zero-cp over its socket; zero-cp starts with `zero up`. Without it the command fails with `zero-cp is not running` and exit 1.
+
 Every command that acts on a workspace prints it as its first line, for example `workspace: app (flag)`.
 
 ## Sandbox
