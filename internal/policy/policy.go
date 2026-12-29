@@ -29,6 +29,10 @@ type Policy struct {
 	// Directories are host directories copied into the sandbox; a new one is a
 	// question (ADR 0039, ADR 0096).
 	Directories []string `yaml:"directories,omitempty"`
+	// Instructions and Skills are host files copied into the sandbox; a new one
+	// is a question (ADR 0049, ADR 0096).
+	Instructions []string `yaml:"instructions,omitempty"`
+	Skills       []string `yaml:"skills,omitempty"`
 	// SandboxBackend is the isolation the sandbox was made with; a change is a
 	// question. Empty is the default backend.
 	SandboxBackend string `yaml:"sandbox_backend,omitempty"`
@@ -114,6 +118,16 @@ func Widened(old, p *Policy) []string {
 	for _, d := range p.Directories {
 		if !slices.Contains(old.Directories, d) {
 			w = append(w, "directory "+d)
+		}
+	}
+	for _, f := range p.Instructions {
+		if !slices.Contains(old.Instructions, f) {
+			w = append(w, "instructions "+f)
+		}
+	}
+	for _, d := range p.Skills {
+		if !slices.Contains(old.Skills, d) {
+			w = append(w, "skill "+d)
 		}
 	}
 	if p.SandboxBackend != old.SandboxBackend {
