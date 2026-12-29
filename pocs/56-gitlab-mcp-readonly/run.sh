@@ -17,6 +17,13 @@ ADM=$(set -a; . <(grep -E '^GITLAB_LOCALHOST_ADMIN_TOKEN=' "$SECRETS"); set +a; 
 [ -n "$ADM" ] && pass "admin token loaded from secrets (not printed)" || { echo "FAIL no admin token"; exit 1; }
 api() { curl -sk -H "PRIVATE-TOKEN: $ADM" -H 'content-type: application/json' "$@"; }
 cleanup() {
+    # revoke the read-only PAT we minted (found by name via the admin API, then deleted)
+    api "$GL/api/v4/users/$UID_POC/personal_access_tokens" 2>/dev/null | python3 -c '
+import sys,json
+for t in json.load(sys.stdin):
+    if t.get("name")=="poc56-mcp-ro": print(t["id"])' 2>/dev/null | while read -r TID; do
+        api -X DELETE "$GL/api/v4/users/$UID_POC/personal_access_tokens/$TID" -o /dev/null
+    done
     [ -n "$PID" ] && api -X DELETE "$GL/api/v4/projects/$PID" -o /dev/null
     [ -n "$IMP" ] && api -X DELETE "$GL/api/v4/users/$UID_POC/impersonation_tokens/$IMP" -o /dev/null
     rm -rf "$W"
@@ -60,6 +67,9 @@ has "read get_project returns the project" "$READ" "$PNAME"
 
 # 5. read-only header filters write tools out of the list
 RO=$(M "${H[@]}" -H 'X-Gitlab-Mcp-Server-Read-Only: true' -d '{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{}}' "$GL/api/v4/mcp")
+# positive control: without the header the same server does list save_ tools, so the filter is real
+NORO=$(M "${H[@]}" -d '{"jsonrpc":"2.0","id":55,"method":"tools/list","params":{}}' "$GL/api/v4/mcp")
+has "control: without the header save_ tools are listed" "$NORO" '"save_'
 hasnot "read-only header: no save_ tools listed" "$RO" '"save_'
 hasnot "read-only header: no delete_ tools listed" "$RO" '"delete_'
 
