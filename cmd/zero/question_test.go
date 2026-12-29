@@ -36,14 +36,18 @@ func TestQuestionNo(t *testing.T) {
 	}
 }
 
-// Without a terminal nothing is read and the answer is no (ADR 0096).
+// Without a terminal nothing is read and the answer is no (ADR 0096). The
+// message names --approve, the way to say yes, and still asks nothing.
 func TestQuestionNonInteractive(t *testing.T) {
 	var out bytes.Buffer
 	if answerQuestion(false, strings.NewReader("y\n"), &out, widen(), false) {
 		t.Fatal("no terminal, y piped in: the answer was yes")
 	}
-	if out.Len() != 0 {
-		t.Errorf("no terminal, but the question was written: %q", out.String())
+	if !strings.Contains(out.String(), "--approve") {
+		t.Errorf("no terminal: the message does not name --approve: %q", out.String())
+	}
+	if strings.Contains(out.String(), "[y/N]") {
+		t.Errorf("no terminal: a question was written: %q", out.String())
 	}
 }
 
