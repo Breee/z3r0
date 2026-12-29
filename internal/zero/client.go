@@ -152,6 +152,9 @@ func opEnd(op Operation) error {
 // operation asks (a no is the answer when it returns false); progress gets
 // each new progress line.
 func runOp(op Operation, ask func(Operation) bool, progress func(string)) (Operation, error) {
+	if progress == nil {
+		progress = func(string) {} // the TUI's background actions pass none
+	}
 	seen := 0
 	for {
 		for ; seen < len(op.Progress); seen++ {
