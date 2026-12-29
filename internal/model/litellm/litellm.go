@@ -184,6 +184,11 @@ func Start(out io.Writer, providers []string, keyCmds map[string]string, endpoin
 	if err != nil {
 		return err
 	}
+	// The key goes to base_url: an endpoint the user has not approved gets no
+	// key and no request, whoever started the proxy (ADR 0096).
+	if err := checkEndpointApproval(endpoints); err != nil {
+		return err
+	}
 	keys, err := ProviderKeys(keyCmds)
 	if err != nil {
 		return err
@@ -562,6 +567,34 @@ func ProviderKeysProblem(cmds map[string]string) string {
 type EndpointModels struct {
 	core.Endpoint
 	IDs []string
+}
+
+// ApprovedEndpoints returns the endpoints of eps that the user approved: one
+// approved entry with the same name, base_url and allow_http. An endpoint
+// that is new, or whose base_url changed since the approval, is refused with
+// its name and no key: the key goes to base_url, so a team change of it is a
+// question (ADR 0096). Removing an endpoint needs nothing.
+func ApprovedEndpoints(eps, approved []core.Endpoint) ([]core.Endpoint, error) {
+	var ok []core.Endpoint
+	var refused []string
+	for _, e := range eps {
+		found := false
+		for _, a := range approved {
+			if a == e {
+				found = true
+				break
+			}
+		}
+		if found {
+			ok = append(ok, e)
+		} else {
+			refused = append(refused, e.Name+" "+e.BaseURL)
+		}
+	}
+	if len(refused) > 0 {
+		return ok, fmt.Errorf("endpoints not approved: %s; their key would go to that address: zero config edit, or zero up to answer the question", strings.Join(refused, ", "))
+	}
+	return ok, nil
 }
 
 // EndpointEnv is the variable that holds the endpoint's key in the proxy.
