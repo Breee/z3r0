@@ -584,3 +584,79 @@ One line each. The fix names the command or file.
 | `k8s_psat: cluster not trusted` | cluster `prod` missing in SPIRE server values | add the cluster under `nodeAttestor.k8s_psat.clusters` (team repo) |
 | `executor: pod label zero/ws not set` | executor did not set the label | fix the executor; option (b) needs it |
 | `doctor: identity external unreachable` | `address` or bundle wrong | check `identity.external.address` and `bundle` in `/etc/zero/setup.yaml` |
+
+---
+
+## Work packages
+
+Bottom-up order. Each package fits one PR. "Parallel" marks packages that can start when their dependencies are done and do not touch the same files. Links are to issues; each open issue links PR #353.
+
+| WP | title | modes | depends on | size | parallel | issue |
+|---|---|---|---|---|---|---|
+| WP1 | SPIFFE ID scheme `zero/ws/<w>/sb/<s>`, breaking, no alias | A | none | S | no (first) | [#356](https://github.com/Breee/z3r0/issues/356) |
+| WP2 | `/etc/zero/setup.yaml` `identity.external` loader and owner check | B | WP1 | M | yes, with WP7 | [#223](https://github.com/Breee/z3r0/issues/223) |
+| WP3 | `sudo zero install --join` without login: admin-placed cert, `sudo zero install` from YAML | B | WP2 | M | no | [#357](https://github.com/Breee/z3r0/issues/357) |
+| WP4 | Registration service: entries for the caller's workspaces only, `parentID` = caller node | B, C | WP2, WP5 (node record), WP9 (membership) | L | yes, with WP6 | [#358](https://github.com/Breee/z3r0/issues/358) |
+| WP5 | Enrolment with device-code login, 30-day agent cert, node record per user | B | WP2, WP3 | L | no | [#355](https://github.com/Breee/z3r0/issues/355) |
+| WP6 | Warden `jwt` mount per issuer and role per workspace on the stack | B, C | WP4 | M | yes, with WP4 | [#340](https://github.com/Breee/z3r0/issues/340) |
+| WP7 | `zero doctor` and `zero ls` identity lines (mode, attestor, cert expiry) | A, B | WP1, WP2 | S | yes, with WP2 | [#359](https://github.com/Breee/z3r0/issues/359) |
+| WP8 | Mode C research PoC: k8s_psat, ClusterSPIFFEID vs registration service | C | WP4 (interface) | L | yes, after WP4 interface is fixed | [#354](https://github.com/Breee/z3r0/issues/354) |
+| WP9 | `zero team` admin commands and `team.yaml` (identity, credentials, membership) | B, C | #338 | M | yes, with WP1 | [#360](https://github.com/Breee/z3r0/issues/360) |
+
+### WP1. SPIFFE ID scheme (mode A)
+
+* **Scope**: `internal/zero/identity.go` (`identityID`, orphan sweep of `openshell/sandbox/`), `internal/zero/token.go` (`tokenSandbox` accepts only the new prefix), unit tests. PoCs 08–44 keep old IDs.
+* **DONE**: `identityID` emits only the new prefix; `tokenSandbox` refuses the old one (test); `sudo zero install --identity` removes old entries and reports the count; a rename keeps the ID (test).
+* **PROOF**: local machine, mode A: `sudo zero install --identity`, `zero up dev`, `spire-server entry show` lists `spiffe://openshell.local/zero/ws/z-…/sb/…`; `zero pause dev`.
+
+### WP2. setup.yaml identity.external (mode B)
+
+* **Scope**: setup loader (`/etc/zero/setup.yaml`, ADR 0073), `identity.external` keys (`address`, `trust_domain`, `bundle`, `agent_cert`, `agent_key`, `enrol`); refuse a file not owned by root or writable by group/others; no secret contents in the file.
+* **DONE**: loader test for each key; refusal test for owner and mode; the YAML from the ADR example parses to the same struct as the CLI writes.
+* **PROOF**: stack VM (`spire.localhost`): write the YAML by hand, `sudo zero doctor` shows the external block; `chown` the file to a user, `sudo zero install` refuses.
+
+### WP3. install --join without login (mode B)
+
+* **Scope**: `sudo zero install --join <enrol URL> --cert <file> --key <file>` writes the cert and key under `/etc/zero/identity/` (key 0600) and the keys of WP2. Without `--cert`, `--join` needs WP5; `sudo zero install` alone applies a hand-written YAML.
+* **DONE**: placed files and hand-written YAML give the same `identity.external` keys (test); the agent attests with the placed cert (x509pop).
+* **PROOF**: stack VM: admin places `agent.pem`/`agent.key` (MDM-style), `sudo zero install`; `zero doctor` shows x509pop and the external address.
+
+### WP4. Registration service (modes B and C)
+
+* **Scope**: service that creates and deletes SPIRE entries; membership check against `team.yaml` (ADR 0089) on every call; `parentID` is the caller's node (from the node record), never a request field; SPIFFE prefix `spiffe://<td>/zero/ws/<w>/` for the caller's workspaces only; refusals logged; delete on `zero pause`/`rm`; delete of all entries when a user is removed (B6).
+* **DONE**: caller not owning `w` gets refused and logged (test); `parentID` equals the caller's node (test); pause/rm delete the entry; removed user's entries deleted (test).
+* **PROOF**: stack: as bob `zero up dev` creates the entry; as carol `zero up` on bob's `z-…` is refused; `zero pause dev` removes the entry (`spire-server entry show`).
+
+### WP5. Enrolment with device-code login (mode B)
+
+* **Scope**: `sudo zero install --join` with the device-code login (Pocket ID, device-code support not verified); agent key created on the host; CSR; enrolment service signs a 30-day cert for the login's `sub`; node record owned by that user; renewal before expiry.
+* **DONE**: a second user cannot reuse a node record (test); renewal keeps the node ID if the key is kept (test, see not verified 2); expiry shown by WP7.
+* **PROOF**: stack, two VMs: bob and carol enrol; carol's cert on bob's node is refused; `sudo zero install --join` again renews bob's cert.
+
+### WP6. Warden jwt mount and role per workspace (modes B, C)
+
+* **Scope**: team repo Warden config: `auth "jwt" "team"` with `jwks_url`, `oidc_discovery_url`, `bound_issuer` = real `jwt_issuer`, `bound_audiences = ["warden"]`; one role per workspace `z-<w>` with `bound_subject` `spiffe://<td>/zero/ws/<w>/sb/*` and the workspace policy (ADR 0082). Field names verified in this package (rollout step 2), not assumed.
+* **DONE**: token with the right audience accepted; wrong audience refused; wrong `bound_issuer` refused; another workspace's sub refused (all tests on the stack).
+* **PROOF**: stack (`oidc-discovery.stack.localhost`): PoC script under `pocs/` with a README listing each check; output in the PR.
+
+### WP7. zero doctor and zero ls identity lines (modes A, B)
+
+* **Scope**: `zero doctor` prints mode, node attestor, trust domain, external address, agent cert expiry (warn < 3 days), consumers reading the local bundle; `zero ls` prints entry count and orphans. Files: doctor and ls commands, identity status reader in `internal/zero/identity.go`.
+* **DONE**: each mode prints its lines (unit tests for A, B, expired cert); `zero ls` lists orphans.
+* **PROOF**: local machine (mode A) and stack VM (mode B): `zero doctor`, `zero ls` output in the PR.
+
+### WP8. Mode C research PoC (k8s_psat, ClusterSPIFFEID vs registration service)
+
+* **Scope**: kind stack in `pocs/`: SPIRE agent DaemonSet with `k8s_psat` on cluster `prod`; executor pod creates a sandbox pod with `zero/ws` and `zero/sb` labels; compare (a) registration service (WP4) and (b) `ClusterSPIFFEID`; answer the questions in #354 (admin rights, per-user limit, lifecycle, executor fit). Also check the k8s workload selector and whether a user can set pod labels (not verified 1 and 3).
+* **DONE**: comparison table with sources; PoC README lists each check; ADR 0093 section 3 updated with the choice (follow-up ADR).
+* **PROOF**: kind stack: the scripted run; `spire-server entry show` for both options; a user-created pod with `zero/ws` label tested against admission.
+
+### WP9. zero team admin commands and team.yaml (modes B, C)
+
+* **Scope**: `zero team identity set`, `zero team workspace add|remove`, `zero team user remove`; `team.yaml` keys `identity.{trust_domain,enrol,registration}`, `credentials.warden`, `workspaces[].{id,name,owner}`; each change is an MR (ADR 0089), comments kept (ADR 0074 rule 2).
+* **DONE**: each command edits `team.yaml` and gives a reviewable diff, never applies directly; CLI output equals hand-written YAML (test); `user remove` triggers WP4 cleanup.
+* **PROOF**: local git repo, then stack GitLab: run each command, `git diff` in the PR; WP4 cleanup check on the stack.
+
+### Not in these packages
+
+Federation (ADR 0093 §6) and the k8s_psat amendment to ADR 0073 (rollout step 4, after WP8) are not work packages yet.

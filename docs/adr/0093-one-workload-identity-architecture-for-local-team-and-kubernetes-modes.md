@@ -163,6 +163,20 @@ identity:
 
 Mode A: `identity: {enabled: true, trust_domain: openshell.local}`, no `external`. Mode C: not built; its key names are open (#354), see the flows document.
 
+## Work packages (order)
+
+Bottom-up. Table, scope, DONE and PROOF per package in [docs/scenarios/workload-identity-flows.md](../scenarios/workload-identity-flows.md#work-packages).
+
+1. WP1 ID scheme, mode A (#356)
+2. WP2 `setup.yaml` `identity.external` loader (#223)
+3. WP3 `install --join` with placed cert (#357)
+4. WP4 registration service (#358)
+5. WP5 enrolment and device login (#355)
+6. WP6 Warden `jwt` mount and role per workspace (#340)
+7. WP7 `zero doctor` and `zero ls` identity lines (#359)
+8. WP8 mode C research PoC (#354)
+9. WP9 `zero team` admin commands and `team.yaml` (#360)
+
 ## Confirmation
 
 * Rollout step 1 is confirmed by a unit test: `identityID` and `tokenSandbox` accept only `zero/ws/<w>/sb/<s>` and refuse the old prefix (no alias).
