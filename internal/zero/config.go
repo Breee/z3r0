@@ -207,11 +207,14 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 }
 
 // sandboxDir is where a host directory lives inside the sandbox.
+// repoRoot is where the repositories of a workspace are copied in the sandbox.
+const repoRoot = "/tmp/zero"
+
 func sandboxDir(top string) string {
 	if isInput(top) {
 		return inputMount + "/" + filepath.Base(top)
 	}
-	return "/tmp/zero/" + filepath.Base(top)
+	return repoRoot + "/" + filepath.Base(top)
 }
 
 // paths resolves the given directories, or cwd when none are given.
