@@ -1,8 +1,13 @@
 package zero
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -35,28 +40,32 @@ func TestAgentOf(t *testing.T) {
 }
 
 // The probe output is parsed strictly: the process list, then the ticks of
-// each process over the window, then VmRSS. Anything else is refused.
+// each process over the window, then VmRSS, then the end marker. Anything
+// else, and any output without the marker (cut short), is refused.
 func TestParseProbe(t *testing.T) {
 	const ok = "/usr/bin/opencode serve\n/bin/bash -l \n===\n" +
 		"ticks 100\n" +
 		"cpu 10 100 50 150 60\n" + // (150+60)-(100+50) = 60 ticks
 		"cpu 11 0 0 5 5\n" + // 10 ticks: 70 ticks = 0.70s over 1s
-		"rss 10 151576\nrss 11 11724\n"
+		"rss 10 151576\nrss 11 11724\n" +
+		"done\n"
 	procs, cpu, mem, good := parseProbe(ok)
 	if !good || cpu != "70.00%" || mem != "159.5MiB" || !strings.Contains(procs, "opencode serve") {
 		t.Fatalf("parseProbe = %q %q %q %v", procs, cpu, mem, good)
 	}
+	const tail = "===\nticks 100\ncpu 1 1 1 1 1\nrss 1 1\n"
 	bad := map[string]string{
 		"no separator":        "opencode\n",
-		"control sequence":    "x\n===\nticks 100\ncpu 1 1 1 1 1\nrss 1 1\n\x1b[2J",
-		"ticks not numeric":   "===\nticks 1x\ncpu 1 1 1 1 1\nrss 1 1\n",
-		"cpu too many fields": "===\nticks 100\ncpu 1 1 1 1 1 9\nrss 1 1\n",
-		"rss not numeric":     "===\nticks 100\ncpu 1 1 1 1 1\nrss 1 9x\n",
-		"no cpu sample":       "===\nticks 100\nrss 1 1\n",
-		"no rss sample":       "===\nticks 100\ncpu 1 1 1 1 1\n",
-		"zero clock":          "===\nticks 0\ncpu 1 1 1 1 1\nrss 1 1\n",
-		"unknown line":        "===\nticks 100\nrun rm -rf\ncpu 1 1 1 1 1\nrss 1 1\n",
-		"absurd number":       "===\nticks 100\ncpu 1 1 1 1 9999999999999999\nrss 1 1\n",
+		"no end marker (cut)": tail,
+		"control sequence":    "x\n===\nticks 100\ncpu 1 1 1 1 1\nrss 1 1\ndone\n\x1b[2J",
+		"ticks not numeric":   "===\nticks 1x\ncpu 1 1 1 1 1\nrss 1 1\ndone\n",
+		"cpu too many fields": "===\nticks 100\ncpu 1 1 1 1 1 9\nrss 1 1\ndone\n",
+		"rss not numeric":     "===\nticks 100\ncpu 1 1 1 1 1\nrss 1 9x\ndone\n",
+		"no cpu sample":       "===\nticks 100\nrss 1 1\ndone\n",
+		"no rss sample":       "===\nticks 100\ncpu 1 1 1 1 1\ndone\n",
+		"zero clock":          "===\nticks 0\ncpu 1 1 1 1 1\nrss 1 1\ndone\n",
+		"unknown line":        "===\nticks 100\nrun rm -rf\ncpu 1 1 1 1 1\nrss 1 1\ndone\n",
+		"absurd number":       "===\nticks 100\ncpu 1 1 1 1 9999999999999999\nrss 1 1\ndone\n",
 	}
 	for name, in := range bad {
 		if _, _, _, good := parseProbe(in); good {
@@ -64,7 +73,7 @@ func TestParseProbe(t *testing.T) {
 		}
 	}
 	// an exited process that came back under the same pid is not negative CPU
-	if _, cpu, _, good := parseProbe("===\nticks 100\ncpu 1 50 50 1 1\nrss 1 1\n"); !good || cpu != "0.00%" {
+	if _, cpu, _, good := parseProbe("===\nticks 100\ncpu 1 50 50 1 1\nrss 1 1\ndone\n"); !good || cpu != "0.00%" {
 		t.Errorf("negative delta: %q %v", cpu, good)
 	}
 }
@@ -123,5 +132,67 @@ func TestRunInFeedsStdin(t *testing.T) {
 	out, err := runIn(context.Background(), nil, "echo from-stdin\n", "sh", "-s")
 	if err != nil || strings.TrimSpace(out) != "from-stdin" {
 		t.Fatalf("runIn = %q, %v", out, err)
+	}
+}
+
+// The probe runs as a real shell here, on this machine's /proc: its output
+// must parse, so the script and the parser stay in step.
+func TestProbeScriptParses(t *testing.T) {
+	cmd := exec.Command("sh", "-s")
+	cmd.Stdin = strings.NewReader(probeScript)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, ok := parseProbe(out.String()); !ok {
+		t.Fatalf("probe output did not parse:\n%s", out.String())
+	}
+}
+
+// A process name with spaces (comm, in parentheses) does not shift the
+// fields: the probe splits after the last ")". A child named with spaces must
+// still be sampled.
+func TestProbeCommWithSpaces(t *testing.T) {
+	t.Cleanup(func() { reapAll(t) })
+	dir := t.TempDir()
+	// a shell with a space in its comm: exec via a symlink named "w o r k"
+	bin := filepath.Join(dir, "w o r k")
+	if err := os.Symlink("/bin/sh", bin); err != nil {
+		t.Skip("symlink:", err)
+	}
+	cmd := exec.Command(bin, "-c", "while :; do :; done")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); cmd.Wait() })
+	// wait until the process is visible in /proc, so both snapshots see it
+	for i := 0; ; i++ {
+		if _, err := os.Stat(fmt.Sprintf("/proc/%d/stat", cmd.Process.Pid)); err == nil {
+			break
+		}
+		if i > 200 {
+			t.Fatal("spaced-name process never appeared in /proc")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	// the probe must see it with numeric ticks, never shifted fields
+	var out bytes.Buffer
+	sh := exec.Command("sh", "-s")
+	sh.Stdin = strings.NewReader(probeScript)
+	sh.Stdout = &out
+	if err := sh.Run(); err != nil {
+		t.Fatal(err)
+	}
+	pid := fmt.Sprint(cmd.Process.Pid)
+	found := false
+	for _, line := range strings.Split(out.String(), "\n") {
+		if f := strings.Fields(line); len(f) == 6 && f[0] == "cpu" && f[1] == pid {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no cpu line for the spaced-name process %s:\n%s", pid, out.String())
 	}
 }
