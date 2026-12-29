@@ -2,6 +2,7 @@ package ops
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os/exec"
 	"strings"
@@ -250,5 +251,22 @@ func TestProgressIsBounded(t *testing.T) {
 		if len(l) > maxLineBytes {
 			t.Fatalf("a progress line of %d bytes was kept; cap %d", len(l), maxLineBytes)
 		}
+	}
+}
+
+// TestResultIsLastLinePastCap: the result is the last line the work wrote,
+// also when more lines than maxProgressLines were written.
+func TestResultIsLastLinePastCap(t *testing.T) {
+	s := New()
+	id := s.Start("w", "up", func(_ func(string, []string) bool, out io.Writer) error {
+		for i := 1; i <= maxProgressLines+500; i++ {
+			fmt.Fprintf(out, "line %d\n", i)
+		}
+		io.WriteString(out, "final result\n")
+		return nil
+	}).ID
+	op := waitState(t, s, id, Succeeded)
+	if op.Result == nil || op.Result.Text != "final result" {
+		t.Fatalf("result = %+v, want the last line %q", op.Result, "final result")
 	}
 }

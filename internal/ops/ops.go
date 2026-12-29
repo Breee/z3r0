@@ -80,6 +80,7 @@ type op struct {
 	o        Operation
 	pending  bool
 	answer   chan bool
+	last     string    // last non-empty line written, kept even past maxProgressLines
 	finished time.Time // zero while running
 }
 
@@ -174,8 +175,8 @@ func (s *Store) finish(st *op, err error) {
 	st.finished = time.Now()
 	st.pending = false
 	st.o.Result = nil
-	if n := len(st.o.Progress); n > 0 {
-		st.o.Result = &Result{Text: st.o.Progress[n-1]}
+	if st.last != "" {
+		st.o.Result = &Result{Text: st.last}
 	}
 	if err != nil {
 		st.o.State = Failed
@@ -274,6 +275,7 @@ func (p *progress) add(line string) {
 	}
 	p.s.mu.Lock()
 	defer p.s.mu.Unlock()
+	p.st.last = line
 	if len(p.st.o.Progress) >= maxProgressLines {
 		return
 	}
