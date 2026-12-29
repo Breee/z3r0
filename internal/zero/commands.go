@@ -39,6 +39,9 @@ func (s *Sandbox) Up(out io.Writer) (int, error) {
 		return 0, err
 	}
 	defer lk.release()
+	if err := checkRepoCommits(s.repos()); err != nil {
+		return 0, err
+	}
 	if err := s.resolveRuntime(); err != nil {
 		return 0, err
 	}
