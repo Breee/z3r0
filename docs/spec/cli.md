@@ -32,13 +32,13 @@ On a terminal the help, `zero ps` and the workspace picker are coloured: heading
 | workspace | `capabilities`, `network.allow`, `tools`, `instructions`, `skills` | list |
 | workspace | `model`, `sandbox_backend`, `image` | value |
 | global | `providers`, `parts.models` | list, value |
-| global | `provider_keys.<provider>` | value (the command that prints the key) |
+| global | `provider_keys.<provider>` | a command that prints the key; personal (local.yaml), set only, never shown |
 
-Verbs: `list` (all keys, or `-o json|yaml`), `get KEY`, `set KEY VALUE...` (replaces a list or sets a value), `unset KEY`, `add KEY VALUE...` and `remove KEY VALUE...` (lists only), `edit` (opens the file in `$EDITOR`; the result is kept only when the config loads).
+Verbs: a `set KEY` with no value is an error; use `unset KEY` to clear. `list` (all keys, or `-o json|yaml`), `get KEY`, `set KEY VALUE...` (replaces a list or sets a value), `unset KEY`, `add KEY VALUE...` and `remove KEY VALUE...` (lists only), `edit` (opens the file in `$EDITOR`; the result is kept only when the config loads).
 
 Refused, with nothing changed: an unknown key (the nearest key is named), a key at the wrong level (the right command is named), `add` or `remove` on a value, a value the key does not take, a directory in several workspaces without a terminal (`-w NAME` is named). Reads in such a directory use the workspace the directory is in and print its name.
 
-A change to the team config (`config.yaml`, `workspaces.d/`, and every global key) is made on its own branch `zero/config-<user>-<date>`, committed, pushed, and offered as a merge request into `main` (ADR 0089). zero prints the merge request URL. The change is not live for the team until that merge request is merged. zero never pushes to `main` and never merges. A machine-local workspace (`local.yaml`) is changed at once; it takes effect at the next `zero up`.
+A change to the team config (`config.yaml`, `workspaces.d/`, and every global key) is made on its own branch `zero/config-<user>-<date>`, committed, pushed, and offered as a merge request into `main` (ADR 0089). zero prints the merge request URL. The change is not live for the team until that merge request is merged. zero never pushes to `main` and never merges. A machine-local workspace (`local.yaml`) is changed at once; it takes effect at the next `zero up`. A widening of `capabilities` or `network.allow` is asked at that `up` (default No). `provider_keys` is personal: it is written to `local.yaml` only.
 
 Refused, with nothing changed: a pull that conflicts or fails (zero prints the `git rebase` commands to run by hand), a rebase in progress, local changes in the repo, a secret in the change, a file other than `config.yaml`, `.gitignore` or `workspaces.d/*.yaml` in the repo. Backups such as `config.yaml.bak-*` are never committed.
 

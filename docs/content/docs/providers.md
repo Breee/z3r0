@@ -67,19 +67,19 @@ In opencode the models appear as `llm/github_copilot/...` in `/models`.
 
 ### Your own LiteLLM
 
-You can put a LiteLLM you run yourself (on the LAN or the internet) behind the AI model service ([ADR 0072](https://github.com/Breee/z3r0/blob/main/docs/adr/0072-own-litellm-endpoint-behind-the-model-proxy.md)). In `~/.config/zero/config.yaml`:
+You can put a LiteLLM you run yourself (on the LAN or the internet) behind the AI model service ([ADR 0072](https://github.com/Breee/z3r0/blob/main/docs/adr/0072-own-litellm-endpoint-behind-the-model-proxy.md)). In `~/.config/zero/config.yaml` (the team config):
 
 ```yaml
 parts: {models: llm}
 endpoints:
   - name: mine
     base_url: https://llm.example.org
-provider_keys:
-  mine: pass show my-litellm-key
 workspaces:
   developer:
     models: ["mine/*"]
 ```
+
+Its key command goes to your own file, not the team config (zero runs it on this machine): `zero config set --global provider_keys.mine "pass show my-litellm-key"`. The file is `~/.local/state/zero/local.yaml`.
 
 When the service starts, zero asks `<base_url>/v1/models` with the key and adds each model as `mine/<id>`. The key goes only into the service's environment.
 

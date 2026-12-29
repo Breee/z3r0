@@ -43,7 +43,11 @@ Rules:
 ## Consequences
 
 * A user learns one command and one set of key names. `zero config list -o json` prints the effective settings for scripts.
-* Keys that hold secrets stay out of the config: `provider_keys.<provider>` is the command that prints the key, as before (ADR 0056).
+* `provider_keys.<provider>` is a command that runs on this machine. It is personal: it lives in `local.yaml` (state dir, never the team repo). A team `config.yaml` or drop-in that carries `provider_keys` is refused by the config load. `get` and `list` never print the command; they show `set`. Only providers that take a key (`openai`, `anthropic`, `openrouter`) are accepted, and an empty command is refused (ADR 0056). This changes the earlier layout: a team `provider_keys` no longer loads (breaking, by design).
+* Widening (`config set`/`add` of `capabilities` or `network.allow`) is not asked at the moment of the change. The next `zero up` asks: a widened policy stops in `needs_confirmation` (ADR 0096), the lines that widen are shown, and No is the default (no answer, or no answer in 5 minutes, is no). `tools` is not part of the approved policy yet, so a widened tool is not asked at `up`; this is a known gap, not a silent yes.
+* `image:` is used as given, resolved to a digest, with no approval (unlike `build:`, which is approved by hash). A team change to `image` is therefore not checked by the user at `up`. Not changed here; a follow-up decides its approval.
+* `edit` works on a copy: the copy replaces the real file only after the whole config loads; the old bytes come back when it does not. Writes are atomic (temp file and rename) and keep the file mode. A rollback that cannot write is reported with the file to fix by hand; zero never says "not changed" when the file may be left changed.
+* `zero config set KEY` with no value is an error (usage). Use `unset` to clear a key.
 * `zero config set` with a list key replaces the list, as it did for `capabilities` and `network.allow`; `add` and `remove` change one item.
 * `zero config set WORKSPACE KEY VALUE...` (the earlier form) is removed. There are no aliases (P2).
 * The team path needs a GitLab origin and a login, as before (ADR 0089). It is tested with a fake `glab` and a local bare repo; a live merge request is not part of the tests.
