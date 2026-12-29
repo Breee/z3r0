@@ -20,8 +20,9 @@ var KeyProviders = map[string]string{
 	"openrouter": "OPENROUTER_API_KEY",
 }
 
-// ModelNameRe is what the name part of a model may look like.
-var ModelNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]*$`)
+// ModelNameRe is what the name part of a model may look like. A "/" is allowed:
+// LiteLLM ids such as ollama/llama3.2:3b have one (#207).
+var ModelNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]*$`)
 
 // ModelListed reports whether the default model m is a full name that the
 // list names itself or covers with PROVIDER/*.
