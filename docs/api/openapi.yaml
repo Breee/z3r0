@@ -1,0 +1,77 @@
+openapi: 3.1.0
+info:
+  title: zero API
+  version: 0.1.0
+  description: |
+    Local API of zero-cp, served on a Unix socket owned by the user
+    (ADR 0096). Only the operations the CLI and the TUI call.
+    Errors: {"error": "<message that names the fix>"}. No secret is ever
+    returned.
+servers:
+  - url: unix:///run/user/{uid}/zero/zero-cp.sock
+    variables:
+      uid: {default: "1000"}
+paths:
+  /v1/workspaces:
+    get:
+      operationId: listWorkspaces
+      responses:
+        "200": {description: all workspaces with state, sandbox and rules}
+  /v1/workspaces/{name}/up:
+    post:
+      operationId: upWorkspace
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpRequest"}
+      responses:
+        "200": {description: operation result; approval records when a decision is needed}
+  /v1/workspaces/{name}/status:
+    get:
+      operationId: statusWorkspace
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200": {description: sandbox, access and rules state}
+  /v1/workspaces/{name}/down:
+    post:
+      operationId: downWorkspace
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200": {description: sandbox stopped, access revoked}
+  /v1/workspaces/{name}/rm:
+    post:
+      operationId: rmWorkspace
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200": {description: sandbox deleted}
+  /v1/workspaces/{name}/logs:
+    get:
+      operationId: logsWorkspace
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200": {description: agent log lines}
+  /v1/workspaces/{name}/connect:
+    get:
+      operationId: connectWorkspace
+      parameters: [{name: name, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200": {description: how the client attaches (ssh host alias and directory)}
+components:
+  schemas:
+    UpRequest:
+      type: object
+      properties:
+        approve: {type: boolean, default: false}
+        approval: {type: string, description: "id of an approval record from an earlier answer"}
+      additionalProperties: false
+    Approval:
+      type: object
+      description: "A decision the server cannot take alone. Single use, expires."
+      properties:
+        id: {type: string}
+        sandbox: {type: string}
+        shownHash: {type: string}
+        fromHash: {type: string}
+        nonce: {type: string}
+        expires: {type: string, format: date-time}
