@@ -152,7 +152,7 @@ func credentialStore() string {
 	found := false
 	for _, c := range procs {
 		b, err := os.ReadFile(c)
-		if err != nil || strings.TrimSpace(string(b)) != "openshell-gatew" {
+		if err != nil || strings.TrimSpace(string(b)) != "openshelld" {
 			continue
 		}
 		found = true
@@ -219,7 +219,7 @@ func gatewayUser() string {
 	found := false
 	for _, c := range procs {
 		b, err := os.ReadFile(c)
-		if err != nil || strings.TrimSpace(string(b)) != "openshell-gatew" {
+		if err != nil || strings.TrimSpace(string(b)) != "openshelld" {
 			continue
 		}
 		found = true
@@ -248,7 +248,7 @@ func gatewayInDockerGroup() bool {
 	status, _ := filepath.Glob("/proc/[0-9]*/status")
 	for _, f := range status {
 		b, err := os.ReadFile(f)
-		if err != nil || !bytes.HasPrefix(b, []byte("Name:\topenshell-gatew\n")) {
+		if err != nil || !bytes.HasPrefix(b, []byte("Name:\topenshelld\n")) {
 			continue
 		}
 		for _, l := range strings.Split(string(b), "\n") {
