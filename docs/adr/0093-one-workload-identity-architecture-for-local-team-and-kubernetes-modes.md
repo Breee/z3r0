@@ -7,7 +7,7 @@ requirements: [Z-INV-1, Z-INV-4, Z-INV-6]
 
 # 0093 — One workload identity architecture for three modes: local SPIRE, shared SPIRE, and remote agents on Kubernetes
 
-Amends 0073 (point 7: other node attestors are in scope per mode; the external server is generalised). Builds on 0068 (local CA, x509pop, one entry per sandbox, join tokens rejected) and 0077 (workspace ID). Supersedes nothing. Refers to #178, #133, #340, #223. Open research for mode C registrar: #354. Mode B enrolment follow-up: #355.
+Amends 0073 (point 7: other node attestors are in scope per mode; the external server is generalised). Builds on 0068 (local CA, x509pop, one entry per sandbox, join tokens rejected) and 0077 (workspace ID). Supersedes nothing. Refers to #178, #133, #340, #223. Open research for mode C registrar: #354. Mode B enrolment follow-up: #355. Examples (CLI and YAML per mode, design only): [docs/scenarios/workload-identity-flows.md](../scenarios/workload-identity-flows.md).
 
 ## Context and Problem Statement
 
@@ -80,7 +80,7 @@ Rules:
 | B | zero on the user's host through the team server's API, using a **scoped admin identity** | see below |
 | C | **open**: executor via the server API with a scoped identity, SPIRE controller manager (`ClusterSPIFFEID` from pod labels), or zero remotely. Research: #354 | the executor's own identity (option-dependent) |
 
-**Mode B enrolment.** The user runs `zero identity join <address>`. zero does the enrolment: it writes `identity.external` and the agent certificate, so no CA is handled by hand. How the agent gets its x509pop certificate is open, see below.
+**Mode B enrolment.** The user runs `sudo zero install --join <enrol URL>`. zero does the enrolment: it writes `identity.external` and the agent certificate, so no CA is handled by hand. How the agent gets its x509pop certificate is open, see below.
 
 **Mode B scoped identity.** The team server's admin identity is not handed to users. The team operator issues each user a registrar identity: an x509pop certificate (or an OIDC-attested SPIRE admin) whose **allowed parent and selectors** are fixed by the operator, so that its entries can only be created under `spiffe://<td>/zero/ws/<w>/…` for the workspace IDs that user owns. zero-cp checks the owner before it asks for the entry; the server enforces the prefix through the registration API's parent and SPIFFE ID constraints (SPIRE has no per-prefix ACL on entries, so the check that matters is a tight parent and an owner check in zero-cp, and both are tested). The workspace owner list is the team config (ADR 0089). A user cannot register under another workspace's prefix; a registration outside it is refused and logged.
 
@@ -96,7 +96,7 @@ Rules:
   1. *Local consumers only.* zero-cp and the gateways on the same host read the local SPIRE socket or the local bundle. Warden does not mount the laptop's issuer. Works offline; no key leaves the host.
   2. *Federation or static key.* The laptop's bundle is published to a Warden mount (static key) or to a federated trust domain. Exposes a key and a second trust domain; a static key needs rotation.
   3. *Own issuer on the laptop.* Warden trusts a laptop OIDC endpoint. Rejected: a new issuer for one user.
-  **Chosen: option 1.** Mode A stays self-contained: the local SPIRE issuer is trusted only by local consumers. No federation and no static key to a team Warden: a laptop bundle endpoint is not reachable from a team server, and static keys rotate and must be redistributed by hand. A user who needs a team Warden uses mode B: the laptop's zero agent joins the team SPIRE through `zero identity join` (section 3). Federation stays a recorded future option (section 6).
+  **Chosen: option 1.** Mode A stays self-contained: the local SPIRE issuer is trusted only by local consumers. No federation and no static key to a team Warden: a laptop bundle endpoint is not reachable from a team server, and static keys rotate and must be redistributed by hand. A user who needs a team Warden uses mode B: the laptop's zero agent joins the team SPIRE through `sudo zero install --join` (section 3). Federation stays a recorded future option (section 6).
   * **Open: how the mode B agent gets its x509pop certificate.** (a) the admin issues the agent certificate out of band (today, ADR 0073). (b) **Target:** an enrolment endpoint issues the agent certificate after an OIDC login of the user (Pocket ID on the stack), and the node SPIFFE ID is tied to that user. (b) is a follow-up, #355.
 * Warden's `jwt` mount fields used here are the ones PoC 16 (Warden 0.23.0) exercises (JWT verification, workload binding). The exact field names are verified in rollout step 2, not assumed here.
 
@@ -143,33 +143,11 @@ Taken from the #133 reassessment comment by Breee (2026-12-18): Warden verifies 
 * (~) Federation is a recorded future option, not built. Mode A reaches a team Warden through mode B instead.
 * (~) The setup file (ADR 0073) gains an `identity.external` mode field for k8s_psat (rollout step 4); the schema is amended then, not now.
 
-### Example configs (rendered, one per mode)
+### Example configs
 
-Mode A (default, `/etc/zero/setup.yaml` absent; `zero doctor` shows the defaults):
+The full flows (CLI and YAML for each step, the owning file, who reads it, what SPIRE does) are in [docs/scenarios/workload-identity-flows.md](../scenarios/workload-identity-flows.md). They are design shapes, not run output.
 
-```yaml
-# mode A — local agents, local SPIRE (default)
-identity:
-  enabled: true              # sudo zero install --identity
-  # no external: local CA, x509pop, trust domain openshell.local
-```
-
-Mode B (`/etc/zero/setup.yaml`, team server on the stack):
-
-```yaml
-identity:
-  enabled: true
-  external:
-    address: spire.localhost:443          # via Traefik TLS passthrough (stack PR #22)
-    trust_domain: stack.localhost
-    bundle: /etc/zero/team-bundle.pem     # team CA bundle, root-owned
-    agent_cert: /etc/zero/agent-x509.crt  # node attestation, x509pop, signed by the team CA
-    agent_key: /etc/zero/agent-x509.key
-    registrar_cert: /etc/zero/registrar-x509.crt   # scoped registrar identity (section 3)
-    registrar_key: /etc/zero/registrar-x509.key
-```
-
-Mode C (executor pod, Kubernetes; not built, the target shape):
+Mode B, `/etc/zero/setup.yaml` (root-owned). Written by `sudo zero install --join <enrol URL>`, or placed by hand by the admin and then `sudo zero install`:
 
 ```yaml
 identity:
@@ -177,23 +155,13 @@ identity:
   external:
     address: spire.team.example:443
     trust_domain: team.example
-    node_attestor: k8s_psat               # new; amends ADR 0073 point 7 when built
-    psat_cluster: prod                    # cluster name the SPIRE server trusts
-    registrar: executor                   # provisional; or spire-controller-manager, or zero (open, #354)
+    bundle: /etc/zero/identity/team-bundle.pem
+    agent_cert: /etc/zero/identity/agent.pem
+    agent_key: /etc/zero/identity/agent.key
+    enrol: https://zero.team.example/enrol
 ```
 
-Warden mount in modes B and C (team consumer; field names verified in rollout step 2):
-
-```yaml
-jwt:
-  issuer: https://oidc-discovery.stack.localhost   # the real jwt_issuer
-  bound_issuer: https://oidc-discovery.stack.localhost
-  bound_audiences: [warden]                        # required
-  jwks: https://oidc-discovery.stack.localhost/keys
-  roles:
-    - name: z-<workspace ID>
-      bound_subject: spiffe://stack.localhost/zero/ws/z-<workspace ID>/sb/*
-```
+Mode A: `identity: {enabled: true, trust_domain: openshell.local}`, no `external`. Mode C: not built; its key names are open (#354), see the flows document.
 
 ## Confirmation
 
@@ -231,14 +199,14 @@ jwt:
 2. **Mode B live on the stack.** `identity.external` on `spire.localhost`, Warden `jwt` mount with `bound_audiences`, `bound_issuer` = `jwt_issuer`, scoped registrar identity. Closes the open part of #340; #223 (external server) is the config side.
 3. **Mode A consumer story.** Decide option 1 vs 2 for local consumers; `zero doctor` shows which consumers read the local bundle.
 4. **Mode C.** Research on the registrar (#354), then a follow-up ADR (k8s_psat, registrar choice, executor identity) and a PoC on the kind stack with a k8s_psat agent in a pod.
-5. **Mode B enrolment.** `zero identity join` with the open certificate question (#355); the target is option (b) in section 4.
+5. **Mode B enrolment.** `sudo zero install --join` with the open certificate question (#355); the target is option (b) in section 4.
 
 ## More Information
 
 * #178 — MCP tools of a workspace without the model proxy: agentgateway path, sandbox identity in the local version.
 * #133 — Warden evaluation; reassessment 2026-12-18 (what stays in zero, section 7).
 * #354 — Research: SPIRE entry registration for remote agents on Kubernetes (mode C), open.
-* #355 — zero identity join: enrol a laptop into a team SPIRE after OIDC login, follow-up.
+* #355 — sudo zero install --join: enrol a machine into a team SPIRE after login, follow-up.
 * #340 — Warden integration PoC for zero (SPIFFE and JWT identity, stack GitLab); rollout step 2.
 * #223 — zero install does not download SPIRE; external SPIRE server (ADR 0073 build order step 4).
 * ADR 0068 (local workload identity, x509pop, one entry per sandbox), ADR 0073 (external dependencies, `identity.external`, point 7 amended here), ADR 0077 (workspace ID), ADR 0089 (team config).
