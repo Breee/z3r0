@@ -29,7 +29,7 @@ func TestDoctorLines(t *testing.T) {
 		"":                                "has no origin",
 		"/srv/git/x.git":                  "is not on GitLab",
 		"git@github.com:Breee/z3r0.git\n": "github.com:Breee/z3r0.git is not on GitLab",
-		"https://git.example.org/a/b.git": "glab auth login --hostname git.example.org",
+		"https://git.example.org/a/b.git": "zero auth login --hostname git.example.org",
 		"\x1b[2Jgit@github.com:a/b.git":   "",
 	} {
 		got := NoForgeHere(remote)

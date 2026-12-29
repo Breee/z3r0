@@ -182,9 +182,9 @@ func (g Forge) Env() []string {
 func (g Forge) LoggedIn() error {
 	if _, err := core.Sh("glab", "auth", "status", "--hostname", g.HostName); err != nil {
 		if why := g.LoginProblem(); why != "" {
-			return fmt.Errorf("%s; run: glab auth login --hostname %s --use-keyring", why, g.HostName)
+			return fmt.Errorf("%s; run: zero auth login --hostname %s", why, g.HostName)
 		}
-		return fmt.Errorf("glab is not logged in to %s; run: glab auth login --hostname %s --use-keyring", g.HostName, g.HostName)
+		return fmt.Errorf("glab is not logged in to %s; run: zero auth login --hostname %s", g.HostName, g.HostName)
 	}
 	return nil
 }

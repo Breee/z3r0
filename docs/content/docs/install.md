@@ -57,7 +57,7 @@ service still works with it, as the install shows; no sysctl change is needed.
 Sign in to GitLab. zero uses this login to create the agent's access. It does not give the agent this login:
 
 ```sh
-glab auth login --hostname HOST --use-keyring
+zero auth login --hostname HOST
 ```
 
 Replace `HOST` with your GitLab host. `--use-keyring` keeps the token out of plain text.

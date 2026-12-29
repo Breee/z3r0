@@ -98,7 +98,7 @@ func partGitLab(c *workspace.Config) (bool, string) {
 	for host := range hosts {
 		g := gitlab.Forge{HostName: host}
 		if why := g.LoginProblem(); why != "" {
-			return true, why + "; fix: glab auth login --hostname " + host + " --use-keyring"
+			return true, why + "; fix: zero auth login --hostname " + host
 		}
 	}
 	return len(hosts) > 0, ""
