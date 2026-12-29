@@ -24,7 +24,7 @@ func TestTeamProviderKeysRefusalSteps(t *testing.T) {
 		t.Fatal("a team config with provider_keys loaded")
 	}
 	msg := err.Error()
-	for _, want := range []string{Path(), LocalPath(), "1. Put the provider_keys block", "2. Delete the provider_keys block", "3. Run: zero config list"} {
+	for _, want := range []string{Path(), LocalPath(), "1. Put the provider_keys block", "2. Delete the provider_keys block", "3. Run: zero config list --global"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("refusal lacks %q:\n%s", want, msg)
 		}
@@ -43,6 +43,9 @@ func TestTeamProviderKeysRefusalSteps(t *testing.T) {
 	c, err := Load()
 	if err != nil {
 		t.Fatalf("after the steps the config does not load: %v", err)
+	}
+	if c.ProviderKeys["mine"] == "" {
+		t.Fatal("the endpoint key is not loaded from local.yaml")
 	}
 	if c.ProviderKeys["mine"] != "pass show mine" {
 		t.Errorf("local provider key for endpoint mine not read: %v", c.ProviderKeys)
