@@ -46,7 +46,7 @@ What the dev cluster shows (read-only checks, 2026-12-29):
 
 Proposed: **option C.** zero's host-side proxy is the only MCP endpoint a sandbox can reach. It is one decision with three entry points:
 
-1. **Sandbox.** The sandbox gets one server name and URL per granted server, both from zero's proxy on `127.0.0.1`. It never gets an upstream URL, token or LiteLLM master key. Its bearer key names the workspace's tool list; it carries no per-request identity (Findings 7).
+1. **Sandbox.** The sandbox gets one server name and URL per granted server, both from zero's proxy at `host.openshell.internal:<port>`. It never gets an upstream URL, token or LiteLLM master key. Its bearer key names the workspace's tool list; it carries no per-request identity (Findings 7).
 2. **Upstream per server, set in the workspace policy (`via:`).** `direct`: zero calls the GitLab or Kubernetes MCP server with a host-side token. `litellm`: zero forwards to LiteLLM's MCP endpoint (ADR 0055, existing code). `agentgateway`: zero forwards to agentgateway, which checks identity (PoC 15/37 shape). Only `direct` and `litellm` are in code today; `agentgateway` is opt-in and waits for its PoC.
 3. **Users outside a sandbox** may also use the other two entry points directly: `litellm.localhost` with their own LiteLLM key (path 1), and the agentgateway URL (path 3). They use the same server definitions. This is a convenience, not a second grant system.
 
@@ -68,7 +68,7 @@ Rules:
 
 | Path | Who serves it | Sandbox sees | Upstream token | Identity | Built in zero |
 |---|---|---|---|---|---|
-| Front door (zero) | zero's host-side proxy (ToolProvider) | server name + URL on `127.0.0.1` | host env / state, never sandbox | sandbox bearer key, one per workspace | no (new listener; PoC first) |
+| Front door (zero) | zero's host-side proxy (ToolProvider) | server name + URL at `host.openshell.internal:<port>` | host env / state, never sandbox | sandbox bearer key, one per workspace | no (new listener; PoC first) |
 | `via: litellm` | LiteLLM MCP gateway behind zero | same as front door | LiteLLM `mcp_servers` entry (`os.environ/`) | LiteLLM key per workspace | partly (ADR 0055) |
 | `via: agentgateway` | agentgateway behind zero | same as front door | gateway backendAuth | SPIFFE ID or tool key (PoC 37) | no (opt-in) |
 | Direct: litellm.localhost | LiteLLM | user's own LiteLLM key | LiteLLM env | LiteLLM key | yes (team stack) |
