@@ -1,6 +1,6 @@
 # MCP access: GitLab and Kubernetes, read-only, three paths
 
-Status: design for ADR 0097 (proposed). Read it first for the decision; this page shows what a user writes.
+Status: design for ADR 0098 (proposed). Read it first for the decision; this page shows what a user writes.
 
 Labels used on this page:
 
@@ -170,7 +170,7 @@ Warden: evaluate for the GitLab token broker (PoC 16 proved policy and audit; Gi
 
 ## 9. Step list (small PRs)
 
-1. ADR 0097 accepted (this PR is the draft). Attack rows T1–T9 in `docs/attack-paths.md`.
+1. ADR 0098 accepted (this PR is the draft). Attack rows T1–T9 in `docs/attack-paths.md`.
 2. PoC 40-series: kubernetes-mcp-server behind LiteLLM on the dev cluster, with a `view`-minus-Secret ServiceAccount. Output into `pocs/`.
 3. PoC: GitLab MCP behind LiteLLM with a read-only fine-grained token (needs a fresh token; the stored one is revoked).
 4. zero: the `mcp:` block in workspace policy (name, URL, `token_env`), `zero config check` fails on a clash (P43).
