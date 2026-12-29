@@ -47,31 +47,26 @@ func stateDir(name string) string {
 	return ""
 }
 
-// loadInfo reads the state files of each row; it changes nothing.
-func loadInfo(rows []wsRow) map[string]wsInfo {
-	out := map[string]wsInfo{}
-	for _, r := range rows {
-		dir := stateDir(r.Name)
-		if dir == "" {
-			out[r.Name] = wsInfo{kind: r.Runtime}
-			continue
-		}
-		in := wsInfo{kind: r.Runtime, grant: readState(dir, "forge.grant") != "",
-			last: lastRecord(filepath.Join(dir, "gate.log")), port: forwardedPort(dir),
-			paths: strings.Fields(readState(dir, "forge.path")), caps: strings.Fields(readState(dir, "caps")),
-			mrs: readMRs(dir)}
-		if gw := readState(dir, "gateway"); gw != "" && isVM(openshell.GatewayName(gw)) {
-			in.kind = "vm"
-		}
-		if id := readState(dir, "identity.id"); id != "" {
-			in.identity = identityID(id)
-		}
-		if f := forgeOf(dir); f != nil {
-			in.host = f.Host()
-		}
-		out[r.Name] = in
+// rowInfo reads the state files of one workspace for its detail view; it
+// changes nothing. dir is the state dir ("" when the workspace has no sandbox).
+func rowInfo(dir, runtime, gw string) wsInfo {
+	if dir == "" {
+		return wsInfo{kind: runtime}
 	}
-	return out
+	in := wsInfo{kind: runtime, grant: readState(dir, "forge.grant") != "",
+		last: lastRecord(filepath.Join(dir, "gate.log")), port: forwardedPort(dir),
+		paths: strings.Fields(readState(dir, "forge.path")), caps: strings.Fields(readState(dir, "caps")),
+		mrs: readMRs(dir)}
+	if gw := readState(dir, "gateway"); gw != "" && isVM(openshell.GatewayName(gw)) {
+		in.kind = "vm"
+	}
+	if id := readState(dir, "identity.id"); id != "" {
+		in.identity = identityID(id)
+	}
+	if f := forgeOf(dir); f != nil {
+		in.host = f.Host()
+	}
+	return in
 }
 
 // lastRecord is the time of the last record of a gate.log; zero if none.
@@ -205,8 +200,8 @@ func (m home) openDetail(name string) (home, tea.Cmd) {
 	m.act, m.agent = newPane(), newPane()
 	m.mode = homeDetail
 	m = m.layout()
-	eff, gen, path := m.eff, m.gen, filepath.Join(stateDir(name), "gate.log")
-	return m, func() tea.Msg { return tailOpened{gen, false, eff.Tail(gen, path)} }
+	eff, gen := m.eff, m.gen
+	return m, func() tea.Msg { return tailOpened{gen, false, eff.Tail(gen, name)} }
 }
 
 // closeDetail leaves the detail view and ends what it followed.
@@ -233,8 +228,8 @@ func (m home) setTab(t int) (home, tea.Cmd) {
 		m.agent.ended = true
 		return m, nil
 	}
-	eff, gen, exe, name := m.eff, m.gen, m.exe, m.dname
-	return m, func() tea.Msg { return tailOpened{gen, true, eff.Agent(gen, exe, name)} }
+	eff, gen, name := m.eff, m.gen, m.dname
+	return m, func() tea.Msg { return tailOpened{gen, true, eff.Agent(gen, name)} }
 }
 
 // layout sizes the panes to the body of the detail box.
@@ -333,17 +328,6 @@ func (m home) policyOf(name string) (*policy.Policy, []string) {
 	p := &policy.Policy{Capabilities: w.Policy.Capabilities}
 	p.Network.Allow = w.Policy.Network.Allow
 	return p, nil
-}
-
-func listLines(out []string, title string, items []string) []string {
-	if len(items) == 0 {
-		return out
-	}
-	out = append(out, "", " "+cLabel.Render(title+":"))
-	for _, i := range items {
-		out = append(out, "   "+i)
-	}
-	return out
 }
 
 func (m home) overviewLines(r *wsRow) []string {

@@ -48,7 +48,7 @@ func apiDo(method, path string, body, out any) (int, error) {
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("zero-cp is not answering on %s; start it: zero up (or systemctl --user start zero-cp)", sock)
+		return 0, fmt.Errorf("zero-cp is not running (no answer on %s); start it: systemctl --user start %s", sock, serveUnit)
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))

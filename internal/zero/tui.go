@@ -120,7 +120,7 @@ type home struct {
 }
 
 func homeLoadWith(p partProbes) tea.Msg {
-	o, err := loadOverview()
+	o, _, parts, err := overviewRead()
 	if err != nil {
 		return homeLoaded{err: err}
 	}
@@ -128,8 +128,26 @@ func homeLoadWith(p partProbes) tea.Msg {
 	if p.runtimes != nil {
 		rts = p.runtimes()
 	}
-	return homeLoaded{o: o, parts: cheapParts(o, p), info: loadInfo(o.rows), runtimes: rts,
+	return homeLoaded{o: o, parts: partsOf(parts), info: infoOf(o.rows), runtimes: rts,
 		vmOK: o.reachable[openshell.VMGateway]}
+}
+
+// partsOf is the top block from the answer of zero-cp.
+func partsOf(ps []Part) []partState {
+	out := make([]partState, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, partState{Name: p.Name, State: p.State, Value: p.Value, Note: p.Note, Reason: p.Reason})
+	}
+	return out
+}
+
+// infoOf is the detail facts of each row, read by zero-cp (in the row).
+func infoOf(rows []wsRow) map[string]wsInfo {
+	out := map[string]wsInfo{}
+	for _, r := range rows {
+		out[r.Name] = r.info
+	}
+	return out
 }
 
 func homeLoad() tea.Msg { return homeLoadWith(defaultPartProbes()) }

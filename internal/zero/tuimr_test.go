@@ -2,6 +2,7 @@ package zero
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,7 +31,8 @@ func TestListShowsSavedMRAsLink(t *testing.T) {
 	withSavedMR(t)
 	n, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = n.(home)
-	m.info = loadInfo(m.rows)
+	m.rows = rereadInfo(m.rows)
+	m.info = infoOf(m.rows)
 	raw := m.frame()
 	if !strings.Contains(raw, "\x1b]8;;"+mrURL) {
 		t.Fatalf("no OSC 8 link to the saved MR in the list:\n%s", ansi.Strip(raw))
@@ -48,7 +50,8 @@ func TestOverviewShowsSavedMR(t *testing.T) {
 	for _, size := range [][2]int{{50, 18}, {80, 24}, {120, 30}} {
 		n, _ := m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		x, _ := keys(n.(home), "enter")
-		x.info = loadInfo(x.rows)
+		x.rows = rereadInfo(x.rows)
+		x.info = infoOf(x.rows)
 		plain := ansi.Strip(x.frame())
 		if !strings.Contains(plain, "Merge requests the agent opened") {
 			t.Errorf("%dx%d: no MR section in the overview:\n%s", size[0], size[1], plain)
@@ -57,4 +60,13 @@ func TestOverviewShowsSavedMR(t *testing.T) {
 			t.Errorf("%dx%d: the URL is not linked:\n%s", size[0], size[1], plain)
 		}
 	}
+}
+
+// rereadInfo reads each row's facts again, as the next overview answer does.
+func rereadInfo(rows []wsRow) []wsRow {
+	out := slices.Clone(rows)
+	for i := range out {
+		out[i].info = rowInfo(stateDir(out[i].Name), out[i].Runtime, "")
+	}
+	return out
 }

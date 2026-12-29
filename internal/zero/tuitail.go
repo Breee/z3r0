@@ -1,16 +1,7 @@
 package zero
 
 import (
-	"bufio"
-	"bytes"
-	"io"
-	"os"
-	"os/exec"
 	"sync"
-	"syscall"
-	"time"
-
-	"github.com/Breee/z3r0/internal/core"
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
@@ -23,18 +14,18 @@ const paneMax = 500
 // only through Cmds. Tail and Agent return a channel that is closed when the
 // source ends or Stop is called for its generation.
 type effects interface {
-	Tail(gen int, path string) <-chan string
-	Agent(gen int, exe, name string) <-chan string
+	Tail(gen int, name string) <-chan string
+	Agent(gen int, name string) <-chan string
 	Stop(gen int)
 	StopAll()
 }
 
 type noEffects struct{}
 
-func (noEffects) Tail(int, string) <-chan string          { return nil }
-func (noEffects) Agent(int, string, string) <-chan string { return nil }
-func (noEffects) Stop(int)                                {}
-func (noEffects) StopAll()                                {}
+func (noEffects) Tail(int, string) <-chan string  { return nil }
+func (noEffects) Agent(int, string) <-chan string { return nil }
+func (noEffects) Stop(int)                        {}
+func (noEffects) StopAll()                        {}
 
 type (
 	tailOpened struct {
@@ -113,56 +104,7 @@ func (p pane) bottom() pane {
 	return p
 }
 
-// follow sends every complete line appended to path. It waits while the file
-// does not exist and starts over when it shrinks. It ends when stop closes.
-func follow(path string, every time.Duration, out chan<- string, stop <-chan struct{}) {
-	defer close(out)
-	var off int64
-	var part []byte
-	for {
-		if f, err := os.Open(path); err == nil {
-			if fi, err := f.Stat(); err == nil {
-				if fi.Size() < off {
-					off, part = 0, nil
-				}
-				if fi.Size() > off {
-					if _, err := f.Seek(off, io.SeekStart); err == nil {
-						b, _ := io.ReadAll(io.LimitReader(f, fi.Size()-off))
-						off += int64(len(b))
-						part = append(part, b...)
-					}
-				}
-			}
-			f.Close()
-		}
-		for {
-			i := bytes.IndexByte(part, '\n')
-			if i < 0 {
-				break
-			}
-			l := string(bytes.TrimSpace(part[:i]))
-			part = part[i+1:]
-			if l == "" {
-				continue
-			}
-			select {
-			case out <- l:
-			case <-stop:
-				return
-			}
-		}
-		select {
-		case <-stop:
-			return
-		case <-time.After(every):
-		}
-	}
-}
-
-// tailKillAfter is how long the agent log child gets after SIGTERM.
-var tailKillAfter = 2 * time.Second
-
-// tailRunner owns the gate.log followers and the agent log children of the
+// tailRunner owns the API followers of the
 // screen, per detail generation.
 type tailRunner struct {
 	mu    sync.Mutex
@@ -177,68 +119,23 @@ func (r *tailRunner) add(gen int, stop func()) {
 	r.stops[gen] = append(r.stops[gen], stop)
 }
 
-func (r *tailRunner) Tail(gen int, path string) <-chan string {
-	ch, stop := make(chan string, 64), make(chan struct{})
-	go follow(path, 200*time.Millisecond, ch, stop)
-	var once sync.Once
-	r.add(gen, func() { once.Do(func() { close(stop) }) })
-	return ch
+// Tail follows the gate's activity through the API: the cursor of
+// /v1/workspaces/{id}/activity (ADR 0096: no file read, no child process).
+func (r *tailRunner) Tail(gen int, name string) <-chan string {
+	return r.follow(gen, name, true)
 }
 
-// Agent follows `zero -w NAME logs -f` as a child without a terminal, in its
-// own session so that its whole group (zero and its ssh) can be ended.
-func (r *tailRunner) Agent(gen int, exe, name string) <-chan string {
-	ch := make(chan string, 64)
-	cmd := exec.Command(exe, "-w", name, "logs", "-f")
-	pr, pw, err := os.Pipe()
-	if err != nil {
-		ch <- err.Error()
-		close(ch)
-		return ch
-	}
-	cmd.Stdout, cmd.Stderr = pw, pw
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		pr.Close()
-		pw.Close()
-		ch <- err.Error()
-		close(ch)
-		return ch
-	}
-	pw.Close()
-	done, waited := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(ch)
-		sc := bufio.NewScanner(pr)
-		sc.Buffer(make([]byte, 64<<10), 1<<20)
-		for sc.Scan() {
-			select {
-			case ch <- core.Clean(sc.Text()):
-			case <-done:
-				return
-			}
-		}
-	}()
-	go func() { cmd.Wait(); pr.Close(); close(waited) }()
+// Agent follows the agent's web log through the API, the cursor of
+// /v1/workspaces/{id}/logs.
+func (r *tailRunner) Agent(gen int, name string) <-chan string {
+	return r.follow(gen, name, false)
+}
+
+func (r *tailRunner) follow(gen int, name string, activity bool) <-chan string {
+	ch, stop := make(chan string, 64), make(chan struct{})
+	go followLog(name, activity, ch, stop)
 	var once sync.Once
-	r.add(gen, func() {
-		once.Do(func() {
-			close(done)
-			pid := cmd.Process.Pid
-			select {
-			case <-waited:
-				return // reaped: its group id may be reused
-			default:
-			}
-			syscall.Kill(-pid, syscall.SIGTERM)
-			select {
-			case <-waited:
-			case <-time.After(tailKillAfter):
-				syscall.Kill(-pid, syscall.SIGKILL)
-				<-waited
-			}
-		})
-	})
+	r.add(gen, func() { once.Do(func() { close(stop) }) })
 	return ch
 }
 
