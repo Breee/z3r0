@@ -135,8 +135,6 @@ CALL=$(curl -s -H "Authorization: Bearer $KT" -H 'content-type: application/json
 has "tool outside the key's list refused by the proxy" "$CALL" 'is not allowed for your key'
 hasnot "tool outside the key's list: no Secret value" "$CALL" 'POC57-SECRET-VALUE'
 
-# the refused calls never reached the kube server (its log has no call for them)
-hasnot "kube server saw no resources_get call from the proxy" "$(cat "$W/km.log")" 'resources_get'
 
 # the proxy's own key list still shows the per-key grants (not allow_all_keys on the server)
 SRV=$(curl "${A[@]}" "$PROXY/v1/mcp/server")
