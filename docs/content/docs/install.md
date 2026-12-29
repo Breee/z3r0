@@ -33,7 +33,14 @@ podman --version
 
 Both OpenShell commands must print the same version.
 
-The SPIRE binaries are not installed by zero or uniget. You only need them for the identity part (see below). Download them from [SPIRE releases](https://github.com/spiffe/spire/releases) (the PoCs use 1.12.4) and put them somewhere absolute, such as `/usr/local/bin`.
+SPIRE is only needed for the identity part (see below). Install it with uniget, which puts `spire-server` and `spire-agent` in `/usr/local/bin`:
+
+```sh
+sudo uniget install spire
+spire-server --version && spire-agent --version
+```
+
+zero does not install SPIRE itself. Any other absolute path works too, as long as it is owned by root (see the next section).
 
 `zero install` sets the setuid bit on `newuidmap` and `newgidmap` itself, since
 rootless podman needs it and some installers drop it (ADR 0042). It also turns
@@ -95,7 +102,7 @@ cd /tmp && zero doctor
 
 ## Identity (SPIRE) from setup config
 
-zero installs no SPIRE. Download the SPIRE server and agent from [SPIRE releases](https://github.com/spiffe/spire/releases), install them as root, and point zero at them below. For the identity part (`sudo zero install --identity`) it reads the SPIRE binaries and trust domain from the root-owned `/etc/zero/setup.yaml`:
+zero installs no SPIRE. Install the SPIRE server and agent with `sudo uniget install spire` (or any other root-owned install), and point zero at them below if they are not on `PATH`. For the identity part (`sudo zero install --identity`) it reads the SPIRE binaries and trust domain from the root-owned `/etc/zero/setup.yaml`:
 
 ```yaml
 identity:

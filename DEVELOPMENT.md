@@ -165,7 +165,7 @@ Rules for tests:
 
 Principles first. People use zero every day; each issue's GOOD is checked against these:
 
-- **P1 — standards and best practice.** Use the platform's and the tool's convention before inventing one: system settings in `/etc`, state in `/var/lib`, user settings in XDG, services as systemd units, third-party tools from a package manager (exception until #223: install still downloads SPIRE).
+- **P1 — standards and best practice.** Use the platform's and the tool's convention before inventing one: system settings in `/etc`, state in `/var/lib`, user settings in XDG, services as systemd units, third-party tools from a package manager (SPIRE too: `uniget install spire`).
 - **P2 — modular.** One job per package and per function; the CLI, the screen and install call the same code (G4). One way to set a thing; a second way needs a reason in an ADR.
 - **P3 — secure by design.** Least privilege. Only root decides what root or the service user runs: such paths come from root-owned files and are refused when others can write them. Fail closed (G6, one documented exception).
 - **P4 — easy to use.** The default works with no configuration. Daily commands do not change for a setup option. Every error says the command that fixes it (G7).
@@ -225,7 +225,7 @@ These areas touch the security invariants. Before you change them:
 
 ### 6.5 Change the installer
 
-`internal/install/install.sh` runs as root through `sudo zero install`. It creates the system user and writes the gateways' config and the service units. It installs no OpenShell: `install.go` checks the host's first (`internal/setup`, ADR 0073) and passes the paths in. SPIRE is still downloaded by checksum until #223. Keep it idempotent: a second run must change nothing it does not have to. Test with `sudo bin/zero install` and again with `--identity` / `--no-identity`; check `zero doctor` after each.
+`internal/install/install.sh` runs as root through `sudo zero install`. It creates the system user and writes the gateways' config and the service units. It installs no OpenShell: `install.go` checks the host's first (`internal/setup`, ADR 0073) and passes the paths in. zero installs no SPIRE; it uses the root-owned binaries that `setup.yaml` or PATH name (ADR 0073). Keep it idempotent: a second run must change nothing it does not have to. Test with `sudo bin/zero install` and again with `--identity` / `--no-identity`; check `zero doctor` after each.
 
 ### 6.6 Change the docs
 
