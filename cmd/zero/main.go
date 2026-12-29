@@ -19,35 +19,35 @@ Usage: zero [-w NAME] COMMAND [OPTIONS]      options of one command: zero COMMAN
 
 Work in the workspace
   up          start or continue the sandbox
-  opencode    up, then the agent here; --web in the browser
-  web         same as opencode --web
+  opencode    up, then the agent here; --web opens it in the browser
   vscode      up, then VS Code on the sandbox
   copilot     up, then the Copilot CLI in the sandbox; arguments go to it
   claude      up, then Claude Code in the sandbox; arguments go to it
   run PROMPT  up, then one prompt
-  status      sandbox, access, rules and port forward
   logs        agent log of the sandbox; -f follows it
   down        stop the sandbox and revoke its access; files stay
   rm          delete the sandbox, after listing work not pushed
 
 Workspaces
-  ls          all workspaces with status, access and rules; leftovers
-
-  workspace   workspaces and their directories: list, new, add, drop, rename, rm
+  ps          all workspaces with status, access and rules; leftovers; -o json|yaml
+  workspace   ls, create, inspect, add, drop, rename, rm: the workspace is -w NAME
 
 This machine
   install     set up this computer (sudo)
+  uninstall   remove what install set up (sudo)
+  auth        sign in to GitLab: login, status, logout (-o json|yaml for status)
   doctor      check the setup and, inside a repository, its GitLab project settings
   tutorial    short guided start (also offered at the first zero)
-  completion  bash completion: source <(zero completion bash)
+  completion  shell completion: zero completion bash|zsh|fish
   version     version of this build
   help        this text; help COMMAND: one command
 
 Examples
   cd ~/repos/app && zero opencode
-  zero -w app status
+  zero -w app workspace inspect
+  zero -w app rm
 
-Workspace: -w NAME. Without it, a directory in workspaces asks; outside them zero says to use -w NAME (zero workspace list lists them).
+Workspace: -w NAME. Without it, a directory in workspaces asks; outside them zero says to use -w NAME (zero workspace ls lists them).
 Exit codes: 0 done, 1 failed, 2 wrong command or option (nothing ran).
 `
 

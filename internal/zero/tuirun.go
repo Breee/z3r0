@@ -42,7 +42,7 @@ var readUnpushed = UnpushedOf
 
 // workFn runs one workspace action in-process: the screen runs no zero child.
 // what names it for the tests: "new NAME", "add NAME", "drop NAME", "vscode
-// NAME"; args are the paths of new, add and drop. Tests replace it.
+// NAME"; args are the paths of new (create), add and drop. Tests replace it.
 var workFn = func(what string, args []string, w io.Writer) error {
 	verb, name, _ := strings.Cut(what, " ")
 	switch verb {
@@ -53,7 +53,7 @@ var workFn = func(what string, args []string, w io.Writer) error {
 		}
 		return s.Code(w)
 	case "new":
-		return Workspace(w, "", append([]string{"new", name}, args...))
+		return Workspace(w, name, append([]string{"create"}, args...))
 	}
 	return Workspace(w, name, append([]string{verb}, args...))
 }

@@ -98,7 +98,7 @@ func TestNewCreate(t *testing.T) {
 	n, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = n.(home)
 	if cmd == nil || m.mode != homeList || m.pick != "w" {
-		t.Fatal("enter did not run workspace new")
+		t.Fatal("enter did not run workspace create")
 	}
 	cmd()
 	if len(*ran) != 1 || (*ran)[0] != "new w" {
