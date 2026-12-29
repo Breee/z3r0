@@ -69,14 +69,14 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 
 | Command | What it does |
 |---|---|
-| `sudo zero install` | set up this computer: service user, sandbox services, zero helper. Options: `--podman`, `--docker-rootless`, `--docker`, `--vm`, `--user NAME`, `--plain`, `--identity`, `--no-identity` |
+| `sudo zero install` | set up this computer: service user, sandbox services, zero helper. Options: `--podman`, `--docker-rootless`, `--docker` (container tool of new sandboxes), `--vm`, `--user NAME`, `--plain`, `--identity`, `--no-identity` |
 | `zero doctor` | checks the sandbox services, host setup, identity, GitLab sign-in and model sign-in. Each failure names the fix |
 | `zero tutorial` | guided first start in the screen |
 | `zero completion bash` | bash completion; load it with `source <(zero completion bash)` |
 | `zero version` | build commit and date |
 | `zero help [COMMAND]` | usage and options |
 
-Unknown options and arguments are refused before anything runs.
+Unknown options and arguments are refused before anything runs. Give one backend per command: `--podman`, `--docker-rootless`, `--docker` and `--sandbox-backend` cannot be combined (`zero up --podman --sandbox-backend vm` exits 2).
 
 ## Workspace screen
 
