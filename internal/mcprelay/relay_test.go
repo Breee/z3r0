@@ -1,0 +1,112 @@
+package mcprelay
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/Breee/z3r0/internal/core"
+)
+
+// upstream records what reached it and answers like an MCP server with two tools.
+func upstream(t *testing.T, got *[]string, auth *string) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		*got = append(*got, string(b))
+		*auth = r.Header.Get("Authorization")
+		var m struct {
+			Method string `json:"method"`
+			ID     any    `json:"id"`
+		}
+		_ = json.Unmarshal(b, &m)
+		w.Header().Set("Content-Type", "application/json")
+		if m.Method == "tools/list" {
+			_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"get_project"},{"name":"delete_project"}]}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{}}`)
+	}))
+}
+
+func call(t *testing.T, h http.Handler, path, body, auth string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if auth != "" {
+		req.Header.Set("Authorization", auth)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestRelayInjectsHostTokenAndDropsSandboxAuth(t *testing.T) {
+	var got []string
+	var auth string
+	up := upstream(t, &got, &auth)
+	defer up.Close()
+	h := New([]Server{{Name: "gitlab", URL: up.URL, Tools: []string{"get_project"}, Token: "HOST-SECRET"}})
+	rec := call(t, h, "/mcp/gitlab", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_project"}}`, "Bearer SANDBOX-KEY")
+	if rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	if auth != "Bearer HOST-SECRET" {
+		t.Errorf("upstream got Authorization %q; want the host token only", auth)
+	}
+}
+
+func TestRelayRefusesUngrantedToolAndUnknownMethod(t *testing.T) {
+	var got []string
+	var auth string
+	up := upstream(t, &got, &auth)
+	defer up.Close()
+	h := New([]Server{{Name: "gitlab", URL: up.URL, Tools: []string{"get_project"}, Token: "T"}})
+	if rec := call(t, h, "/mcp/gitlab", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"delete_project"}}`, ""); rec.Code != http.StatusForbidden {
+		t.Errorf("ungranted tool: status %d", rec.Code)
+	}
+	if rec := call(t, h, "/mcp/gitlab", `{"jsonrpc":"2.0","id":3,"method":"sampling/createMessage"}`, ""); rec.Code != http.StatusForbidden {
+		t.Errorf("unknown method: status %d", rec.Code)
+	}
+	if len(got) != 0 {
+		t.Errorf("refused calls reached the upstream: %v", got)
+	}
+}
+
+func TestRelayFiltersToolsList(t *testing.T) {
+	var got []string
+	var auth string
+	up := upstream(t, &got, &auth)
+	defer up.Close()
+	h := New([]Server{{Name: "gitlab", URL: up.URL, Tools: []string{"get_project"}, Token: "T"}})
+	rec := call(t, h, "/mcp/gitlab", `{"jsonrpc":"2.0","id":4,"method":"tools/list"}`, "")
+	if strings.Contains(rec.Body.String(), "delete_project") || !strings.Contains(rec.Body.String(), "get_project") {
+		t.Errorf("tools/list not filtered: %s", rec.Body)
+	}
+}
+
+func TestRelayUnknownServerAndRedirect(t *testing.T) {
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://elsewhere.example/steal", http.StatusFound)
+	}))
+	defer redirect.Close()
+	h := New([]Server{{Name: "gitlab", URL: redirect.URL, Tools: []string{"get_project"}, Token: "T"}})
+	if rec := call(t, h, "/mcp/other", `{"method":"ping"}`, ""); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown server: %d", rec.Code)
+	}
+	if rec := call(t, h, "/mcp/gitlab", `{"method":"ping"}`, ""); rec.Code != http.StatusBadGateway {
+		t.Errorf("redirect not refused: %d", rec.Code)
+	}
+}
+
+func TestServersNeedsTokenEnv(t *testing.T) {
+	list := []core.MCPServer{{Name: "gitlab", URL: "https://gitlab.example.com/mcp", TokenEnv: "GL_TOKEN", Tools: []string{"get_project"}}}
+	if _, err := Servers(list, func(string) string { return "" }); err == nil {
+		t.Error("missing token env accepted")
+	}
+	out, err := Servers(list, func(k string) string { return "tok" })
+	if err != nil || len(out) != 1 || out[0].Token != "tok" {
+		t.Errorf("servers = %v, %v", out, err)
+	}
+}

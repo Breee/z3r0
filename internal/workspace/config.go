@@ -3,6 +3,7 @@ package workspace
 import (
 	"bytes"
 	"fmt"
+
 	"os"
 	"path/filepath"
 	"reflect"
@@ -97,6 +98,9 @@ type Policy struct {
 		Allow []string `yaml:"allow,omitempty"`
 	} `yaml:"network,omitempty"`
 	Tools []string `yaml:"tools,omitempty"`
+	// MCPServers are remote MCP servers behind zero's host relay (ADR 0098).
+	// A new server or tool is a question at zero up (ADR 0096).
+	MCPServers []core.MCPServer `yaml:"mcp_servers,omitempty"`
 }
 
 // Parts are the opt-in services next to the sandbox (ADR 0049).
