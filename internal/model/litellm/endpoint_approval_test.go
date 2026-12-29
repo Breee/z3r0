@@ -1,6 +1,8 @@
 package litellm
 
 import (
+	"errors"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -70,3 +72,34 @@ func TestEndpointApprovalRoundTrip(t *testing.T) {
 		t.Fatal("changed base_url passed")
 	}
 }
+
+// The doctor check sends the key to base_url too: an unapproved endpoint must
+// get no key and no request from it either. The host is a valid public https
+// name, so the only refusal left is the approval, and the transport counts
+// requests to prove none was made.
+func TestDoctorEndpointCheckSendsNoKeyToUnapproved(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	hit := 0
+	old := http.DefaultTransport
+	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		hit++
+		return nil, errors.New("request made")
+	})
+	defer func() { http.DefaultTransport = old }()
+	eps := []core.Endpoint{{Name: "mine", BaseURL: "https://llm.example.org"}}
+	cmds := map[string]string{"mine": "echo sk-secret"}
+	p := EndpointsProblem(eps, cmds)
+	if p == "" {
+		t.Fatal("doctor passed an unapproved endpoint")
+	}
+	if strings.Contains(p, "sk-secret") {
+		t.Fatalf("the problem text carries the key: %s", p)
+	}
+	if hit != 0 {
+		t.Fatalf("doctor sent %d request(s) to an unapproved base_url", hit)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

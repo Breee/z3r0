@@ -661,6 +661,11 @@ func EndpointsProblem(eps []core.Endpoint, cmds map[string]string) string {
 	if len(eps) == 0 {
 		return ""
 	}
+	// The key goes to base_url: refused before any key command runs or any
+	// request is made (doctor is not an exception; ADR 0096).
+	if err := checkEndpointApproval(eps); err != nil {
+		return err.Error()
+	}
 	keys, err := ProviderKeys(cmds)
 	if err != nil {
 		return err.Error()
