@@ -26,6 +26,7 @@ sudo apt-get update && sudo apt-get install -y make
 sudo uniget update
 sudo uniget install openshell
 sudo uniget install podman uidmap
+sudo uniget install glab
 openshell --version && openshell-gateway --version
 podman --version
 ```
