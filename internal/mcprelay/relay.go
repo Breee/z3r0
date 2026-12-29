@@ -138,6 +138,13 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, s Server, body
 		http.Error(w, "upstream redirect refused", http.StatusBadGateway)
 		return
 	}
+	// An upstream error body is not relayed: it may echo the request's
+	// Authorization header. The sandbox gets the status and a fixed text.
+	if resp.StatusCode >= 400 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
+		http.Error(w, fmt.Sprintf("upstream answered %d", resp.StatusCode), resp.StatusCode)
+		return
+	}
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") && resp.StatusCode != http.StatusAccepted && resp.StatusCode != http.StatusNoContent {
 		http.Error(w, "upstream response type not relayed", http.StatusBadGateway)
 		return
@@ -147,6 +154,8 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, s Server, body
 		http.Error(w, "upstream response too large", http.StatusBadGateway)
 		return
 	}
+	// The host token never goes back to the sandbox, even if the upstream echoes it.
+	out = bytes.ReplaceAll(out, []byte(s.Token), []byte("[redacted]"))
 	// Any tools/list body is filtered whatever the status: a non-200 answer
 	// with a list must not show ungranted tool names (fail closed).
 	if msg.Method == "tools/list" && len(out) > 0 {
