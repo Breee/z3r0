@@ -76,3 +76,35 @@ func (s *Sandbox) endpointGate(eps []core.Endpoint) error {
 	}
 	return need
 }
+
+// IsQuestion reports whether err is a question the user must answer (a
+// widening, a new image or an unapproved endpoint), not a failure.
+func IsQuestion(err error) bool {
+	var need *needsConfirm
+	return errors.As(err, &need)
+}
+
+// needsLines, needsHash and needsFrom read a question's fields for the caller.
+func needsLines(err error) []string {
+	var need *needsConfirm
+	if errors.As(err, &need) {
+		return need.Widens
+	}
+	return nil
+}
+
+func needsHash(err error) string {
+	var need *needsConfirm
+	if errors.As(err, &need) {
+		return need.ShownHash
+	}
+	return ""
+}
+
+func needsFrom(err error) string {
+	var need *needsConfirm
+	if errors.As(err, &need) {
+		return need.FromHash
+	}
+	return ""
+}

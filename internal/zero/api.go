@@ -400,8 +400,24 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 	s.MaxInput = req.MaxInputMiB << 20
 	s.WantRuntime = req.Runtime
 	s.preImage = req.ImageRef
+	// An image the user has not approved is asked for first. After the yes
+	// the server prepares it: the CLI's PrepareImage is only the fast path.
 	if req.ImageRef == "" && s.needsImagePrep() {
-		return errors.New("the image is prepared by the CLI (PrepareImage); send imageRef")
+		if _, err := s.baseImageIfApproved(); err != nil {
+			if !errors.As(err, new(*needsConfirm)) {
+				return err
+			}
+			if !ask(ops.Widen, needsLines(err)) {
+				return errNotConfirmed
+			}
+			s.decision = &decision{ShownHash: needsHash(err), FromHash: needsFrom(err)}
+			if err := s.recordImageApproval(); err != nil {
+				return err
+			}
+		}
+		if req.ImageRef == "" {
+			return errors.New("the image is prepared by the CLI (PrepareImage); send imageRef")
+		}
 	}
 	if err := checkRepoCommits(s.repos()); err != nil {
 		return err
