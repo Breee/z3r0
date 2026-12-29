@@ -215,8 +215,17 @@ func gatewayPodman(args ...string) (*exec.Cmd, bool) {
 	if cur, err := user.Current(); err == nil && cur.Uid == u.Uid {
 		return nil, false
 	}
+	return gatewayCommand(u, args...), true
+}
+
+// gatewayCommand is sudo running podman as the gateway user u. It runs from "/":
+// the gateway user cannot enter the workspace directory, and podman exits 1
+// there before it reads stdin (issue #343).
+func gatewayCommand(u *user.User, args ...string) *exec.Cmd {
 	argv := append([]string{"-u", u.Username, "env", "HOME=" + u.HomeDir, "XDG_RUNTIME_DIR=/run/user/" + u.Uid, "podman"}, args...)
-	return exec.Command("sudo", argv...), true
+	cmd := exec.Command("sudo", argv...)
+	cmd.Dir = "/"
+	return cmd
 }
 
 // resolveImageDigest pulls an image: reference into the gateway store and
