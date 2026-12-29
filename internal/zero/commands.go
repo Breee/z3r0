@@ -51,7 +51,7 @@ func (s *Sandbox) Up(out io.Writer) (int, error) {
 }
 
 func (s *Sandbox) up(out io.Writer) (int, error) {
-	out = stepWriter{out}
+	out = stepWriter{p: s.sink(), w: out}
 	lap("")
 	s.fresh = false
 	exists := s.checkSandbox()
@@ -99,7 +99,7 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 
 // checkSandbox reports whether the sandbox already exists.
 func (s *Sandbox) checkSandbox() bool {
-	checked := step("checking the sandbox")
+	checked := s.step("checking the sandbox")
 	exists := s.exists()
 	checked(nil)
 	return exists
@@ -154,7 +154,7 @@ func (s *Sandbox) syncPolicy(out io.Writer) error {
 			s.forgeSynced() // minted for the new paths
 			repaths, retools = false, false
 		}
-		done := step("starting the sandbox")
+		done := s.step("starting the sandbox")
 		s.fresh = true
 		err := s.rt().Start(s.Name)
 		done(err)
@@ -230,7 +230,7 @@ func (s *Sandbox) syncModelHosts() error {
 
 // connect writes the SSH config and starts zero-cp when forge is in use.
 func (s *Sandbox) connect() error {
-	done := step("connecting to the sandbox")
+	done := s.step("connecting to the sandbox")
 	err := s.writeSSHConfig()
 	if err == nil && s.read("forge") != "" {
 		err = ensureServe()
@@ -241,7 +241,7 @@ func (s *Sandbox) connect() error {
 
 // checkoutRepos copies the repositories into the sandbox.
 func (s *Sandbox) checkoutRepos(out io.Writer) error {
-	done := step("copying the repositories in")
+	done := s.step("copying the repositories in")
 	err := s.ensureCheckout(out)
 	done(err)
 	return err
@@ -249,7 +249,7 @@ func (s *Sandbox) checkoutRepos(out io.Writer) error {
 
 // setupModels syncs models and instructions, and imports the Copilot login once.
 func (s *Sandbox) setupModels(out io.Writer) error {
-	done := step("setting up models and instructions")
+	done := s.step("setting up models and instructions")
 	models, err := s.syncModels(out, s.Providers)
 	lap("models")
 	if err == nil {
@@ -294,7 +294,7 @@ func (s *Sandbox) startWeb(port int) error {
 		return err
 	}
 	lap("web service running?")
-	done := step("starting opencode in the sandbox")
+	done := s.step("starting opencode in the sandbox")
 	var startErr error
 	if !running {
 		startErr = s.startServe()
@@ -398,7 +398,7 @@ func (s *Sandbox) create() error {
 	if err != nil {
 		return err
 	}
-	done := step("creating the sandbox (the first time downloads its base system)")
+	done := s.step("creating the sandbox (the first time downloads its base system)")
 	err = s.rt().Create(s.Name, baseRef, policy, creds, env, mount, inputMount)
 	done(err)
 	if err != nil {
@@ -855,7 +855,7 @@ func (s *Sandbox) Pause(out io.Writer) error {
 		return fmt.Errorf("pause is not supported with --vm: the checkout would be lost; zero rm removes the sandbox")
 	}
 	// Each phase is one step line, so the screen can show it while it runs.
-	done := step("closing the forward")
+	done := s.step("closing the forward")
 	err = s.stopForward(io.Discard)
 	done(err)
 	if err != nil {
@@ -863,33 +863,33 @@ func (s *Sandbox) Pause(out io.Writer) error {
 	}
 	// The tool token and the model key go first: with the forge or the proxy
 	// down the pause stops here and neither outlives a stopped sandbox.
-	done = step("revoking the tool token")
+	done = s.step("revoking the tool token")
 	err = s.revokeMCP()
 	done(err)
 	if err != nil {
 		return err
 	}
-	done = step("revoking the model key")
+	done = s.step("revoking the model key")
 	err = s.revokeModelKey()
 	done(err)
 	if err != nil {
 		return err
 	}
-	done = step("dropping the identity")
+	done = s.step("dropping the identity")
 	err = s.dropIdentity()
 	done(err)
 	if err != nil {
 		return err
 	}
 	if !s.rt().Stopped(s.Name) {
-		done = step("stopping the sandbox")
+		done = s.step("stopping the sandbox")
 		err = s.rt().Stop(s.Name)
 		done(err)
 		if err != nil {
 			return fmt.Errorf("stop sandbox: %w", err)
 		}
 	}
-	done = step("pausing the forge")
+	done = s.step("pausing the forge")
 	err = s.pauseForge()
 	done(err)
 	if err != nil {

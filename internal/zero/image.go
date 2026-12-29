@@ -133,7 +133,7 @@ func (s *Sandbox) build() (string, error) {
 		args = append(args, "--build-arg", k+"="+s.Build.Args[k])
 	}
 	args = append(args, ctx)
-	done := step("building the sandbox image " + tag)
+	done := s.step("building the sandbox image " + tag)
 	err = runCmd(exec.Command(buildBin(s.Runtime), args...))
 	done(err)
 	if err != nil {
@@ -238,7 +238,7 @@ func (s *Sandbox) resolveImageDigest(ref string) (string, error) {
 	if !ok {
 		pull = exec.Command("podman", "pull", "--quiet", ref)
 	}
-	done := step("pulling the sandbox image " + ref)
+	done := s.step("pulling the sandbox image " + ref)
 	err := runCmd(pull)
 	done(err)
 	if err != nil {
