@@ -4,7 +4,7 @@ The roadmap. Issue lists live on the board, not here: <https://github.com/users/
 
 ## 1 Usable by outsiders
 
-Goal: groundwork and docs are ready so a stranger can install zero and run an app in a sandbox from the public docs alone. `sudo zero uninstall` lets a user start again from scratch. Breee has personally reviewed all docs for ease of use.
+Goal: groundwork and docs are ready so a stranger can install zero and run an app in a sandbox from the public docs alone. Groundwork list: #417; it includes the first MCP servers (GitLab and read-only Kubernetes, ADR 0098). `sudo zero uninstall` lets a user start again from scratch. Breee has personally reviewed all docs for ease of use.
 
 Exit check: a fresh VM runs `sudo zero install`, `zero -w app up` and `zero doctor` green using only the docs on Pages; `sudo zero uninstall` returns the VM to a clean state; Breee has signed off the docs review.
 
@@ -21,6 +21,8 @@ Exit check: credential-layer ADR accepted; every sandbox has a SPIRE JWT-SVID; p
 Goal: a workspace can configure an MCP server; repo-supplied MCP config is never trusted.
 
 Exit check: a workspace-configured MCP server works; repo MCP config is ignored; MCP threat rows are tested.
+
+Note: the first MCP servers (GitLab and a read-only Kubernetes server, on three paths: LiteLLM, local zero, agentgateway; ADR 0098) are part of Phase 1 groundwork under #417 (scope approved by the project owner). The rest of this phase (workspace-configured servers, repo MCP config ignored, MCP threat rows tested) stays here.
 
 ## 4 Teams
 
