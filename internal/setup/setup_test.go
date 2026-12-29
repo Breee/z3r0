@@ -75,15 +75,12 @@ func (h *host) file(t *testing.T, rel, body string, mode fs.FileMode) string {
 	return p
 }
 
-// install lays out an OpenShell like a /usr/local install: PREFIX/bin and
-// PREFIX/libexec/openshell.
-func (h *host) install(t *testing.T, prefix string) (cli, gw string) {
+// install lays out an OpenShell like a /usr/local install: PREFIX/bin/openshell
+// and PREFIX/bin/openshelld, the one daemon (ADR 0094).
+func (h *host) install(t *testing.T, prefix string) (cli, daemon string) {
 	cli = h.file(t, prefix+"/bin/openshell", "", 0o755)
-	gw = h.file(t, prefix+"/bin/openshell-gateway", "", 0o755)
-	h.file(t, prefix+"/libexec/openshell/openshell-driver-podman", "", 0o755)
-	h.file(t, prefix+"/libexec/openshell/openshell-driver-docker", "", 0o755)
-	h.file(t, prefix+"/libexec/openshell/openshell-driver-vm", "", 0o755)
-	return cli, gw
+	daemon = h.file(t, prefix+"/bin/openshelld", "", 0o755)
+	return cli, daemon
 }
 
 func noEnv(string) string { return "" }
@@ -101,19 +98,19 @@ func lookIn(dir string) func(string) (string, error) {
 func TestLoadMissingIsDefault(t *testing.T) {
 	h := newHost(t)
 	s, err := Load(h.path("etc/zero/setup.yaml"))
-	if err != nil || s.OpenShell.CLI != "" || s.OpenShell.Gateway != "" || len(s.OpenShell.Gateways) != 0 || s.Identity.Enabled != nil {
+	if err != nil || s.OpenShell.CLI != "" || s.OpenShell.Daemon != "" || s.Identity.Enabled != nil {
 		t.Fatalf("got %+v, %v; want default setup", s, err)
 	}
 }
 
 func TestLoad(t *testing.T) {
 	h := newHost(t)
-	f := h.file(t, "etc/zero/setup.yaml", "# host setup\nopenshell:\n  gateway: /opt/os/bin/openshell-gateway\n  driver_dir: /opt/os/libexec/openshell\n", 0o644)
+	f := h.file(t, "etc/zero/setup.yaml", "# host setup\nopenshell:\n  daemon: /opt/os/bin/openshelld\n", 0o644)
 	s, err := Load(f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.OpenShell.Gateway != "/opt/os/bin/openshell-gateway" || s.OpenShell.DriverDir != "/opt/os/libexec/openshell" || s.OpenShell.CLI != "" {
+	if s.OpenShell.Daemon != "/opt/os/bin/openshelld" || s.OpenShell.CLI != "" {
 		t.Fatalf("got %+v", s.OpenShell)
 	}
 }
@@ -146,13 +143,12 @@ func TestLoadRefuses(t *testing.T) {
 
 func TestResolveDefaultLayout(t *testing.T) {
 	h := newHost(t)
-	cli, gw := h.install(t, "usr/local")
-	p, err := (&Setup{}).Resolve(noEnv, lookIn(h.path("usr/local/bin")), []string{"podman", "docker-rootless"})
+	cli, d := h.install(t, "usr/local")
+	p, err := (&Setup{}).Resolve(noEnv, lookIn(h.path("usr/local/bin")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Paths{CLI: cli, CLIFrom: "PATH", Gateway: gw, GatewayFrom: "PATH",
-		DriverDir: h.path("usr/local/libexec/openshell"), DriverDirFrom: "found next to the gateway"}
+	want := Paths{CLI: cli, CLIFrom: "PATH", Daemon: d, DaemonFrom: "PATH"}
 	if p != want {
 		t.Fatalf("got %+v, want %+v", p, want)
 	}
@@ -161,37 +157,21 @@ func TestResolveDefaultLayout(t *testing.T) {
 func TestResolveConfiguredAndOverride(t *testing.T) {
 	h := newHost(t)
 	h.install(t, "usr/local")
-	_, gw := h.install(t, "opt/os")
+	_, d := h.install(t, "opt/os")
 	cli2 := h.file(t, "opt/other/openshell", "", 0o755)
-	s := &Setup{OpenShell: OpenShell{Gateway: gw}}
+	s := &Setup{OpenShell: OpenShell{Daemon: d}}
 	env := func(k string) string {
 		if k == "ZERO_OPENSHELL_BIN" {
 			return cli2
 		}
 		return ""
 	}
-	p, err := s.Resolve(env, lookIn(h.path("usr/local/bin")), []string{"podman"})
+	p, err := s.Resolve(env, lookIn(h.path("usr/local/bin")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.CLI != cli2 || p.CLIFrom != "ZERO_OPENSHELL_BIN" || p.Gateway != gw || p.GatewayFrom != File ||
-		p.DriverDir != h.path("opt/os/libexec/openshell") {
+	if p.CLI != cli2 || p.CLIFrom != "ZERO_OPENSHELL_BIN" || p.Daemon != d || p.DaemonFrom != File {
 		t.Fatalf("got %+v", p)
-	}
-}
-
-func TestResolveConfiguredDriverDir(t *testing.T) {
-	h := newHost(t)
-	h.install(t, "usr/local")
-	h.file(t, "opt/drivers/openshell-driver-podman", "", 0o755)
-	p, err := (&Setup{OpenShell: OpenShell{DriverDir: h.path("opt/drivers")}}).Resolve(noEnv, lookIn(h.path("usr/local/bin")), []string{"podman"})
-	if err != nil || p.DriverDir != h.path("opt/drivers") || p.DriverDirFrom != File {
-		t.Fatalf("got %+v, %v", p, err)
-	}
-	var de *DriverError
-	_, err = (&Setup{OpenShell: OpenShell{DriverDir: h.path("opt/drivers")}}).Resolve(noEnv, lookIn(h.path("usr/local/bin")), []string{"docker"})
-	if !errors.As(err, &de) || len(de.Missing) != 1 || de.Missing[0] != "openshell-driver-docker" {
-		t.Fatalf("missing docker driver: %v", err)
 	}
 }
 
@@ -212,20 +192,9 @@ func TestResolveOverrideRefused(t *testing.T) {
 			}
 			return ""
 		}
-		if _, err := (&Setup{}).Resolve(env, lookIn(h.path("usr/local/bin")), []string{"podman"}); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := (&Setup{}).Resolve(env, lookIn(h.path("usr/local/bin"))); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: got %v, want %q", val, err, want)
 		}
-	}
-}
-
-func TestResolveDriverNextToGateway(t *testing.T) {
-	h := newHost(t)
-	h.file(t, "opt/os/openshell", "", 0o755)
-	h.file(t, "opt/os/openshell-gateway", "", 0o755)
-	h.file(t, "opt/os/openshell-driver-podman", "", 0o755)
-	p, err := (&Setup{}).Resolve(noEnv, lookIn(h.path("opt/os")), []string{"podman"})
-	if err != nil || p.DriverDir != h.path("opt/os") {
-		t.Fatalf("got %+v, %v", p, err)
 	}
 }
 
@@ -234,78 +203,46 @@ func TestResolveRefuses(t *testing.T) {
 		name, want string
 		prep       func(t *testing.T, h *host) *Setup
 	}{
-		{"no gateway", "openshell-gateway not found; install it: uniget install openshell, or set openshell.gateway in", func(t *testing.T, h *host) *Setup {
+		{"no daemon", "openshelld not found; install it: uniget install openshell, or set openshell.daemon in", func(t *testing.T, h *host) *Setup {
 			h.file(t, "usr/local/bin/openshell", "", 0o755)
 			return &Setup{}
 		}},
 		{"no cli", "openshell not found; install it: uniget install openshell", func(t *testing.T, h *host) *Setup {
 			return &Setup{}
 		}},
-		{"gateway not executable", "is not an executable file; fix openshell.gateway in " + File + ", or remove it to use openshell-gateway from PATH", func(t *testing.T, h *host) *Setup {
+		{"daemon not executable", "is not an executable file; fix openshell.daemon in " + File + ", or remove it to use openshelld from PATH", func(t *testing.T, h *host) *Setup {
 			h.install(t, "usr/local")
-			return &Setup{OpenShell: OpenShell{Gateway: h.file(t, "opt/gw", "", 0o644)}}
+			return &Setup{OpenShell: OpenShell{Daemon: h.file(t, "opt/od", "", 0o644)}}
 		}},
-		{"gateway in a directory others can write", "writable by others than root; install it owned by root", func(t *testing.T, h *host) *Setup {
+		{"daemon in a directory others can write", "writable by others than root; install it owned by root", func(t *testing.T, h *host) *Setup {
 			h.install(t, "usr/local")
-			gw := h.file(t, "home/u/bin/openshell-gateway", "", 0o755)
+			d := h.file(t, "home/u/bin/openshelld", "", 0o755)
 			h.writable[h.path("home/u")] = true
-			return &Setup{OpenShell: OpenShell{Gateway: gw}}
+			return &Setup{OpenShell: OpenShell{Daemon: d}}
 		}},
-		{"gateway owned by a user", "not owned by root; install it owned by root, or fix openshell.gateway in", func(t *testing.T, h *host) *Setup {
+		{"daemon owned by a user", "not owned by root; install it owned by root, or fix openshell.daemon in", func(t *testing.T, h *host) *Setup {
 			h.install(t, "usr/local")
-			gw := h.file(t, "home/u/bin/openshell-gateway", "", 0o755)
-			h.notRoot[gw] = true
-			return &Setup{OpenShell: OpenShell{Gateway: gw}}
+			d := h.file(t, "home/u/bin/openshelld", "", 0o755)
+			h.notRoot[d] = true
+			return &Setup{OpenShell: OpenShell{Daemon: d}}
 		}},
 		{"link into a place others can write", "writable by others than root", func(t *testing.T, h *host) *Setup {
 			h.install(t, "usr/local")
-			target := h.file(t, "home/u/openshell-gateway", "", 0o755)
+			target := h.file(t, "home/u/openshelld", "", 0o755)
 			h.writable[h.path("home/u")] = true
-			link := h.path("opt/bin/openshell-gateway")
+			link := h.path("opt/bin/openshelld")
 			os.MkdirAll(filepath.Dir(link), 0o755)
 			if err := os.Symlink(target, link); err != nil {
 				t.Fatal(err)
 			}
-			return &Setup{OpenShell: OpenShell{Gateway: link}}
-		}},
-		{"link chain through a place others can write", "writable by others than root", func(t *testing.T, h *host) *Setup {
-			h.install(t, "usr/local")
-			real := h.file(t, "opt/real/openshell-gateway", "", 0o755)
-			mid := h.path("home/u/gw")
-			os.MkdirAll(filepath.Dir(mid), 0o755)
-			h.writable[h.path("home/u")] = true
-			if err := os.Symlink(real, mid); err != nil {
-				t.Fatal(err)
-			}
-			first := h.path("opt/bin/openshell-gateway")
-			os.MkdirAll(filepath.Dir(first), 0o755)
-			if err := os.Symlink(mid, first); err != nil {
-				t.Fatal(err)
-			}
-			return &Setup{OpenShell: OpenShell{Gateway: first}}
-		}},
-		{"configured driver_dir without the driver", "openshell-driver-podman, openshell-driver-docker not found in", func(t *testing.T, h *host) *Setup {
-			h.install(t, "usr/local")
-			os.MkdirAll(h.path("opt/drivers"), 0o755)
-			return &Setup{OpenShell: OpenShell{DriverDir: h.path("opt/drivers")}}
-		}},
-		{"driver missing", "openshell-driver-docker not found in", func(t *testing.T, h *host) *Setup {
-			h.file(t, "usr/local/bin/openshell", "", 0o755)
-			h.file(t, "usr/local/bin/openshell-gateway", "", 0o755)
-			h.file(t, "usr/local/libexec/openshell/openshell-driver-podman", "", 0o755)
-			return &Setup{}
-		}},
-		{"driver owned by a user", "openshell-driver-docker: ", func(t *testing.T, h *host) *Setup {
-			h.install(t, "usr/local")
-			h.notRoot[h.path("usr/local/libexec/openshell/openshell-driver-docker")] = true
-			return &Setup{}
+			return &Setup{OpenShell: OpenShell{Daemon: link}}
 		}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHost(t)
 			s := c.prep(t, h)
-			_, err := s.Resolve(noEnv, lookIn(h.path("usr/local/bin")), []string{"podman", "docker"})
+			_, err := s.Resolve(noEnv, lookIn(h.path("usr/local/bin")))
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("got %v, want error containing %q", err, c.want)
 			}
@@ -323,6 +260,7 @@ func TestCheckVersions(t *testing.T) {
 		{"0.2.0", "0.2.0", "newer than " + TestedVersion, ""},
 		{"dev", "dev", "", "not a version"},
 		{"", MinVersion, "", "does not report its version"},
+		{MinVersion, "0.1.14", "", "differ"},
 	}
 	for _, c := range cases {
 		warn, err := CheckVersions(c.cli, c.gw)
@@ -340,8 +278,7 @@ func TestPathsRecord(t *testing.T) {
 	if p, err := ReadPaths(f); err != nil || p != (Paths{}) {
 		t.Fatalf("missing record: %+v, %v", p, err)
 	}
-	want := Paths{CLI: "/usr/bin/openshell", CLIFrom: "PATH", Gateway: "/usr/bin/openshell-gateway", GatewayFrom: File,
-		DriverDir: "/usr/libexec/openshell", DriverDirFrom: "found next to the gateway"}
+	want := Paths{CLI: "/usr/bin/openshell", CLIFrom: "PATH", Daemon: "/usr/bin/openshelld", DaemonFrom: File}
 	if err := WritePaths(f, want); err != nil {
 		t.Fatal(err)
 	}
@@ -523,30 +460,30 @@ func TestResolveExternalRefuses(t *testing.T) {
 	}
 }
 
-// #322: a gateway you run yourself (managed: false) is refused at load, and so
-// is any gateways entry until #227 builds them; nothing is treated as managed.
-func TestLoadRefusesGateways(t *testing.T) {
-	cases := map[string]struct{ body, want string }{
-		"managed false": {
-			"openshell:\n  gateways:\n    lab:\n      managed: false\n      runtime: podman\n      url: https://127.0.0.1:17690\n",
-			"openshell.gateways.lab: managed: false is refused",
-		},
-		"managed true": {
-			"openshell:\n  gateways:\n    lab:\n      managed: true\n",
-			"openshell.gateways.lab: gateway entries are not supported yet (#227)",
-		},
-		"no managed key": {
-			"openshell:\n  gateways:\n    openshell:\n      port: 17670\n",
-			"openshell.gateways.openshell: gateway entries are not supported yet",
-		},
+// Prerelease ordering: MinVersion is 0.1.15-pre.5, so 0.1.14 is older, the
+// prerelease is accepted, and the release sorts after its prereleases.
+func TestCompareVersions(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want int
+	}{
+		{"0.1.14", "0.1.15-pre.5", -1},
+		{"0.1.15-pre.5", "0.1.15-pre.5", 0},
+		{"0.1.15-pre.4", "0.1.15-pre.5", -1},
+		{"0.1.15-pre.10", "0.1.15-pre.5", 1},
+		{"0.1.15", "0.1.15-pre.5", 1},
+		{"0.1.15-pre.5", "0.1.15", -1},
+		{"v0.1.15-pre.5", "0.1.15-pre.5", 0},
+		{"0.1.15+build.7", "0.1.15", 0},
+		{"0.2.0", "0.1.99", 1},
 	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			h := newHost(t)
-			_, err := Load(h.file(t, "etc/zero/setup.yaml", c.body, 0o644))
-			if err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Fatalf("got %v, want error containing %q", err, c.want)
-			}
-		})
+	for _, c := range cases {
+		got, err := compare(c.a, c.b)
+		if err != nil || got != c.want {
+			t.Errorf("compare(%s, %s) = %d, %v; want %d", c.a, c.b, got, err, c.want)
+		}
+	}
+	if _, err := compare("dev", "0.1.15"); err == nil {
+		t.Errorf("compare(dev) did not refuse")
 	}
 }

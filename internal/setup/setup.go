@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -26,37 +25,19 @@ const (
 	File      = "/etc/zero/setup.yaml"
 	PathsFile = "/var/lib/zero/paths"
 
-	// MinVersion is the oldest OpenShell zero runs with: separate driver
-	// binaries and `gateway add` after the certificates (PoC 47).
-	MinVersion = "0.1.12"
+	// MinVersion is the oldest OpenShell zero runs with: the integrated
+	// openshelld package (ADR 0094, PoC 55). Stable 0.1.14 is not yet
+	// published; the prerelease is the oldest that ships openshelld.
+	MinVersion = "0.1.15-pre.5"
 	// TestedVersion is the newest OpenShell zero was checked with; newer
 	// ones get a warning, not a refusal.
-	TestedVersion = "0.1.12"
+	TestedVersion = "0.1.15-pre.5"
 )
 
-// OpenShell names the OpenShell binaries; empty means found on PATH or next
-// to the gateway.
+// OpenShell names the OpenShell binaries; empty means found on PATH.
 type OpenShell struct {
-	CLI       string `yaml:"cli,omitempty"`
-	Gateway   string `yaml:"gateway,omitempty"`
-	DriverDir string `yaml:"driver_dir,omitempty"`
-	// Gateways overrides or adds gateways (ADR 0073 rule 3). Only the
-	// `managed` key is read so far; entries are refused until #227 builds them.
-	Gateways map[string]Gateway `yaml:"gateways,omitempty"`
-}
-
-// Gateway is one entry of openshell.gateways, with the keys of ADR 0073 rule 3.
-// Managed is a pointer so that a missing key is told apart from `managed: false`.
-// The keys parse so that the refusal names the entry; #227 validates and builds them.
-type Gateway struct {
-	Managed *bool  `yaml:"managed,omitempty"`
-	Runtime string `yaml:"runtime,omitempty"`
-	Port    int    `yaml:"port,omitempty"`
-	Binary  string `yaml:"binary,omitempty"`
-	URL     string `yaml:"url,omitempty"`
-	CA      string `yaml:"ca,omitempty"`
-	Cert    string `yaml:"cert,omitempty"`
-	Key     string `yaml:"key,omitempty"`
+	CLI    string `yaml:"cli,omitempty"`
+	Daemon string `yaml:"daemon,omitempty"`
 }
 
 // Identity configures the SPIRE part (ADR 0068, 0073). zero installs no SPIRE;
@@ -91,10 +72,10 @@ type Setup struct {
 }
 
 // Paths is what install resolved and checked, and where each came from.
+// Daemon is openshelld: one process serves every sandbox runtime (ADR 0094).
 type Paths struct {
-	CLI, CLIFrom             string
-	Gateway, GatewayFrom     string
-	DriverDir, DriverDirFrom string
+	CLI, CLIFrom       string
+	Daemon, DaemonFrom string
 	// Identity part; empty when not resolved (identity off).
 	SpireServer, SpireServerFrom string
 	SpireAgent, SpireAgentFrom   string
@@ -129,15 +110,11 @@ func Load(file string) (*Setup, error) {
 	}
 	for _, p := range []struct{ key, val string }{
 		{"openshell.cli", s.OpenShell.CLI},
-		{"openshell.gateway", s.OpenShell.Gateway},
-		{"openshell.driver_dir", s.OpenShell.DriverDir},
+		{"openshell.daemon", s.OpenShell.Daemon},
 	} {
 		if p.val != "" && !filepath.IsAbs(p.val) {
 			return nil, fmt.Errorf("%s: %s must be an absolute path, got %q", file, p.key, p.val)
 		}
-	}
-	if err := checkGateways(file, s.OpenShell.Gateways); err != nil {
-		return nil, err
 	}
 	for _, p := range []struct{ key, val string }{
 		{"identity.spire_server", s.Identity.SpireServer},
@@ -168,24 +145,6 @@ func Load(file string) (*Setup, error) {
 		}
 	}
 	return s, nil
-}
-
-// checkGateways refuses openshell.gateways entries until #227 builds them. A
-// gateway you run yourself (managed: false) is named in the error: zero cannot
-// reach or attest it yet and must not treat it as a managed one (#322).
-func checkGateways(file string, gws map[string]Gateway) error {
-	names := make([]string, 0, len(gws))
-	for name := range gws {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
-		if m := gws[name].Managed; m != nil && !*m {
-			return fmt.Errorf("%s: openshell.gateways.%s: managed: false is refused: zero cannot run or attest a gateway you run yourself yet (#227); remove the entry", file, name)
-		}
-		return fmt.Errorf("%s: openshell.gateways.%s: gateway entries are not supported yet (#227); remove the entry", file, name)
-	}
-	return nil
 }
 
 // validTrustDomain is the SPIFFE trust domain form: lowercase letters, digits,
@@ -311,29 +270,17 @@ func rootOnly(p string) error {
 	return nil
 }
 
-// Drivers maps a runtime to the OpenShell driver it needs.
-var Drivers = map[string]string{
-	"podman":          "openshell-driver-podman",
-	"docker-rootless": "openshell-driver-docker",
-	"docker":          "openshell-driver-docker",
-	"vm":              "openshell-driver-vm",
-}
-
-// Resolve finds and checks the binaries for the given runtimes: an explicit
-// override (env), then the setup file, then PATH; drivers in driver_dir, else
-// next to the gateway.
-func (s *Setup) Resolve(env func(string) string, look func(string) (string, error), runtimes []string) (Paths, error) {
+// Resolve finds the CLI and the daemon: an explicit override (env), then the
+// setup file, then PATH. The daemon serves every runtime, so no driver list.
+func (s *Setup) Resolve(env func(string) string, look func(string) (string, error)) (Paths, error) {
 	var p Paths
 	var err error
 	if p.CLI, p.CLIFrom, err = pick("openshell", "openshell.cli", "ZERO_OPENSHELL_BIN", env, s.OpenShell.CLI, look,
 		"install it: uniget install openshell"); err != nil {
 		return p, err
 	}
-	if p.Gateway, p.GatewayFrom, err = pick("openshell-gateway", "openshell.gateway", "ZERO_OPENSHELL_GATEWAY_BIN", env, s.OpenShell.Gateway, look,
+	if p.Daemon, p.DaemonFrom, err = pick("openshelld", "openshell.daemon", "ZERO_OPENSHELLD_BIN", env, s.OpenShell.Daemon, look,
 		"install it: uniget install openshell"); err != nil {
-		return p, err
-	}
-	if p.DriverDir, p.DriverDirFrom, err = driverDir(s.OpenShell.DriverDir, p.Gateway, runtimes); err != nil {
 		return p, err
 	}
 	return p, nil
@@ -378,62 +325,14 @@ func pick(name, key, envKey string, env func(string) string, configured string, 
 	return abs, from, nil
 }
 
-// driverDir is the configured directory, else the first one that holds every
-// needed driver: <gateway dir>/../libexec/openshell, <gateway dir>,
-// /usr/libexec/openshell, /usr/local/libexec/openshell.
-func driverDir(configured, gateway string, runtimes []string) (string, string, error) {
-	var need []string
-	for _, rt := range runtimes {
-		if d, ok := Drivers[rt]; ok && !slices.Contains(need, d) {
-			need = append(need, d)
-		}
-	}
-	dirs, from := []string{configured}, File
-	if configured == "" {
-		from = "found next to the gateway"
-		gd := filepath.Dir(gateway)
-		dirs = []string{filepath.Join(filepath.Dir(gd), "libexec", "openshell"), gd, "/usr/libexec/openshell", "/usr/local/libexec/openshell"}
-	}
-	for _, d := range dirs {
-		if holds(d, need) {
-			for _, n := range need {
-				if err := Trusted(filepath.Join(d, n)); err != nil {
-					return "", "", fmt.Errorf("%s: %w; install it owned by root, or set openshell.driver_dir in %s", n, err, File)
-				}
-			}
-			return d, from, nil
-		}
-	}
-	return "", "", &DriverError{Missing: need, msg: fmt.Sprintf("%s not found in %s; install the OpenShell drivers next to openshell-gateway (PREFIX/libexec/openshell), or set openshell.driver_dir in %s",
-		strings.Join(need, ", "), strings.Join(dirs, ", "), File)}
-}
-
-// DriverError is an OpenShell driver that is not installed.
-type DriverError struct {
-	Missing []string
-	msg     string
-}
-
-func (e *DriverError) Error() string { return e.msg }
-
-func holds(dir string, names []string) bool {
-	for _, n := range names {
-		fi, err := stat(filepath.Join(dir, n))
-		if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 == 0 {
-			return false
-		}
-	}
-	return true
-}
-
 // CheckVersions refuses a CLI and gateway that differ or are older than
 // MinVersion; a version newer than TestedVersion is a warning.
-func CheckVersions(cli, gateway string) (warning string, err error) {
-	if cli == "" || gateway == "" {
-		return "", fmt.Errorf("openshell or openshell-gateway does not report its version; install OpenShell again (e.g. uniget install openshell)")
+func CheckVersions(cli, daemon string) (warning string, err error) {
+	if cli == "" || daemon == "" {
+		return "", fmt.Errorf("openshell or openshelld does not report its version; install OpenShell again (e.g. uniget install openshell)")
 	}
-	if cli != gateway {
-		return "", fmt.Errorf("openshell %s and openshell-gateway %s differ; install both from the same OpenShell release", cli, gateway)
+	if cli != daemon {
+		return "", fmt.Errorf("openshell %s and openshelld %s differ; install both from the same OpenShell release", cli, daemon)
 	}
 	c, err := compare(cli, MinVersion)
 	if err != nil {
@@ -448,37 +347,95 @@ func CheckVersions(cli, gateway string) (warning string, err error) {
 	return "", nil
 }
 
-// compare compares dotted numeric versions.
+// compare orders two versions: the dotted numeric core, then the prerelease
+// (`0.1.15-pre.5` sorts before `0.1.15`; prerelease parts compare numerically
+// when both are numbers, else as text). A leading "v" is ignored.
 func compare(a, b string) (int, error) {
-	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
-	for i := 0; i < max(len(pa), len(pb)); i++ {
-		var x, y int
-		var err error
-		if i < len(pa) {
-			if x, err = strconv.Atoi(pa[i]); err != nil {
-				return 0, fmt.Errorf("not a version")
-			}
+	ca, pa, err := splitVersion(a)
+	if err != nil {
+		return 0, err
+	}
+	cb, pb, err := splitVersion(b)
+	if err != nil {
+		return 0, err
+	}
+	for i := 0; i < max(len(ca), len(cb)); i++ {
+		x, y := 0, 0
+		if i < len(ca) {
+			x = ca[i]
 		}
-		if i < len(pb) {
-			if y, err = strconv.Atoi(pb[i]); err != nil {
-				return 0, fmt.Errorf("not a version")
-			}
+		if i < len(cb) {
+			y = cb[i]
 		}
 		if x != y {
-			if x < y {
-				return -1, nil
-			}
-			return 1, nil
+			return sign(x - y), nil
 		}
 	}
-	return 0, nil
+	switch {
+	case pa == "" && pb == "":
+		return 0, nil
+	case pa == "":
+		return 1, nil
+	case pb == "":
+		return -1, nil
+	}
+	return comparePre(pa, pb), nil
+}
+
+func sign(n int) int {
+	switch {
+	case n < 0:
+		return -1
+	case n > 0:
+		return 1
+	}
+	return 0
+}
+
+// splitVersion returns the numeric core and the prerelease (empty for a release).
+func splitVersion(v string) ([]int, string, error) {
+	v = strings.TrimPrefix(v, "v")
+	if i := strings.IndexByte(v, '+'); i >= 0 {
+		v = v[:i]
+	}
+	core, pre, _ := strings.Cut(v, "-")
+	var nums []int
+	for _, p := range strings.Split(core, ".") {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return nil, "", fmt.Errorf("not a version")
+		}
+		nums = append(nums, n)
+	}
+	return nums, pre, nil
+}
+
+// comparePre orders two prerelease labels dot part by dot part.
+func comparePre(a, b string) int {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < min(len(pa), len(pb)); i++ {
+		x, errx := strconv.Atoi(pa[i])
+		y, erry := strconv.Atoi(pb[i])
+		switch {
+		case errx == nil && erry == nil:
+			if x != y {
+				return sign(x - y)
+			}
+		case pa[i] != pb[i]:
+			if pa[i] < pb[i] {
+				return -1
+			}
+			return 1
+		}
+	}
+	return sign(len(pa) - len(pb))
 }
 
 // WritePaths records what install resolved; it replaces the file at once.
 func WritePaths(file string, p Paths) error {
-	body := fmt.Sprintf("cli=%s\ncli_from=%s\ngateway=%s\ngateway_from=%s\ndriver_dir=%s\ndriver_dir_from=%s\n"+
+	body := fmt.Sprintf("cli=%s\ncli_from=%s\ndaemon=%s\ndaemon_from=%s\n"+
 		"spire_server=%s\nspire_server_from=%s\nspire_agent=%s\nspire_agent_from=%s\ntrust_domain=%s\nspire_external=%t\n",
-		p.CLI, p.CLIFrom, p.Gateway, p.GatewayFrom, p.DriverDir, p.DriverDirFrom,
+		p.CLI, p.CLIFrom, p.Daemon, p.DaemonFrom,
 		p.SpireServer, p.SpireServerFrom, p.SpireAgent, p.SpireAgentFrom, p.TrustDomain, p.External)
 	f, err := os.CreateTemp(filepath.Dir(file), ".paths-*")
 	if err != nil {
@@ -519,14 +476,10 @@ func ReadPaths(file string) (Paths, error) {
 			p.CLI = v
 		case "cli_from":
 			p.CLIFrom = v
-		case "gateway":
-			p.Gateway = v
-		case "gateway_from":
-			p.GatewayFrom = v
-		case "driver_dir":
-			p.DriverDir = v
-		case "driver_dir_from":
-			p.DriverDirFrom = v
+		case "daemon":
+			p.Daemon = v
+		case "daemon_from":
+			p.DaemonFrom = v
 		case "spire_server":
 			p.SpireServer = v
 		case "spire_server_from":
@@ -551,15 +504,4 @@ func CLI() string {
 		return p.CLI
 	}
 	return "openshell"
-}
-
-// MissingDrivers lists the runtimes' drivers that dir does not hold.
-func MissingDrivers(dir string, runtimes []string) []string {
-	var out []string
-	for _, rt := range runtimes {
-		if d, ok := Drivers[rt]; ok && !holds(dir, []string{d}) && !slices.Contains(out, d) {
-			out = append(out, d)
-		}
-	}
-	return out
 }
