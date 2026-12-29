@@ -63,6 +63,9 @@ func Install(root *cobra.Command, out io.Writer) error {
 		if err := os.MkdirAll(filepath.Dir(t.File), 0o755); err != nil {
 			return fmt.Errorf("zero install: completion for %s: %w", t.Shell, err)
 		}
+		if err := checkTarget(t.File); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("zero install: completion for %s: %w", t.Shell, err)
+		}
 		if err := os.WriteFile(t.File, b.Bytes(), 0o644); err != nil {
 			return fmt.Errorf("zero install: completion for %s: %w", t.Shell, err)
 		}
@@ -78,6 +81,12 @@ func Remove(out io.Writer, root bool) error {
 		return nil
 	}
 	for _, t := range Targets() {
+		if err := checkTarget(t.File); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("zero uninstall: completion for %s: %w", t.Shell, err)
+		}
 		err := os.Remove(t.File)
 		switch {
 		case err == nil:
@@ -86,6 +95,24 @@ func Remove(out io.Writer, root bool) error {
 		default:
 			return fmt.Errorf("zero uninstall: remove %s completion: %w", t.Shell, err)
 		}
+	}
+	return nil
+}
+
+// checkTarget refuses a completion path that is not a regular file or is
+// missing: a symlink or directory there would be written through or removed
+// as a whole, outside the completion directory. A missing file is fine
+// (fs.ErrNotExist); install then creates it.
+func checkTarget(path string) error {
+	fi, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file (%s); remove it by hand, zero does not follow links or replace directories", path, fi.Mode().Type())
 	}
 	return nil
 }

@@ -372,6 +372,10 @@ func exitErr(err error) {
 	if errors.As(err, &ee) {
 		os.Exit(ee.ExitCode())
 	}
+	var q zero.QuietExit
+	if errors.As(err, &q) {
+		os.Exit(q.Code)
+	}
 	fatal(err)
 }
 

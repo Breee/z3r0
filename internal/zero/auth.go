@@ -3,6 +3,7 @@ package zero
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/Breee/z3r0/internal/forge/gitlab"
@@ -47,15 +48,24 @@ func Auth(out io.Writer, verb, host, format string) error {
 		} else if s.SignedIn {
 			fmt.Fprintf(out, "%s: signed in\n", host)
 		} else {
-			fmt.Fprintf(out, "%s: not signed in: %s; sign in: zero auth login --hostname %s\n", host, s.Problem, host)
+			fmt.Fprintf(out, "%s: not signed in: %s\nsign in: zero auth login --hostname %s\n", host, s.Problem, host)
 		}
 		if !s.SignedIn {
-			return fmt.Errorf("not signed in to %s", host) // exit 1, for scripts
+			return errNotSignedIn // exit 1, the text already says why
 		}
 		return nil
 	}
 	return fmt.Errorf("zero auth: unknown %q; use login, status or logout", verb)
 }
+
+// errNotSignedIn is the exit of status when the host is not signed in. It is
+// quiet: the status text already says why, so nothing more is printed.
+var errNotSignedIn = QuietExit{Code: 1}
+
+// QuietExit ends zero with Code and prints nothing more.
+type QuietExit struct{ Code int }
+
+func (q QuietExit) Error() string { return "exit " + strconv.Itoa(q.Code) }
 
 // validHost keeps --hostname to a plain host name, so it cannot smuggle an
 // option into glab.

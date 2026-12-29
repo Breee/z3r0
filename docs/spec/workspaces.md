@@ -58,7 +58,7 @@ Without `tools` nothing changes for the workspace. A name without an entry in ze
 
 `zero up` copies them next to the input directories (`/tmp/zero-input/.zero/instructions/<file>`, `/tmp/zero-input/.zero/skills/<name>/`, read-only mount, same size limit, same conditions: input root from `zero install`, not with the `vm` backend) and writes the sandbox's opencode user config (`~/.config/opencode/opencode.json`, fields `instructions` and `skills`). zero records the checksum of what it wrote; a file there that zero did not write is left alone with a note. A missing path, a skill directory without `SKILL.md` or two entries with the same base name fail when the config is read. Removed entries are removed from the sandbox at the next `zero up`. Limit: only opencode is told.
 
-Names: free text chosen by the user, unique, at most 100 characters, no control characters, no space at either end, not starting with `-` (ADR 0077). `zero workspace rename OLD NEW` keeps the ID. It also recovers a rename made by hand: OLD is the mapped name zero still knows and NEW is the new name in the config. Directory paths stored as resolved absolute paths (symlinks resolved).
+Names: free text chosen by the user, unique, at most 100 characters, no control characters, no space at either end, not starting with `-` (ADR 0077). `zero -w OLD workspace rename NEW` keeps the ID. It also recovers a rename made by hand: OLD is the mapped name zero still knows and NEW is the new name in the config. Directory paths stored as resolved absolute paths (symlinks resolved).
 
 ## 3. Which workspace a command acts on
 
@@ -81,9 +81,9 @@ Every command that acts on a workspace prints its first line to stderr:
 zero workspace                         list the workspaces and their directories
 zero completion bash             bash completion, completes workspace names for -w
 zero -w NAME workspace create [PATH...]  create (default PATH = cwd). No sandbox yet.
-zero workspace add [PATH...]           add directories to context (default cwd)
-zero workspace drop [PATH...]        remove directories from context
-zero workspace rm NAME                 = zero rm + delete config entry
+zero -w NAME workspace add [PATH...]    add directories to the workspace (default cwd)
+zero -w NAME workspace drop [PATH...] remove directories from the workspace
+zero -w NAME workspace rm        = zero rm + delete config entry
 
 zero -w NAME up | web | code | status | down | logs | rm    act on the named workspace (or the one asked for)
 zero ps                          all workspaces + live status + orphans
@@ -130,7 +130,7 @@ Sandbox layout: `/tmp/zero/api`, `/tmp/zero/web`. One GitLab access with `projec
 ### 5.3 Add an input directory
 
 ```
-$ zero workspace add ~/notes/specs
+$ zero -w team workspace add ~/notes/specs
 $ zero up
 workspace: team (cwd)
 input specs: 14 files, 220 KiB, read-only
@@ -143,7 +143,7 @@ zero copies the directory, filtered, to `/var/lib/zero/input/<ID>/specs` on the 
 ### 5.4 Add a repo to a running workspace (widening)
 
 ```
-$ zero workspace add ~/src/infra
+$ zero -w team workspace add ~/src/infra
 $ zero up
 workspace: team (cwd)
 policy widens for zero-team:
@@ -158,7 +158,7 @@ Live: clone, new token (#70 rotate flow), egress added. The prompt lists the new
 ### 5.5 Remove a repo (narrowing)
 
 ```
-$ zero workspace drop ~/src/infra
+$ zero -w team workspace drop ~/src/infra
 $ zero up
 workspace: team (cwd)
 gitlab access: rotated (api, web)
@@ -170,7 +170,7 @@ Token narrowing is immediate; the push gate refuses the removed repo at once. Eg
 ### 5.6 -w names the workspace
 
 ```
-$ zero -w developer status
+$ zero -w developer workspace inspect
 workspace: developer
 ```
 
@@ -185,7 +185,7 @@ type workspace name to delete: team
 removed zero-team
 ```
 
-`-y` skips the prompt but still prints the unpushed line. Built in #79, also for `zero workspace rm [-y] NAME`. Unpushed = branches with commits that are on no remote branch of the checkout (as of its last fetch or push; commits of the host checkout count as safe), and uncommitted files. A paused or unreachable sandbox shows `unknown`. Any other answer than the name ends the command without a change.
+`-y` skips the prompt but still prints the unpushed line. Built in #79, also for `zero -w NAME workspace rm [-y]`. Unpushed = branches with commits that are on no remote branch of the checkout (as of its last fetch or push; commits of the host checkout count as safe), and uncommitted files. A paused or unreachable sandbox shows `unknown`. Any other answer than the name ends the command without a change.
 
 A sandbox created again starts from the host checkout. Its merge request branches `zero/<topic>` stay on the forge, and the workspace keeps updating the ones it created (ADR 0085, ownership on the host by workspace ID); a new sandbox of the same workspace continues them with `git pull`. The gate allows no delete. Built in #115; ownership in #230.
 
@@ -205,7 +205,7 @@ Use git worktrees on the host: `~/src/api` and `~/src/api-hotfix` are different 
 ```
 $ zero up
 workspace: team (cwd)
-zero: directory ~/src/web missing; zero workspace drop it or restore it
+zero: directory ~/src/web missing; zero -w NAME workspace drop it or restore it
 ```
 
 No silent drop.
@@ -261,7 +261,7 @@ Decisions:
 | F1 | A hidden choice → wrong `rm` | no hidden choice: `-w NAME` or the question in this directory; `workspace:` line, type-name confirm (5.7) |
 | F2 | Directory in several workspaces | asks at a terminal, else names `-w NAME` (ADR 0083) |
 | F3 | Input directories leak host secrets (`.env`) into sandbox | **decided**: secret patterns (`.env*` etc.) never copied, not overridable; extra excludes via `.zeroignore`; file summary on `up` (5.3) |
-| F4 | Permission union: capability for repo A applies to repo B | **decided**: accepted, one token per forge per workspace; `zero status` prints its projects and capabilities (#117) |
+| F4 | Permission union: capability for repo A applies to repo B | **decided**: accepted, one token per forge per workspace; `zero -w NAME workspace inspect` prints its projects and capabilities (#117; was `zero status`) |
 | F5 | Egress narrowing not live | closed: `zero up` replaces the rules (#52, #141) |
 | F6 | Removed repo keeps unpushed work in sandbox | warn; token no longer covers it (5.5) |
 | F7 | Uncommitted host changes silently missing in sandbox | built in #117: `zero up` prints a note with the file count when it makes a fresh checkout of a directory with uncommitted or untracked files |

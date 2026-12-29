@@ -32,11 +32,19 @@ func (g Forge) AuthStatus() AuthState {
 	return s
 }
 
-// AuthLogin signs in to this host with glab's interactive login. The token
-// goes to the OS keyring, not the plain-text glab config (zero doctor).
+// AuthLogin signs in to this host with glab's interactive login. glab gets
+// the terminal (stdin, stdout, stderr), since it asks questions and shows the
+// code to enter in the browser. The token goes to the OS keyring, not the
+// plain-text glab config (zero doctor).
 func (g Forge) AuthLogin() error {
-	_, err := glabRun("auth", "login", "--hostname", g.HostName, "--use-keyring")
-	return err
+	return glabTerminal("auth", "login", "--hostname", g.HostName)
+}
+
+// glabTerminal runs glab attached to the caller's terminal.
+var glabTerminal = func(args ...string) error {
+	cmd := exec.Command("glab", args...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
 }
 
 // AuthLogout removes the stored sign-in of this host.
