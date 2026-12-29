@@ -631,7 +631,7 @@ func answerQuestion(tty bool, in io.Reader, out io.Writer, op zero.Operation, ap
 		return true
 	case !tty:
 		// No terminal: the answer is No (the default), and the way to say yes is named.
-		fmt.Fprintf(out, "%s needs an answer and this run has no terminal: nothing changed; to accept, run again with --approve\n", questionKind(op))
+		fmt.Fprintf(out, "%s needs an answer and this run has no terminal; to accept, run again with --approve\n", questionKind(op))
 		return false
 	}
 	if op.Result.Kind == "first_run" {
