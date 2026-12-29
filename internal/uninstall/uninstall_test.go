@@ -56,12 +56,12 @@ func TestConfirmNeedsYes(t *testing.T) {
 
 func TestPlanNamesPurgeData(t *testing.T) {
 	e := &env{root: true, login: "alice", home: "/home/alice"}
-	keep := e.plan(false)
+	keep := e.plan(false, nil, nil)
 	if !strings.Contains(keep, "stay") || strings.Contains(keep, "--purge also deletes") {
 		t.Errorf("without purge the plan must keep user data: %q", keep)
 	}
-	purge := e.plan(true)
-	for _, want := range []string{"--purge also deletes", "sandboxes", "~/.config/zero"} {
+	purge := e.plan(true, nil, []string{"alpha", "beta"})
+	for _, want := range []string{"--purge also deletes", "alpha, beta", "sandboxes", "~/.config/zero"} {
 		if !strings.Contains(purge, want) {
 			t.Errorf("purge plan lacks %q: %q", want, purge)
 		}
@@ -162,7 +162,7 @@ func TestPurgeUserRemovesConfigAndState(t *testing.T) {
 
 func TestPlanOnlyNamesUserWhenRoot(t *testing.T) {
 	e := &env{root: false, login: "alice"}
-	if strings.Contains(e.plan(false), "sandbox services") {
+	if strings.Contains(e.plan(false, nil, nil), "sandbox services") {
 		t.Error("a non-root plan must not promise host removal")
 	}
 }
@@ -182,5 +182,49 @@ func TestUnigetToolsRemoveRecordWhenNothingInstalled(t *testing.T) {
 	}
 	if e.count != 1 {
 		t.Errorf("count = %d, want 1 (the record only)", e.count)
+	}
+}
+
+func TestPlanListsEverySandboxBeforeConfirm(t *testing.T) {
+	sbs := []sandbox{
+		{gw: "openshell", id: "z-aaaaaaaaaaaa", ws: "web"},
+		{gw: "openshell-vm", id: "z-bbbbbbbbbbbb"},
+	}
+	e := &env{root: true, login: "alice"}
+	p := e.plan(false, sbs, nil)
+	for _, want := range []string{
+		"z-aaaaaaaaaaaa on gateway openshell (workspace web)",
+		"z-bbbbbbbbbbbb on gateway openshell-vm (no workspace known",
+		"not pushed is lost",
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("plan lacks %q:\n%s", want, p)
+		}
+	}
+}
+
+func TestGatewayRegistrationsSecondRunIsClean(t *testing.T) {
+	fixture(t)
+	home := t.TempDir()
+	// leftover from a first run: mtls files, no metadata.json, so
+	// openshell gateway remove would fail; the run must delete the files only
+	dir := filepath.Join(home, ".config", "openshell", "gateways", "openshell")
+	for _, f := range []string{"ca.crt", "tls.crt", "tls.key"} {
+		touch(t, filepath.Join(dir, "mtls", f))
+	}
+	var out bytes.Buffer
+	e := &env{out: &out, root: false, login: "alice", home: home}
+	if err := e.gatewayRegistrations(); err != nil {
+		t.Fatalf("second run: %v", err)
+	}
+	if !gone(dir) {
+		t.Fatal("leftover gateway dir kept")
+	}
+	if !strings.Contains(out.String(), "removed leftover OpenShell gateway files") {
+		t.Errorf("removal not printed: %q", out.String())
+	}
+	out.Reset()
+	if err := e.gatewayRegistrations(); err != nil || out.Len() != 0 {
+		t.Fatalf("third run: err=%v out=%q", err, out.String())
 	}
 }
