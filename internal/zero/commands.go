@@ -1092,7 +1092,12 @@ func (s *Sandbox) logLines() ([]string, error) {
 // approveInputs asks about the team-sourced host paths of an existing sandbox
 // (directories, instructions, skills) before syncInputs copies them: the
 // policy question runs first, and syncPolicy later finds it answered.
+var approveInputsHook func()
+
 func (s *Sandbox) approveInputs() error {
+	if approveInputsHook != nil {
+		approveInputsHook()
+	}
 	pol, err := s.loadPolicy()
 	if err != nil {
 		return err

@@ -228,7 +228,14 @@ func kib(n int64) string {
 // workspace's instructions and skills, and drops copies of what left the
 // workspace. The size limit holds for all of them together and is checked
 // before anything is copied.
+// inputsHook, when set, is called as syncInputs starts: a test records the order
+// of the question and the copy. Nil in production.
+var inputsHook func()
+
 func (s *Sandbox) syncInputs(out io.Writer) error {
+	if inputsHook != nil {
+		inputsHook()
+	}
 	inputs := s.inputs()
 	what := ""
 	if len(inputs) > 0 {
