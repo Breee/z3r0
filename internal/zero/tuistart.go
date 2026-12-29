@@ -89,6 +89,7 @@ type startView struct {
 	now           time.Time
 	ended, failed bool
 	widened       bool
+	endErr        string         // why it failed, shown under "The start failed."
 	question      *startQuestion // asked now; nil when nothing is asked
 }
 
@@ -203,6 +204,9 @@ func (s startView) update(msg tea.Msg) startView {
 	case startExit:
 		s = s.closeStep(msg.err != nil, "")
 		s.ended, s.failed = true, msg.err != nil
+		if msg.err != nil {
+			s.endErr = core.Clean(msg.err.Error())
+		}
 	case startTick:
 		s.now = msg.now
 	}
@@ -599,6 +603,11 @@ func (s startView) lines(w, h int) []string {
 		case s.failed:
 			for _, l := range startWrap("The start failed.", tw-1) {
 				lines = append(lines, " "+l)
+			}
+			if s.endErr != "" {
+				for _, l := range startWrap(s.endErr, tw-1) {
+					lines = append(lines, " "+l)
+				}
 			}
 			for _, l := range startWrap("Check: zero -w "+s.name+" logs, then press u again.", tw-1) {
 				lines = append(lines, " "+l)
