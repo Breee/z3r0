@@ -23,6 +23,9 @@ import (
 // config; a change goes to the team config as a merge request, or to
 // local.yaml at once for a machine-local workspace (ADR 0089).
 func ConfigCommand(out io.Writer, ws string, global, personal bool, verb string, args []string) error {
+	if personal && verb != "edit" {
+		return fmt.Errorf("--personal is for edit only; provider_keys is set with zero config set --global provider_keys.<name> COMMAND (kept in your local file)")
+	}
 	switch verb {
 	case "list":
 		return configList(out, ws, global, args)

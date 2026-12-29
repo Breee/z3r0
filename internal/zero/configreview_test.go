@@ -149,3 +149,13 @@ func TestTeamProviderKeysRefusedBeforePush(t *testing.T) {
 		t.Fatalf("team config with provider_keys loads: %v", err)
 	}
 }
+
+// --personal is edit only; set refuses it with a message that names the right
+// scope, instead of a misleading --global hint.
+func TestPersonalFlagEditOnly(t *testing.T) {
+	setupConfig(t, "providers: [openai]\nparts:\n  models: llm\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
+	err := ConfigCommand(&strings.Builder{}, "", false, true, "set", []string{"provider_keys.openai", "pass show oai"})
+	if err == nil || !strings.Contains(err.Error(), "edit only") {
+		t.Fatalf("set --personal was not refused with the scope message: %v", err)
+	}
+}

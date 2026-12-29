@@ -106,6 +106,7 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | `zero -w NAME config remove KEY VALUE...` | take values out of a list key |
 | `zero -w NAME config unset KEY` | remove a key |
 | `zero -w NAME config edit` | open the workspace's config file in `$EDITOR`; kept only when it loads |
+| `zero config edit --personal` | opens your own file (`local.yaml`) in `$EDITOR`; never a team change. `--personal` is for `edit` only |
 | `zero config set --global KEY VALUE...` | the same verbs for the global keys (`providers`, `parts.models`). `provider_keys.<provider>` is personal: a command kept in your local file, shown as `set`, never printed |
 
 Workspace keys: `capabilities`, `network.allow`, `tools`, `instructions`, `skills` (lists); `model`, `sandbox_backend`, `image` (values). A key at the wrong level is refused and the refusal names the right command. An unknown key names the nearest one.
