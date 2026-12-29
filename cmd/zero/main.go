@@ -31,6 +31,7 @@ Work in the workspace
 Workspaces
   ps          all workspaces with status, access and rules; leftovers; -o json|yaml
   workspace   ls, create, inspect, add, drop, rename, rm: the workspace is -w NAME
+  config      list, get, set, unset, add, remove, edit: the keys of a workspace or --global
 
 This machine
   install     set up this computer (sudo)
