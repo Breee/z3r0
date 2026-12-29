@@ -28,7 +28,8 @@ func overviewRead() (*overview, []string, []Part, error) {
 	for _, r := range ov.Workspaces {
 		o.rows = append(o.rows, wsRow{ID: r.ID, Name: r.Name, Status: r.Status, Runtime: r.Tool, Token: r.Access,
 			Policy: r.Rules, Directories: r.Directories,
-			info: wsInfo{kind: r.Tool, mrs: mrsFrom(r.MRs)}})
+			usage: Usage{Agent: r.Agent, CPU: r.CPU, Mem: r.Mem, Note: r.Usage},
+			info:  wsInfo{kind: r.Tool, mrs: mrsFrom(r.MRs)}})
 		w := &workspace.Workspace{Directories: r.Dirs, Policy: workspace.Policy{Capabilities: r.Policy.Capabilities}}
 		w.Policy.Network.Allow = r.Policy.Allow
 		o.c.Workspaces[r.Name] = w
