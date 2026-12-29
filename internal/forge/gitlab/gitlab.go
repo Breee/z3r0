@@ -669,7 +669,7 @@ func (g Forge) OpenMR(dir, branch, title, body string) (string, error) {
 // repoPath is the project path of the origin of the checkout in dir, as
 // glab's --repo takes it. Only a GitLab origin is read (ParseRemote).
 func repoPath(dir string) string {
-	out, err := core.Sh("git", "-C", dir, "remote", "get-url", "origin")
+	out, err := core.Sh("git", "-C", dir, "config", "--get", "remote.origin.url")
 	if err != nil {
 		return ""
 	}
