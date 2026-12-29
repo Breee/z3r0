@@ -309,7 +309,7 @@ func (s *Sandbox) startWeb(port int) error {
 func (s *Sandbox) finish(out io.Writer, port int) {
 	fmt.Fprintf(out, "%s ready: %s dir %s\n", s.Name, link(out, s.url(port)), strings.Join(s.dirs(), " "))
 	if s.forge() == nil {
-		fmt.Fprintln(out, noForge)
+		fmt.Fprintln(out, s.noForgeLine())
 	}
 	if s.read("copilot") == "" && len(s.Models) == 0 {
 		fmt.Fprintln(out, noModel)
@@ -769,6 +769,20 @@ func (s *Sandbox) Run(out io.Writer, prompt []string) error {
 	return core.Passthrough("ssh", "-F", s.path("ssh.conf"), s.Host, script)
 }
 
+// noForgeLine says the sign-in state of the workspace's forge. The GitLab
+// sign-in is named only for a GitLab folder. A folder on another host (GitHub)
+// is not a forge zero pushes to, so the line says that, not "GitLab sign-in: none"
+// (#402, item 9). The directories come from the state, not from the cwd.
+func (s *Sandbox) noForgeLine() string {
+	for _, d := range s.Directories {
+		origin, _ := core.Sh("git", "-C", d, "remote", "get-url", "origin")
+		if f, _ := forgeFor(origin); f != nil {
+			return noForge
+		}
+	}
+	return "no GitLab folder in this workspace: the agent has no push access here (zero pushes to GitLab only)"
+}
+
 // noForge is the line for a workspace whose repositories are on no GitLab
 // host: there is no access and no push gate.
 const noForge = "GitLab sign-in: none, the agent cannot push; sign in first: glab auth login --hostname HOST --use-keyring, then: zero rm && zero up"
@@ -815,7 +829,7 @@ func (s *Sandbox) Status() []string {
 	} else if f != nil {
 		add("%s access: none; zero up makes a new one", f.Name())
 	} else {
-		add("%s", noForge)
+		add("%s", s.noForgeLine())
 	}
 	if len(s.Instructions) > 0 {
 		add("instructions: %s", hostfiles.BaseNames(s.Instructions))
