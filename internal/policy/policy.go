@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Breee/z3r0/internal/core"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -33,6 +34,9 @@ type Policy struct {
 	// is a question (ADR 0049, ADR 0096).
 	Instructions []string `yaml:"instructions,omitempty"`
 	Skills       []string `yaml:"skills,omitempty"`
+	// MCPServers are remote MCP servers the sandbox may call through zero's
+	// host-side relay (ADR 0098). The sandbox never gets the URL or the token.
+	MCPServers []core.MCPServer `yaml:"mcp_servers,omitempty"`
 	// SandboxBackend is the isolation the sandbox was made with; a change is a
 	// question. Empty is the default backend.
 	SandboxBackend string `yaml:"sandbox_backend,omitempty"`
@@ -87,6 +91,9 @@ func Parse(b []byte) (*Policy, error) {
 			return nil, fmt.Errorf("network.allow: invalid host %q", h)
 		}
 	}
+	if err := core.CheckMCPServers(p.MCPServers); err != nil {
+		return nil, err
+	}
 	return &p, nil
 }
 
@@ -128,6 +135,22 @@ func Widened(old, p *Policy) []string {
 	for _, d := range p.Skills {
 		if !slices.Contains(old.Skills, d) {
 			w = append(w, "skill "+d)
+		}
+	}
+	for _, m := range p.MCPServers {
+		prev := core.MCPServer{}
+		for _, o := range old.MCPServers {
+			if o.Name == m.Name {
+				prev = o
+			}
+		}
+		if prev.URL != m.URL || prev.TokenEnv != m.TokenEnv {
+			w = append(w, "mcp "+m.Name+" "+m.URL)
+		}
+		for _, t := range m.Tools {
+			if !slices.Contains(prev.Tools, t) && (prev.URL == m.URL && prev.TokenEnv == m.TokenEnv) {
+				w = append(w, "mcp "+m.Name+" tool "+t)
+			}
 		}
 	}
 	if p.SandboxBackend != old.SandboxBackend {
