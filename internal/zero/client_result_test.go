@@ -22,3 +22,14 @@ func TestResultLineNotPrintedTwice(t *testing.T) {
 		t.Errorf("no result: got %q, want done", got)
 	}
 }
+
+// TUI background actions (bgAPI) pass no progress callback: a finished
+// operation with progress lines must not panic on the nil callback
+// (the TUI crashed on stop y, nil pointer in runOp).
+func TestRunOpNilProgressDoesNotPanic(t *testing.T) {
+	op := Operation{State: "succeeded", Progress: []string{"stopping", "done"}, Result: &Result{Text: "done"}}
+	got, err := runOp(op, func(Operation) bool { return false }, nil)
+	if err != nil || got.State != "succeeded" {
+		t.Fatalf("runOp with nil progress: %v %+v", err, got)
+	}
+}
