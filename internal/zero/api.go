@@ -34,10 +34,6 @@ const (
 	logPage      = 200
 )
 
-// confirmTimeout is how long an operation waits for the user's answer; then
-// it is a no. A variable so a test can shorten it.
-var confirmTimeout = 5 * time.Minute
-
 // Error codes (stable; docs/api/openapi.yaml lists them).
 const (
 	codeBadRequest   = "bad_request"
