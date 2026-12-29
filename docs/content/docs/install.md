@@ -126,6 +126,24 @@ identity:
 
 Install refuses a key that is not 0600 and a file outside root's ownership. Other node attestors are not supported.
 
+## Uninstall
+
+To start from scratch, remove what `sudo zero install` set up:
+
+```sh
+sudo zero uninstall
+```
+
+It lists what it will remove, asks for `yes`, then prints each thing it removes. Your workspaces, team config and state stay. To delete those too:
+
+```sh
+zero uninstall --purge
+```
+
+`--purge` deletes each workspace with its sandbox and GitLab access, then `~/.config/zero` and `~/.local/state/zero`. Run it without sudo for your own data; add sudo to also remove the host setup. Running either twice is safe.
+
+Tools that `scripts/setup.sh` installed with uniget are removed; tools you installed another way stay.
+
 ## Next
 
 [Start here](../start-here/): run your first sandbox.

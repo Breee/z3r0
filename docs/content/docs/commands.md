@@ -80,6 +80,8 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | Command | What it does |
 |---|---|
 | `sudo zero install` | set up this computer: service user, sandbox services, zero helper. Options: `--podman`, `--docker-rootless`, `--docker` (container tool of new sandboxes), `--vm`, `--user NAME`, `--plain`, `--identity`, `--no-identity` |
+| `sudo zero uninstall` | remove what `sudo zero install` set up: sandbox services and their service user, identity services, zero's OpenShell registrations, the uniget tools `scripts/setup.sh` installed, `/usr/local/bin/zero{,-cp}`, `/etc/zero`, zero's setup files. Your workspaces stay. Asks once; prints each removal; safe to run twice |
+| `zero uninstall --purge` | also delete your workspaces (sandboxes and GitLab access, via `zero workspace rm`), `~/.config/zero`, `~/.local/state/zero` and the input copies. Asks once. Runs without sudo for your own data; with sudo it also does the host part |
 | `zero doctor` | checks the sandbox services, host setup, identity, GitLab sign-in and model sign-in. Each failure names the fix |
 | `zero tutorial` | guided first start in the screen |
 | `zero completion bash` | bash completion; load it with `source <(zero completion bash)` |
