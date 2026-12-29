@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/Breee/z3r0/internal/core"
 )
 
 // mrRecord is one merge request the gate opened for a sandbox. The state
@@ -21,8 +23,10 @@ type mrRecord struct {
 // line each: time, project, URL, title. Titles with tabs or newlines are
 // flattened so each record stays one line.
 func recordMR(state string, r mrRecord) error {
+	// control bytes (ESC, BEL, C1) go too: the title comes from sandbox text
+	// and the TUI prints it (#402 review)
 	clean := func(s string) string {
-		return strings.Join(strings.Fields(strings.ReplaceAll(s, "\t", " ")), " ")
+		return strings.Join(strings.Fields(strings.ReplaceAll(core.Clean(s), "\t", " ")), " ")
 	}
 	line := fmt.Sprintf("%s\t%s\t%s\t%s\n", r.Time.UTC().Format(time.RFC3339), clean(r.Project), clean(r.URL), clean(r.Title))
 	f, err := os.OpenFile(filepath.Join(state, "mr.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
@@ -51,7 +55,7 @@ func readMRs(state string) []mrRecord {
 		if err != nil {
 			continue
 		}
-		out = append(out, mrRecord{Time: t, Project: p[1], URL: p[2], Title: p[3]})
+		out = append(out, mrRecord{Time: t, Project: core.Clean(p[1]), URL: core.Clean(p[2]), Title: core.Clean(p[3])})
 	}
 	return out
 }
