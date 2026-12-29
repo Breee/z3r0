@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"log"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -27,8 +28,10 @@ var identityMarker = "/var/lib/zero/identity/on"
 // identityPaths is the SPIRE part install recorded (setup.yaml, ADR 0073).
 // A missing record means identity was never installed: PATH and the default
 // trust domain.
+var identityPathsFile = setup.PathsFile
+
 func identityPaths() setup.Paths {
-	p, err := setup.ReadPaths(setup.PathsFile)
+	p, err := setup.ReadPaths(identityPathsFile)
 	if err != nil || p.SpireServer == "" {
 		p.SpireServer = "spire-server"
 	}
@@ -174,46 +177,132 @@ func (s *Sandbox) syncIdentity() error {
 
 // dropIdentity removes the entry of the sandbox. After it the supervisor
 // gets no new proof; one it holds ends within identityTTL seconds.
+//
+// It works with the identity part on or off: the entry may outlive the part
+// (zero install without --identity leaves SPIRE entries). When the SPIRE
+// server cannot be reached or the delete fails, rm and down do not refuse:
+// a warning goes to the log and the entry ID goes to the pending record
+// (identityPending), which lives outside the sandbox state dir so it survives
+// rm. Every later drop retries the pending entries; zero ls lists them.
 func (s *Sandbox) dropIdentity() error {
 	have := s.read("identity.entry")
 	os.Remove(s.path("identity.id"))
+	retryPending()
 	if have == "" {
 		return nil
 	}
-	if !identityOn() {
-		return fmt.Errorf("identity: %s has entry %s but the identity part is off; switch it on to remove it: sudo zero install --identity", s.Name, have)
-	}
-	entries, err := identityEntries()
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		if e.ID == have {
-			if _, err := spire("entry", "delete", "-entryID", have); err != nil {
-				return fmt.Errorf("identity: remove entry of %s: %w", s.Name, err)
-			}
-			break
+	if err := deleteEntry(have, s.Name); err != nil {
+		log.Printf("identity: %v; the entry is kept in %s and is retried on the next rm or down, or remove it by hand: %s entry delete -entryID %s -socketPath %s",
+			err, identityPendingFile(), identityPaths().SpireServer, have, filepath.Join(identityDir(), "api.sock"))
+		if rerr := addPending(have, "/openshell/sandbox/"+s.Name); rerr != nil {
+			return fmt.Errorf("identity: record pending entry %s: %w", have, rerr)
 		}
 	}
 	return os.Remove(s.path("identity.entry"))
 }
 
-// identityOrphans lists sandbox entries no state dir in dirs records.
+// deleteEntry deletes one entry, if the SPIRE server has it. An entry that is
+// already gone is not an error.
+func deleteEntry(id, name string) error {
+	entries, err := identityEntries()
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.ID == id {
+			if _, err := spire("entry", "delete", "-entryID", id); err != nil {
+				return fmt.Errorf("remove entry of %s: %w", name, err)
+			}
+			return nil
+		}
+	}
+	return nil
+}
+
+// identityPendingFile records entries zero could not delete: one line per
+// entry, "<entry ID>\t<SPIFFE path>". It is under the identity state dir, not
+// in a sandbox dir, so rm of the sandbox keeps it.
+func identityPendingFile() string { return filepath.Join(identityDir(), "pending") }
+
+func readPending() []identityEntry {
+	raw, _ := os.ReadFile(identityPendingFile())
+	var out []identityEntry
+	for _, line := range strings.Split(string(raw), "\n") {
+		id, path, ok := strings.Cut(line, "\t")
+		if !ok || id == "" {
+			continue
+		}
+		e := identityEntry{ID: id}
+		e.SpiffeID.Path = path
+		out = append(out, e)
+	}
+	return out
+}
+
+func writePending(list []identityEntry) error {
+	var b strings.Builder
+	for _, e := range list {
+		b.WriteString(e.ID + "\t" + e.SpiffeID.Path + "\n")
+	}
+	if len(list) == 0 {
+		os.Remove(identityPendingFile())
+		return nil
+	}
+	if err := os.MkdirAll(identityDir(), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(identityPendingFile(), []byte(b.String()), 0o600)
+}
+
+func addPending(id, path string) error {
+	e := identityEntry{ID: id}
+	e.SpiffeID.Path = path
+	return writePending(append(readPending(), e))
+}
+
+// retryPending deletes the pending entries the server can now remove. Those
+// it cannot reach stay pending. A failure is logged, never returned.
+func retryPending() {
+	list := readPending()
+	if len(list) == 0 {
+		return
+	}
+	var left []identityEntry
+	for _, e := range list {
+		if err := deleteEntry(e.ID, e.SpiffeID.Path); err != nil {
+			left = append(left, e)
+		}
+	}
+	if err := writePending(left); err != nil {
+		log.Printf("identity: update pending entries: %v", err)
+	}
+}
+
+// identityOrphans lists sandbox entries no state dir in dirs records, and the
+// pending entries (deletes that failed). With the part off and nothing
+// pending there is nothing to list.
 func identityOrphans(dirs []string) ([]string, error) {
-	if !identityOn() {
+	pending := readPending()
+	pendingIDs := map[string]bool{}
+	var out []string
+	for _, e := range pending {
+		pendingIDs[e.ID] = true
+		out = append(out, fmt.Sprintf("identity entry %s %s (pending: the SPIRE server could not delete it); to remove it: %s entry delete -entryID %s -socketPath %s",
+			e.ID, e.SpiffeID.Path, identityPaths().SpireServer, e.ID, filepath.Join(identityDir(), "api.sock")))
+	}
+	if !identityOn() && len(pending) == 0 {
 		return nil, nil
 	}
 	entries, err := identityEntries()
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	known := map[string]bool{}
 	for _, d := range dirs {
 		known[readState(d, "identity.entry")] = true
 	}
-	var out []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.SpiffeID.Path, "/openshell/sandbox/") && !known[e.ID] {
+		if strings.HasPrefix(e.SpiffeID.Path, "/openshell/sandbox/") && !known[e.ID] && !pendingIDs[e.ID] {
 			out = append(out, fmt.Sprintf("identity entry %s %s (no sandbox); to remove it: %s entry delete -entryID %s -socketPath %s",
 				e.ID, e.SpiffeID.Path, identityPaths().SpireServer, e.ID, filepath.Join(identityDir(), "api.sock")))
 		}
