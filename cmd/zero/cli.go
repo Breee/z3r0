@@ -14,6 +14,7 @@ import (
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/install"
+	"github.com/Breee/z3r0/internal/uninstall"
 	"github.com/Breee/z3r0/internal/workspace"
 	"github.com/Breee/z3r0/internal/zero"
 )
@@ -129,6 +130,11 @@ func newRoot() *cobra.Command {
 				c.Flags().String("user", "", "name of the service user")
 				c.Flags().Bool("identity", false, "switch the identity part on")
 				c.Flags().Bool("no-identity", false, "switch the identity part off")
+			}),
+		withFlags(&cobra.Command{Use: "uninstall", Short: "remove what install set up (sudo); --purge also your workspaces and data", Args: cobra.NoArgs,
+			RunE: func(c *cobra.Command, a []string) error { return execute("uninstall", given(c, a...)) }},
+			func(c *cobra.Command) {
+				c.Flags().Bool("purge", false, "also delete your workspaces, sandboxes, team config and state")
 			}),
 		withFlags(&cobra.Command{Use: "tutorial", Short: "short guided start (also offered at the first zero)", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("tutorial", given(c, a...)) }},
@@ -357,6 +363,8 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		return nil
 	case "install":
 		return install.Install(installRuntimes(args), installUser(args), installIdentity(args), slices.Contains(args, "--plain"))
+	case "uninstall":
+		return uninstall.Run(os.Stdout, os.Stdin, slices.Contains(args, "--purge"))
 	case "doctor":
 		return zero.Doctor(os.Stdout)
 	case "ui":
