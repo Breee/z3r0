@@ -42,12 +42,16 @@ func Serve() error {
 	}
 	l, err := listenSock(sock)
 	if err != nil {
-		return err
+		// no API is not fatal to the gate (ADR 0096): say why and go on
+		log.Printf("zero-cp: no API: %v", err)
+		l = nil
 	}
 	log.Printf("zero-cp: API on %s", sock)
+	// the API failing never stops the gate: it is logged, and the gate runs on
+	// (ADR 0096). A transient Accept error is retried inside apiServer.
 	go func() {
 		if err := apiServer(l); err != nil {
-			log.Fatalf("zero-cp: API: %v", err)
+			log.Printf("zero-cp: API stopped, the gate still runs: %v", err)
 		}
 	}()
 	srv := &http.Server{

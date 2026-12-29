@@ -111,3 +111,21 @@ func TestRefusedOrigin(t *testing.T) {
 		t.Fatal("no Origin is not refused")
 	}
 }
+
+// TestListenSockRefusesLiveServer: a socket that answers is another zero-cp;
+// listenSock refuses and leaves it alone.
+func TestListenSockRefusesLiveServer(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "zero-cp.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if _, err := listenSock(sock); err == nil {
+		t.Fatal("a live socket was taken over")
+	}
+	if _, err := os.Stat(sock); err != nil {
+		t.Fatal("the live socket was removed")
+	}
+}
