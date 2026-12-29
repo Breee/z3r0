@@ -63,3 +63,23 @@ func TestRunningSandboxEndpointChangeReachesProxyOnlyAfterYes(t *testing.T) {
 		t.Fatalf("the yes was not recorded: %v", got)
 	}
 }
+
+// The question's hash is the same hash the yes is checked against: a yes given
+// for the question shown is accepted by the gate, with no second question.
+func TestEndpointYesIsBoundToTheShownSet(t *testing.T) {
+	isolateHome(t)
+	eps := []core.Endpoint{{Name: "mine", BaseURL: "https://llm.example.org"}}
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", State: t.TempDir()}
+	err := s.endpointGate(eps)
+	var need *needsConfirm
+	if !errorsAs(err, &need) {
+		t.Fatalf("no question: %v", err)
+	}
+	s.decision = &decision{ShownHash: need.ShownHash, FromHash: need.FromHash}
+	if err := s.endpointGate(eps); err != nil {
+		t.Fatalf("the yes for the shown set was refused: %v", err)
+	}
+	if got := litellm.ApprovedList(); len(got) != 1 {
+		t.Fatalf("the yes was not recorded: %v", got)
+	}
+}
