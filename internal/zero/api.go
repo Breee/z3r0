@@ -492,7 +492,18 @@ func decodeBody(w http.ResponseWriter, r *http.Request, v any) error {
 	}
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
-	if err := d.Decode(v); err != nil && !errors.Is(err, io.EOF) {
+	err := d.Decode(v)
+	if err == nil {
+		// one JSON value and nothing after it (whitespace is fine)
+		var extra any
+		if e := d.Decode(&extra); !errors.Is(e, io.EOF) {
+			err = errors.New("unexpected data after the JSON value")
+			if e != nil {
+				err = e
+			}
+		}
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
 		var big *http.MaxBytesError
 		if errors.As(err, &big) {
 			apiError(w, http.StatusRequestEntityTooLarge, codeTooLarge, "request body over 64 KiB")
