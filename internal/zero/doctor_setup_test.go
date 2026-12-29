@@ -1,6 +1,7 @@
 package zero
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -70,5 +71,38 @@ func TestOpenshellSetup(t *testing.T) {
 	var out strings.Builder
 	if problem := openshellSetup(&out, "/nonexistent/setup.yaml", filepath.Join(t.TempDir(), "paths"), nil); !strings.Contains(problem, "run: sudo zero install") {
 		t.Errorf("no record: problem %q", problem)
+	}
+}
+
+// Non-root doctor must not FAIL or claim ok for the agents (their sockets are
+// root-only); root runs the healthchecks and FAILs when one is unhealthy.
+func TestAgentsCheck(t *testing.T) {
+	var buf bytes.Buffer
+	var got []string
+	check := func(name, problem string) { got = append(got, name+"="+problem) }
+
+	agentsCheck(&buf, false, check)
+	if len(got) != 0 {
+		t.Fatalf("non-root ran checks: %v", got)
+	}
+	if want := "skip  identity agents: run `sudo zero doctor`\n"; buf.String() != want {
+		t.Fatalf("non-root line = %q, want %q", buf.String(), want)
+	}
+	if strings.Contains(buf.String(), "ok ") || strings.Contains(buf.String(), "FAIL") {
+		t.Fatalf("non-root claimed ok or FAIL: %q", buf.String())
+	}
+
+	buf.Reset()
+	old := agentHealthy
+	t.Cleanup(func() { agentHealthy = old })
+	agentHealthy = func(rt string) error { return errors.New("agent for " + rt + " is not healthy") }
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	runtimesFile = filepath.Join(t.TempDir(), "runtimes")
+	if err := os.WriteFile(runtimesFile, []byte("podman\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	agentsCheck(&buf, true, check)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "identity agents=") || !strings.Contains(got[0], "not healthy") {
+		t.Fatalf("root unhealthy: %v", got)
 	}
 }

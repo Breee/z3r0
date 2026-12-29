@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -84,6 +85,9 @@ func parseSVIDKeys(bundle []byte) (map[string]crypto.PublicKey, error) {
 			keys[k.Kid] = &rsa.PublicKey{N: num(k.N), E: int(num(k.E).Int64())}
 		case k.Kty == "EC" && k.Crv == "P-256":
 			keys[k.Kid] = &ecdsa.PublicKey{Curve: elliptic.P256(), X: num(k.X), Y: num(k.Y)}
+		case k.Kty == "EC" && k.Crv == "P-384":
+			// SPIRE 1.17 defaults jwt_key_type to ec-p384 (ES384).
+			keys[k.Kid] = &ecdsa.PublicKey{Curve: elliptic.P384(), X: num(k.X), Y: num(k.Y)}
 		}
 	}
 	return keys, nil
@@ -115,14 +119,32 @@ func verifySVID(token, audience string, key func(kid string) (crypto.PublicKey, 
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	signed := []byte(parts[0] + "." + parts[1])
 	ok := false
 	switch pub := k.(type) {
 	case *rsa.PublicKey:
+		sum := sha256.Sum256(signed)
 		ok = head.Alg == "RS256" && rsa.VerifyPKCS1v15(pub, crypto.SHA256, sum[:], sig) == nil
 	case *ecdsa.PublicKey:
-		ok = head.Alg == "ES256" && len(sig) == 64 &&
-			ecdsa.Verify(pub, sum[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:]))
+		// The algorithm follows the key's curve, so the header cannot pick
+		// another one (no alg confusion): P-256 is ES256, P-384 is ES384.
+		var (
+			alg  string
+			size int
+			sum  []byte
+		)
+		switch pub.Curve {
+		case elliptic.P256():
+			alg, size = "ES256", 32
+			h := sha256.Sum256(signed)
+			sum = h[:]
+		case elliptic.P384():
+			alg, size = "ES384", 48
+			h := sha512.Sum384(signed)
+			sum = h[:]
+		}
+		ok = alg != "" && head.Alg == alg && len(sig) == 2*size &&
+			ecdsa.Verify(pub, sum, new(big.Int).SetBytes(sig[:size]), new(big.Int).SetBytes(sig[size:]))
 	}
 	if !ok {
 		return "", errors.New("bad signature")

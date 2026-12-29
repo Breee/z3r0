@@ -80,7 +80,7 @@ OpenShell 0.1.10.
   signs under it, `UpstreamAuthority "disk"`) and the CA of the node
   certificate (`x509pop`). The agent gets the root as `trust_bundle_path`, so
   it needs nothing from a running server.
-- The agent starts before the server (`retry_bootstrap = true`) and attests
+- The agent starts before the server (it retries bootstrap by itself; SPIRE 1.17 rejects `retry_bootstrap`) and attests
   once the server is up. After both are stopped and started again, agent
   first, a sandbox still gets its token.
 - The agent as a plain process of the user who owns the Docker socket attests
