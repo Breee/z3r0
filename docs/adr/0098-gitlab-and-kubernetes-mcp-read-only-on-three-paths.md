@@ -5,7 +5,7 @@ deciders: bree
 requirements: [Z-INV-1, Z-INV-4, Z-INV-6]
 ---
 
-# 0097. GitLab and Kubernetes MCP, read-only, on three paths
+# 0098. GitLab and Kubernetes MCP, read-only, on three paths
 
 Refers to #297, #379, #178, #133, ADR 0043, 0049, 0055, 0084, 0087, 0093.
 
@@ -88,4 +88,4 @@ Not accepted until each path has a PoC run (see the step list in `docs/mcp-acces
 
 * Supersedes nothing. Narrows #297's open question on stdio (not for phase 1).
 * Open: #379 (stdio rule) is answered here as "never in the sandbox"; ADR 0087 rule 6 still says remote https only, which is consistent.
-* Number 0097: main has 0096 as its last ADR (checked 2026-12-29).
+* Number 0098: main ends at 0096; open PR #418 holds 0097 (CLI layout). Checked 2026-12-29 against open PRs.
