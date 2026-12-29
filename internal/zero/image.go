@@ -16,7 +16,6 @@ import (
 	"github.com/Breee/z3r0/internal/policy"
 
 	"github.com/Breee/z3r0/internal/core"
-	"github.com/Breee/z3r0/internal/workspace"
 )
 
 // The sandbox base image of a workspace (issue #343). Neither key set: the
@@ -92,25 +91,42 @@ func (s *Sandbox) checkBuildApproval(file string) error {
 	if err != nil {
 		return err
 	}
-	if sum == s.BuildApproved {
+	// The approval is the per-sandbox state (policy.approved, the image identity
+	// with the Containerfile hash), never build_approved from the team config:
+	// a team edit cannot approve a build (ADR 0096).
+	approved := s.approvedBuildSum()
+	if sum == approved {
 		return nil
 	}
 	if !s.Approve {
-		if s.BuildApproved == "" {
+		if approved == "" {
 			return fmt.Errorf("build of %s is not approved yet (sha256 %s); review the file, then: zero -w %s up --approve", file, sum, s.Workspace)
 		}
-		return fmt.Errorf("%s changed since it was approved (sha256 %s, approved %s); review it, then: zero -w %s up --approve", file, sum, s.BuildApproved, s.Workspace)
-	}
-	c, err := workspace.Load()
-	if err != nil {
-		return err
-	}
-	if err := c.SetBuildApproved(s.Workspace, sum); err != nil {
-		return err
+		return fmt.Errorf("%s changed since it was approved (sha256 %s, approved %s); review it, then: zero -w %s up --approve", file, sum, approved, s.Workspace)
 	}
 	fmt.Fprintf(os.Stderr, "build approved: %s sha256 %s\n", file, sum)
-	s.BuildApproved = sum
 	return nil
+}
+
+// approvedBuildSum is the Containerfile hash the per-sandbox approved image
+// identity was recorded with ("" when there is none).
+func (s *Sandbox) approvedBuildSum() string {
+	b, err := os.ReadFile(s.path("policy.approved"))
+	if err != nil {
+		return ""
+	}
+	p, err := policy.Parse(b)
+	if err != nil {
+		return ""
+	}
+	if i := strings.Index(p.Image, "sha256:"); i >= 0 && strings.HasPrefix(p.Image, "build ") {
+		rest := p.Image[i+len("sha256:"):]
+		if j := strings.IndexByte(rest, ' '); j >= 0 {
+			return rest[:j]
+		}
+		return rest
+	}
+	return ""
 }
 
 // build makes the workspace's image: podman build in the user's store, then the
