@@ -60,7 +60,7 @@ func TestPermissions(t *testing.T) {
 }
 
 func TestNotBuiltMintsNothing(t *testing.T) {
-	if _, _, err := (Forge{}).Mint("x", nil, nil); err == nil {
+	if _, err := (Forge{}).Mint("x", nil, nil); err == nil {
 		t.Error("Mint returned no error")
 	}
 	var _ core.ForgeHost = Forge{}

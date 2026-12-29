@@ -55,13 +55,13 @@ func (gs *gateSession) openMR(repo, ref string, m gate.MROptions) (string, error
 	}
 	perms = append(perms, "create_merge_request")
 	s := &Sandbox{Name: gs.name, State: gs.state}
-	tok, id, name, err := s.mint(f, []string{project}, perms)
+	tok, err := s.mint(f, []string{project}, perms)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", f.Name(), err)
 	}
-	defer f.Revoke(id, name)
+	defer f.Revoke(tok.ID, tok.Name)
 	defer os.Remove(s.path("forge.minting"))
-	return createMR("https://"+f.Host()+"/api/v4", tok, project, source, target, MRTitle(title, gs.ciRun))
+	return createMR("https://"+f.Host()+"/api/v4", tok.Secret, project, source, target, MRTitle(title, gs.ciRun))
 }
 
 // createMR posts a merge request and returns its web URL.

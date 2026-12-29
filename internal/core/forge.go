@@ -28,8 +28,8 @@ type ForgeHost interface {
 	// Permissions maps policy capabilities and MCP tools to token
 	// permissions; an unknown capability or tool is an error.
 	Permissions(caps, tools []string) ([]string, error)
-	// Mint creates a short-lived token scoped to paths; id is used to revoke.
-	Mint(label string, paths []string, perms []string) (token, id string, err error)
+	// Mint creates a short-lived token scoped to paths; Revoke takes its ID and Name.
+	Mint(label string, paths []string, perms []string) (MintedToken, error)
 	// Revoke revokes token id only if it is the signed-in user's own and is
 	// named exactly name; an expired, revoked or invisible token is not an
 	// error, another owner or name is (ADR 0075).
