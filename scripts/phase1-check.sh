@@ -78,7 +78,7 @@ rm -f "$log"
 
 # install.md "You need": make (apt), uniget, then the tools with it. Go 1.27 from go.dev/dl.
 step "make installed (apt)" '
-	sudo apt-get install -y make && command -v make' || finish
+	sudo apt-get update && sudo apt-get install -y make && command -v make' || finish
 
 step "go 1.27 installed (go.dev/dl)" '
 	v=$(curl -fsSL "https://go.dev/VERSION?m=text" | head -n1)
