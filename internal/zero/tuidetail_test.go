@@ -100,7 +100,7 @@ func detailHome(t *testing.T) (home, *recEffects) {
 	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{
 		"apps":      {Directories: []string{t.TempDir()}, Policy: pol},
 		"cve":       {Directories: []string{t.TempDir()}, Policy: pol},
-		"developer": {Directories: []string{t.TempDir(), t.TempDir()}, Policy: pol},
+		"developer": {Directories: []string{"/home/demo/projects/example-app", "/home/demo/projects/example-lib"}, Policy: pol},
 	}}, rows: rows}
 	eff := &recEffects{}
 	p := testProbes()
@@ -171,7 +171,7 @@ func TestDetailFrames(t *testing.T) {
 		keys []string
 		want []string
 	}{
-		{"list", nil, []string{"NAME", "SANDBOX", "LAST", "developer", "podman", "gitlab 5d id", "changed"}},
+		{"list", nil, []string{"WORKSPACE", "SANDBOX", "STATE", "MRs", "developer", "podman", "running"}},
 		{"overview", []string{"enter"}, []string{"workspaces > developer > overview", "Sandbox:", "podman", "u applies the change"}},
 		{"activity", []string{"enter", "2"}, []string{"following", "protected branch", "refused"}},
 		{"agent", []string{"enter", "3"}, []string{"agent log", "following"}},
