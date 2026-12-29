@@ -50,7 +50,7 @@ func TestBuildApprovalIsStableAcrossUps(t *testing.T) {
 // The build: identity is the same in policy.approved as the policy the up
 // builds from: after a yes through approvePolicy, the next up with the same
 // config is not a question (ask-forever check, review of 51eab5d).
-func TestBuildIdentityInPolicyMatchesImageRef(t *testing.T) {
+func TestLoadPolicyKeepsBuildWithoutImage(t *testing.T) {
 	isolateHome(t)
 	top := t.TempDir()
 	if err := os.WriteFile(filepath.Join(top, "Containerfile"), []byte("FROM x\n"), 0o600); err != nil {
