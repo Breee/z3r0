@@ -18,6 +18,24 @@ type Policy struct {
 		Allow []string `yaml:"allow"`
 	} `yaml:"network"`
 	Capabilities []string `yaml:"capabilities"`
+	// Tools are the forge MCP tools the workspace may call (expanded names).
+	Tools []string `yaml:"tools,omitempty"`
+	// Image is the sandbox base image reference; empty is the dev image. Its
+	// change is a widening (the image is code that runs in the sandbox).
+	Image string `yaml:"image,omitempty"`
+	// Providers are the model providers whose keys the user approved; a new
+	// one sends its key to its own host and is a question (ADR 0096).
+	Providers []string `yaml:"providers,omitempty"`
+	// Directories are host directories copied into the sandbox; a new one is a
+	// question (ADR 0039, ADR 0096).
+	Directories []string `yaml:"directories,omitempty"`
+	// Instructions and Skills are host files copied into the sandbox; a new one
+	// is a question (ADR 0049, ADR 0096).
+	Instructions []string `yaml:"instructions,omitempty"`
+	Skills       []string `yaml:"skills,omitempty"`
+	// SandboxBackend is the isolation the sandbox was made with; a change is a
+	// question. Empty is the default backend.
+	SandboxBackend string `yaml:"sandbox_backend,omitempty"`
 }
 
 var DefaultCaps = []string{
@@ -73,6 +91,8 @@ func Parse(b []byte) (*Policy, error) {
 }
 
 // Widened returns the entries of p that old does not grant, as "kind value".
+// A new tool widens; a changed image widens (shown as old -> new, the empty
+// image is the dev image). Removing a tool or a capability does not.
 func Widened(old, p *Policy) []string {
 	var w []string
 	for _, h := range p.Network.Allow {
@@ -85,7 +105,46 @@ func Widened(old, p *Policy) []string {
 			w = append(w, "capability "+c)
 		}
 	}
+	for _, t := range p.Tools {
+		if !slices.Contains(old.Tools, t) {
+			w = append(w, "tool "+t)
+		}
+	}
+	for _, pr := range p.Providers {
+		if !slices.Contains(old.Providers, pr) {
+			w = append(w, "provider "+pr)
+		}
+	}
+	for _, d := range p.Directories {
+		if !slices.Contains(old.Directories, d) {
+			w = append(w, "directory "+d)
+		}
+	}
+	for _, f := range p.Instructions {
+		if !slices.Contains(old.Instructions, f) {
+			w = append(w, "instructions "+f)
+		}
+	}
+	for _, d := range p.Skills {
+		if !slices.Contains(old.Skills, d) {
+			w = append(w, "skill "+d)
+		}
+	}
+	if p.SandboxBackend != old.SandboxBackend {
+		w = append(w, "sandbox_backend "+old.SandboxBackend+" -> "+p.SandboxBackend)
+	}
+	if p.Image != old.Image {
+		w = append(w, "image "+imageOrDev(old.Image)+" -> "+imageOrDev(p.Image))
+	}
 	return w
+}
+
+// imageOrDev names an image for the prompt: empty is the dev image.
+func imageOrDev(ref string) string {
+	if ref == "" {
+		return "(dev image)"
+	}
+	return ref
 }
 
 // FromWorkspace builds the policy from a workspace's policy block. The

@@ -55,6 +55,11 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 	lap("")
 	s.fresh = false
 	exists := s.checkSandbox()
+	// A new team input, instruction or skill is a question before anything is
+	// copied into the stage the sandbox mounts (ADR 0096).
+	if err := s.approveInputs(); err != nil {
+		return 0, err
+	}
 	if err := s.syncInputs(out); err != nil {
 		return 0, err
 	}
@@ -1082,4 +1087,21 @@ func (s *Sandbox) logLines() ([]string, error) {
 		return nil, err
 	}
 	return strings.Split(strings.TrimRight(text, "\n"), "\n"), nil
+}
+
+// approveInputs asks about the team-sourced host paths of an existing sandbox
+// (directories, instructions, skills) before syncInputs copies them: the
+// policy question runs first, and syncPolicy later finds it answered.
+var approveInputsHook func()
+
+func (s *Sandbox) approveInputs() error {
+	if approveInputsHook != nil {
+		approveInputsHook()
+	}
+	pol, err := s.loadPolicy()
+	if err != nil {
+		return err
+	}
+	_, err = s.approvePolicy(pol)
+	return err
 }

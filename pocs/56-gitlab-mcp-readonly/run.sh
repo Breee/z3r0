@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # PoC 56 (ADR 0098 PoC B): GitLab MCP with a read-only fine-grained PAT.
-# Dedicated non-admin user poc56-reader (id from GITLAB_POC_USER_ID, default 27).
+# Creates its own throwaway non-admin user (unique name) on the local kind GitLab, and deletes
+# it, its tokens and its project at exit, on success or failure. Never touches other users.
 # Admin uses impersonation only to mint the PAT; the PAT itself is used for every check.
-# The token is written to a 0600 temp file and never printed. Cleans up its project and tokens.
+# The token is written to a 0600 temp file and never printed.
 set -u
 GL=${GL:-https://gitlab.localhost}
-UID_POC=${GITLAB_POC_USER_ID:-27}
+case "$GL" in https://gitlab.localhost*) ;; *) echo "FAIL refusing non-local GitLab: $GL"; exit 1;; esac
 SECRETS=${SECRETS:-$HOME/.config/stack/secrets.env}
 W=$(mktemp -d); chmod 700 "$W"
-FAILED=0; PID=""; IMP=""
+FAILED=0; PID=""; IMP=""; UID_POC=""
 pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1"; FAILED=1; }
 has()   { if printf '%s' "$2" | grep -q -- "$3"; then pass "$1"; else fail "$1 (no '$3')"; fi; }
@@ -17,18 +18,28 @@ ADM=$(set -a; . <(grep -E '^GITLAB_LOCALHOST_ADMIN_TOKEN=' "$SECRETS"); set +a; 
 [ -n "$ADM" ] && pass "admin token loaded from secrets (not printed)" || { echo "FAIL no admin token"; exit 1; }
 api() { curl -sk -H "PRIVATE-TOKEN: $ADM" -H 'content-type: application/json' "$@"; }
 cleanup() {
-    # revoke the read-only PAT we minted (found by name via the admin API, then deleted)
-    api "$GL/api/v4/users/$UID_POC/personal_access_tokens" 2>/dev/null | python3 -c '
+    if [ -n "$UID_POC" ]; then
+        # revoke the read-only PAT we minted and any impersonation token, then the user itself
+        api "$GL/api/v4/users/$UID_POC/personal_access_tokens" 2>/dev/null | python3 -c '
 import sys,json
 for t in json.load(sys.stdin):
     if t.get("name")=="poc56-mcp-ro": print(t["id"])' 2>/dev/null | while read -r TID; do
-        api -X DELETE "$GL/api/v4/users/$UID_POC/personal_access_tokens/$TID" -o /dev/null
-    done
+            api -X DELETE "$GL/api/v4/users/$UID_POC/personal_access_tokens/$TID" -o /dev/null
+        done
+    fi
     [ -n "$PID" ] && api -X DELETE "$GL/api/v4/projects/$PID" -o /dev/null
     [ -n "$IMP" ] && api -X DELETE "$GL/api/v4/users/$UID_POC/impersonation_tokens/$IMP" -o /dev/null
+    [ -n "$UID_POC" ] && api -X DELETE "$GL/api/v4/users/$UID_POC?hard_delete=true" -o /dev/null
     rm -rf "$W"
 }
 trap cleanup EXIT
+# throwaway user: unique name, non-admin, random password never printed; deleted in cleanup
+UNAME="poc56-$(date +%s)-$$"
+UPW=$(python3 -c 'import secrets;print(secrets.token_urlsafe(24)+"Aa1!")')
+api -X POST "$GL/api/v4/users" -d "{\"email\":\"$UNAME@example.invalid\",\"name\":\"$UNAME\",\"username\":\"$UNAME\",\"password\":\"$UPW\",\"skip_confirmation\":true,\"force_random_password\":false}" > "$W/user.json"
+UID_POC=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("id",""))' "$W/user.json")
+unset UPW
+[ -n "$UID_POC" ] && pass "throwaway user created: $UNAME (id $UID_POC)" || { echo "FAIL create user: $(head -c 300 "$W/user.json")"; exit 1; }
 
 # 1. mint the read-only PAT by impersonating the test user (short-lived impersonation token)
 api -X POST "$GL/api/v4/users/$UID_POC/impersonation_tokens" -d '{"name":"poc56-mint","scopes":["api"],"expires_at":"2026-12-30"}' > "$W/imp.json"

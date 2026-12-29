@@ -23,3 +23,29 @@ func TestWidened(t *testing.T) {
 		t.Errorf("widened = %v", w)
 	}
 }
+
+// TestWidenedToolsAndImage: a new tool and a changed image widen; the image
+// line shows old -> new; removing a tool, or going back to the dev image, is
+// not a widening of the tools.
+func TestWidenedToolsAndImage(t *testing.T) {
+	base := func(tools []string, img string) *Policy {
+		p := &Policy{Capabilities: []string{"git.read"}, Tools: tools, Image: img}
+		return p
+	}
+	old := base([]string{"list_issues"}, "")
+	if w := Widened(old, base(nil, "")); len(w) != 0 {
+		t.Errorf("removing a tool reported as widening: %v", w)
+	}
+	w := Widened(old, base([]string{"list_issues", "create_merge_request"}, ""))
+	if fmt.Sprint(w) != "[tool create_merge_request]" {
+		t.Errorf("new tool = %v", w)
+	}
+	w = Widened(old, base([]string{"list_issues"}, "ghcr.io/x/y:1"))
+	if fmt.Sprint(w) != "[image (dev image) -> ghcr.io/x/y:1]" {
+		t.Errorf("image change = %v", w)
+	}
+	w = Widened(base(nil, "ghcr.io/x/y:1"), base(nil, "ghcr.io/x/y:2"))
+	if fmt.Sprint(w) != "[image ghcr.io/x/y:1 -> ghcr.io/x/y:2]" {
+		t.Errorf("image change between two images = %v", w)
+	}
+}

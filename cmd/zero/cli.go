@@ -558,8 +558,13 @@ func apiDispatch(cmd string, args []string, runtime string) error {
 		}
 		// the image is made here, as this user: the server cannot sudo to the
 		// gateway user (zero-cp runs with NoNewPrivileges)
+		// An unapproved image is not made here: the server asks first, and the
+		// image is made after the yes (ADR 0096).
 		if req.ImageRef, err = zero.PrepareImage(name); err != nil {
-			return err
+			if !zero.IsQuestion(err) {
+				return err
+			}
+			req.ImageRef = ""
 		}
 		body = req
 	}
