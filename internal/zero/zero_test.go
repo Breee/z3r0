@@ -2110,7 +2110,7 @@ func TestHomeFirstRun(t *testing.T) {
 	}
 
 	// with the file in place the screen starts at once
-	fakeZero(t)
+	fakeWork(t)
 	if c, err := workspace.Load(); err == nil {
 		h := n.(home)
 		h.ws = c.Workspaces
