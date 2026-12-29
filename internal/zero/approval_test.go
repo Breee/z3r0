@@ -1,6 +1,7 @@
 package zero
 
 import (
+	"fmt"
 	"io"
 	"testing"
 )
@@ -49,5 +50,46 @@ func TestUpClearsDecisionAfterRun(t *testing.T) {
 	_ = s.upAsk(UpRequest{}, func(string, []string) bool { return false }, io.Discard)
 	if s.decision != nil {
 		t.Fatal("the decision survived the run; the next up would not ask")
+	}
+}
+
+// TestToolsAndImageNeedApproval: widening the tools or changing the image of an
+// approved policy stops the operation with the lines; the yes for exactly that
+// policy passes; narrowing the tools needs nothing.
+func TestToolsAndImageNeedApproval(t *testing.T) {
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", State: t.TempDir()}
+	base := testPolicy()
+	base.Tools = []string{"list_issues"}
+	if err := s.saveApproved(base); err != nil {
+		t.Fatal(err)
+	}
+	wide := testPolicy()
+	wide.Tools = []string{"list_issues", "create_merge_request"}
+	var need *needsConfirm
+	if _, err := s.approvePolicy(wide); !errorsAs(err, &need) {
+		t.Fatalf("a new tool passed without a decision: %v", err)
+	}
+	if fmt.Sprint(need.Widens) != "[tool create_merge_request]" {
+		t.Fatalf("widens = %v", need.Widens)
+	}
+	s.decision = &decision{ShownHash: policyHash(wide), FromHash: policyHash(base)}
+	if _, err := s.approvePolicy(wide); err != nil {
+		t.Fatalf("the yes for this policy was refused: %v", err)
+	}
+
+	img := testPolicy()
+	img.Tools = []string{"list_issues"}
+	img.Image = "ghcr.io/x/y:2"
+	s.decision = nil
+	if _, err := s.approvePolicy(img); !errorsAs(err, &need) {
+		t.Fatalf("an image change passed without a decision: %v", err)
+	}
+	if fmt.Sprint(need.Widens) != "[image (dev image) -> ghcr.io/x/y:2]" {
+		t.Fatalf("image widens = %v", need.Widens)
+	}
+
+	narrow := testPolicy()
+	if _, err := s.approvePolicy(narrow); err != nil {
+		t.Fatalf("narrowing the tools asked: %v", err)
 	}
 }

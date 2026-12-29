@@ -64,13 +64,17 @@ Only you change the policy, in zero's configuration on your machine. The sandbox
 
 A change applies at the next `zero up`, also on a running sandbox. A new host is reachable after you approve it. A removed host is refused from then on.
 
-When the policy allows more than before (a new host or capability), `zero up` prints what is new and asks:
+When the policy allows more than before (a new host, capability or forge tool, or another sandbox image), `zero up` prints what is new and asks:
 
 ```
 policy widens for zero-app:
-  + network example.com
+  network example.com
+  tool create_merge_request
+  image (dev image) -> ghcr.io/acme/sandbox:1
 approve? [y/N]
 ```
+
+The image is part of the approved policy, not only the `build:` Containerfile: a changed `image:` (from the team config or your own) is the same question, with the old and the new image. Removing a tool or a host is not a question.
 
 - `zero up --approve` prints the same lines and answers yes.
 - Without a terminal and without `--approve`, `zero up` refuses.

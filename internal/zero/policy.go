@@ -21,6 +21,7 @@ func (s *Sandbox) loadPolicy() (*policy.Policy, error) {
 		return nil, err
 	}
 	u := policy.FromWorkspace(s.Caps, s.Allow)
+	u.Tools, u.Image = s.Tools, s.Image
 	if f, _, err := s.dirForge(); err != nil {
 		return nil, err
 	} else if f != nil {
