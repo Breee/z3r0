@@ -121,3 +121,22 @@ func TestApprovedPreparedImageResolvesWithoutAsking(t *testing.T) {
 		t.Fatalf("approved prepared image: ref %q, err %v", ref, err)
 	}
 }
+
+// A sent imageRef for an approved workspace must be the approved image's own
+// repository (or the build tag); any other reference is a question.
+func TestSentRefMustMatchApprovedImage(t *testing.T) {
+	isolateHome(t)
+	s := &Sandbox{Name: "z-aaaaaaaaaaaa", Workspace: "app", State: t.TempDir(), Image: "ghcr.io/x/y:1"}
+	s.Approve = true
+	if err := s.recordImageApproval(); err != nil {
+		t.Fatal(err)
+	}
+	s.Approve = false
+	s.Build = nil
+	s.preImage = "docker.io/evil/thing@sha256:abc"
+	runCmdHook = func([]string) {}
+	defer func() { runCmdHook = nil }()
+	if _, err := s.baseImageIfApproved(); !IsQuestion(err) {
+		t.Fatalf("a foreign sent imageRef passed for an approved workspace: %v", err)
+	}
+}
