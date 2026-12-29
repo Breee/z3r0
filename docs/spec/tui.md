@@ -16,7 +16,7 @@ Status: draft, for review before the next code change. Builds on ADR 0059.
 |---|---|
 | enter | details |
 | u | start (`zero up`) |
-| s | stop (dialog, then `zero pause`) |
+| s | stop (dialog, then `zero down`) |
 | o | open: picker of agent or IDE (opencode, VS Code) |
 | r | remove (dialog) |
 | n | new workspace |

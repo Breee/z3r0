@@ -23,19 +23,24 @@ Without `-w`:
 
 ## Examples
 
-Captured with `zero` built from this branch (`make build`), a fresh HOME and runtime dir, and a git repo at `~/src/app`:
+Captured with `zero` built from this branch (`make build`), a fresh HOME and runtime dir, and a git repo:
 
 ```
-$ zero workspace new demo ~/src/app
-$ zero workspace list
-demo                 /home/you/src/app
-$ zero status
-zero: name the workspace: zero -w NAME status
+$ zero -w demo workspace create ~/src/app
+$ zero workspace ls
+demo                 /tmp/ex/home/src/app
+$ zero -w demo workspace inspect
+zero: zero-cp is not running (no answer on /tmp/ex/run/zero/zero-cp.sock); start it: systemctl --user start zero-cp.service
+$ zero workspace inspect
+zero workspace inspect: name the workspace: zero -w NAME workspace inspect
 $ zero ui
 zero: unknown command "ui"; try: zero help
+$ zero completion zsh | head -2
+#compdef zero
+compdef _zero zero
 ```
 
-`zero status` outside a workspace directory stops with exit 1 and names the flag. `zero -w NAME status` talks to zero-cp over its socket; zero-cp starts with `zero up`. Without it the command fails with `zero-cp is not running` and exit 1.
+`zero workspace inspect` outside a workspace directory stops with exit 1 and names the flag. `zero -w NAME workspace inspect` talks to zero-cp over its socket; zero-cp starts with `zero up`. Without it the command fails with `zero-cp is not running` and exit 1.
 
 Every command that acts on a workspace prints it as its first line, for example `workspace: app (flag)`.
 

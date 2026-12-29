@@ -42,13 +42,13 @@ Go to the repository, record it as a workspace, and start its sandbox:
 
 ```sh
 cd ~/repos/app
-zero workspace new app
+zero -w app workspace create
 zero -w app up
 ```
 
-- `zero workspace new app` records this directory as workspace `app`.
+- `zero -w app workspace create` records this directory as workspace `app`.
 - `zero -w app up` creates the sandbox and clones the repository into it. Access to the GitLab project is minted from your `glab` login, lasts up to 2 days, and is renewed only by `zero -w app up`.
-- `-w NAME` selects the workspace. `zero workspace list` lists them all; `zero ls` also shows status.
+- `-w NAME` selects the workspace. `zero workspace ls` lists them all; `zero ps` also shows status.
 
 `zero -w app up` needs a commit in the repository. If it reports none, run `git commit --allow-empty -m init` there.
 
@@ -68,11 +68,11 @@ The agent commits in the sandbox and pushes to `zero/app`. Only that branch is w
 ## Check
 
 ```sh
-zero -w app status
+zero -w app workspace inspect
 zero doctor
 ```
 
-`zero ls` should show the workspace as `running` with `gitlab` access and the time left. `status` shows the sandbox as `up`, the GitLab project the access covers, and the rules. `doctor` checks the setup and, inside the repository, its GitLab project settings.
+`zero ps` should show the workspace as `running` with `gitlab` access and the time left. `zero -w app workspace inspect` shows the sandbox as `up`, the GitLab project the access covers, and the rules. `doctor` checks the setup and, inside the repository, its GitLab project settings.
 
 ## Review the work
 
