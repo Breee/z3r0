@@ -23,6 +23,12 @@ type Policy struct {
 	// Image is the sandbox base image reference; empty is the dev image. Its
 	// change is a widening (the image is code that runs in the sandbox).
 	Image string `yaml:"image,omitempty"`
+	// Providers are the model providers whose keys the user approved; a new
+	// one sends its key to its own host and is a question (ADR 0096).
+	Providers []string `yaml:"providers,omitempty"`
+	// SandboxBackend is the isolation the sandbox was made with; a change is a
+	// question. Empty is the default backend.
+	SandboxBackend string `yaml:"sandbox_backend,omitempty"`
 }
 
 var DefaultCaps = []string{
@@ -96,6 +102,14 @@ func Widened(old, p *Policy) []string {
 		if !slices.Contains(old.Tools, t) {
 			w = append(w, "tool "+t)
 		}
+	}
+	for _, pr := range p.Providers {
+		if !slices.Contains(old.Providers, pr) {
+			w = append(w, "provider "+pr)
+		}
+	}
+	if p.SandboxBackend != old.SandboxBackend {
+		w = append(w, "sandbox_backend "+old.SandboxBackend+" -> "+p.SandboxBackend)
 	}
 	if p.Image != old.Image {
 		w = append(w, "image "+imageOrDev(old.Image)+" -> "+imageOrDev(p.Image))

@@ -273,6 +273,9 @@ func Load() (*Config, error) {
 		if w.SandboxBackend != "" && !slices.Contains(core.Runtimes, w.SandboxBackend) {
 			return nil, fmt.Errorf("%s: workspace %s: sandbox_backend %q is not allowed; use %s", Path(), name, w.SandboxBackend, strings.Join(core.Runtimes, ", "))
 		}
+		if err := checkDirectoryPaths(w.Directories); err != nil {
+			return nil, fmt.Errorf("%s: workspace %s: %w", Path(), name, err)
+		}
 		if err := checkImage(name, w); err != nil {
 			return nil, fmt.Errorf("%s: %w", Path(), err)
 		}
@@ -682,4 +685,25 @@ func IsLocalFile(name string) bool {
 	}
 	_, ok := doc.Workspaces[name]
 	return ok
+}
+
+// checkDirectoryPaths refuses a directory that is a system path or a secret
+// location (after symlinks). The sandbox reads a directory into it (ADR 0039).
+func checkDirectoryPaths(dirs []string) error {
+	for _, d := range dirs {
+		real, err := filepath.EvalSymlinks(d)
+		if err != nil {
+			continue // missing directories are reported where they are used
+		}
+		if real == "/" || strings.HasPrefix(real, "/etc") || strings.HasPrefix(real, "/var") || strings.HasPrefix(real, "/usr") {
+			return fmt.Errorf("directory %s is a system path; name a project directory", d)
+		}
+		for _, part := range strings.Split(filepath.ToSlash(real), "/") {
+			switch strings.ToLower(part) {
+			case ".ssh", ".aws", ".kube", ".gnupg", ".docker", ".azure", ".terraform":
+				return fmt.Errorf("directory %s is a secret location (%s)", d, part)
+			}
+		}
+	}
+	return nil
 }
