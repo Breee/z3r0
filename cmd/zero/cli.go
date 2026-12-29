@@ -119,6 +119,7 @@ func newRoot() *cobra.Command {
 		&cobra.Command{Use: "ui", Short: "web page: workspaces, what each agent may reach, decisions", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("ui", given(c, a...)) }},
 		workspaceCommand(),
+		configCommand(),
 		withFlags(&cobra.Command{Use: "install", Short: "set up this computer (sudo)", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("install", given(c, a...)) }},
 			func(c *cobra.Command) {
@@ -207,6 +208,24 @@ func workspaceCommand() *cobra.Command {
 		workspaceSub("rename", "rename OLD NEW", "rename a workspace; its sandbox and access stay", cobra.ExactArgs(2), workspaceNames),
 		rm,
 	)
+	return c
+}
+
+func configCommand() *cobra.Command {
+	set := &cobra.Command{
+		Use: "set WORKSPACE KEY VALUE...", Short: "change a workspace's policy in the team config; opens a merge request",
+		Long: "Changes one list of a workspace's policy in the team config (~/.config/zero, a git repo). zero pulls, commits the change to its own branch, pushes it and opens a merge request. The change is not live until the merge request is merged. Keys: capabilities, network.allow. VALUE... replaces the list; no VALUE clears it.",
+		Args: cobra.MinimumNArgs(2),
+		RunE: func(c *cobra.Command, a []string) error {
+			return zero.ConfigSet(os.Stdout, a[0], a[1], a[2:])
+		},
+	}
+	c := &cobra.Command{
+		Use: "config", Short: "the team config: change a workspace's policy as a merge request",
+		Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, a []string) error { return c.Help() },
+	}
+	c.AddCommand(set)
 	return c
 }
 
@@ -361,6 +380,11 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 	}
 	if cmd == "claude" {
 		if err := zero.ClaudeNeedsTerminal(args); err != nil {
+			return err
+		}
+	}
+	if cmd == "up" {
+		if err := zero.SyncTeamConfig(os.Stderr); err != nil {
 			return err
 		}
 	}

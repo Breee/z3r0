@@ -106,7 +106,13 @@ func Open(flag string, create bool) (*Sandbox, error) {
 		return nil, err
 	}
 	top := gitTop()
-	changed := c.Adopt(top)
+	adopted := ""
+	if top != "" && c.Adopt(top) {
+		// the adopted workspace is machine state, not team config
+		adopted = workspace.Name(filepath.Base(top))
+		c.AddLocal(adopted, c.Workspaces[adopted])
+	}
+	changed := adopted != ""
 	created := false
 	if flag == "" && create && len(c.At(dir)) == 0 {
 		if top == "" {
@@ -116,7 +122,7 @@ func Open(flag string, create bool) (*Sandbox, error) {
 		if name == "" || c.Workspaces[name] != nil {
 			return nil, fmt.Errorf("cannot make a workspace for %s; use zero workspace new NAME PATH", top)
 		}
-		c.Workspaces[name] = &workspace.Workspace{Directories: []string{top}}
+		c.AddLocal(name, &workspace.Workspace{Directories: []string{top}})
 		flag, changed, created = name, true, true
 	}
 	name, err := selectWorkspace(c, flag, dir, os.Stdin, os.Stderr)
@@ -466,6 +472,7 @@ func renameWorkspace(c *workspace.Config, old, new string) error {
 	case inConfig && c.Workspaces[new] != nil:
 		return fmt.Errorf("workspace %s exists", new)
 	case inConfig:
+		c.RenameLocal(old, new)
 		c.Workspaces[new] = c.Workspaces[old]
 		delete(c.Workspaces, old)
 	case mapped && c.Workspaces[new] != nil && c.IDs[new] == "":

@@ -10,6 +10,7 @@ Status: draft (#185). PoC 31. ADR 0058. Runtime per workspace: #180. Styled outp
 | `zero opencode`, `zero vscode`, `zero claude`, `zero copilot` | Sandbox up, agent open. The everyday command. |
 | `zero up` | Prepares the sandbox, opens nothing. For scripts and warm-up. |
 | `zero ls`, `zero down`, `zero rm`, `zero doctor`, ... | Unchanged. |
+| `zero config set WORKSPACE KEY VALUE...` | Changes a workspace's policy in the team config and opens a merge request (ADR 0089). |
 
 Rules:
 
@@ -21,6 +22,14 @@ Rules:
 `up`, `opencode`, `vscode`, `copilot`, `claude` and `run` take one of `--podman`, `--docker-rootless` or `--docker` for the runtime of a new workspace, which is kept until `zero rm` (#180); for `run` the flag is read only before the first word of the prompt. `web` takes no runtime flag (use `opencode --web`). `--sandbox-backend` takes one of `podman`, `docker-rootless`, `docker` or `vm`; `--vm` is removed. Two backend flags, or a backend flag with `Z3R0_DRIVER=vm`, are errors with exit 2. `zero install` takes the same flags to choose which runtimes to set up; on a terminal the first `sudo zero install` shows a screen with the runtimes found: space ticks, enter sets them up, esc cancels; the same screen then shows each step of the setup with a tick, and ends with what to type next; without a terminal it keeps the recorded set, else sets up every safe runtime found.
 
 On a terminal the help, `zero ls` and the workspace picker are coloured: headings and the current workspace bold, command names cyan, the status green (running), yellow (paused) or faint. The web UI colours the status the same way. Piped, with `NO_COLOR` set or with `TERM=dumb` the same text comes without colour; words, columns and exit codes are the same in both forms.
+
+### 1.1 Team config changes
+
+`zero config set WORKSPACE KEY VALUE...` changes one list of a workspace's policy in the team config, the git repo at `~/.config/zero` (ADR 0089). Keys: `capabilities`, `network.allow`. The values replace the list; no value clears it.
+
+zero pulls the repo, makes the change on its own branch `zero/config-<user>-<date>` (a suffix `-2`, `-3`, ... when the name is taken), commits it, pushes the branch and opens a merge request into `main`. It prints the merge request URL. The change is not live for the team until that merge request is merged. zero never pushes to `main` and never merges.
+
+Refused, with nothing changed: a pull that conflicts or fails (zero prints the `git rebase` commands to run by hand), a rebase in progress, local changes in the repo, a secret in the change, a file other than `config.yaml`, `.gitignore` or `workspaces.d/*.yaml` in the repo. Backups such as `config.yaml.bak-*` are never committed.
 
 ## 2. First run
 
