@@ -4,7 +4,7 @@ weight: 20
 description: "Install zero, one sandbox provider, and sign in to GitLab and a model."
 ---
 
-Install zero and one sandbox provider. Other providers are on [Sandbox providers](../sandbox-providers/).
+Install zero and one sandbox provider: podman, rootless Docker, or the system Docker daemon. `sudo zero install --podman` (or `--docker-rootless`, `--docker`) picks it.
 
 ## You need
 
