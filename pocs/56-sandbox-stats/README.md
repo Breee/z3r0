@@ -8,7 +8,7 @@ Which numbers can zero read for a running sandbox from each backend, cheaply, wi
 
 `run.sh` uses an isolated HOME and XDG_RUNTIME_DIR and a throwaway alpine container per tool (`podman`, `docker`). It does not touch any zero state.
 
-## Result (this machine, rootless podman 5, Docker Engine 29, 2026-12-29)
+## Result (this machine, rootless podman 6.2.1, Docker Engine 29.10.2)
 
 | backend | source | CPU | memory | cost |
 |---|---|---|---|---|
