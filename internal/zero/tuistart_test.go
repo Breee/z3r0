@@ -362,3 +362,17 @@ func TestStartTree(t *testing.T) {
 		t.Errorf("finished step: %+v", done.steps[0])
 	}
 }
+
+// A refused question ends the start with the refusal's text, so the screen
+// does not say only "The start failed." with no reason (the answer was no).
+func TestStartRefusedShowsWhy(t *testing.T) {
+	s := startAt("demo", "check gateway ...")
+	s = startUpdate(s, startQuestion{kind: "widen", lines: []string{"capability gitlab.mr.create"}})
+	s = startUpdate(s, startAnswered{})
+	s = startUpdate(s, startExit{err: errors.New("not confirmed: nothing changed")})
+	frame := strings.Join(s.lines(80, 30), "\n")
+	plain := startAnsi.ReplaceAllString(frame, "")
+	if !strings.Contains(plain, "not confirmed: nothing changed") {
+		t.Errorf("refused start does not say why:\n%s", plain)
+	}
+}
