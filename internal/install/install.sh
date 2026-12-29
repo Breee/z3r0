@@ -247,6 +247,7 @@ daemon() {
   # no per-runtime driver list in this config (PoC 55, pocs/55-openshelld/README.md).
   put d_changed "$d_drop" <<TOML
 # zero install (ADR 0094): gateway settings for the one OpenShell daemon.
+[openshell]
 version = 2
 
 [openshell.gateway]
@@ -258,8 +259,6 @@ Description=OpenShell daemon (zero, ADR 0094)
 Documentation=https://github.com/ai-openshell/desktop
 
 [Service]
-ConfigurationDirectory=openshell/gateway.d
-ConfigurationDirectoryMode=0700
 Environment=XDG_STATE_HOME=%h/.local/state
 Environment=OPENSHELL_SERVER_PORT=$DPORT
 Environment=OPENSHELL_TELEMETRY_ENABLED=false
