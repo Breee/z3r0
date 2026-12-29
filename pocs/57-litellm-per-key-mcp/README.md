@@ -13,7 +13,7 @@ cluster is not touched.
 Checks: the grant is stored (read via `/key/list`), a granted key lists and calls
 the read tool, a key limited to one tool lists only that tool and cannot call a
 Secret read, a key with no grant and a `no-mcp-servers` key are refused, the server
-is not `allow_all_keys`, and the refused calls never reach the kube server.
+is not `allow_all_keys`. The refusals come from the proxy; the kube server's log does not record tool calls, so this PoC does not claim to prove the kube server saw nothing.
 
 Findings (see ADR 0098 Finding 5):
 - The grant is stored in `object_permission` and read back by `/key/list?return_full_object=true`.
