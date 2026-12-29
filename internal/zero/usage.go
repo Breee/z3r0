@@ -157,6 +157,11 @@ func run(ctx context.Context, env []string, name string, args ...string) (string
 	// itself exited 0.
 	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
 		err = nil
+		// The child left behind is still in the group and would survive the
+		// sample (one every 30 seconds): end the group. ESRCH means it is gone.
+		if kerr := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); kerr != nil && !errors.Is(kerr, syscall.ESRCH) {
+			err = kerr
+		}
 	}
 	return out.buf.String(), err
 }
