@@ -14,7 +14,7 @@ no() { echo "FAIL $1"; FAILS=$((FAILS+1)); }
 # Row 1: plain HTTP to a non-loopback host is refused by zero's config check.
 T=$(mktemp -d); mkdir -p "$T/zero"
 printf 'parts: {models: llm}\nendpoints: [{name: mine, base_url: "http://10.0.0.5:4000"}]\nprovider_keys: {mine: "true"}\nworkspaces: {}\n' >"$T/zero/config.yaml"
-O=$(XDG_CONFIG_HOME=$T bin/zero ls 2>&1); rm -rf "$T"
+O=$(XDG_CONFIG_HOME=$T bin/zero ps 2>&1); rm -rf "$T"
 case $O in *"plain http"*) ok "plain http endpoint refused by the config check";; *) no "plain http endpoint not refused: $O";; esac
 
 [ $# -ge 2 ] || { echo "$FAILS FAIL"; exit $FAILS; }
