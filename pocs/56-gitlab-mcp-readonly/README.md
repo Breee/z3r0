@@ -12,3 +12,6 @@ Fix found while building it: `personalAccessTokenCreate` returned "Internal serv
 `permissions` was given the wrong shape. GitLab's log says
 "granular scope permissions must be a valid json schema"; the schema requires known assignable
 permission names (for example `read_code`, not `READ_CODE`).
+
+## Caveat: cleanup of the throwaway user
+On the test GitLab (19.7.0), `DELETE /users/:id?hard_delete=true` returned 204, but the user stayed in state `blocked` (no tokens, no projects). The user is inert, and the PoC cannot remove it through the API. Left for review.
