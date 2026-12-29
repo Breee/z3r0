@@ -30,9 +30,10 @@ flowchart LR
 
 ```sh
 zero up
+zero opencode
 ```
 
-zero creates the sandbox, copies the project in, and starts opencode there.
+zero creates the sandbox and copies the project in. To start the agent, run `zero opencode` (or `zero web` for the browser). `zero up` only starts the sandbox.
 
 ## Next
 

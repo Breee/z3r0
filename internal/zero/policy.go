@@ -46,12 +46,27 @@ func checkNoRepoPolicy(dirs []string) error {
 	return nil
 }
 
+// checkRepoCommits refuses a host repo with no commit yet. Such a repo cannot
+// be bundled or recorded, and git's own message ("ambiguous argument 'HEAD'")
+// says nothing about the fix.
+func checkRepoCommits(dirs []string) error {
+	for _, top := range dirs {
+		if _, err := core.Sh("git", "-C", top, "rev-parse", "--verify", "-q", "HEAD^{commit}"); err != nil {
+			return fmt.Errorf("%s has no commit yet. Make a first commit: cd %s && git commit --allow-empty -m init", top, core.ShellQuote(top))
+		}
+	}
+	return nil
+}
+
 // recordPolicy stores which policy the sandbox was created with: one line
-// per directory, "<HEAD sha> [dirty]"; further directories add their name.
+// per directory, "<HEAD sha>"; further directories add their name.
 func (s *Sandbox) recordPolicy() error {
 	var lines []string
 	for i, top := range s.repos() {
-		sha, _ := core.Sh("git", "-C", top, "rev-parse", "HEAD")
+		sha, err := core.Sh("git", "-C", top, "rev-parse", "HEAD")
+		if err != nil {
+			return fmt.Errorf("record policy for %s: %w", top, err)
+		}
 		v := strings.TrimSpace(sha)
 		if i > 0 {
 			v += " " + filepath.Base(top)

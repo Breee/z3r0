@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -42,23 +43,47 @@ func selectWorkspace(c *workspace.Config, flag, dir string, in, out *os.File) (s
 		return flag, nil
 	}
 	here := c.At(dir)
-	switch {
-	case len(here) == 0:
+	if len(here) == 0 {
 		return "", errors.New("no workspace here; name one with -w NAME (zero workspace list lists them)")
-	case !core.IsTerminal(in) || !core.IsTerminal(out):
+	}
+	cur := currentWorkspace(c, here, dir)
+	if !core.IsTerminal(in) || !core.IsTerminal(out) {
+		// no question without a terminal; the current workspace still wins
+		if cur != "" {
+			return cur, nil
+		}
 		return "", fmt.Errorf("%s is in workspaces %s; name one with -w NAME (zero workspace list lists them)", dir, strings.Join(here, ", "))
 	}
-	return askWorkspace(c, here, dir)
+	return askWorkspace(c, here, dir, cur)
+}
+
+// currentWorkspace is the workspace the directory is: the one among here whose
+// own directory list holds dir itself. "" when none or several do.
+func currentWorkspace(c *workspace.Config, here []string, dir string) string {
+	own := ""
+	for _, n := range here {
+		if slices.Contains(c.Workspaces[n].Directories, dir) {
+			if own != "" {
+				return ""
+			}
+			own = n
+		}
+	}
+	return own
 }
 
 // askWorkspace is the one question of the directory: the matching workspaces
-// with their directories; the directory's own repo is marked *.
-func askWorkspace(c *workspace.Config, here []string, dir string) (string, error) {
+// with their directories; the directory's own repo is marked *. The default
+// (Enter) is the current workspace, else the first one.
+func askWorkspace(c *workspace.Config, here []string, dir, cur string) (string, error) {
 	opts := make([]huh.Option[string], 0, len(here))
 	for _, n := range here {
 		opts = append(opts, huh.NewOption(n+"\n  "+workspaceDirs(c.Workspaces[n].Directories, dir), n))
 	}
-	value := here[0]
+	value := cur
+	if value == "" {
+		value = here[0]
+	}
 	keys := huh.NewDefaultKeyMap()
 	keys.Quit = key.NewBinding(key.WithKeys("ctrl+c", "esc"))
 	err := huh.NewForm(huh.NewGroup(huh.NewSelect[string]().

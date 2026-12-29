@@ -1,46 +1,49 @@
 # Phases
 
-Follows Z3R0 arch §25. One phase = several sprints. A phase starts only after the previous phase's exit check passes.
+The roadmap. Issue lists live on the board, not here: <https://github.com/users/Breee/projects/2> (Phase field). A phase starts only after the previous phase's exit check passes. Leftovers from an exited phase move to the next phase in the same change.
 
-| Phase | Arch §25 | Goal | Exit check | Status |
-|---|---|---|---|---|
-| 1 OpenShell + integration eval | Phase 0 items 1–4, 9 | Know every OpenShell feature we rely on; know every way an agent client (OpenCode, VS Code, others) can run on it; pick an option per client | Feature matrix + integration options matrix, each row with a PoC or doc ref; decisions in decisions.md | reopened 2026-10-16: sprint 04 (F16 MicroVM, F18 sandbox build) |
-| 2 Z3R0 control loop on laptop | Phase 0 items 5–8, 11, 12 + Phase 1 | Go dev loop: code → test → container build → signed commit → push feature branch → glab pipeline → MR, with brokered short-lived creds | §25 Phase 0 items 5–8, 11, 12 proven by scripts | planned: sprints 05, 06 |
-| 3 Kubernetes operator preview | Phase 2 + Phase 0 item 10 | DEV/QA by policy, PROD sanitized one-shot diagnostics, changes only via GitOps MR | No prod mutation path for agents | later |
-| 4 Stronger isolation | Phase 3 | MicroVM profiles for untrusted repos/workloads | Containment + attack suites pass on VM driver | later |
-| 5 Remote/shared execution | Phase 4 | OpenShell Kubernetes compute for teams | — | later |
+## 1 Usable by outsiders
 
-## Phase 1 — exit record (2026-10-15, reopened 2026-10-16)
+Goal: groundwork and docs are ready so a stranger can install zero and run an app in a sandbox from the public docs alone. zero installs the latest OpenShell package via uniget (#247, #248). `sudo zero uninstall` lets a user start again from scratch. Breee has personally reviewed all docs for ease of use.
 
-- Feature matrix: `openshell-feature-matrix.md`, every row has PoC/doc ref.
-- Integration matrix: `integration-options-matrix.md`; OpenCode → D08, VS Code → D09, others concept-only.
-- Decisions D01–D12 in `decisions.md`.
-- Sprint 03 "hardening" (F12–F15) re-slotted: input to Phase 2 planning.
-- Reopened: Appendix A gaps MicroVM driver + in-sandbox container build block Phase 2 (`openshell-feature-matrix.md` gap evaluation) → sprint 04 F16, F18. Agent summary of the arch: `arch-caveman.md`.
+Exit check: a fresh VM runs `sudo zero install`, `zero -w app up` and `zero doctor` green using only the docs on Pages; zero installs the latest OpenShell package via uniget; `sudo zero uninstall` returns the VM to a clean state; Breee has signed off the docs review.
 
-## Phase 2 — plan (2026-11-10)
+## 2 Identity & credentials
 
-Goal: one Go change goes code → test → build → signed commit → push → pipeline → MR from a zero sandbox, with short-lived creds, an audit trail and revocation.
+Goal: no long-lived credential reaches a sandbox; every push is attributable and revocable.
 
-| §25 item | Today | Phase 2 work | Sprint |
-|---|---|---|---|
-| Phase 1 loop | manual steps work (`docs/scenarios/go-container-gitlab.md`) | scripted end-to-end check | 06 |
-| 5 OpenBao GitLab creds | zero mints PAT via glab | OpenBao issues/revokes the token, rotation without stale placeholders (C44) | 05 |
-| 6 branch push / protected deny | done (F12, F14); any-branch risk C43 closed by the push gate (#95) | — (GitLab-owned) | — |
-| 7 glab pipeline | done | part of loop check | 06 |
-| 8 build w/o docker socket | ko image build in sandbox | part of loop check; Dockerfile builds deferred to Phase 4 | 06 |
-| 11 trace | none | per-sandbox audit log from OpenShell events + zero actions | 05 |
-| 12 revoke | token revoked on `zero rm` | `zero revoke` soft/hard/quarantine, leftover-token cleanup after crash | 05 |
-| signed commit (Phase 1 loop) | unsigned | per-session signing, verified on GitLab | 06 |
+Starts with a decision step. Research and proofs (W1–W5 and the umbrella issue on the board) produce an ADR that picks the credential layer: Warden, or a zero-built broker (OpenBao, or the current glab minting). Only after that ADR is accepted does the build work start.
 
-Sprint 05 — zero core: audit log, revocation, OpenBao broker, signed ghcr image, policy widening prompt. Client-independent.
-Sprint 06 — control loop: signed commits, end-to-end loop script on top of the core.
+Exit check: credential-layer ADR accepted; every sandbox has a SPIRE JWT-SVID; per-workspace tokens are minted and revoked by the chosen layer; no long-lived token in a sandbox; revoke stops push within seconds; audit has allowed and refused lines.
 
-Exit check: `pocs/07-control-loop/run.sh` passes end to end; audit log shows every step; `zero revoke` stops push within seconds.
+## 3 Agent config & MCP
 
-## Phase 2 — close-out order (2026-12-24)
+Goal: a workspace can configure an MCP server; repo-supplied MCP config is never trusted.
 
-1. 2a groundwork: CLI #243 #242 #146; workspaces #237 #244 #245 #240 #238 #226; install #224 #229 #249 #256 #247; token safety #234 #232 #236; provider interfaces #190.
-2. Warden PoC #133: before any credential expansion; its result may reshape the items below. Also TUI start #258 (moved out of groundwork). #125 gitops manifesto (not urgent).
-3. After Warden: MR `ci.skip` gateway #189, GitHub forge #186, team sync #270, #230, #178; platform proposal ZP01–ZP13 as planning input only.
-4. 2b docs in parallel: #135 #136 #211 #241, drop legacy `.zero/policy.yaml` text (ADR 0082) — done: policy text now names the workspace `policy:` block.
+Exit check: a workspace-configured MCP server works; repo MCP config is ignored; MCP threat rows are tested.
+
+## 4 Teams
+
+Goal: several people on separate machines share one team config, with an audit trail.
+
+Exit check: two users on separate machines share a team config; `zero trace` answers who/where/when; commits are signed.
+
+## 5 Remote / Kubernetes
+
+Goal: agents run in Kubernetes and change code only through merge requests.
+
+Exit check: a k8s agent pushes an MR with mode C identity; there is no prod mutation path.
+
+## 6 Stronger isolation
+
+Goal: untrusted repos and workloads run in a stronger isolation profile (VM driver).
+
+Exit check: the containment and attack suites pass on the VM driver.
+
+## Track
+
+Upstream issues, caveats and anything not yet assigned to a phase. Not a delivery phase; items move out of Track into a numbered phase when scheduled.
+
+## History
+
+Phase 0 and the early OpenShell evaluation (feature matrix, integration matrix, decisions D01–D12) are recorded in `openshell-feature-matrix.md`, `integration-options-matrix.md` and `decisions.md`.

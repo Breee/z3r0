@@ -655,6 +655,38 @@ func TestSelectWorkspace(t *testing.T) {
 	}
 }
 
+// TestSelectWorkspaceCurrent: without a terminal, a directory in several
+// workspaces uses the one that lists it as its own directory (the current
+// one, as before); without one such workspace it still refuses.
+func TestSelectWorkspaceCurrent(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "repo")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	// "team" owns dir; "wide" holds only the parent, so dir is inside it
+	c := &workspace.Config{Workspaces: map[string]*workspace.Workspace{
+		"team": {Directories: []string{dir}}, "wide": {Directories: []string{filepath.Dir(dir)}}}}
+	if got, err := selectWorkspace(c, "", dir, null, null); err != nil || got != "team" {
+		t.Fatalf("current workspace: got %q, %v; want team", got, err)
+	}
+	// two workspaces own dir: no current one, so no guess
+	c.Workspaces["other"] = &workspace.Workspace{Directories: []string{dir}}
+	if got, err := selectWorkspace(c, "", dir, null, null); err == nil || got != "" {
+		t.Fatalf("two owners: got %q, %v; want a refusal", got, err)
+	}
+	// no owner at all: refuse
+	c = &workspace.Config{Workspaces: map[string]*workspace.Workspace{
+		"wide": {Directories: []string{filepath.Dir(dir)}}}}
+	if got, err := selectWorkspace(c, "", dir, null, null); err == nil || got != "" {
+		t.Fatalf("no owner: got %q, %v; want a refusal", got, err)
+	}
+}
+
 func TestWorkspaceDirsMarksOwnRepo(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "repo")
 	var dirs []string
@@ -2355,5 +2387,32 @@ func TestHostSSHConfig(t *testing.T) {
 	gotMatch := hostSSHConfig(matchBlock, "a", conf)
 	if want := "Match user foo\n    ForwardAgent yes\n" + conf; gotMatch != want {
 		t.Errorf("match block got %q, want %q", gotMatch, want)
+	}
+}
+
+// A host repo with no commit yet is refused before anything is created, with
+// a plain message, not git's "ambiguous argument 'HEAD'" (#193).
+func TestCheckRepoCommits(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	err := checkRepoCommits([]string{dir})
+	if err == nil {
+		t.Fatal("empty repo accepted")
+	}
+	for _, want := range []string{dir + " has no commit yet", "git commit --allow-empty -m init"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to contain %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "ambiguous") || strings.Contains(err.Error(), "fatal:") {
+		t.Errorf("raw git error leaked: %q", err)
+	}
+	if out, err := exec.Command("git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-q", "--allow-empty", "-m", "init").CombinedOutput(); err != nil {
+		t.Fatalf("commit: %v\n%s", err, out)
+	}
+	if err := checkRepoCommits([]string{dir}); err != nil {
+		t.Errorf("repo with a commit refused: %v", err)
 	}
 }
