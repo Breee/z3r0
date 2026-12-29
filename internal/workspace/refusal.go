@@ -15,6 +15,6 @@ zero does not move it for you (#430). Move it by hand:
          mine: pass show MY_ENDPOINT_KEY
      The names are providers (openai, anthropic, openrouter) or endpoint names from endpoints: in the team file. The endpoints: list stays in the team file.
   2. Delete the provider_keys block from %s.
-  3. Run: zero config list   (it prints the keys, with no error).`,
+  3. Run: zero config list --global   (it prints provider_keys.<name> set, with no error).`,
 		team, local, local, team)
 }
