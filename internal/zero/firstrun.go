@@ -43,6 +43,12 @@ func (s *Sandbox) writeFirstRun(p *policy.Policy) error {
 	if err := policy.WriteFirstRun(s.Workspace, p); err != nil {
 		return err
 	}
+	// The first-run yes is the approval of this policy: recording it here keeps
+	// the next question's baseline equal to what the user answered (no double
+	// question, ADR 0096).
+	if err := s.saveApproved(p); err != nil {
+		return err
+	}
 	s.Caps = append([]string(nil), p.Capabilities...)
 	s.Allow = append([]string(nil), p.Network.Allow...)
 	return nil

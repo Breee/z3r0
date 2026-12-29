@@ -88,3 +88,7 @@ A web UI, a bot, or a team server would be new transports with their own authent
 ## Confirmation
 
 The invariant table in the PR body lists, per Z-INV, the test or command that shows each one holds (or that it is not verified). Tests named in the PR's Security section check each rule: socket mode and path, stale and live socket, peer uid (the listener test fails without the check), Origin refusal, the real-socket integration test, route and spec drift, error codes, operation confirm states, and the sandbox attack test in z207.
+
+## Addendum: tools and image are part of the approval
+
+Status of this addendum: part of 0096, same mechanism. The approved policy (`policy.approved`) held the capabilities and `network.allow` only, so `up` did not ask when the team config widened `policy.tools`, and an `image:` change went into use with no approval (only `build:` was approved by hash). Both are now in the approved policy: a new tool and a changed image stop the operation as `needs_confirmation`, with the same prompt and the same bound yes, and show `image OLD -> NEW`. Default No. Narrowing (removing a tool) needs nothing. No new mechanism: the policy hash, the stored approval and the confirm route are the ones above. The `build:` Containerfile hash (ADR 0083) stays as it was; the build file is approved as before.

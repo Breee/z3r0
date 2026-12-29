@@ -98,7 +98,12 @@ func TestBuildApprovalHash(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not approved yet") || !strings.Contains(err.Error(), "zero -w api up --approve") {
 		t.Fatalf("unapproved: err = %v", err)
 	}
-	s.BuildApproved = sum
+	// the approval is the per-sandbox policy.approved, not the team config
+	s.State = t.TempDir()
+	approved := "build . Containerfile  sha256:" + sum
+	if err := os.WriteFile(filepath.Join(s.State, "policy.approved"), []byte("image: "+approved+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.checkBuildApproval(file); err != nil {
 		t.Fatalf("approved hash must pass: %v", err)
 	}

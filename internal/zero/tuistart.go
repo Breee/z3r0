@@ -348,12 +348,14 @@ func pollStart(p *startProc, gen int, name string, req UpRequest) {
 	// the image is made here, as this user, off the screen's goroutine
 	if req.ImageRef == "" {
 		ref, err := PrepareImage(name)
-		if err != nil {
+		if err != nil && !IsQuestion(err) {
 			send(startLine{gen: gen, text: err.Error()})
 			send(startExit{gen: gen, err: err})
 			return
 		}
-		req.ImageRef = ref
+		if err == nil {
+			req.ImageRef = ref
+		}
 	}
 	defer func() {
 		close(p.ch)

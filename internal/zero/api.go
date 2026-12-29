@@ -399,9 +399,42 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 	s.Approve = req.Approve
 	s.MaxInput = req.MaxInputMiB << 20
 	s.WantRuntime = req.Runtime
+	// The client may send the reference it prepared, but never a different one:
+	// a sent imageRef must be the approved image for this workspace (ADR 0096).
+	if req.ImageRef != "" {
+		if err := s.checkSentRef(req.ImageRef); err != nil {
+			return err
+		}
+	}
 	s.preImage = req.ImageRef
-	if req.ImageRef == "" && s.needsImagePrep() {
-		return errors.New("the image is prepared by the CLI (PrepareImage); send imageRef")
+	// An image the user has not approved is asked for first. After the yes
+	// the server prepares it: the CLI's PrepareImage is only the fast path.
+	// The approval is checked whether or not the caller sent a reference: a
+	// sent imageRef is a prepared image, not a yes (ADR 0096).
+	if s.needsImagePrep() {
+		ref, err := s.baseImageIfApproved()
+		if err != nil {
+			if !errors.As(err, new(*needsConfirm)) {
+				return err
+			}
+			if !ask(ops.Widen, needsLines(err)) {
+				return errNotConfirmed
+			}
+			s.decision = &decision{ShownHash: needsHash(err), FromHash: needsFrom(err)}
+			if err := s.recordImageApproval(); err != nil {
+				return err
+			}
+		}
+		// no reference sent: the image is prepared here, once, after the check
+		// (or the yes); a sent reference was checked above
+		if req.ImageRef == "" {
+			if ref == "" {
+				if ref, err = s.baseImageIfApproved(); err != nil {
+					return err
+				}
+			}
+			s.preImage = ref
+		}
 	}
 	if err := checkRepoCommits(s.repos()); err != nil {
 		return err
