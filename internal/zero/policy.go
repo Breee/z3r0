@@ -1,8 +1,6 @@
 package zero
 
 import (
-	"bufio"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -129,9 +127,9 @@ type policyChange struct {
 }
 
 // approvePolicy compares p with the policy last approved for this sandbox
-// (state policy.approved; none yet = the default). A wider policy needs a yes
-// from the human at the terminal, or --approve. Narrowing needs nothing.
-// The yes at the first run covers what was shown there and nothing beyond.
+// (state policy.approved; none yet = the default). A wider policy needs an
+// approval record the user gave (ADR 0096): without a valid one the server
+// refuses and returns the record to ask with. Narrowing needs nothing.
 func (s *Sandbox) approvePolicy(p *policy.Policy) (policyChange, error) {
 	old := &policy.Policy{Capabilities: policy.DefaultCaps}
 	if b, err := os.ReadFile(s.path("policy.approved")); err == nil {
@@ -140,24 +138,16 @@ func (s *Sandbox) approvePolicy(p *policy.Policy) (policyChange, error) {
 		}
 	}
 	w := policy.Widened(old, p)
-	if len(w) > 0 {
-		fmt.Fprintf(os.Stderr, "policy widens for %s:\n", s.Name)
-		for _, l := range w {
-			fmt.Fprintln(os.Stderr, "  + "+l)
+	if len(w) > 0 && !s.Approve {
+		if s.approvalID == "" {
+			a, err := s.issueApproval(p, old, w)
+			if err != nil {
+				return policyChange{}, err
+			}
+			return policyChange{}, &NeedsApproval{Approval: a}
 		}
-	}
-	if s.shown == nil {
-		s.shown = s.takeShown()
-	}
-	seen := s.shown != nil && len(policy.Widened(s.shown, p)) == 0
-	if len(w) > 0 && !s.Approve && !seen {
-		if !core.IsTerminal(os.Stdin) {
-			return policyChange{}, errors.New("policy widening not approved: no terminal to ask at; to accept the lines above: zero up --approve")
-		}
-		fmt.Fprint(os.Stderr, "approve? [y/N] ")
-		ans, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-		if a := strings.ToLower(strings.TrimSpace(ans)); a != "y" && a != "yes" {
-			return policyChange{}, errors.New("policy widening not approved; nothing changed")
+		if err := s.useApproval(s.approvalID, p, old); err != nil {
+			return policyChange{}, err
 		}
 	}
 	ch := policyChange{}
@@ -174,30 +164,6 @@ func (s *Sandbox) approvePolicy(p *policy.Policy) (policyChange, error) {
 		}
 	}
 	return ch, nil
-}
-
-// The yes given in the workspace screen reaches exactly the command the screen
-// starts next, a child, through its environment. Nothing is stored, so no
-// later run can use it.
-const shownEnv = "ZERO_SHOWN_POLICY"
-
-func shownValue(p *policy.Policy) (string, error) {
-	out, err := yaml.Marshal(p)
-	return string(out), err
-}
-
-func (s *Sandbox) takeShown() *policy.Policy {
-	v := os.Getenv(shownEnv)
-	os.Unsetenv(shownEnv)
-	name, body, ok := strings.Cut(v, "\n")
-	if !ok || name != s.Name {
-		return nil
-	}
-	var p policy.Policy
-	if yaml.Unmarshal([]byte(body), &p) != nil {
-		return nil
-	}
-	return &p
 }
 
 func (s *Sandbox) saveApproved(p *policy.Policy) error {

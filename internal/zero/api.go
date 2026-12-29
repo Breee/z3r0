@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -69,6 +70,13 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	var ub upBody
+	if op == "up" {
+		var err error
+		if ub, err = apiUpBody(w, r); err != nil {
+			return
+		}
+	}
 	s, err := apiSandbox(name)
 	if err != nil {
 		apiError(w, http.StatusNotFound, err.Error())
@@ -78,8 +86,13 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 	switch op {
 	case "status":
 		err = s.Status(&out)
+	case "up":
+		err = apiUp(w, s, ub, &out)
 	default:
 		err = fmt.Errorf("%s is not on the API yet", op)
+	}
+	if errors.Is(err, errHandled) {
+		return
 	}
 	if err != nil {
 		apiError(w, http.StatusConflict, err.Error())
@@ -88,6 +101,56 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Write(out.Bytes())
 }
+
+// upBody is what the client sends to up: the approval record it got back
+// from an earlier refusal, if the user approved.
+type upBody struct {
+	Approval string `json:"approval"`
+}
+
+// apiUpBody reads the body of up; on a bad body it writes the answer and
+// returns errHandled.
+func apiUpBody(w http.ResponseWriter, r *http.Request) (upBody, error) {
+	var b upBody
+	if r.Body == nil || r.ContentLength == 0 {
+		return b, nil
+	}
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil && !errors.Is(err, io.EOF) {
+		var big *http.MaxBytesError
+		if errors.As(err, &big) {
+			apiError(w, http.StatusRequestEntityTooLarge, "request body over 64 KiB")
+		} else {
+			apiError(w, http.StatusBadRequest, "request body is not JSON with the field approval")
+		}
+		return b, errHandled
+	}
+	return b, nil
+}
+
+// apiUp runs up for the workspace. A widened policy without a valid record is
+// answered 409 with the record to show; the server does not prompt (ADR 0096).
+func apiUp(w http.ResponseWriter, s *Sandbox, b upBody, out io.Writer) error {
+	s.approvalID = b.Approval
+	lk, err := s.acquireLock()
+	if err != nil {
+		return err
+	}
+	defer lk.release()
+	if _, err := s.up(out); err != nil {
+		var need *NeedsApproval
+		if errors.As(err, &need) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "approval": need.Approval})
+			return errHandled
+		}
+		return err
+	}
+	return nil
+}
+
+// errHandled marks an answer already written to the client.
+var errHandled = errors.New("answered")
 
 // apiRoute splits /v1/workspaces/{name}/{op}.
 func apiRoute(p string) (name, op string, ok bool) {

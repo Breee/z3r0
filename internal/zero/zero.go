@@ -65,10 +65,10 @@ type Sandbox struct {
 	runtime      core.Runtime // set by tests only; nil: the provider of gw
 
 	Approve bool
-	// shown is the workspace policy the human said yes to at the first run.
-	shown   *policy.Policy
-	fresh   bool // the sandbox was made or started in this run
-	keptKey bool // the model key was kept in this run: nothing restarted opencode
+	// approvalID is the approval record the client sends back (ADR 0096).
+	approvalID string
+	fresh      bool // the sandbox was made or started in this run
+	keptKey    bool // the model key was kept in this run: nothing restarted opencode
 	// MaxInput is the size limit for input directories in bytes; 0 means the default.
 	MaxInput int64 // --approve: accept a wider policy without asking
 }

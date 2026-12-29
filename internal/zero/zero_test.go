@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -930,13 +931,13 @@ func TestApprovePolicy(t *testing.T) {
 		want     policyChange
 	}{
 		{name: "default needs nothing", p: pol(nil)},
-		{name: "wider without a terminal is refused", p: pol([]string{"a.example"}), err: "no terminal to ask at"},
-		{name: "wider capability without a terminal is refused", p: pol(nil, "ci.run"), err: "no terminal to ask at"},
-		{name: "wider with --approve", p: pol([]string{"a.example"}, "ci.run"), approve: true,
+		{name: "wider without a record asks, and refuses", p: pol([]string{"a.example"}), err: "send approval"},
+		{name: "wider capability without a record asks, and refuses", p: pol(nil, "ci.run"), err: "send approval"},
+		{name: "wider with --approve (the user's yes, sent as the flag)", p: pol([]string{"a.example"}, "ci.run"), approve: true,
 			want: policyChange{caps: true, newHosts: []string{"a.example"}}},
 		{name: "narrower needs nothing", approved: pol([]string{"a.example", "b.example"}, "ci.run"), p: pol([]string{"a.example"}),
 			want: policyChange{caps: true, goneHosts: true}},
-		{name: "host swapped is wider", approved: pol([]string{"a.example"}), p: pol([]string{"b.example"}), err: "not approved"},
+		{name: "host swapped is wider", approved: pol([]string{"a.example"}), p: pol([]string{"b.example"}), err: "send approval"},
 		{name: "same as approved", approved: pol([]string{"a.example"}), p: pol([]string{"a.example"})},
 		{name: "damaged record is refused", damaged: true, p: pol(nil), approve: true, err: "policy.approved"},
 	} {
@@ -1754,23 +1755,23 @@ func TestFirstRunPolicy(t *testing.T) {
 	}
 }
 
-// The yes at the first run covers the policy shown, not a wider one that a
-// directory of the workspace brings along unseen.
+// A policy the user did not see (wider than the shown one, e.g. a directory
+// that brings a file along) needs its own approval record (ADR 0096).
 func TestFirstRunApproval(t *testing.T) {
 	shown := &policy.Policy{Capabilities: policy.DefaultCaps}
 	shown.Network.Allow = []string{"proxy.golang.org"}
-	s := &Sandbox{Name: "zero-t", State: t.TempDir(), shown: shown}
+	s := &Sandbox{Name: "zero-t", State: t.TempDir()}
+	if err := s.saveApproved(shown); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.approvePolicy(shown); err != nil {
-		t.Fatalf("the shown policy asked again: %v", err)
+		t.Fatalf("a policy that does not widen asked: %v", err)
 	}
 	wider := &policy.Policy{Capabilities: append(slices.Clone(policy.DefaultCaps), core.CapCIRun)}
 	wider.Network.Allow = []string{"proxy.golang.org", "evil.example.com"}
-	if _, err := s.approvePolicy(wider); err == nil {
-		t.Fatal("a policy wider than the shown one passed without approval")
-	}
-	s.shown = nil
-	if _, err := s.approvePolicy(shown); err == nil {
-		t.Fatal("widening passed without first run or approval")
+	var need *NeedsApproval
+	if _, err := s.approvePolicy(wider); !errors.As(err, &need) {
+		t.Fatalf("a wider policy passed without approval: %v", err)
 	}
 }
 
@@ -2037,36 +2038,24 @@ func TestHomeFirstRun(t *testing.T) {
 	}
 	pol := &policy.Policy{Capabilities: wp.Capabilities}
 
-	// the yes is handed to the child once, and covers only what was shown
+	// the yes is an approval record for the widened policy, single use; a
+	// policy that does not widen needs no record
 	s := d.firstSandbox("new")
-	pv, _ := shownValue(pol)
-	t.Setenv(shownEnv, s.Name+"\n"+pv)
 	if _, err := s.approvePolicy(pol); err != nil {
-		t.Errorf("the shown policy asked again: %v", err)
-	}
-	if s.takeShown() != nil {
-		t.Error("policy.shown was not used up")
+		t.Errorf("a policy that does not widen asked: %v", err)
 	}
 	wider := &policy.Policy{Capabilities: policy.DefaultCaps}
 	wider.Network.Allow = []string{"evil.example.com"}
-	s = m.firstSandbox("new")
-	t.Setenv(shownEnv, s.Name+"\n"+pv)
-	if _, err := s.approvePolicy(wider); err == nil {
-		t.Error("a policy wider than the shown one passed")
+	var need *NeedsApproval
+	if _, err := s.approvePolicy(wider); !errors.As(err, &need) {
+		t.Fatalf("a widened policy without a record must ask: %v", err)
 	}
-	// a child gets it through its environment, by name, once
-	v, _ := shownValue(wider)
-	t.Setenv(shownEnv, "zero-other\n"+v)
-	if m.firstSandbox("new").takeShown() != nil || os.Getenv(shownEnv) != "" {
-		t.Error("a yes for another sandbox was taken, or stayed in the environment")
-	}
-	t.Setenv(shownEnv, s.Name+"\n"+v)
-	s = m.firstSandbox("new")
+	s.approvalID = need.Approval.ID
 	if _, err := s.approvePolicy(wider); err != nil {
-		t.Errorf("the yes from the environment was not used: %v", err)
+		t.Errorf("the approval record was not accepted: %v", err)
 	}
-	if m.firstSandbox("new").takeShown() != nil {
-		t.Error("the yes can be used twice")
+	if _, err := s.approvePolicy(wider); err == nil {
+		t.Error("an approval record can be used twice")
 	}
 
 	// a small window: enter pages through the preview before it writes
