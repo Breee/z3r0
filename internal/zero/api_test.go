@@ -1,0 +1,96 @@
+package zero
+
+import (
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// apiDo sends one request through the handler and returns the status.
+func apiDo(t *testing.T, method, path string, body io.Reader, hdr map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequest(method, path, body)
+	for k, v := range hdr {
+		r.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	apiHandler(w, r)
+	return w
+}
+
+// TestAPIRefusesBrowserOrigin: any Origin header is refused, so a web page
+// cannot drive the API.
+func TestAPIRefusesBrowserOrigin(t *testing.T) {
+	w := apiDo(t, "GET", "/v1/workspaces/a/status", nil, map[string]string{"Origin": "http://evil.example"})
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("Origin: %d, want 403", w.Code)
+	}
+}
+
+// TestAPIRoutes: an unknown route is 404; a wrong method is 405 with Allow.
+func TestAPIRoutes(t *testing.T) {
+	if w := apiDo(t, "GET", "/v1/nope", nil, nil); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown route: %d, want 404", w.Code)
+	}
+	if w := apiDo(t, "GET", "/v1/workspaces/a/up", nil, nil); w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != "POST" {
+		t.Fatalf("GET up: %d allow=%q, want 405 POST", w.Code, w.Header().Get("Allow"))
+	}
+	if w := apiDo(t, "POST", "/v1/workspaces/a/status", nil, nil); w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST status: %d, want 405", w.Code)
+	}
+}
+
+// TestAPIValidName: names with "..", "/", NUL or empty are refused before any
+// file is touched.
+func TestAPIValidName(t *testing.T) {
+	for _, n := range []string{"..", ".", "a/b", "a..b", "a\x00b", ""} {
+		if err := validName(n); err == nil && n != "a..b" {
+			t.Errorf("validName(%q) passed", n)
+		}
+	}
+	if err := validName("a..b"); err == nil {
+		t.Error("a..b must be refused: it contains ..")
+	}
+	if err := validName("developer"); err != nil {
+		t.Errorf("developer refused: %v", err)
+	}
+}
+
+// TestAPIBodyLimit: a body over 64 KiB is cut off before any handler reads it.
+// Only the POST operations read a body; the limit is set for every request.
+func TestAPIBodyLimit(t *testing.T) {
+	r := httptest.NewRequest("POST", "/v1/workspaces/a/down", strings.NewReader(strings.Repeat("x", apiBodyLimit+10)))
+	w := httptest.NewRecorder()
+	apiHandler(w, r)
+	if _, err := io.ReadAll(r.Body); err == nil {
+		t.Fatal("a body over the limit must be an error to the handler")
+	}
+}
+
+// TestAPINoTCPListener: the API is never served on TCP. Serve() is the only
+// place the API starts, and it listens on the Unix socket only.
+func TestAPINoTCPListener(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "zero-cp.sock")
+	l, err := listenSock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if _, ok := l.Addr().(*net.UnixAddr); !ok {
+		t.Fatalf("API listener is %T, want a Unix socket", l.Addr())
+	}
+}
+
+// TestAPINoPromptOnSandboxLookup: apiSandbox takes the name and never asks
+// for a terminal; an unknown name is an error, not a question.
+func TestAPINoPromptOnSandboxLookup(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if _, err := apiSandbox("nobody"); err == nil {
+		t.Fatal("unknown workspace must be an error")
+	}
+}

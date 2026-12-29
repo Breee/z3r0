@@ -36,7 +36,20 @@ func Serve() error {
 	}()
 	addr := fmt.Sprintf("127.0.0.1:%d", gatePort)
 	log.Printf("zero-cp: push gate on %s, upkeep every %s", addr, upkeepEvery)
-	go serveUI()
+	sock, err := SocketPath()
+	if err != nil {
+		return err
+	}
+	l, err := listenSock(sock)
+	if err != nil {
+		return err
+	}
+	log.Printf("zero-cp: API on %s", sock)
+	go func() {
+		if err := apiServer(l); err != nil {
+			log.Fatalf("zero-cp: API: %v", err)
+		}
+	}()
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           http.HandlerFunc(gateHandler),
