@@ -363,6 +363,12 @@ func answerRemove(yes bool, lines []string, in *os.File, out io.Writer) bool {
 	if !core.IsTerminal(in) {
 		return false
 	}
+	return askRemove(lines, in, out)
+}
+
+// askRemove shows the lines, then reads y or n: the part of answerRemove that
+// needs a terminal is only the check before it.
+func askRemove(lines []string, in io.Reader, out io.Writer) bool {
 	for _, l := range lines {
 		fmt.Fprintln(out, l)
 	}
