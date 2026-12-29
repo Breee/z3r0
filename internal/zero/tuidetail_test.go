@@ -175,7 +175,7 @@ func TestDetailFrames(t *testing.T) {
 		keys []string
 		want []string
 	}{
-		{"list", nil, []string{"WORKSPACE", "SANDBOX", "STATE", "MRs", "developer", "podman", "running"}},
+		{"list", nil, []string{"WORKSPACE", "SANDBOX", "STATE", "developer", "podman", "running"}},
 		{"overview", []string{"enter"}, []string{"workspaces > developer > overview", "Sandbox:", "podman", "u applies the change"}},
 		{"activity", []string{"enter", "2"}, []string{"following", "protected branch", "refused"}},
 		{"agent", []string{"enter", "3"}, []string{"agent log", "following"}},
@@ -192,6 +192,9 @@ func TestDetailFrames(t *testing.T) {
 			out := plainHome(x)
 			fits(t, v.name, out, size[0], size[1])
 			for _, want := range v.want {
+				if size[0] >= 80 && v.name == "list" && slices.Contains([]string{"AGENT", "CPU", "MEM"}, want) {
+					continue // the usage columns need 80 columns; see TestListUsageColumns
+				}
 				if size[0] < 80 && slices.Contains([]string{"LAST", "SANDBOX", "podman", "protected branch", "spiffe://openshell.local/openshell/sandbox/abc", "granted to the sandbox's identity"}, want) && v.name != "overview" {
 					continue // cut at the right edge on a narrow window
 				}

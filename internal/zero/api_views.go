@@ -39,6 +39,10 @@ type WorkspaceRow struct {
 	Dirs        []string `json:"dirs"`
 	Policy      PolicyOf `json:"policy"`
 	MRs         []MR     `json:"mrs"`
+	Agent       string   `json:"agent"`
+	CPU         string   `json:"cpu"`
+	Mem         string   `json:"mem"`
+	Usage       string   `json:"usage"`
 }
 
 // PolicyOf is the policy of a workspace config as the screens read it (schema
@@ -103,11 +107,14 @@ func serveOverview(w http.ResponseWriter, _ *http.Request, _ []string) {
 // workspaceRows is the table: one row per workspace, sorted by name.
 func (o *overview) workspaceRows() []WorkspaceRow {
 	out := make([]WorkspaceRow, 0, len(o.rows))
+	use := usageOf(o)
 	for _, r := range o.rows {
 		w := o.c.Workspaces[r.Name]
+		u := use[r.Name]
 		out = append(out, WorkspaceRow{ID: r.ID, Name: r.Name, Owner: "local", Status: r.Status, Tool: r.Runtime,
 			Directories: r.Directories, Access: r.Token, Rules: r.Policy, Dirs: w.Directories,
-			Policy: PolicyOf{Capabilities: w.Policy.Capabilities, Allow: w.Policy.Network.Allow}, MRs: mrsOf(r.info.mrs)})
+			Policy: PolicyOf{Capabilities: w.Policy.Capabilities, Allow: w.Policy.Network.Allow}, MRs: mrsOf(r.info.mrs),
+			Agent: u.Agent, CPU: u.CPU, Mem: u.Mem, Usage: u.Note})
 	}
 	return out
 }

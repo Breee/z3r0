@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -85,10 +86,11 @@ func fakeForward(t *testing.T, s *Sandbox) {
 	spec := fmt.Sprintf("127.0.0.1:41000:127.0.0.1:%d", servePort)
 	// sh keeps running; the spec is its $0, so it is in the cmdline like a tunnel's
 	cmd := exec.Command("sh", "-c", "sleep 60", spec)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // the sleep is a child: kill the group, not only sh
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); cmd.Wait() })
 	if err := s.write("fwd.pid", strconv.Itoa(cmd.Process.Pid), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -812,8 +812,15 @@ func box(title string, lines []string, w, h int) string {
 // listColumns are the cells of a row of the table.
 // listColumns are the cells of a row of the list, the MR cell as a link.
 func (m home) listColumns(r wsRow) []string {
-	return []string{r.Name, m.sandboxCell(r), tuiStatus(r.Status), m.mrCell(r.Name)}
+	if !m.wideList() {
+		return []string{r.Name, m.sandboxCell(r), tuiStatus(r.Status), m.mrCell(r.Name)}
+	}
+	return []string{r.Name, m.sandboxCell(r), tuiStatus(r.Status), r.usage.Agent, r.usage.CPU, r.usage.Mem, m.mrCell(r.Name)}
 }
+
+// wideList: the AGENT, CPU and MEM columns need room; under 80 columns the
+// list keeps its four columns (STATE stays readable).
+func (m home) wideList() bool { return m.w >= 80 }
 
 // sandboxCell is the container tool the sandbox runs on, "-" without one.
 func (m home) sandboxCell(r wsRow) string {
@@ -868,6 +875,9 @@ func (m home) table(w, h int) []string {
 			" " + cFaint.Render("or start one in a Git repository: zero up")}
 	}
 	head := []string{"WORKSPACE", "SANDBOX", "STATE", "MRs"}
+	if m.wideList() {
+		head = []string{"WORKSPACE", "SANDBOX", "STATE", "AGENT", "CPU", "MEM", "MRs"}
+	}
 	rows := make([]table.Row, 0, len(rs))
 	for _, r := range rs {
 		rows = append(rows, m.listColumns(r))
