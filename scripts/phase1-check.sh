@@ -9,6 +9,10 @@
 # Known manual step, skipped: GitHub Copilot sign-in (`opencode auth login`).
 # Needs: scripts/dev-vm prerequisites, a reachable KubeVirt cluster, a terminal (for the
 # GitLab login: `glab auth login` inside the VM, prompted if not signed in) for `zero -w app up` (GLAB_HOST, default gitlab.com).
+# GLAB_HOST=gitlab.localhost (stack GitLab behind Traefik): the script creates a throwaway
+# user and public project with a root PAT (gitlab-toolbox rails runner), sets PHASE1_REPO,
+# maps gitlab.localhost to Traefik in the VM, trusts the stack mkcert CA, logs glab in with the
+# user's PAT, and deletes the user, project and PATs on exit.
 set -uo pipefail
 
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -17,6 +21,11 @@ name=${1:-phase1-$(date +%Y%m%d%H%M%S)}
 glab_host=${GLAB_HOST:-gitlab.com}
 keep=${KEEP_VM:-0}
 ssh_cmd=("$dev_vm" ssh "$name")
+local_gitlab=0
+[[ -n ${GLAB_HOST:-} ]] && local_gitlab=1
+kube=(kubectl --context kind-stack)
+gl_user_id=''
+gl_root_pat=''
 
 pass=0
 fail=0
@@ -26,8 +35,41 @@ cleanup() {
 	else
 		"$dev_vm" delete "$name" >/dev/null 2>&1 || true
 	fi
+	gitlab_cleanup
 }
 trap cleanup EXIT
+
+# GitLab fixtures for GLAB_HOST=gitlab.localhost. The root PAT is never printed.
+gl_rails() {
+	"${kube[@]}" -n gitlab exec -i deploy/gitlab -c gitlab -- gitlab-rails runner -
+}
+gl_api() {
+	local method=$1 path=$2 token=$3
+	shift 3
+	curl -fsS -X "$method" "https://$glab_host/api/v4$path" -H "PRIVATE-TOKEN: $token" "$@"
+}
+gitlab_setup() {
+	gl_root_pat=$(printf '%s\n' "u = User.find_by_username('root'); t = u.personal_access_tokens.create!(name: 'phase1-root-$name', scopes: ['api'], expires_at: 1.day.from_now.to_date); puts \"TOKEN:#{t.token}\"" |
+		gl_rails 2>/dev/null | sed -n 's/^TOKEN://p')
+	[[ -n $gl_root_pat ]] || { printf 'FAIL precondition: could not mint root PAT on %s\n' "$glab_host"; exit 1; }
+	local user_json user_pat
+	user_json=$(gl_api POST /users "$gl_root_pat" -H 'Content-Type: application/json' \
+		-d "{\"username\":\"$name\",\"email\":\"$name@example.com\",\"name\":\"phase1 $name\",\"force_random_password\":true,\"skip_confirmation\":true}") || { printf 'FAIL precondition: could not create user %s\n' "$name"; exit 1; }
+	gl_user_id=$(jq -r .id <<<"$user_json")
+	user_pat=$(gl_api POST "/users/$gl_user_id/personal_access_tokens" "$gl_root_pat" \
+		-d "name=phase1-$name" -d 'scopes[]=api' -d "expires_at=$(date -d '+1 day' +%F)" | jq -r .token)
+	[[ -n $user_pat && $user_pat != null ]] || { printf 'FAIL precondition: could not mint user PAT\n'; exit 1; }
+	export GLAB_PAT=$user_pat
+	PHASE1_REPO=$(gl_api POST /projects "$user_pat" -d "name=$name" -d 'visibility=public' -d 'initialize_with_readme=true' | jq -r .http_url_to_repo)
+	export PHASE1_REPO
+	printf 'gitlab fixtures: user %s, project %s\n' "$name" "$PHASE1_REPO"
+}
+gitlab_cleanup() {
+	[[ $local_gitlab == 1 && -n $gl_root_pat ]] || return 0
+	[[ -z $gl_user_id ]] || gl_api DELETE "/users/$gl_user_id?hard_delete=true" "$gl_root_pat" >/dev/null 2>&1 || true
+	printf "User.find_by_username('root').personal_access_tokens.where(name: 'phase1-root-%s').destroy_all\n" "$name" | gl_rails >/dev/null 2>&1 || true
+	gl_root_pat=''
+}
 
 # step LABEL REMOTE_COMMAND: runs REMOTE_COMMAND in the VM, prints PASS/FAIL.
 step() {
@@ -54,6 +96,10 @@ finish() {
 }
 
 # Required input, checked before any VM is created: a real GitLab project.
+if [[ $local_gitlab == 1 ]]; then
+	command -v jq >/dev/null || { printf 'FAIL precondition: jq is required for GLAB_HOST\n'; exit 1; }
+	gitlab_setup
+fi
 if [[ -z ${PHASE1_REPO:-} ]]; then
 	printf 'FAIL precondition: PHASE1_REPO not set (GitLab project clone URL, e.g. https://%s/GROUP/PROJECT.git)\n' "$glab_host"
 	exit 1
@@ -75,6 +121,20 @@ else
 	finish
 fi
 rm -f "$log"
+
+# GLAB_HOST=gitlab.localhost: the VM reaches Traefik (ClusterIP) and trusts the stack mkcert CA.
+if [[ $local_gitlab == 1 ]]; then
+	traefik_ip=$("${kube[@]}" -n traefik get svc traefik -o jsonpath='{.spec.clusterIP}')
+	ca_file=$(mkcert -CAROOT)/rootCA.pem
+	ca_b64=$(base64 -w0 "$ca_file")
+	step "gitlab.localhost resolves to Traefik and is trusted in the VM" "
+		sudo sed -i '/gitlab.localhost/d' /etc/hosts && echo '$traefik_ip gitlab.localhost' | sudo tee -a /etc/hosts >/dev/null &&
+		sudo install -d /usr/local/share/ca-certificates && echo '$ca_b64' | base64 -d | sudo tee /usr/local/share/ca-certificates/stack-mkcert.crt >/dev/null &&
+		sudo update-ca-certificates >/dev/null &&
+		getent ahosts gitlab.localhost | awk '{print \$1}' | sort -u | grep -qx '$traefik_ip' &&
+		! getent ahosts gitlab.localhost | grep -qE '^(127\.|::1)' &&
+		curl -fsS -o /dev/null https://gitlab.localhost/users/sign_in" || finish
+fi
 
 # install.md "You need": make (apt), uniget, then the tools with it. Go 1.27 from go.dev/dl.
 step "make installed (apt)" '
@@ -127,7 +187,10 @@ step "glab installed" 'sudo uniget install glab && glab --version' || finish
 glab_status() {
 	"${ssh_cmd[@]}" "bash -lc $(printf '%q' "glab auth status --hostname $glab_host")" >/dev/null 2>&1
 }
-if ! glab_status; then
+if [[ -n ${GLAB_PAT:-} ]]; then
+	step "glab logged in to $glab_host with the throwaway user PAT" "
+		printf '%s' '$GLAB_PAT' | glab auth login --hostname $glab_host --with-token >/dev/null" || finish
+elif ! glab_status; then
 	if [[ ! -t 0 ]]; then
 		fail=$((fail + 1))
 		printf 'FAIL glab signed in to %s: not signed in, and no TTY to run glab auth login (run this script from a terminal)\n' "$glab_host"
