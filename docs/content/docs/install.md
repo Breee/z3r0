@@ -31,6 +31,8 @@ podman --version
 
 Both OpenShell commands must print the same version.
 
+The SPIRE binaries are not installed by zero or uniget. You only need them for the identity part (see below). Download them from [SPIRE releases](https://github.com/spiffe/spire/releases) (the PoCs use 1.12.4) and put them somewhere absolute, such as `/usr/local/bin`.
+
 `zero install` sets the setuid bit on `newuidmap` and `newgidmap` itself, since
 rootless podman needs it and some installers drop it (ADR 0042). It also turns
 on lingering for the service user and starts its podman socket. You do not
@@ -68,14 +70,14 @@ git clone https://github.com/Breee/z3r0 && cd z3r0
 make build
 ```
 
-Copy both binaries (`zero` and its helper `zero-cp`) to a directory on your `PATH`, then set up the computer (asks for your password):
+Copy both binaries (`zero` and its helper `zero-cp`) to a directory on your `PATH`, then set up the computer (asks for your password). `zero install` needs `zero-cp` next to `zero`, and it refuses to run without it:
 
 ```sh
 sudo install -m 0755 bin/zero bin/zero-cp /usr/local/bin/
-sudo zero install
+sudo zero install --podman
 ```
 
-`zero` now works from any directory. `scripts/setup.sh` does these steps and installs the missing tools in one run; see [Setup](../setup/).
+`zero` now works from any directory. `scripts/setup.sh` installs the missing tools and builds zero, but it copies only `zero`, not `zero-cp`. If you use it, also run `sudo install -m 0755 bin/zero-cp /usr/local/bin/zero-cp`, then `sudo zero install --podman`. See [Setup](../setup/).
 
 After you update zero, rebuild and run `sudo zero install` again.
 
@@ -91,7 +93,7 @@ cd /tmp && zero doctor
 
 ## Identity (SPIRE) from setup config
 
-zero installs no SPIRE. For the identity part (`sudo zero install --identity`) it reads the SPIRE binaries and trust domain from the root-owned `/etc/zero/setup.yaml`:
+zero installs no SPIRE. Download the SPIRE server and agent from [SPIRE releases](https://github.com/spiffe/spire/releases), install them as root, and point zero at them below. For the identity part (`sudo zero install --identity`) it reads the SPIRE binaries and trust domain from the root-owned `/etc/zero/setup.yaml`:
 
 ```yaml
 identity:

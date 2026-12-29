@@ -14,7 +14,7 @@ description: "Take one repository from a fresh install to an agent working on a 
 - OpenShell 0.1.12 or newer; `openshell --version` and `openshell-gateway --version` print the same version. See [Install](../install/).
 - `glab`, signed in to your GitLab host: `glab auth login --hostname HOST --use-keyring`
 - `opencode`, signed in to GitHub Copilot: `opencode auth login`
-- A Git repository whose `origin` is on GitLab
+- A Git repository whose `origin` is on GitLab, with at least one commit (`zero up` refuses a repository with no commit)
 
 ## Install
 
@@ -23,7 +23,7 @@ For the full setup (uniget, OpenShell, the container tool, optional `/etc/zero/s
 ```sh
 git clone https://github.com/Breee/z3r0 && cd z3r0
 make build
-sudo install -m 0755 bin/zero /usr/local/bin/zero
+sudo install -m 0755 bin/zero bin/zero-cp /usr/local/bin/
 sudo zero install --podman
 ```
 
@@ -50,6 +50,8 @@ zero -w app up
 - `zero -w app up` creates the sandbox and clones the repository into it. Access to the GitLab project is minted from your `glab` login, lasts up to 2 days, and is renewed only by `zero -w app up`.
 - `-w NAME` selects the workspace. `zero workspace list` lists them all; `zero ls` also shows status.
 
+`zero -w app up` needs a commit in the repository. If it reports none, run `git commit --allow-empty -m init` there.
+
 The first `up` asks a few policy questions. Enter keeps the safe default. Use `--approve` to accept the defaults without asking. Rules are in [Policy](../policy/).
 
 To use a MicroVM for this workspace, add `--sandbox-backend vm` to its first `up`.
@@ -58,7 +60,7 @@ Start the agent:
 
 ```sh
 zero -w app opencode   # in this terminal, inside the sandbox
-zero -w app web        # in the browser
+zero -w app web        # same agent, in the browser
 ```
 
 The agent commits in the sandbox and pushes to `zero/app`. Only that branch is writable from the sandbox.
