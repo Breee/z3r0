@@ -60,7 +60,7 @@ type Result struct {
 // answered. Shown is a hash of the lines shown, so the record says which
 // question was answered without keeping the text. Answer is "yes" or "no";
 // By is how it was decided: "answered" (the client sent it), "timeout" (no
-// answer in time: a no), or "none" (the question was never answered: a no).
+// answer in time: a no).
 type Approval struct {
 	Kind   string    `json:"kind"`
 	Shown  string    `json:"shown"`
@@ -73,7 +73,6 @@ type Approval struct {
 const (
 	ByAnswered = "answered"
 	ByTimeout  = "timeout"
-	ByNone     = "none"
 )
 
 // Operation is what the API answers for up, down and rm.
@@ -133,7 +132,7 @@ func newID() string {
 
 // Start runs work in the background and returns the operation as it is now.
 func (s *Store) Start(workspace, kind string, work Work) Operation {
-	st := &op{o: Operation{ID: newID(), Workspace: workspace, Kind: kind, State: Running, Progress: []string{}}}
+	st := &op{o: Operation{ID: newID(), Workspace: workspace, Kind: kind, State: Running, Progress: []string{}, Approvals: []Approval{}}}
 	s.mu.Lock()
 	s.sweep(time.Now())
 	s.m[st.o.ID] = st
@@ -212,9 +211,6 @@ func (s *Store) finish(st *op, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st.finished = time.Now()
-	if st.pending {
-		st.decide("no", ByNone)
-	}
 	st.pending = false
 	st.o.Result = nil
 	if st.last != "" {
