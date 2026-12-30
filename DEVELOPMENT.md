@@ -56,9 +56,11 @@ A conformance suite exists only for an interface that exists in code today; none
 | forge | `core.ForgeHost` (`internal/core/forge.go`) | `internal/forge/conformance` | `internal/forge/gitlab` | `internal/forge/fake` (GitHub (`internal/forge/github`) does not mint tokens yet (#186) and is excluded from the suite until it does) |
 | operations (part of the client API) | `ops.Operations` (`internal/ops/ops.go`) | `internal/ops/conformance` | `ops.New()` (also the fake: there is no other backend) | — |
 
-"Client API", "node" and "storage" as named in #400's original scope have no interface type in code: the API is a set of HTTP handlers over one in-process store, there is no node abstraction (only LOCAL mode is built), and there is no storage interface distinct from `ops.Operations` and the workspace config file. A conformance suite for a type that does not exist would test nothing, so none is written; this is tracked as a gap in #400, not hidden as done.
+The client API has no Go interface, so its suite (#498) is not an interface suite. `TestConformanceClientAPI` in `internal/zero/api_conformance_test.go` runs the live handler against `docs/api/openapi.yaml`: each answer uses a status the spec declares for that operation, each error code is in the spec's list, and each success body has the schema's required fields. A second HTTP server would have no consumer, so the suite has one implementation.
 
-Run every suite: `go test -count=1 ./internal/sandbox/... ./internal/forge/... ./internal/ops/... -run Conformance -v`.
+"node" and "storage" as named in #400's original scope have no interface type in code: only LOCAL mode is built, and there is no storage interface distinct from `ops.Operations` and the workspace config file. A conformance suite for a type that does not exist would test nothing, so none is written (decision in #498).
+
+Run every suite: `go test -count=1 ./internal/sandbox/... ./internal/forge/... ./internal/ops/... ./internal/zero/... -run Conformance -v`.
 
 ### 2.3 Where state lives
 
