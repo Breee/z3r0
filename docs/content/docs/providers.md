@@ -61,7 +61,7 @@ zero config set --global litellm https://llm.example.com
 zero auth login litellm --endpoint https://llm.example.com
 ```
 
-The sign-in uses your browser (PKCE) and is kept in the OS keyring. Without a keyring, `--insecure-storage` keeps it in a 0600 file; `zero doctor` warns about that file. A token file (`--token-file`) can be used instead; zero never gives it to a sandbox.
+The sign-in uses your browser (PKCE) and is kept in the OS keyring, which needs a secret service on the login session (GNOME Keyring, KWallet). Without one, `--insecure-storage` keeps it in a 0600 file; `zero doctor` warns about that file. A token file (`--token-file`) can be used instead; zero never gives it to a sandbox. `zero auth login` with no service name is GitLab; `zero auth login litellm` is the LiteLLM sign-in.
 
 Each sandbox gets its own key from the service, limited to the models its workspace lists and to 7 days. zero deletes the key when the sandbox or its workspace is removed. A sandbox cannot mint keys or call the service's management routes.
 
@@ -77,6 +77,8 @@ $ zero -w app claude --model github_copilot/claude-haiku-4.5 -p "what is 17 plus
 In opencode the models appear as `llm/github_copilot/...` in `/models`.
 
 The team's `config.yaml` lists a workspace's models; the URL stays in your `local.yaml`. A team file that names `litellm` is refused.
+
+`providers:` needs no `provider_keys` entry when `litellm` is set: the service holds the provider keys. Without `litellm`, each key provider (`openai`, `anthropic`, `openrouter`) needs its `provider_keys.<provider>` command.
 
 ## Limits and open points
 

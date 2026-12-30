@@ -1433,9 +1433,22 @@ func TestDefaultModel(t *testing.T) {
 	}
 }
 
-func TestProviderKeys(t *testing.T) {
-	c := &workspace.Config{LiteLLM: "https://llm.example.com", Providers: []string{"openrouter"},
+// With litellm set, the service holds the provider keys (ADR 0105): a listed
+// key provider needs no provider_keys command.
+func TestProviderKeysNotNeededWithLiteLLM(t *testing.T) {
+	c := &workspace.Config{LiteLLM: "https://litellm.localhost", Providers: []string{"openrouter"},
 		Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: []string{"openrouter/*"}}}}
+	if err := c.CheckModels(); err != nil {
+		t.Errorf("litellm set, provider without key command: %v", err)
+	}
+	c.LiteLLM = ""
+	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "provider_keys.openrouter") {
+		t.Errorf("no litellm, provider without key command: %v", err)
+	}
+}
+
+func TestProviderKeys(t *testing.T) {
+	c := &workspace.Config{Providers: []string{"openrouter"}}
 	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "provider_keys.openrouter") {
 		t.Errorf("key provider without a command: %v", err)
 	}

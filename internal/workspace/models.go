@@ -19,8 +19,10 @@ func (c *Config) CheckModels() error {
 			return fmt.Errorf("providers: unknown provider %q (one of: %s)", p, strings.Join(core.ModelProviders, ", "))
 		}
 	}
+	// With litellm set the service holds the provider keys (ADR 0105): zero
+	// needs no key command for a listed provider.
 	for _, p := range c.Providers {
-		if _, ok := core.KeyProviders[p]; ok && len(strings.Fields(c.ProviderKeys[p])) == 0 {
+		if _, ok := core.KeyProviders[p]; ok && c.LiteLLM == "" && len(strings.Fields(c.ProviderKeys[p])) == 0 {
 			return fmt.Errorf("providers: %s needs provider_keys.%s, a command that prints its key (e.g. pass show NAME)", p, p)
 		}
 	}

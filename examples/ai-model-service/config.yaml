@@ -1,5 +1,3 @@
-parts:
-  models: llm
 providers: [github_copilot]
 workspaces:
   app:

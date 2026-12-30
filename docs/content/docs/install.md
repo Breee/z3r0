@@ -6,6 +6,20 @@ description: "Install zero, one sandbox provider, and sign in to GitLab and a mo
 
 Install zero and one sandbox provider: podman, rootless Docker, or the system Docker daemon. `sudo zero install --podman` (or `--docker-rootless`, `--docker`) picks it.
 
+## Manual steps in order
+
+On a clean Ubuntu 24.04 VM (x86_64) these are all the steps, in this order. Each is covered in its section below.
+
+1. Install `make`, then Go 1.27.x (not 1.27.0), then uniget (see the commands below).
+2. `sudo uniget update`, then `sudo uniget install openshell`, `sudo uniget install podman uidmap passt`, `sudo uniget install glab opencode`.
+3. Install aardvark-dns 2.1.0 (checksum first), see [aardvark-dns](#aardvark-dns-not-in-uniget-yet).
+4. Build zero (`make build`) and copy `zero` and `zero-cp` to `/usr/local/bin`.
+5. `sudo zero install --podman`. Answer the questions, or run the printed commands yourself.
+6. `zero auth login --hostname HOST` and `opencode auth login` (GitHub Copilot), or the LiteLLM sign-in.
+7. `zero doctor` until it reports no `FAIL`.
+
+`zero install` fails (exit 1) when it cannot start the login user's `podman.socket`. A step you answer no to (or skip without a terminal) is printed with its command and exits 0; `zero doctor` then reports it as `FAIL` until you run that command.
+
 ## You need
 
 | Tool | Why |
@@ -55,7 +69,7 @@ sudo install -m 0755 aardvark-dns /usr/local/libexec/podman/aardvark-dns
 zero doctor
 ```
 
-Last, `podman run --rm docker.io/library/alpine true` must print nothing and exit 0; `zero doctor` checks the network step too. `passt` (installed above) gives rootless podman its network.
+Last, `podman run --rm docker.io/library/alpine true` must exit 0. The first run pulls the image and prints the pull progress; that is fine. `zero doctor` checks the network step too. `passt` (installed above) gives rootless podman its network.
 
 SPIRE is only needed for the identity part (see below). Install it with uniget, which puts `spire-server` and `spire-agent` in `/usr/local/bin`:
 
@@ -87,6 +101,8 @@ zero auth login --hostname HOST
 ```
 
 Replace `HOST` with your GitLab host. zero keeps the token in the OS keyring (`zero auth login --help`); `glab auth login --help` lists `--insecure-storage` if you want it in plain text instead. There is no `--use-keyring` flag on `zero auth login`: it fails with `unknown flag`.
+
+The keyring needs a secret service on the login session (the freedesktop Secret Service, such as GNOME Keyring or KWallet). Without one, `zero auth login litellm` cannot store its token; `--insecure-storage` keeps it in a 0600 file instead. `--insecure-storage` is a LiteLLM-only flag; the GitLab login has no such flag.
 
 For each sandbox, zero uses this login to mint a short-lived fine-grained project token. The token expires after 2 days, and zero revokes it when the sandbox is removed. The agent only gets that token.
 

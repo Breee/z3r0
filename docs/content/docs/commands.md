@@ -108,7 +108,7 @@ Workspace keys: `capabilities`, `network.allow`, `tools`, `instructions`, `skill
 
 `build` and `endpoints` are nested blocks: change them with `zero -w NAME config edit`, not `config set` (ADR 0099).
 
-A team change opens a merge request for the team config (`~/.config/zero`) and is not live until it is merged. A machine-local workspace is changed at once and takes effect at the next `zero up`. A workspace is machine-local when `zero up` created it in a Git repository with no workspace of its own.
+A team change opens a merge request for the team config (`~/.config/zero`) and is not live until it is merged. A team config with no `origin` remote is local only: a change is written there at once, with no merge request. A machine-local workspace is changed at once and takes effect at the next `zero up`. A workspace is machine-local when `zero up` created it in a Git repository with no workspace of its own.
 
 ```
 $ zero up                                  # in a repository, as a new workspace "mine"

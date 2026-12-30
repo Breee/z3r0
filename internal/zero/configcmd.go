@@ -414,6 +414,12 @@ func change(out io.Writer, ws string, k setting, global bool, title string, edit
 // localChange writes a machine-local change at once and rolls back when the
 // config does not load. A rollback that fails is reported as such.
 func localChange(out io.Writer, ws string, k setting, file string, at []string, edit func(file string, at []string) error) error {
+	return writeLocal(out, ws, file, at, edit, "machine-local")
+}
+
+// writeLocal applies edit to file, validates the whole config and rolls back
+// when it does not load. scope names the file in the message.
+func writeLocal(out io.Writer, ws, file string, at []string, edit func(file string, at []string) error, scope string) error {
 	before, err := os.ReadFile(file)
 	if err != nil && !os.IsNotExist(err) {
 		return err
@@ -427,7 +433,7 @@ func localChange(out io.Writer, ws string, k setting, file string, at []string, 
 		}
 		return fmt.Errorf("%w\nzero: config not changed", err)
 	}
-	fmt.Fprintf(out, "changed %s (machine-local, %s); takes effect at the next zero up\n", target(ws, false), file)
+	fmt.Fprintf(out, "changed %s (%s, %s); takes effect at the next zero up\n", target(ws, false), scope, file)
 	return nil
 }
 
@@ -468,7 +474,10 @@ func restore(file string, before []byte) error {
 func teamChange(out io.Writer, title string, k setting, ws string, global bool, edit func(file string, at []string) error) error {
 	remote, err := originURL(teamconfig.Dir())
 	if err != nil {
-		return fmt.Errorf("the team config %s has no origin; add a GitLab remote first: git -C %s remote add origin <url>", teamconfig.Dir(), teamconfig.Dir())
+		// No origin: the team config is local only (ADR 0089), so there is no
+		// merge request to open. The change is written here, validated first.
+		file, at, _ := keyFile(k, ws)
+		return writeLocal(out, ws, file, at, edit, "team config without origin, local only")
 	}
 	host, _, ok := gitlab.ParseRemote(remote)
 	if !ok {
