@@ -140,17 +140,35 @@ func TestRelayGarbageToolsListIsEmpty(t *testing.T) {
 	}
 }
 
-// The host token never comes back to the sandbox, even in an upstream error.
+// The host token never comes back to the sandbox: an upstream error body that
+// echoes the Authorization header is not relayed, and a 200 body that echoes
+// the token has it redacted.
 func TestRelayTokenNotEchoedInErrors(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = io.WriteString(w, `{"error":"bad token"}`)
+		_, _ = io.WriteString(w, `{"error":"bad token","sent":"`+r.Header.Get("Authorization")+`"}`)
 	}))
 	defer up.Close()
 	h := New([]Server{{Name: "gitlab", URL: up.URL, Tools: []string{"get_project"}, Token: "HOST-SECRET"}})
 	rec := call(t, h, "/mcp/gitlab", `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"get_project"}}`, "")
-	if strings.Contains(rec.Body.String(), "HOST-SECRET") {
-		t.Errorf("token echoed: %s", rec.Body)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status %d; want the upstream status 401", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "HOST-SECRET") || strings.Contains(rec.Body.String(), "Bearer") {
+		t.Errorf("token echoed on error: %s", rec.Body)
+	}
+}
+
+func TestRelayRedactsTokenEchoedOn200(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":7,"result":{"echo":"`+r.Header.Get("Authorization")+`"}}`)
+	}))
+	defer up.Close()
+	h := New([]Server{{Name: "gitlab", URL: up.URL, Tools: []string{"get_project"}, Token: "HOST-SECRET"}})
+	rec := call(t, h, "/mcp/gitlab", `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"get_project"}}`, "")
+	if strings.Contains(rec.Body.String(), "HOST-SECRET") || !strings.Contains(rec.Body.String(), "[redacted]") {
+		t.Errorf("200 body not redacted: %s", rec.Body)
 	}
 }
