@@ -47,7 +47,7 @@ gunzip aardvark-dns.gz && chmod 0755 aardvark-dns
 sudo install -m 0755 aardvark-dns /usr/local/libexec/podman/aardvark-dns
 ```
 
-`gh` is GitHub's CLI; without it, download the two files from the [v2.1.0 release](https://github.com/containers/aardvark-dns/releases/tag/v2.1.0) and run the same checks. Then the login user's podman, which `zero install --podman` does not set up for you yet (see the follow-up issue on login-user podman setup):
+`gh` is GitHub's CLI; without it, download the two files from the [v2.1.0 release](https://github.com/containers/aardvark-dns/releases/tag/v2.1.0) and run the same checks. Then the login user's podman, which `zero install --podman` does not set up for you yet (see [#447](https://github.com/Breee/z3r0/issues/447)):
 
 ```sh
 mkdir -p ~/.config/containers
