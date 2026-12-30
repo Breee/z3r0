@@ -14,7 +14,6 @@ import (
 	"charm.land/bubbles/v2/table"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/Breee/z3r0/internal/workspace"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -69,7 +68,7 @@ type (
 type home struct {
 	exe            string
 	rows           []wsRow
-	ws             map[string]*workspace.Workspace
+	ws             map[string]*wsView
 	info           map[string]wsInfo
 	runtimes       []string // installed container tools
 	vmOK           bool     // the MicroVM sandbox service answered
@@ -365,7 +364,7 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if c := m.cur(); c != nil {
 			name = c.Name
 		}
-		m.rows, m.ws, m.warn = msg.o.rows, msg.o.c.Workspaces, msg.o.warn
+		m.rows, m.ws, m.warn = msg.o.rows, msg.o.viewOf(), msg.o.warn
 		if m.pick != "" && m.rowNamed(m.pick) != nil {
 			name, m.pick = m.pick, ""
 		}
@@ -373,7 +372,7 @@ func (m home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ready = true
 			if d, err := selectDir(); err == nil {
 				for _, r := range m.rows {
-					if w := m.ws[r.Name]; w != nil && w.Holds(d) {
+					if w := m.ws[r.Name]; w != nil && w.holds(d) {
 						name = r.Name
 						break
 					}

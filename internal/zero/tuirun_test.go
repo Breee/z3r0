@@ -219,8 +219,8 @@ func TestFirstRunVSCodeEnv(t *testing.T) {
 	startTestAPI(t)
 	m, _ := detailHome(t)
 	repo := m.ws["apps"].Directories[0]
-	m.ws["apps"].Policy.Capabilities = nil
-	m.ws["apps"].Policy.Network.Allow = nil
+	m.ws["apps"].Caps = nil
+	m.ws["apps"].Allow = nil
 	if err := (&workspace.Config{Workspaces: map[string]*workspace.Workspace{
 		"apps": {Directories: []string{repo}}}}).Save(); err != nil {
 		t.Fatal(err)
@@ -329,7 +329,7 @@ func TestExistingPolicyNoFirstRun(t *testing.T) {
 	if err := c.Save(); err != nil {
 		t.Fatal(err)
 	}
-	m.ws = c.Workspaces
+	m.ws = viewsOfConfig(c.Workspaces)
 	ran := fakeWork(t)
 	x, _ := keys(m, "k", "k", "o", "down")
 	y, cmd := keys(x, "enter")

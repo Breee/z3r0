@@ -53,10 +53,15 @@ type WorkspaceRow struct {
 	// RenamedFrom are the old names this workspace may have been renamed from
 	// by hand (ADR 0077 rule 6); the screen asks before it starts (#238)
 	RenamedFrom []string `json:"renamed_from"`
-	Agent       string   `json:"agent"`
-	CPU         string   `json:"cpu"`
-	Mem         string   `json:"mem"`
-	Usage       string   `json:"usage"`
+	// the rest of the workspace config the screen shows (the server reads it)
+	Model   string   `json:"model"`
+	Models  []string `json:"models"`
+	Tools   []string `json:"tools"`
+	Backend string   `json:"sandbox_backend"`
+	Agent   string   `json:"agent"`
+	CPU     string   `json:"cpu"`
+	Mem     string   `json:"mem"`
+	Usage   string   `json:"usage"`
 }
 
 // PolicyOf is the policy of a workspace config as the screens read it (schema
@@ -132,7 +137,8 @@ func (o *overview) workspaceRows() []WorkspaceRow {
 			GitLabHost: r.info.host, Projects: r.info.paths, Permissions: r.info.caps,
 			Identity: r.info.identity, Grant: r.info.grant,
 			RenamedFrom: renamedFrom(r.Name, o),
-			Agent:       u.Agent, CPU: u.CPU, Mem: u.Mem, Usage: u.Note})
+			Model:       w.Model, Models: w.Models, Tools: w.Policy.Tools, Backend: w.SandboxBackend,
+			Agent: u.Agent, CPU: u.CPU, Mem: u.Mem, Usage: u.Note})
 	}
 	return out
 }

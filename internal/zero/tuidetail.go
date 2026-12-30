@@ -267,10 +267,10 @@ func (m home) overviewLines(r *wsRow) []string {
 	}
 	out = listLines(out, "Directories", w.Directories)
 	if w != nil {
-		out = listLines(out, "Permissions (policy of the workspace config)", w.Policy.Capabilities)
-		out = listLines(out, "Other hosts the sandbox may reach besides GitLab", w.Policy.Network.Allow)
+		out = listLines(out, "Permissions (policy of the workspace config)", w.Caps)
+		out = listLines(out, "Other hosts the sandbox may reach besides GitLab", w.Allow)
 	}
-	out = listLines(out, "Tools", w.Policy.Tools)
+	out = listLines(out, "Tools", w.Tools)
 	return listLines(out, "Models", w.Models)
 }
 
@@ -311,8 +311,8 @@ func (m home) accessLines(r *wsRow) []string {
 	out = listLines(out, "Projects", in.paths)
 	out = listLines(out, "Permissions (the sandbox runs with)", in.caps)
 	if w := m.ws[r.Name]; w != nil {
-		out = listLines(out, "Other hosts the sandbox may reach besides GitLab", w.Policy.Network.Allow)
-		out = listLines(out, "Tools", w.Policy.Tools)
+		out = listLines(out, "Other hosts the sandbox may reach besides GitLab", w.Allow)
+		out = listLines(out, "Tools", w.Tools)
 	}
 	return out
 }
@@ -402,7 +402,7 @@ func (m home) kindQuestion(r *wsRow) *kindView {
 	k := &kindView{name: r.Name, kinds: kinds}
 	configured := ""
 	if w := m.ws[r.Name]; w != nil {
-		configured = w.SandboxBackend
+		configured = w.Backend
 	}
 	if def, err := chooseRuntime(r.Name, "", configured, "", m.runtimes); err == nil {
 		k.cur = max(slices.Index(kinds, def), 0)

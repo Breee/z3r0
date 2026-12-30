@@ -2116,7 +2116,8 @@ func TestHomeFirstRun(t *testing.T) {
 
 	// the yes is an approval record for the widened policy, single use; a
 	// policy that does not widen needs no record
-	s := d.firstSandbox("new")
+	s := &Sandbox{Workspace: "new", Directories: cfgNow.Workspaces["new"].Directories,
+		Caps: wp.Capabilities, Allow: wp.Network.Allow}
 	if _, err := s.approvePolicy(pol); err != nil {
 		t.Errorf("a policy that does not widen asked: %v", err)
 	}

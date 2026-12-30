@@ -28,7 +28,7 @@ func TestDetailScreenFromAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := home{w: 120, h: 60, rows: o.rows, info: infoOf(o.rows), ws: o.c.Workspaces}
+	m := home{w: 120, h: 60, rows: o.rows, info: infoOf(o.rows), ws: o.views}
 	m.dname = "developer"
 	m.tab = tabAccess
 	colour := regexp.MustCompile(`\x1b\[[0-9;]*m`)
