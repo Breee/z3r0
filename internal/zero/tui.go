@@ -9,13 +9,12 @@ import (
 	"time"
 
 	"github.com/Breee/z3r0/internal/core"
-	"github.com/Breee/z3r0/internal/sandbox/openshell"
-	"github.com/Breee/z3r0/internal/workspace"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/table"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/Breee/z3r0/internal/workspace"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -132,7 +131,7 @@ func homeLoadWith(p partProbes) tea.Msg {
 		rts = p.runtimes()
 	}
 	return homeLoaded{o: o, parts: partsOf(parts), info: infoOf(o.rows), runtimes: rts,
-		vmOK: o.reachable[openshell.VMGateway]}
+		vmOK: o.vmAvailable}
 }
 
 // partsOf is the top block from the answer of zero-cp.
