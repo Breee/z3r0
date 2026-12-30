@@ -150,7 +150,7 @@ workspaces:
       mcp_servers:
         - name: kube-readonly
           url: http://127.0.0.1:18093/mcp   # https, or http to 127.0.0.1 or localhost only (ADR 0101)
-          token_env: LIVE440_KUBE_TOKEN     # env var on the host; required by validation
+          token_env: KUBE_TOKEN     # env var on the host; required by validation
           tools:
             - pods_list_in_namespace
             - pods_get

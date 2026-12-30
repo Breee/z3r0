@@ -49,7 +49,7 @@ zero -w app up
 ```
 
 - `zero -w app workspace create` records this directory as workspace `app`.
-- `zero -w app up` creates the sandbox and clones the repository into it. Access to the GitLab project is minted from your `glab` login, lasts up to 2 days, and is renewed only by `zero -w app up`.
+- `zero -w app up` creates the sandbox and clones the repository into it. Access to the GitLab project is minted from your `glab` login, lasts up to 2 days, and zero renews it while `zero-cp` runs (`zero -w app up` renews it too).
 - `-w NAME` selects the workspace. `zero workspace ls` lists them all; `zero ps` also shows status.
 
 `zero -w app up` needs a commit in the repository. If it reports none, run `git commit --allow-empty -m init` there.
