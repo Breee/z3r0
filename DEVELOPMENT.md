@@ -99,6 +99,8 @@ A workspace's runtime is fixed at its first start (`zero rm` to change) and stor
 - **Identity part** (opt-in, ADR 0068): SPIRE issues each sandbox an identity; grants go to that identity. Off by default; `sudo zero install --identity` turns it on.
 - **Commit signing**: not built; designed in ADR 0068 point 5, tracked in #200.
 
+Sign-in and credentials (one login per service, keyring by default, zero mints per workspace): `docs/architecture/credentials-and-login.md`. Adding a service: skill `.opencode/skills/add-integration/SKILL.md`.
+
 ### 2.6 Architecture documents
 
 - `docs/content/docs/architecture.md` — what is built (diagram, on the site).

@@ -6,18 +6,19 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/forge/gitlab"
 )
 
-// Auth is zero auth: the sign-in to a forge host. GitLab is the forge zero
-// has (ADR 0097); the sign-in itself is glab's stored login, which zero
-// drives and does not copy (the token stays in glab's keyring).
+// Auth is zero auth: the sign-in to a service the user signs in to once
+// (core.Login, ADR 0105). GitLab (glab's login, ADR 0038) and LiteLLM (zero's
+// PKCE sign-in, ADR 0105) go through the same code.
 //
-//	zero auth login  [gitlab] [--hostname H]   sign in (glab, keyring)
-//	zero auth status [gitlab] [--hostname H]   signed in? -o json|yaml for scripts
-//	zero auth logout [gitlab] [--hostname H]   remove the stored sign-in
+//	zero auth login  [gitlab] [--hostname H]                 sign in to GitLab
+//	zero auth login  litellm --endpoint URL [--insecure-storage] [--token-file F]
+//	zero auth status|logout ...                              the same forms
 //
-// host defaults to gitlab.com. status exits 1 when the host is not signed in.
+// host defaults to gitlab.com. status exits 1 when the service is not signed in.
 func Auth(out io.Writer, verb, host, format string) error {
 	if host == "" {
 		host = gitlab.Com
@@ -25,32 +26,48 @@ func Auth(out io.Writer, verb, host, format string) error {
 	if !validHost(host) {
 		return fmt.Errorf("zero auth: %q is not a host name; use --hostname HOST", host)
 	}
-	g := gitlab.Forge{HostName: host}
+	return LoginVerb(out, verb, gitlab.Forge{HostName: host}, format)
+}
+
+// LoginVerb runs login, logout or status for one core.Login.
+func LoginVerb(out io.Writer, verb string, l core.Login, format string) error {
 	switch verb {
 	case "login":
-		if err := g.AuthLogin(); err != nil {
-			return fmt.Errorf("zero auth login: %w", err)
+		if err := l.Login(out); err != nil {
+			return fmt.Errorf("zero auth login %s: %w", l.Name(), err)
 		}
-		fmt.Fprintf(out, "signed in to %s\n", host)
+		fmt.Fprintf(out, "signed in to %s\n", l.Target())
+		if l.Plaintext() {
+			fmt.Fprintln(out, "warning: the sign-in is kept in plain text (0600); zero doctor reports it")
+		}
 		return nil
 	case "logout":
-		if err := g.AuthLogout(); err != nil {
-			return fmt.Errorf("zero auth logout: %w", err)
+		if err := l.Logout(); err != nil {
+			return fmt.Errorf("zero auth logout %s: %w", l.Name(), err)
 		}
-		fmt.Fprintf(out, "signed out of %s\n", host)
+		fmt.Fprintf(out, "signed out of %s\n", l.Target())
 		return nil
 	case "status":
-		s := g.AuthStatus()
+		err := l.Status()
 		if format != "" {
-			if err := Format(out, format, s); err != nil {
-				return err
+			s := struct {
+				Service  string `json:"service" yaml:"service"`
+				Host     string `json:"host" yaml:"host"`
+				SignedIn bool   `json:"signed_in" yaml:"signed_in"`
+				Problem  string `json:"problem,omitempty" yaml:"problem,omitempty"`
+			}{Service: l.Name(), Host: l.Target(), SignedIn: err == nil}
+			if err != nil {
+				s.Problem = err.Error()
 			}
-		} else if s.SignedIn {
-			fmt.Fprintf(out, "%s: signed in\n", host)
+			if ferr := Format(out, format, s); ferr != nil {
+				return ferr
+			}
+		} else if err == nil {
+			fmt.Fprintf(out, "%s: signed in\n", l.Target())
 		} else {
-			fmt.Fprintf(out, "%s: not signed in: %s\nsign in: zero auth login --hostname %s\n", host, s.Problem, host)
+			fmt.Fprintf(out, "%s: not signed in: %s\n", l.Target(), err)
 		}
-		if !s.SignedIn {
+		if err != nil {
 			return errNotSignedIn // exit 1, the text already says why
 		}
 		return nil
@@ -58,8 +75,7 @@ func Auth(out io.Writer, verb, host, format string) error {
 	return fmt.Errorf("zero auth: unknown %q; use login, status or logout", verb)
 }
 
-// errNotSignedIn is the exit of status when the host is not signed in. It is
-// quiet: the status text already says why, so nothing more is printed.
+// errNotSignedIn is the exit of status when the service is not signed in.
 var errNotSignedIn = QuietExit{Code: 1}
 
 // QuietExit ends zero with Code and prints nothing more.

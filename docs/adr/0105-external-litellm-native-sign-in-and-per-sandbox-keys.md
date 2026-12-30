@@ -139,3 +139,34 @@ between them without your approval.
   redirect on the token call.
 * Acceptance needs the owner's answer to the storage decision and the licence
   check.
+
+
+## Research: the five services in each role (not decisions)
+
+Purpose: check that the shared shape (`core.Login`, `ModelProvider`, `ToolProvider`, `SkillProvider`) does not block a service. This is research, not a decision. Each integration is evaluated on its own with `.opencode/skills/add-integration/SKILL.md` before anything is built. "unverified" marks a cell the sources read here did not settle. Sources were read on the date of this ADR.
+
+| Service | Role | Sign-in (official source) | Headless | Narrow per-workspace credential | Fits the interface? |
+|---|---|---|---|---|---|
+| GitLab | MCP | OAuth with `mcp` scope via dynamic client registration, or a fine-grained PAT with the MCP tool resource and Execute ([GitLab MCP server](https://docs.gitlab.com/user/gitlab_duo/model_context_protocol/mcp_server/)). Legacy PATs, project and group tokens are rejected by the MCP endpoint | PAT | yes: fine-grained PAT (ADR 0020); PAT rotate sets expiry, default one week; revoke by ID ([PAT API](https://docs.gitlab.com/ee/api/personal_access_tokens.html)) | yes: `ToolProvider` plus `core.Login`. Read-only via header `X-Gitlab-Mcp-Server-Read-Only` (service-side) |
+| GitLab | models, skills | not checked here (models: GitLab Duo; skills: unverified) | — | — | unverified |
+| GitHub | MCP | remote server: OAuth (browser) or a PAT as Bearer; local server: `GITHUB_PERSONAL_ACCESS_TOKEN`, OAuth fallback with device code ([GitHub MCP server README](https://github.com/github/github-mcp-server/blob/main/README.md)) | PAT or device flow | PAT: no per-workspace mint in the docs read; OAuth user token has the user's rights and the app's (earlier source: 8 h, refresh 6 months). Read-only via `--read-only`, toolsets via `--toolsets` | yes for `ToolProvider` (read-only and toolsets are config); the mint is unverified |
+| GitHub | models, skills | not applicable (models: unverified). Skills: the server's "MCP Skills" bundle is a server feature, not a skill source for zero | — | — | unverified |
+| Grafana | MCP | service-account token in `GRAFANA_SERVICE_ACCOUNT_TOKEN` ([mcp-grafana README](https://github.com/grafana/mcp-grafana/blob/main/README.md)); creating one needs an admin-side role (earlier source) | token | service account per workspace: unverified in this run. `--disable-write`, `--enabled-tools`, and label enforcement (`--prometheus-enforced-matchers`, `--loki-enforced-matchers`) narrow it | yes for `ToolProvider`; the per-workspace mint is unverified |
+| Grafana | models, skills | not applicable | — | — | unverified |
+| Kubernetes | MCP | none of its own: the server reads a kubeconfig. Guardrails are best-effort; RBAC on the identity is the control ([kubernetes-mcp-server README](https://github.com/containers/kubernetes-mcp-server/blob/main/README.md)). OAuth/OIDC only in HTTP mode | kubeconfig | the mint is the cluster identity and RBAC: a per-workspace ServiceAccount token is unverified in this run | yes for `ToolProvider`; the `core.Login` step is a kubeconfig context (ADR 0099), not a web sign-in |
+| Kubernetes | models, skills | not applicable | — | — | unverified |
+| LiteLLM | models | PKCE, discovery, refresh rotation, revoke ([CLI sign-in](https://docs.litellm.ai/docs/proxy/cli_sso); PoC 58 on v1.115.0) | token file (this ADR) | yes: `/key/generate` as a non-admin, models and duration set by zero (PoC 58) | yes: `core.Login` and `ModelProvider` |
+| LiteLLM | MCP | MCP gateway with access by key and team ([LiteLLM MCP](https://docs.litellm.ai/docs/mcp)) | token file | key scoped to MCP routes: the sign-in grant has `litellm:mcp` scope for MCP-only credentials (same CLI sign-in page) | yes: `ToolProvider` |
+| LiteLLM | skills | `/skills` follows the Anthropic Skills API; supported provider is `anthropic` only; create, manage and use skills ([LiteLLM skills](https://docs.litellm.ai/docs/skills)) | token file | unverified for zero's use: skills are stored in the proxy | **open question** (see below) |
+
+What the research says about the shape:
+
+1. **One sign-in, several roles.** LiteLLM has models and MCP (and maybe skills) on one login. `core.Login` is per service and shared by the role providers, so one `zero auth login litellm` serves `ModelProvider` and `ToolProvider`. This fits. The providers must share the login object, not each sign in.
+2. **`ToolProvider.Grant(ws)` has no scope.** Read-only and toolset limits are service-side in every MCP server above, so they are config keys, not interface arguments. Left as is until an integration needs a per-grant scope; no speculative field added.
+3. **Skills (decided, existing pattern).** `core.SkillProvider` stays unchanged. A LiteLLM skill source fetches on the host with the sign-in, writes into a host directory, and returns that directory through `Skills(refs)`. It is not a `ToolProvider`: a skill is a directory of files the agent reads, not a server the agent calls. The format and the fetch are built later, after the deep dive on the real instance shows what `/skills` returns in v1.115.0.
+4. **Nothing blocks the Login shape.** The shapes that did not fit are a kubeconfig context (no web sign-in) and a pasted token (the token-file path). Both are inputs to `core.Login`, not new methods.
+
+Open items (not decided here):
+
+- Per-workspace mint for GitHub, Grafana and Kubernetes: unverified in this run; each gets its own PoC before its ADR.
+- LiteLLM skill source: built later, after the deep dive on the real instance (see point 3).

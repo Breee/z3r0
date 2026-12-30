@@ -742,11 +742,20 @@ func authCommand() *cobra.Command {
 		}}
 	for _, verb := range []string{"login", "status", "logout"} {
 		verb := verb
-		sub := &cobra.Command{Use: verb + " [gitlab]", Short: authShort[verb], Args: cobra.MaximumNArgs(1),
-			ValidArgs: []string{"gitlab"},
+		sub := &cobra.Command{Use: verb + " [gitlab|litellm]", Short: authShort[verb], Args: cobra.MaximumNArgs(1),
+			ValidArgs: []string{"gitlab", "litellm"},
 			RunE: func(c *cobra.Command, a []string) error {
+				if len(a) == 1 && a[0] == "litellm" {
+					endpoint, _ := c.Flags().GetString("endpoint")
+					insecure, _ := c.Flags().GetBool("insecure-storage")
+					tokenFile, _ := c.Flags().GetString("token-file")
+					if tokenFile != "" && verb != "login" {
+						return usageError("--token-file is for zero auth login litellm only")
+					}
+					return zero.LoginVerb(os.Stdout, verb, zero.LiteLLMLogin{Endpoint: endpoint, Insecure: insecure, TokenFile: tokenFile}, c.Flags().Lookup("output").Value.String())
+				}
 				if len(a) == 1 && a[0] != "gitlab" {
-					return usageError(fmt.Sprintf("zero auth %s: unknown provider %q; gitlab is the one forge", verb, a[0]))
+					return usageError(fmt.Sprintf("zero auth %s: unknown provider %q; gitlab and litellm are the forges and proxies zero signs in to", verb, a[0]))
 				}
 				host, _ := c.Flags().GetString("hostname")
 				format, _ := c.Flags().GetString("output")
@@ -759,6 +768,9 @@ func authCommand() *cobra.Command {
 				return zero.Auth(os.Stdout, verb, host, format)
 			}}
 		sub.Flags().String("hostname", "", "GitLab host (default gitlab.com)")
+		sub.Flags().String("endpoint", "", "LiteLLM endpoint, https://… (litellm only)")
+		sub.Flags().Bool("insecure-storage", false, "keep the LiteLLM token in a 0600 file, not the OS keyring (litellm only)")
+		sub.Flags().String("token-file", "", "read a LiteLLM token from this 0600 file you keep (litellm login only)")
 		sub.Flags().StringP("output", "o", "", "status as json or yaml")
 		sub.RegisterFlagCompletionFunc("output", func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
 			return []string{"json", "yaml"}, cobra.ShellCompDirectiveNoFileComp
@@ -769,7 +781,7 @@ func authCommand() *cobra.Command {
 }
 
 var authShort = map[string]string{
-	"login":  "sign in to GitLab (glab, token in the OS keyring)",
+	"login":  "sign in to GitLab (glab, token in the OS keyring) or LiteLLM (zero's PKCE, keyring)",
 	"status": "signed in to GitLab? -o json|yaml for scripts",
-	"logout": "remove the stored GitLab sign-in",
+	"logout": "remove the stored GitLab or LiteLLM sign-in",
 }

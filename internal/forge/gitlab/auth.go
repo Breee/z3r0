@@ -1,8 +1,12 @@
 package gitlab
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
+
+	"github.com/Breee/z3r0/internal/core"
 )
 
 // glabRun runs glab with the arguments and returns its output. A variable so
@@ -54,3 +58,23 @@ func (g Forge) AuthLogout() error {
 }
 
 var osGetenv = os.Getenv
+
+// Status, Login, Logout and Plaintext make the GitLab forge a core.Login
+// (ADR 0038: glab is the login; zero stores nothing of its own).
+func (g Forge) Target() string { return g.HostName }
+
+func (g Forge) Status() error {
+	s := g.AuthStatus()
+	if s.SignedIn {
+		return nil
+	}
+	return fmt.Errorf("%s; sign in: zero auth login --hostname %s", s.Problem, g.HostName)
+}
+
+func (g Forge) Login(io.Writer) error { return g.AuthLogin() }
+
+func (g Forge) Logout() error { return g.AuthLogout() }
+
+func (g Forge) Plaintext() bool { return g.PlaintextLogin() }
+
+var _ core.Login = Forge{}
