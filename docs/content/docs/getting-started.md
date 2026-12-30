@@ -16,7 +16,7 @@ description: "Take one repository from a fresh install to an agent working on a 
 - `opencode`, signed in to GitHub Copilot: `opencode auth login`
 - A Git repository whose `origin` is on GitLab, with at least one commit (`zero up` refuses a repository with no commit)
 - A Git user identity (`git config --global user.name` and `user.email`); the first commit fails with "Author identity unknown" without one
-- Git can push to your GitLab host: `git config --global credential.https://HOST.helper '!glab auth git-credential'` (replace `HOST`); without it `git push` asks for a username
+- For an HTTPS `origin`, git can push to your GitLab host: `git config --global credential.https://HOST.helper '!glab auth git-credential'`. `HOST` is your GitLab hostname, such as `gitlab.com`. Without it `git push` asks for a username
 
 ## Install
 
