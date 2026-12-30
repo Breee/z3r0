@@ -11,8 +11,10 @@ info:
     up, down and rm are operations: they answer 202 with an Operation; poll
     GET /v1/operations/{id}. A widened policy stops an operation in
     needs_confirmation; POST /v1/operations/{id}/confirm answers it. No answer
-    or a timeout is no. A widening made with zero config (capabilities,
-    network.allow, tools, image, providers) is asked at the next up. Errors are {code, message}. No secret is returned.
+    or a timeout is no. A widening made with zero config is asked at the next up:
+    capabilities, network.allow, tools, providers, directories, instructions,
+    skills, MCP servers (a new server, a changed URL or token, a new tool),
+    sandbox_backend and image. Errors are {code, message}. No secret is returned.
     No compatibility promise until zero's first release: breaking changes are made in place in /v1.
     Clients check GET /v1/health and refuse another apiVersion.
 servers:
