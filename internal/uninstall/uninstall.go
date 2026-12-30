@@ -32,7 +32,7 @@ var (
 
 // setupFiles are what install keeps in VarDir. The input staging directory is
 // user data, so only --purge removes it.
-var setupFiles = []string{"user", "runtimes", "paths", "identity"}
+var setupFiles = []string{"user", "runtimes", "paths", "identity", "login-podman"}
 
 // loginUnits are the user units install starts as the login user.
 var loginUnits = []string{"zero-cp.service", "zero-identity.service"}
@@ -125,6 +125,9 @@ func (e *env) plan(purge bool, sbs []sandbox, names []string) string {
 		}
 	}
 	if e.root {
+		if raw, err := os.ReadFile(filepath.Join(VarDir, "login-podman")); err == nil && len(raw) > 0 {
+			fmt.Fprintf(&b, "Also for %s, what install added to its podman: %s; the podman socket is stopped.\n", e.login, strings.Join(strings.Fields(string(raw)), ", "))
+		}
 		fmt.Fprintf(&b, "This removes what sudo zero install set up: the sandbox services and their service user (with its home and containers), the identity services, the OpenShell registrations of %s, the uniget tools zero's setup installed, /usr/local/bin/zero, /usr/local/bin/zero-cp, /etc/zero and zero's setup files in %s.\n", e.login, VarDir)
 	}
 	if purge {
@@ -309,6 +312,9 @@ func (e *env) host() error {
 		return err
 	}
 	if err := e.gatewayRegistrations(); err != nil {
+		return err
+	}
+	if err := e.loginPodman(); err != nil {
 		return err
 	}
 	if err := e.serviceUser(); err != nil {
@@ -513,4 +519,54 @@ func run(argv ...string) (string, error) {
 		return out.String(), fmt.Errorf("%s: %s", strings.Join(argv, " "), detail)
 	}
 	return out.String(), nil
+}
+
+// loginPodman undoes what install added for the login user's podman (ADR 0102),
+// as recorded in login-podman: only those pieces, never a file zero did not write.
+func (e *env) loginPodman() error {
+	raw, err := os.ReadFile(filepath.Join(VarDir, "login-podman"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(e.home, ".config", "containers")
+	kinds := strings.Fields(string(raw))
+	// The socket is disabled before lingering goes: disabling linger stops the
+	// user's manager, and then there is no bus to disable the socket on.
+	if slices.Contains(kinds, "socket") {
+		if _, err := e.runAs(e.login, "systemctl", "--user", "disable", "--now", "podman.socket"); err != nil {
+			// No bus (no session, no lingering): the socket is not running; go on.
+			fmt.Fprintf(e.out, "podman.socket of %s not stopped (%v); if it runs: systemctl --user disable --now podman.socket\n", e.login, err)
+		} else {
+			fmt.Fprintf(e.out, "disabled podman.socket for %s\n", e.login)
+			e.count++
+		}
+	}
+	for _, kind := range kinds {
+		switch kind {
+		case "conf":
+			if err := e.remove(filepath.Join(dir, "containers.conf"), "login user's containers.conf"); err != nil {
+				return err
+			}
+		case "policy":
+			if err := e.remove(filepath.Join(dir, "policy.json"), "login user's policy.json"); err != nil {
+				return err
+			}
+		case "linger":
+			if _, err := run("loginctl", "disable-linger", e.login); err != nil {
+				return fmt.Errorf("zero uninstall: disable lingering for %s: %w", e.login, err)
+			}
+			fmt.Fprintf(e.out, "disabled lingering for %s\n", e.login)
+			e.count++
+		}
+	}
+	// zero created the directory only if it is now empty; a user's own files stay.
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) == 0 {
+		if err := e.remove(dir, "empty "+dir); err != nil {
+			return err
+		}
+	}
+	return nil
 }

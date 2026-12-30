@@ -47,17 +47,15 @@ gunzip aardvark-dns.gz && chmod 0755 aardvark-dns
 sudo install -m 0755 aardvark-dns /usr/local/libexec/podman/aardvark-dns
 ```
 
-`gh` is GitHub's CLI; without it, download the two files from the [v2.1.0 release](https://github.com/containers/aardvark-dns/releases/tag/v2.1.0) and run the same checks. Then the login user's podman, which `zero install --podman` does not set up for you yet (see [#447](https://github.com/Breee/z3r0/issues/447)):
+`gh` is GitHub's CLI; without it, download the two files from the [v2.1.0 release](https://github.com/containers/aardvark-dns/releases/tag/v2.1.0) and run the same checks. `sudo zero install --podman` sets up the login user's podman too (ADR 0102). It enables `podman.socket` for you. Before it writes `~/.config/containers/containers.conf` (podman finds uniget's helpers), it asks; before it writes `~/.config/containers/policy.json` it asks, because that policy accepts every image without a signature check. Lingering (`loginctl enable-linger`, so podman keeps running after logout) is asked too. Answer no and install prints the command to run later. Without a terminal nothing is changed and the commands are printed. An existing `policy.json` is kept as it is.
+
+`zero doctor` names each piece that is still missing and its fix:
 
 ```sh
-mkdir -p ~/.config/containers
-printf '{"default":[{"type":"insecureAcceptAnything"}]}\n' > ~/.config/containers/policy.json
-printf '[engine]\nhelper_binaries_dir = ["/usr/local/bin", "/usr/local/libexec/podman", "/usr/libexec/podman", "/usr/lib/podman"]\n' > ~/.config/containers/containers.conf
-systemctl --user enable --now podman.socket
-sudo loginctl enable-linger "$USER"
+zero doctor
 ```
 
-`policy.json` above accepts images without a signature check (`insecureAcceptAnything`); it is the minimum that works here, and you should replace it with a signed-image policy if you have one. `passt` (installed above) gives rootless podman its network. Last, `podman run --rm docker.io/library/alpine true` must print nothing and exit 0; `zero doctor` checks the network step too.
+Last, `podman run --rm docker.io/library/alpine true` must print nothing and exit 0; `zero doctor` checks the network step too. `passt` (installed above) gives rootless podman its network.
 
 SPIRE is only needed for the identity part (see below). Install it with uniget, which puts `spire-server` and `spire-agent` in `/usr/local/bin`:
 
@@ -72,6 +70,8 @@ zero does not install SPIRE itself. Any other absolute path works too, as long a
 rootless podman needs it and some installers drop it (ADR 0042). It also turns
 on lingering for the service user and starts its podman socket. You do not
 need to do these by hand.
+
+`sudo zero uninstall` removes the containers.conf, policy.json, linger and socket that install added for the login user, and only those.
 
 On Ubuntu 24.04, crun 1.14.1 fails building images (`unknown version specified`) while runc works. `zero doctor` warns when podman uses crun below 1.15. Fix: set `runtime = "runc"` under `[engine]` in `containers.conf`, or upgrade crun to 1.15 or later.
 
