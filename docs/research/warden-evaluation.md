@@ -1,136 +1,45 @@
 # Warden as the identity broker: evaluation
 
-Scope: issues #491 to #494. Warden v0.23.0 (source HEAD b02b3c73), tested in a
-single-node dev-mode server in a scratch container. Each claim below is tagged:
-
-- **[tested]** observed in a live run on the stack's disposable test services
-- **[source]** read in Warden's source, not run
-- **[docs]** taken from Warden's documentation, not checked
-- **[unverified]** not checked
-
-## Summary
-
-Warden can sign a user in once, then mint short-lived, narrow tokens per request
-for GitLab, Grafana and Kubernetes. The tokens never reach the caller's sandbox,
-since Warden relays the request. GitLab enforces fine-grained scope itself, so
-an out-of-scope call is refused by GitLab, not by Warden.
-
-The gaps are real. Grafana OSS cannot give a non-admin user a narrow token,
-because Warden must act through an Admin service account. Revocation at lease
-end is not verified. Warden's HA, storage and seal behaviour, and the team
-(remote control plane) mode, were not tested.
-
-## Test setup
-
-- Warden: `warden server -dev`, v0.23.0, in a scratch container at 127.0.0.1:8600.
-  The existing `warden.localhost` deployment was only read; nothing on it changed.
-- GitLab: the stack's disposable test instance (19.7.0-ce). A test admin PAT was
-  used, and all test users, projects and tokens were revoked or deleted afterwards.
-- Grafana 11.6.0 OSS in a scratch container; Kubernetes: a throwaway namespace on
-  the kind test cluster. Both removed afterwards.
-- The agent is a JWT (ES256) validated by a Warden JWT auth mount; the person's
-  credential is a second JWT on a `entity_kind=human` mount.
-
-## GitLab
-
-- **[tested]** Scoped mint: `gitlab/role/gitlab-reader/gateway/api/v4/projects/45`
-  returns 200. A fine-grained PAT (`read_project,read_repository`, project 45)
-  is minted, owned by the source's user (`root`), with the expiry rounded to a
-  day (GitLab's expiry granularity).
-- **[tested]** GitLab refuses out-of-scope calls: project 46 gives 403
-  `insufficient_granular_scope`; issues need the work-item permission.
-- **[tested]** Impersonation (acting as a user): the agent alone is refused
-  (401, "a user principal is required"). With a person's JWT in `Authorization`
-  and the agent's JWT in `X-Warden-Agent-Token`, Warden minted an impersonation
-  token, and GitLab recorded the issue author as that user. The token belongs to
-  that user.
-- **[tested]** Revocation: a token revoked on the GitLab side is refused by
-  Warden on the next call (401 `invalid_token`). An expired person JWT is refused
-  with 401 before any mint.
-- **[tested]** MCP: GitLab 19.7 exposes `/api/v4/mcp`. It needs the MCP
-  permission as a **user** permission (`execute_mcp_tool` in `user_permissions`),
-  not a project permission. Through Warden's gateway the MCP initialize returns
-  200, and `get_project` works in scope (200) and is denied out of scope
-  (`isError` with "[Project: Read]"). This corrects the permission shape implied
-  by ADR 0098.
-- **[tested]** Warden logs a warning for a PAT stored on a source:
-  `keyless_enforcement_level=enforce would refuse this write`. The keyless
-  (federated) form is the one that avoids storing the admin token.
-- **[unverified]** Revocation at lease end (Warden's own sweep) was not observed
-  directly; only the GitLab-side revoke path was.
-- **[unverified]** Lifetime of the cached credential and its refresh behaviour.
-- **[source]** The impersonation path sends `granular_scopes`; the mapping of
-  permission names is in `credential/drivers/gitlab_granular_token.go`.
-
-Blast radius: the source stores a GitLab admin PAT. Any Warden admin, or anyone
-who reads the store, can mint tokens for any user. Keyless federation is the way
-to remove that stored secret, and it was not tested here.
-
-## Grafana
-
-- **[tested]** Warden mints a service-account token on the source's service
-  account (`warden-grafana-viewer-…`, 1h). The gateway returns 200 with that
-  account's identity. Revoking the token in Grafana gives 401 on the next call.
-- **[tested]** A non-admin Grafana user (Viewer) cannot create service accounts
-  or mint tokens: 403, needing `serviceaccounts:create` / `write` / `read`.
-- **[tested]** Grafana's RBAC endpoints are absent on OSS 11.6 (404), so a
-  per-user narrow role cannot be assigned here.
-- **Conclusion:** on OSS, a non-admin user cannot get a narrow Grafana token of
-  their own. Warden has to hold an Admin service-account token
-  (`serviceaccounts:write`), so the minted token inherits that power. Narrowing
-  needs Grafana Enterprise RBAC, or a separate Warden-managed account.
-- **[tested]** Warden refuses `http://` Grafana URLs; HTTPS is required.
-
-## Kubernetes (kind)
-
-- **[tested]** A ServiceAccount with `view` in one namespace: `list pods` in that
-  namespace is allowed; `secrets`, other namespaces and `create` are denied by
-  the API.
-- **[tested]** Warden mints a ServiceAccount token through the TokenRequest API
-  (`minted Kubernetes ServiceAccount token`, service account `eval-agent`). In
-  the gateway: in-scope `pods` 200, out-of-scope `pods` (default) 403, `secrets`
-  403.
-- **[tested]** The source needs a broker ServiceAccount able to create
-  `serviceaccounts/token` for the agent's account, and `get` on it for spec
-  verification. Its scope is larger than the agent's.
-- **[tested]** `kubernetes_url` must be set on the provider, or the gateway
-  returns 500.
-- **[unverified]** Kubernetes MCP, zero's relay and agentgateway. Not tested.
-
-## Workspace identity, policy, operations
-
-- **[tested]** Policy is path-based (`<provider>/role/<role>/gateway/*`). Writing
-  the wrong path gives 403, which was the most common mistake.
-- **[tested]** Virtual groups grant roles by JWT mount, kind and `sub`.
-- **[source]** Roles bind a credential spec and policies; the refusal reasons are
-  in `core/role_grant.go`.
-- **[docs]** SPIFFE/SPIRE JWT-SVID workspace identity: not run.
-- **[unverified]** HA, storage (PebbleDB here), seal (static here), and remote
-  control plane / exec modes.
-
-## Project health
-
-- **[tested]** GitHub API: about 1,034 commits from `stephnangue`, 54 from
-  dependabot, and a handful of others; 199 stars; 8 open issues; created
-  2025-11-25.
-- **[unverified]** Release cadence and security history (the advisories query
-  returned nothing usable); single-maintainer risk is inferred from commit counts.
-
-## Cleanup record
-
-- Test GitLab: projects 45, 46 and 47 and user `wardentest-alice` removed; the
-  source admin PAT, the impersonation tokens and the probe tokens revoked. GitLab
-  itself had marked projects 45 and 46 for deletion before cleanup.
-- Kubernetes: `warden-k8s-eval` namespace deleted.
-- Grafana and nginx TLS containers removed; the dev Warden container is still
-  running until this report is merged.
-- No changes to `warden.localhost`, the z207/z208/z209 VMs, or the existing dev
-  Warden server.
+Status: revised after the full pass (issue #491 and #492–#494). Tags: **[tested]** run live on test services; **[source]** read in Warden v0.23.0 source (b02b3c73); **[docs]** from Warden's docs, not run; **[unverified]** not checked.
 
 ## Recommendation
 
-Use Warden for GitLab and Kubernetes now, with the admin source kept off
-the agent's path. For Grafana, keep zero's own narrow account until Enterprise
-RBAC or a dedicated account is in place. Keep zero's interface so both paths
-work: the agent presents its own identity, and a broker returns a narrow token
-for one workspace.
+Use Warden as the broker for GitLab and Kubernetes now, with the admin credential held only by Warden. Do not use it for Grafana until Grafana has per-user narrow tokens (Enterprise RBAC or a dedicated account). Keep zero's own minting working: zero should mint directly where it has the user's own login, and call a broker where one exists.
+
+Zero's broker interface should be one call: `mint(workspace_identity, service, scope, ttl) -> token`. The caller presents a workspace identity (a SPIFFE JWT-SVID or an OIDC token); the broker returns a short token narrowed to that scope. Zero's direct minting and Warden both fit this shape, so zero can switch per service without changing the sandbox side.
+
+## Results
+
+- **Workspace identity (SPIFFE) [tested].** A real SPIRE 1.17 server and agent issued a JWT-SVID for `spiffe://eval.test/workspace/ws-eval`. Warden's native `auth/spiffe` mount (trust domain loaded from the SPIRE bundle) admitted it, and a group rule on `spiffe_id` and `svid=jwt` granted the role. It minted a GitLab PAT: project 48 returned 200, project 47 returned 404. A generic `jwt` mount did not work for SPIFFE tokens; use `auth/spiffe`. The SVID's own expiry was enforced (an expired SVID returned 401).
+- **Storage, seal, HA [tested + source].** A non-dev server (PebbleDB, static seal, `bootstrap` block) initialised itself with no root token and was unsealed. It recovered unsealed after three restarts. A wrong seal key kept it sealed with an authentication error. The bootstrap block only auto-initialises with a non-Shamir seal. The bootstrap block warned: no OIDC operator, no admin group, no audit device. HA is PostgreSQL-only [docs, source `core/ha*.go`]; a single-user local server is PebbleDB + static seal; a team server needs PostgreSQL with `ha_enabled`, an auto-unseal seal (KMS or transit), an OIDC operator mount, and an audit device. Not tested: HA failover, PostgreSQL, KMS seals.
+- **Remote control plane / listener→operator [docs, unverified].** Warden's cluster docs describe active/standby nodes and forwarding. The gitlab-listener→operator mode in zero's #491 was not tested; Warden has no equivalent listener feature in the docs we read.
+- **MCP / proxy vs zero's relay and agentgateway [tested for Warden; source for zero].** Warden's gateway relays GitLab MCP (`execute_mcp_tool` must be a *user* permission) and per-tool scope was enforced by GitLab (`get_project` in scope ok, out of scope `isError`). Zero's `internal/mcprelay` checks tool allow-lists and drops the sandbox's auth header [source]. agentgateway is in zero's docs as a PoC (PoC 13) for identity/tool rules, not run here [docs]. Warden covers credential minting; zero's relay and agentgateway cover tool-call policy. They are complementary.
+- **Lease-end revocation [tested].** A GitLab PAT minted with a 2m TTL was revoked by Warden at 13:25:06, about 3 minutes after minting (13:21:59). It is not revoked at the exact TTL: the expiry sweep runs later. Plan for a few minutes of residual validity.
+- **Revocation on the GitLab side [tested].** A token revoked at GitLab is refused by Warden on the next call (401).
+- **Impersonation [tested].** The agent alone is refused (401). With the person's JWT in `Authorization` and the agent's in `X-Warden-Agent-Token`, the issue author was the person, and the token was theirs.
+- **Grafana [tested].** A Warden-minted service-account token works (200) and revoking it gives 401. A non-admin Viewer cannot create or list service-account tokens (403). OSS 11.6 has no RBAC API (404). Warden needs an Admin service account, so minted tokens inherit that power.
+- **Kubernetes (kind) [tested].** A TokenRequest-minted SA token gives in-scope `pods` 200, out-of-scope namespace 403, secrets 403. The broker SA needs `create serviceaccounts/token` and `get` on the agent SA, which is broader than the agent's rights.
+- **Blast radius [source + tested].** The source stores an admin credential (GitLab admin PAT, Grafana Admin SA). Anyone who can read the store or call a Warden admin path can mint for any user. Keyless federation avoids the stored secret; Warden logs a warning when a spec would store one. Keyless was not tested.
+
+## Project health (GitHub API, 2026-12-30)
+
+- Created 2025-11-25; MPL-2.0; not archived; 199 stars, 11 forks, 8 open issues, 1 open PR.
+- Latest release v0.23.0 (2026-12-11); previous v0.22.0 (2026-11-06), v0.21.0 (2026-10-05), v0.20.0 (2026-09-12): roughly monthly.
+- Commits: about 1,090 on main; 1,034 by one maintainer (`stephnangue`), 54 dependabot, a few others. Bus factor is one.
+- Security history: zero published GitHub security advisories; code-scanning alerts not readable with our access. This is not proof of no vulnerabilities.
+- Signed releases and SBOMs with provenance are in the commit history [source: commit `9fb8f3f1`].
+
+## Zero broker interface (what both must satisfy)
+
+- Input: workspace identity (SPIFFE JWT-SVID preferred; OIDC accepted), service name, scope (project/namespace/dashboard), TTL.
+- Output: one token, bound to that scope and TTL, never sent to the sandbox.
+- Revocation: the broker revokes on lease end; zero checks the token is still valid before reuse.
+- Zero's direct mode: the same call, implemented in-process for the local single-user case.
+
+## Cleanup
+
+- Dev and non-dev Warden servers, the SPIRE test server and agent, and the nginx/Grafana containers are stopped and removed.
+- Test GitLab: projects 45–48 and user `wardentest-alice` removed; all test PATs revoked, including the GitLab-side ones Warden minted. GitLab marked projects 45 and 46 for deletion before cleanup.
+- Kubernetes test namespace deleted.
+- The stack's own SPIRE server restarted once during a mistaken kill (its pod is back to 1/1 Ready). It was not otherwise changed.
+- No change to `warden.localhost`, the z207/z208/z209 VMs, or the stack's Warden deployment.
