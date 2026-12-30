@@ -92,8 +92,12 @@ func Compose() []string {
 	if v := strings.Fields(os.Getenv("ZERO_COMPOSE")); len(v) > 0 {
 		return v
 	}
-	if _, err := core.Sh("docker", "compose", "version"); err == nil {
-		return []string{"docker", "compose"}
+	// Docker counts only when its daemon answers to this user: a compose
+	// plugin without a daemon (or without the docker group) does not run.
+	if _, err := core.Sh("docker", "info"); err == nil {
+		if _, err := core.Sh("docker", "compose", "version"); err == nil {
+			return []string{"docker", "compose"}
+		}
 	}
 	if _, err := core.Sh("podman", "compose", "version"); err == nil {
 		return []string{"podman", "compose"}
