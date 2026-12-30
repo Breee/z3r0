@@ -48,7 +48,35 @@ func Serve() error {
 		IdleTimeout:       time.Minute,
 		MaxHeaderBytes:    64 << 10,
 	}
+	mcp := &http.Server{
+		Addr:              fmt.Sprintf("127.0.0.1:%d", mcpPort),
+		Handler:           http.HandlerFunc(mcpOnlyHandler),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       pushTimeout,
+		WriteTimeout:      pushTimeout,
+		IdleTimeout:       time.Minute,
+		MaxHeaderBytes:    64 << 10,
+	}
+	go func() {
+		if err := mcp.ListenAndServe(); err != nil {
+			log.Printf("zero-cp: MCP relay on %s stopped: %v", mcp.Addr, err)
+		}
+	}()
 	return srv.ListenAndServe()
+}
+
+// mcpOnlyHandler serves the MCP relay's listener: only /s/<key>/mcp/... paths
+// reach gateHandler. The forge token endpoint and the git paths are not
+// reachable here, so the relay's sandbox rule never leads to the forge
+// credential (#468).
+func mcpOnlyHandler(w http.ResponseWriter, r *http.Request) {
+	rest, ok := strings.CutPrefix(r.URL.Path, "/s/")
+	_, rest, _ = strings.Cut(rest, "/")
+	if !ok || !strings.HasPrefix(rest, mcpPrefix) {
+		http.NotFound(w, r)
+		return
+	}
+	gateHandler(w, r)
 }
 
 // startAPI serves the API on the socket in the background. A socket that

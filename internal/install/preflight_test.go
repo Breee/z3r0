@@ -70,10 +70,13 @@ func TestPortLegacyUserDoesNotOwnCurrentGateway(t *testing.T) {
 		if port == gatePort {
 			return net.Listen("tcp4", "127.0.0.1:0")
 		}
+		if port == 18097 { // the MCP relay's port (#468): free
+			return net.Listen("tcp4", "127.0.0.1:0")
+		}
 		return nil, &net.OpError{Err: &os.SyscallError{Syscall: "bind", Err: syscall.EADDRINUSE}}
 	}
 	processAtPort = func(port int) (string, string) {
-		if port == gatePort {
+		if port == gatePort || port == 18097 {
 			return "", ""
 		}
 		return "4321", "openshell-gateway"
