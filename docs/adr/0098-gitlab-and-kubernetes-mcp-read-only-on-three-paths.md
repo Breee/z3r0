@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-29
 deciders: bree
 requirements: [Z-INV-1, Z-INV-4, Z-INV-6]
@@ -46,7 +46,7 @@ What the dev cluster shows (read-only checks, 2026-12-29):
 
 ## Decision Outcome
 
-Proposed: **option C.** zero's host-side proxy is the only MCP endpoint a sandbox can reach. It is one decision with three entry points:
+Accepted (2026-12-30): **option C.** zero's host-side proxy is the only MCP endpoint a sandbox can reach. It is one decision with three entry points:
 
 1. **Sandbox.** The sandbox gets one server name and URL per granted server, both from zero's proxy at `host.openshell.internal:<port>`. It never gets an upstream URL, token or LiteLLM master key. Its bearer key names the workspace's tool list; it carries no per-request identity (Findings 7).
 2. **Upstream per server, set in the workspace policy (`via:`).** `direct`: zero calls the GitLab or Kubernetes MCP server with a host-side token. `litellm`: zero forwards to LiteLLM's MCP endpoint (ADR 0055, existing code). `agentgateway`: zero forwards to agentgateway, which checks identity (PoC 15/37 shape). Only `direct` and `litellm` are in code today; `agentgateway` is opt-in and waits for its PoC.
@@ -85,7 +85,7 @@ Rules:
 
 ## Confirmation
 
-Not accepted until each step below prints PASS. This ADR closes nothing: #419 stays open until its DONE list is checked. Threat rows P47–P56 in `docs/attack-paths.md`. No path is claimed live until its PoC runs. Step list: `docs/mcp-access-examples.md` section 9.
+Accepted 2026-12-30 (owner approval). Accepted is not built and not live-proven. Done: PoC A (55, 20 PASS on kind-stack, 2026-12-29), PoC B (56, 10 PASS on GitLab 19.7.0), PoC C (57, 18 PASS on LiteLLM v1.115.0). Not done: PoC D (front door, step 5), any zero code for steps 6-8, the agentgateway path, the service-user PAT, and the unproven findings (7, 8, and the per-tool read permissions in 3). PoC 55 and 56 were not re-run for this acceptance: 55 needs the kind-stack cluster, 56 needs the admin secrets; only the offline guard test of 56 was run (PASS). This ADR closes nothing: #419 stays open until its DONE list is checked. Threat rows P47–P56 in `docs/attack-paths.md`. No path is claimed live until its PoC runs. Step list: `docs/mcp-access-examples.md` section 9.
 
 ## Findings (sources; "unproven" = not checked in this run)
 
@@ -109,3 +109,5 @@ Not accepted until each step below prints PASS. This ADR closes nothing: #419 st
    - **LiteLLM per-key grants** (PoC 57, v1.115.0, 18 PASS): a grant is set in `object_permission` (`mcp_servers`, `mcp_tool_permissions`) and the server has `allow_all_keys: false`. The grant is stored; `/key/info` and the `/key/generate` response do **not** echo it, so read it with `/key/list?return_full_object=true`. A key with no grant is refused (`access_denied`). A tool outside `mcp_tool_permissions` is refused at the proxy. The refusals come from the proxy; the kube server's log does not record tool calls, so the PoC does not prove the server was never reached.
    - **GitLab fine-grained PAT** (PoC 56, 19.7.0, 10 PASS): the mint takes assignable permission names only (`execute_mcp_tool`, `read_code`, `read_merge_request`, `read_project`). `READ_CODE` or other unknown names give "Internal server error" (the log says "granular scope permissions must be a valid json schema"). The `X-Gitlab-Mcp-Server-Read-Only: true` header hides `save_`/`delete_` tools (a positive control without the header lists them), and a write is refused by the token itself. The header is a filter, not a credential (Finding 3).
    - **Long-lived read-only PAT:** PoC 56 mints from a short-lived impersonation token (revoked after the mint) and revokes the PAT on cleanup. A PAT for a service that runs for long should come from a dedicated service user (not a person and not an admin), so its scope and its revocation are not tied to someone's account. Not run: the service-user setup.
+
+11. **Status note (2026-12-30).** ADR 0098 is accepted. ADR 0105 (LiteLLM, being written on branch `litellm-pr1-adr-poc`, not on main) may supersede parts of the LiteLLM path in rules 1, 2 and 5 and the LiteLLM row of the path table. Not checked here: 0105 is not on main. Its text decides; this ADR is not edited for it.
