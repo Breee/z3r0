@@ -169,6 +169,7 @@ func sandboxOf(c *workspace.Config, name string) *Sandbox {
 		BuildApproved: c.Workspaces[name].BuildApproved,
 		Providers:     c.Providers,
 		ProviderKeys:  c.ProviderKeys,
+		LiteLLM:       c.LiteLLM,
 		Repo:          repo,
 		Top:           top,
 		Dir:           dir,

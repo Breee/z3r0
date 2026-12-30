@@ -11,6 +11,7 @@ import (
 	"github.com/Breee/z3r0/internal/agent/opencode"
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/model/litellm"
+	"github.com/Breee/z3r0/internal/model/litellmext"
 )
 
 // The model proxy (ADR 0049, #162): LiteLLM in a container next to the
@@ -20,10 +21,19 @@ import (
 func (s *Sandbox) modelKeyAlias() string { return legacyLabel(s.Name) }
 
 // revokeModelKey deletes the sandbox's key at the proxy. Without a key on
-// record it does nothing.
+// record it does nothing. With an external LiteLLM the key is deleted by its
+// value, which zero keeps in its state (ADR 0105).
 func (s *Sandbox) revokeModelKey() error {
 	if s.read("models.key") == "" {
 		return nil
+	}
+	if s.LiteLLM != "" {
+		mp := litellmext.Proxy{Endpoint: s.LiteLLM, Dir: litellmext.DefaultDir(core.StateRoot()), Alias: s.modelKeyAlias(), Key: s.read(extKeyFile)}
+		if err := mp.Revoke(s.Name); err != nil {
+			return fmt.Errorf("model key of %s not revoked at %s: %w; check: zero auth status litellm", s.Name, s.LiteLLM, err)
+		}
+		os.Remove(s.path(extKeyFile))
+		return os.Remove(s.path("models.key"))
 	}
 	var mp core.ModelProvider = litellm.Proxy{Alias: s.modelKeyAlias()}
 	if err := mp.Revoke(s.Name); err != nil {
@@ -32,10 +42,58 @@ func (s *Sandbox) revokeModelKey() error {
 	return os.Remove(s.path("models.key"))
 }
 
+// extKeyFile holds the external key for deletion. It is not tokenSecret:
+// zero-cp serves that file to the sandbox's supervisor (ADR 0068), and the
+// external key must never be served that way.
+const extKeyFile = "models.external-key"
+
+// syncExternalModels is the model path through an external LiteLLM (ADR
+// 0105): sign-in checked, one key minted for the workspace with its models,
+// the key handed to the sandbox the way the bundled proxy's key is. The key
+// is kept in zero's state so that zero rm can delete it at the proxy.
+func (s *Sandbox) syncExternalModels(out io.Writer) ([]core.Model, error) {
+	dir := litellmext.DefaultDir(core.StateRoot())
+	mp := litellmext.Proxy{Endpoint: s.LiteLLM, Dir: dir, Alias: s.modelKeyAlias()}
+	if err := mp.Ensure(out); err != nil {
+		return nil, err
+	}
+	// A key minted earlier is deleted first, so that one workspace has one key.
+	if old := s.read(extKeyFile); old != "" {
+		if err := (litellmext.Proxy{Endpoint: s.LiteLLM, Dir: dir, Alias: s.modelKeyAlias(), Key: old}).Revoke(s.Name); err != nil {
+			return nil, fmt.Errorf("old model key of %s not revoked at %s: %w", s.Name, s.LiteLLM, err)
+		}
+	}
+	a, err := mp.Grant(s.Name, s.Models)
+	if err != nil {
+		return nil, fmt.Errorf("model key of %s not minted at %s: %w; check: zero auth status litellm", s.Name, s.LiteLLM, err)
+	}
+	if err := s.write(extKeyFile, a.Credential.Secret, 0o600); err != nil {
+		return nil, err
+	}
+	if err := s.write("models.key", "1", 0o600); err != nil {
+		return nil, err
+	}
+	if err := s.bindModelKey(a.Credential.Secret); err != nil {
+		return nil, err
+	}
+	env := a.Credential.Env
+	if _, err := s.ssh(`[ -n "$` + env + `" ] && opencode service set env ` + env + ` "$` + env + `" >/dev/null && opencode service restart >/dev/null`); err != nil {
+		return nil, fmt.Errorf("model key not handed to opencode in %s: %w; check: zero logs, then zero up", s.Name, err)
+	}
+	s.modelNotes(out, core.ModelAccess{Models: a.Models})
+	return a.Models, nil
+}
+
 // syncModels sets up the model path of a running sandbox: proxy up, a fresh
 // key, the egress rule, the key in opencode's service. It returns the models
 // for the opencode config. Without models it takes the path away.
 func (s *Sandbox) syncModels(out io.Writer, providers []string) ([]core.Model, error) {
+	if s.LiteLLM != "" && len(s.Models) > 0 {
+		if _, err := (mcpProvider{s}).Grant(s.Name); err != nil {
+			return nil, err
+		}
+		return s.syncExternalModels(out)
+	}
 	var tools core.ToolProvider = mcpProvider{s}
 	if len(s.Models) == 0 {
 		if err := tools.Revoke(s.Name); err != nil {

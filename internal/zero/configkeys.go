@@ -44,6 +44,7 @@ var settings = []setting{
 	{name: "image", level: levelWorkspace, path: []string{"image"}},
 	{name: "providers", level: levelGlobal, list: true, path: []string{"providers"}},
 	{name: "parts.models", level: levelGlobal, path: []string{"parts", "models"}},
+	{name: "litellm", level: levelGlobal, path: []string{"litellm"}},
 }
 
 // providerKeyPrefix names the global keys provider_keys.<provider>: the command

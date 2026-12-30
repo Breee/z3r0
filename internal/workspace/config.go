@@ -120,7 +120,11 @@ type Config struct {
 	MCPTokens map[string]string `yaml:"mcp_tokens,omitempty"`
 	// Endpoints are the user's own LiteLLMs behind the model proxy; the key
 	// of each is the command in provider_keys.<name> (ADR 0072).
-	Endpoints  []core.Endpoint       `yaml:"endpoints,omitempty"`
+	Endpoints []core.Endpoint `yaml:"endpoints,omitempty"`
+	// LiteLLM is the URL of an external LiteLLM (ADR 0105). Set, the model
+	// path mints one narrow key per workspace there, after `zero auth login
+	// litellm`; the bundled proxy is not started. Personal only.
+	LiteLLM    string                `yaml:"litellm,omitempty"`
 	Workspaces map[string]*Workspace `yaml:"workspaces"`
 	// IDs maps each workspace name to its fixed ID (ADR 0077); zero keeps
 	// it in its state, not in this file.
