@@ -174,6 +174,6 @@ Open items (not decided here):
 ## Key type and sandbox routes (finding, LiteLLM 1.115.0)
 
 - A non-admin key with one model could call `/key/generate` (a new key with a model it did not have) and `/key/list` (hashes of all keys). Auth passed on use. Reproduced on the stand-in.
-- Fix at mint: `key_type: "llm_api"` on `/key/generate`. Live on z207: the minted key gets 403 on `POST /key/generate`, `GET /key/list`, `GET /user/list`, and 200 on `GET /v1/models` and `GET /v1/skills?custom_llm_provider=litellm_proxy`. `allowed_routes` is not sent (a non-admin gets 403).
+- Fix at mint: `key_type: "llm_api"` on `/key/generate`. Live on a disposable test VM: the minted key gets 403 on `POST /key/generate`, `GET /key/list`, `GET /user/list`, and 200 on `GET /v1/models` and `GET /v1/skills?custom_llm_provider=litellm_proxy`. `allowed_routes` is not sent (a non-admin gets 403).
 - Fix in the sandbox: the egress allow-list `litellm.Routes` holds only `/v1/models`, the LLM calls and `/mcp`; a test pins that no management route is in it.
 - Skills: a database-backed skill needs `custom_llm_provider=litellm_proxy`; no Anthropic key is needed.

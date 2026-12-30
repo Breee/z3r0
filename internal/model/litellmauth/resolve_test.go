@@ -3,7 +3,7 @@ package litellmauth
 import "testing"
 
 // A sign-in written to the plain-text file must be found by Resolve, so
-// status and the model path read what login wrote (found on z207).
+// status and the model path read what login wrote (found in a live test on a disposable VM).
 func TestResolveFollowsPlaintextFile(t *testing.T) {
 	dir := t.TempDir()
 	ep := "https://llm.example.com"
