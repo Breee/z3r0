@@ -144,6 +144,9 @@ Restart=always
 WantedBy=multi-user.target
 UNIT
 		sudo systemctl daemon-reload && sudo systemctl enable --now traefik-forward.service &&
+		for h in gitlab.localhost litellm.localhost; do
+			grep -q "^127.0.0.1 \$h\$" /etc/hosts || echo "127.0.0.1 \$h" | sudo tee -a /etc/hosts >/dev/null
+		done &&
 		sudo install -d /usr/local/share/ca-certificates && echo '$ca_b64' | base64 -d | sudo tee /usr/local/share/ca-certificates/stack-mkcert.crt >/dev/null &&
 		sudo update-ca-certificates >/dev/null &&
 		curl -fsS -o /dev/null https://gitlab.localhost/users/sign_in" || finish
