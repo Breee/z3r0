@@ -771,6 +771,9 @@ func (m home) startKey(k string) (tea.Model, tea.Cmd) {
 			return m, m.load()
 		}
 		m.stopStart()
+		// a cancelled start opens nothing: drop the pending o or v so a
+		// success that is still queued, or a later start, does not run it
+		m.openNext, m.openAction = "", ""
 		m.mode = m.base()
 		return m, m.nextStartMsg() // keep draining the poll until it ends
 	case "y", "n":

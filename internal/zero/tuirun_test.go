@@ -383,3 +383,39 @@ func TestVSCodeStartFailureNoOpen(t *testing.T) {
 		t.Errorf("vscode ran after a failed start: %v", *ran)
 	}
 }
+
+// ctrl+c on a start stops following it: a success that was already queued
+// does not run the agent, and the pending open is dropped.
+func TestAgentCancelledStartDoesNotOpen(t *testing.T) {
+	m := home{exe: "/bin/true", w: 80, h: 24, mode: homeStart, st: newStartView("dev"),
+		startGen: 1, openNext: "dev", openAction: "opencode", sp: &startProc{quit: make(chan struct{}), done: make(chan struct{}), ch: make(chan tea.Msg, 1)}}
+	x, _ := m.startKey("ctrl+c")
+	y := x.(home)
+	if y.openNext != "" || y.openAction != "" {
+		t.Fatalf("a cancelled start kept the pending open: next %q action %q", y.openNext, y.openAction)
+	}
+	n, cmd := y.Update(startExit{gen: 1, err: nil})
+	if z := n.(home); z.mode == homeOpen || cmd != nil && z.openNext != "" {
+		t.Fatalf("a success after cancel opened the agent: mode %v", z.mode)
+	}
+}
+
+// A start stopped by ctrl+c leaves nothing behind: a later start of the same
+// sandbox by hand does not open the agent.
+func TestAgentStaleOpenDoesNotFireLater(t *testing.T) {
+	m := home{exe: "/bin/true", w: 80, h: 24, mode: homeStart, st: newStartView("dev"),
+		startGen: 1, openNext: "dev", openAction: "opencode", sp: &startProc{quit: make(chan struct{}), done: make(chan struct{}), ch: make(chan tea.Msg, 1)}}
+	x, _ := m.startKey("ctrl+c")
+	y := x.(home)
+	y.startGen++
+	y.st = newStartView("dev")
+	y.mode = homeStart
+	_, cmd := y.Update(startExit{gen: y.startGen, err: nil})
+	if cmd != nil {
+		if msg := cmd(); msg != nil {
+			if _, ok := msg.(tea.BatchMsg); ok {
+				t.Fatal("a later manual start opened the agent")
+			}
+		}
+	}
+}
