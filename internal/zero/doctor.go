@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/Breee/z3r0/internal/model/litellmauth"
-	"github.com/Breee/z3r0/internal/model/litellmext"
 	"io"
 	"net/http"
 	"os"
@@ -20,6 +19,7 @@ import (
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/doctor"
 	"github.com/Breee/z3r0/internal/forge/gitlab"
+	"github.com/Breee/z3r0/internal/model/litellmext"
 	"github.com/Breee/z3r0/internal/sandbox/openshell"
 	"github.com/Breee/z3r0/internal/setup"
 	"github.com/Breee/z3r0/internal/workspace"
@@ -116,9 +116,8 @@ func Doctor(out io.Writer) error {
 		fmt.Fprintln(out, "na    model sign-in: every workspace uses the AI model service")
 	}
 	if c != nil && c.LiteLLM != "" {
-		// The external LiteLLM's sign-in (ADR 0105): missing or expired, say so.
 		dir := litellmext.DefaultDir(core.StateRoot())
-		mp := litellmext.Proxy{Endpoint: c.LiteLLM, Dir: dir}
+		var mp core.ModelProvider = litellmext.Proxy{Endpoint: c.LiteLLM, Dir: dir}
 		for _, k := range mp.Check() {
 			check(k.Name, k.Problem)
 		}
@@ -338,7 +337,7 @@ func clientKey() string {
 // hostLoginNeeded reports whether a workspace takes its model login from the
 // host's opencode: not when every workspace goes through the model proxy.
 func hostLoginNeeded(c *workspace.Config) bool {
-	if c == nil || c.Parts.Models != workspace.PartLLM || len(c.Workspaces) == 0 {
+	if c == nil || c.LiteLLM == "" || len(c.Workspaces) == 0 {
 		return true
 	}
 	for _, w := range c.Workspaces {

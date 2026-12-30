@@ -12,7 +12,7 @@ import (
 func TestTeamProviderKeysRefusalSteps(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	team := "parts:\n  models: llm\nendpoints: [{name: mine, base_url: \"https://llm.example.org\"}]\nprovider_keys: {mine: \"pass show mine\"}\nworkspaces:\n  app:\n    directories: [/src/app]\n"
+	team := "endpoints: [{name: mine, base_url: \"https://llm.example.org\"}]\nprovider_keys: {mine: \"pass show mine\"}\nworkspaces:\n  app:\n    directories: [/src/app]\n"
 	if err := os.MkdirAll(filepath.Dir(Path()), 0o700); err != nil {
 		t.Fatal(err)
 	}

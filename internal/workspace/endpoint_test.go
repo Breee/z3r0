@@ -9,7 +9,7 @@ import (
 
 func TestCheckModelsEndpoints(t *testing.T) {
 	ok := func() *Config {
-		return &Config{Parts: Parts{Models: PartLLM},
+		return &Config{LiteLLM: "https://llm.example.com",
 			Endpoints:    []core.Endpoint{{Name: "mine", BaseURL: "https://llm.example.org"}},
 			ProviderKeys: map[string]string{"mine": "pass show mine"},
 			Workspaces:   map[string]*Workspace{"w": {Models: []string{"mine/*"}, Model: "mine/a"}}}
@@ -22,7 +22,7 @@ func TestCheckModelsEndpoints(t *testing.T) {
 		"plain http":               func(c *Config) { c.Endpoints[0].BaseURL = "http://10.0.0.5:4000" },
 		"listed twice":             func(c *Config) { c.Endpoints = append(c.Endpoints, c.Endpoints[0]) },
 		"want PROVIDER/MODEL":      func(c *Config) { c.Workspaces["w"].Models = []string{"other/*"} },
-		"needs parts.models":       func(c *Config) { c.Parts.Models = "" },
+		"needs litellm":            func(c *Config) { c.LiteLLM = "" },
 	} {
 		c := ok()
 		f(c)

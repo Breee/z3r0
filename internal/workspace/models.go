@@ -8,17 +8,12 @@ import (
 	"github.com/Breee/z3r0/internal/core"
 )
 
-// The model path (ADR 0049, #162): with parts.models set, a workspace's
-// agents reach models only through the model proxy.
+// The model path (ADR 0105): with litellm set, a workspace's agents reach
+// models only through the external LiteLLM.
 
-const PartLLM = "llm"
-
-// CheckModels validates parts.models, providers and every workspace's model
+// CheckModels validates litellm, providers and every workspace's model
 // list. A model is "provider/name" or "provider/*" of a listed provider.
 func (c *Config) CheckModels() error {
-	if m := c.Parts.Models; m != "" && m != PartLLM {
-		return fmt.Errorf("parts.models: unknown value %q (%s, or leave it out)", m, PartLLM)
-	}
 	for _, p := range c.Providers {
 		if !slices.Contains(core.ModelProviders, p) {
 			return fmt.Errorf("providers: unknown provider %q (one of: %s)", p, strings.Join(core.ModelProviders, ", "))
@@ -50,18 +45,12 @@ func (c *Config) CheckModels() error {
 			return fmt.Errorf("provider_keys.%s: the command is split at spaces and run without a shell; quotes, pipes and variables do not work (put them into a script and name that)", p)
 		}
 	}
-	if c.Parts.Models == "" && len(c.Providers)+len(c.Endpoints) > 0 {
-		return fmt.Errorf("providers needs parts.models: %s", PartLLM)
-	}
-	if c.Parts.Models != "" && len(c.Providers)+len(c.Endpoints) == 0 {
-		return fmt.Errorf("parts.models: %s needs providers (one of: %s)", PartLLM, strings.Join(core.ModelProviders, ", "))
-	}
 	for name, w := range c.Workspaces {
 		if w == nil {
 			continue
 		}
-		if len(w.Models) > 0 && c.Parts.Models == "" {
-			return fmt.Errorf("workspace %q: models needs parts.models: %s", name, PartLLM)
+		if len(w.Models) > 0 && c.LiteLLM == "" {
+			return fmt.Errorf("workspace %q: models needs litellm: zero config set --global litellm URL (ADR 0105)", name)
 		}
 		seen := map[string]bool{}
 		for _, m := range w.Models {

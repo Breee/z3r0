@@ -46,8 +46,8 @@ func TestCheckModels(t *testing.T) {
 	}
 	ok := []Config{
 		{Workspaces: ws()},
-		{Parts: Parts{Models: "llm"}, Providers: []string{"github_copilot"}, Workspaces: ws()},
-		{Parts: Parts{Models: "llm"}, Providers: []string{"github_copilot"}, Workspaces: ws("github_copilot/*", "github_copilot/claude-haiku-4.5")},
+		{LiteLLM: "https://llm.example.com", Providers: []string{"github_copilot"}, Workspaces: ws()},
+		{LiteLLM: "https://llm.example.com", Providers: []string{"github_copilot"}, Workspaces: ws("github_copilot/*", "github_copilot/claude-haiku-4.5")},
 	}
 	for i, c := range ok {
 		if err := c.CheckModels(); err != nil {
@@ -55,14 +55,11 @@ func TestCheckModels(t *testing.T) {
 		}
 	}
 	bad := map[string]Config{
-		"unknown value":    {Parts: Parts{Models: "other"}},
-		"unknown provider": {Parts: Parts{Models: "llm"}, Providers: []string{"nope"}},
-		"needs parts":      {Providers: []string{"github_copilot"}},
-		"needs providers":  {Parts: Parts{Models: "llm"}},
-		"models needs":     {Workspaces: ws("github_copilot/*")},
-		"want PROVIDER":    {Parts: Parts{Models: "llm"}, Providers: []string{"github_copilot"}, Workspaces: ws("openai/gpt")},
-		"not usable":       {Parts: Parts{Models: "llm"}, Providers: []string{"github_copilot"}, Workspaces: ws("github_copilot/a b")},
-		"listed twice":     {Parts: Parts{Models: "llm"}, Providers: []string{"github_copilot"}, Workspaces: ws("github_copilot/*", "github_copilot/*")},
+		"unknown provider":     {LiteLLM: "https://llm.example.com", Providers: []string{"nope"}},
+		"models needs litellm": {Workspaces: ws("github_copilot/*")},
+		"want PROVIDER":        {LiteLLM: "https://llm.example.com", Providers: []string{"github_copilot"}, Workspaces: ws("openai/gpt")},
+		"not usable":           {LiteLLM: "https://llm.example.com", Providers: []string{"github_copilot"}, Workspaces: ws("github_copilot/a b")},
+		"listed twice":         {LiteLLM: "https://llm.example.com", Providers: []string{"github_copilot"}, Workspaces: ws("github_copilot/*", "github_copilot/*")},
 	}
 	for want, c := range bad {
 		if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), want) {

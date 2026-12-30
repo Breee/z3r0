@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/gate"
 	"github.com/Breee/z3r0/internal/mcprelay"
-	"github.com/Breee/z3r0/internal/model/litellm"
 	"github.com/Breee/z3r0/internal/policy"
 	"github.com/Breee/z3r0/internal/workspace"
 )
@@ -26,6 +26,9 @@ import (
 // name, gets no answer.
 
 const mcpPrefix = "mcp/"
+
+// mcpTokenTimeout bounds the command that prints an MCP token (ADR 0099).
+const mcpTokenTimeout = 30 * time.Second
 
 // approvedMCPServers reads the MCP servers of the sandbox's approved policy.
 // An unreadable record grants nothing (fail closed).
@@ -55,7 +58,7 @@ func mcpToken(m core.MCPServer) (string, error) {
 	if len(f) == 0 {
 		return "", fmt.Errorf("mcp_tokens.%s is empty", m.Name)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), litellm.KeyTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), mcpTokenTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, f[0], f[1:]...).Output()
 	line, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")

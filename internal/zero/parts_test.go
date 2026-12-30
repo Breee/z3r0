@@ -18,7 +18,7 @@ func plainHome(m home) string {
 }
 
 func testProbes() partProbes {
-	cfg := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLLM},
+	cfg := &workspace.Config{LiteLLM: "https://llm.example.com",
 		Workspaces: map[string]*workspace.Workspace{"a": {Models: []string{"m"}}}}
 	return partProbes{
 		runtimes: func() []string { return []string{"podman", "docker-rootless", "docker"} },
@@ -61,7 +61,7 @@ func TestCheapParts(t *testing.T) {
 		if v, ok := want[part.Name]; !ok || v != part.Value {
 			t.Errorf("part %s = %q, want %q", part.Name, part.Value, v)
 		}
-		if part.Value == "not answering" && part.Name != "AI models" && !strings.Contains(part.Note, "sudo zero install") {
+		if part.Value == "not answering" && !strings.Contains(part.Note, "zero up") && !strings.Contains(part.Note, "sudo zero install") && !strings.Contains(part.Note, "litellm") {
 			t.Errorf("no fix in %+v", part)
 		}
 	}
@@ -74,7 +74,7 @@ func TestCheapParts(t *testing.T) {
 		t.Errorf("fallback: %d calls, first part %+v", called, parts[0])
 	}
 	// No workspace uses the AI model service: the part is off, not probed.
-	cfg := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLLM},
+	cfg := &workspace.Config{LiteLLM: "https://llm.example.com",
 		Workspaces: map[string]*workspace.Workspace{"a": {}}}
 	p.config = func() *workspace.Config { return cfg }
 	parts = cheapParts(o, p)

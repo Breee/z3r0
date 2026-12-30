@@ -43,7 +43,6 @@ var settings = []setting{
 	{name: "sandbox_backend", level: levelWorkspace, path: []string{"sandbox_backend"}},
 	{name: "image", level: levelWorkspace, path: []string{"image"}},
 	{name: "providers", level: levelGlobal, list: true, path: []string{"providers"}},
-	{name: "parts.models", level: levelGlobal, path: []string{"parts", "models"}},
 	{name: "litellm", level: levelGlobal, path: []string{"litellm"}},
 }
 
@@ -169,12 +168,6 @@ func checkValue(k setting, values []string) error {
 		for _, v := range values {
 			if !slices.Contains(core.ModelProviders, v) {
 				return fmt.Errorf("unknown provider %q (one of: %s)", v, strings.Join(core.ModelProviders, ", "))
-			}
-		}
-	case "parts.models":
-		for _, v := range values {
-			if v != workspace.PartLLM {
-				return fmt.Errorf("parts.models: unknown value %q (%s, or unset it)", v, workspace.PartLLM)
 			}
 		}
 	}

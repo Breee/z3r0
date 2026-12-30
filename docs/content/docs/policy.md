@@ -261,19 +261,19 @@ providers: [github_copilot, openrouter]
 - The command has 30 seconds.
 - A changed key makes the service anew (about 20 seconds). `zero doctor` runs the commands (`AI model service: provider keys`).
 
-**What `zero up` does.** It starts the service (two containers, on `127.0.0.1:18096`), makes a key for this sandbox that is good for the listed models only, and writes the model list for opencode:
+**What `zero up` does.** It makes a key for this sandbox at your external LiteLLM (`litellm` in your local config, [ADR 0105](https://github.com/Breee/z3r0/blob/main/docs/adr/0105-external-litellm-native-sign-in-and-per-sandbox-keys.md)). The key is good for the listed models only, lasts at most 7 days, and is deleted on `zero rm`. zero writes the model list for opencode:
 
 ```
 models: 64 through the model proxy (github_copilot/*)
 ```
 
-**First connection.** Connect your Copilot account to the service once. Open `http://127.0.0.1:18096/ui/` (the service's own page; `zero doctor` shows the port). Log in as `admin`; the password is in `~/.local/state/zero/parts/models.key`. Then go to Models + Endpoints, LLM Credentials, Connect. Until then, `zero up` reports that no answer will come.
+**First connection.** Sign in to your LiteLLM once with `zero auth login litellm --endpoint https://llm.example.com`. Connect your Copilot account in that LiteLLM's own web page. Until then, `zero up` reports that no answer will come.
 
 **Behaviour.**
 
-- The service runs under `docker compose` when Docker's compose plugin works, else under `podman compose` (ADR 0100). `zero doctor` checks that the compose command runs (`AI model service: container tool`) and that the provider is connected in the service (`AI model service: sign-in`). Another compose command can be named in `ZERO_COMPOSE`. Sandboxes keep their own container tool.
+- zero runs no model service of its own. `zero doctor` checks the external LiteLLM's sign-in (`AI model service: sign-in`) and warns on a plaintext sign-in (`PlaintextLogin`).
 - The sandbox holds a placeholder for its service key, not the key. The placeholder is replaced with the key only on the way to the service.
-- From the sandbox, only the service is reachable for models. The model hosts are not, and neither are opencode's free models or Copilot inside VS Code.
+- From the sandbox, only the external LiteLLM's model routes are reachable. The model hosts are not, and neither are opencode's free models or Copilot inside VS Code.
 - Of the service, the sandbox reaches the model list and the model calls only. Its keys, users, credentials and settings are refused.
 - `zero down` and `zero rm` delete the key at the service.
 - A key lives 7 days. `zero up` keeps it. It makes a new key when less than 12 hours are left, when the workspace's models or tools changed, for a new or started sandbox, and whenever the key at the service or its credential in the sandbox is not what zero made.

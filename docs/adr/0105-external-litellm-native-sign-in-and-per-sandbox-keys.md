@@ -18,7 +18,7 @@ the host, so the sandbox never sees the user's token.
 
 This ADR decides the sign-in, the key path, where the credential is stored, and
 what the MCP relay, endpoints and doctor do with an external proxy. It is
-proposed; the code follows in two stacked changes (ADR 0105 PRs 2 and 3).
+proposed; the code is in two stacked changes (PR 2: native sign-in and per-sandbox keys; PR 3: the bundled stack removed, `/token` model grant removed). Live sandbox proof is pending and happens before merge.
 
 ## Decision Drivers
 
@@ -107,6 +107,7 @@ secret service needs `--insecure-storage`; that host was not measured.
   approval gate, since the key still goes to a base URL. With an external proxy
   the endpoints list is a config of that proxy, not of zero; the approval gate
   stays in zero because the question (who gets the key) is still zero's.
+* **Removed by PR 3:** `parts.models`, the compose file, Postgres, the health loop, the disk check, the `/llm/` proxy, `ZERO_COMPOSE`, the identity grant (`/token` model route), and `models.secret` for models. Tools reached through the bundled `gitlab` MCP entry stop until the external LiteLLM has MCP servers configured; `zero up` and `zero ps` no longer name a tool path through the model service.
 * **Doctor** (`internal/zero/doctor.go`, `parts.go`): the compose-tool check and
   the database check go; the sign-in check (`zero auth status litellm`) and a
   reachability check of the endpoint are added. The disk check of the bundled

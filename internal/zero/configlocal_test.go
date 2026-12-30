@@ -18,7 +18,7 @@ import (
 // edited team content and no personal content (the provider_keys of local.yaml
 // never reach config.yaml, and the editor's copy is the team file).
 func TestEditGlobalWritesOnlyTeamContent(t *testing.T) {
-	team := "providers: [openai]\nparts:\n  models: llm\nworkspaces:\n  app:\n    directories: [/src/app]\n"
+	team := "providers: [openai]\nworkspaces:\n  app:\n    directories: [/src/app]\n"
 	setupConfig(t, team, "provider_keys:\n  openai: pass show SECRET-PERSONAL\n")
 	// the editor adds a team change to whatever file it is given
 	t.Setenv("EDITOR", "sh -c 'printf \"\\nparts_note: none\\n\" >> \"$0\"' ")
@@ -35,7 +35,7 @@ func TestEditGlobalWritesOnlyTeamContent(t *testing.T) {
 
 // (1b) the personal file is edited with --personal, and only it changes.
 func TestEditPersonalLeavesTeamAlone(t *testing.T) {
-	team := "providers: [openai]\nparts:\n  models: llm\nworkspaces:\n  app:\n    directories: [/src/app]\n"
+	team := "providers: [openai]\nworkspaces:\n  app:\n    directories: [/src/app]\n"
 	setupConfig(t, team, "")
 	t.Setenv("EDITOR", "sh -c 'printf \"provider_keys:\\n  openai: pass show oai\\n\" > \"$0\"' ")
 	var out strings.Builder
@@ -54,7 +54,7 @@ func TestEditPersonalLeavesTeamAlone(t *testing.T) {
 // (2) a local.yaml with provider_keys loads alongside the team check: the
 // personal key is accepted when the team lists its provider.
 func TestLocalProviderKeysLoadWithTeamCheck(t *testing.T) {
-	setupConfig(t, "providers: [openai]\nparts:\n  models: llm\nworkspaces:\n  app:\n    directories: [/src/app]\n",
+	setupConfig(t, "providers: [openai]\nworkspaces:\n  app:\n    directories: [/src/app]\n",
 		"provider_keys:\n  openai: pass show oai\n")
 	c, err := loadConfig()
 	if err != nil {
@@ -130,8 +130,8 @@ func TestEditGlobalMergeRequestHasNoPersonalContent(t *testing.T) {
 	git(cfg, "init", "-q", "-b", teamconfig.Main, ".")
 	git(cfg, "config", "user.email", "t@example.com")
 	git(cfg, "config", "user.name", "t")
-	team := "providers: [openai]\nparts:\n  models: llm\nworkspaces:\n  app:\n    directories: [/src/app]\n"
-	team = "providers: [openai]\nparts:\n  models: llm\nworkspaces:\n  app:\n    directories: [/src/app]\n"
+	team := "providers: [openai]\nworkspaces:\n  app:\n    directories: [/src/app]\n"
+	team = "providers: [openai]\nworkspaces:\n  app:\n    directories: [/src/app]\n"
 	must(os.WriteFile(filepath.Join(cfg, "config.yaml"), []byte(team), 0o600))
 	git(cfg, "add", "-A")
 	git(cfg, "commit", "-q", "-m", "init")
@@ -145,7 +145,7 @@ func TestEditGlobalMergeRequestHasNoPersonalContent(t *testing.T) {
 	must(os.MkdirAll(filepath.Dir(workspace.LocalPath()), 0o700))
 	must(os.WriteFile(workspace.LocalPath(), []byte("provider_keys:\n  openai: pass show SECRET-PERSONAL\n"), 0o600))
 	// the editor adds one team line to the team file it is given
-	t.Setenv("EDITOR", "sh -c 'printf \"providers: [openai]\\nparts:\\n  models: llm\\nworkspaces:\\n  app:\\n    directories: [/src/app]\\n  other:\\n    directories: [/src/other]\\n\" > \"$0\"'")
+	t.Setenv("EDITOR", "sh -c 'printf \"providers: [openai]\\nworkspaces:\\n  app:\\n    directories: [/src/app]\\n  other:\\n    directories: [/src/other]\\n\" > \"$0\"'")
 	var out strings.Builder
 	if err := configEdit(&out, "", true, false); err != nil {
 		t.Fatalf("edit: %v", err)

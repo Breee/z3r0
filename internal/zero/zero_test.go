@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -1230,16 +1229,16 @@ func TestGuidance(t *testing.T) {
 	}
 
 	// zero's own file is always named first, even with no user guidance
-	if got := guidanceConfig(nil, nil, nil, "", "https://llm.example.com/v1", false, nil); !strings.Contains(got, `"~/.config/zero/zero.md"`) || strings.Contains(got, "skills") {
+	if got := guidanceConfig(nil, nil, nil, "", "", nil); !strings.Contains(got, `"~/.config/zero/zero.md"`) || strings.Contains(got, "skills") {
 		t.Errorf("no user guidance: config %q", got)
 	}
-	got := guidanceConfig(instr, skills, nil, "", "https://llm.example.com/v1", false, nil)
+	got := guidanceConfig(instr, skills, nil, "", "", nil)
 	for _, want := range []string{`"~/.config/zero/zero.md"`, `"/tmp/zero-input/.zero/instructions/review.md"`, `"/tmp/zero-input/.zero/skills"`, `"$schema"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("config lacks %s:\n%s", want, got)
 		}
 	}
-	if strings.Contains(guidanceConfig(instr, nil, nil, "", "https://llm.example.com/v1", false, nil), "skills") {
+	if strings.Contains(guidanceConfig(instr, nil, nil, "", "", nil), "skills") {
 		t.Error("config names skills without a skill")
 	}
 
@@ -1322,57 +1321,6 @@ func TestCopilotProxyScript(t *testing.T) {
 	}
 }
 
-func TestModelProxyParts(t *testing.T) {
-	cfg := litellm.Config([]string{"github_copilot"}, nil)
-	for _, want := range []string{`model_name: "github_copilot/*"`, "per_user_oauth", "credential_name: github-copilot", "require_key_mcp_access_defined: true", "master_key: os.environ/LITELLM_MASTER_KEY"} {
-		if !strings.Contains(cfg, want) {
-			t.Errorf("config lacks %q", want)
-		}
-	}
-	var c map[string]any
-	if err := yaml.Unmarshal([]byte(cfg), &c); err != nil {
-		t.Fatal(err)
-	}
-	if err := yaml.Unmarshal(litellm.ComposeYAML, &c); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(litellm.ComposeYAML), `"127.0.0.1:18096:4000"`) || strings.Count(string(litellm.ComposeYAML), "@sha256:") != 2 {
-		t.Error("compose: loopback port and two images by digest wanted")
-	}
-	req := litellm.KeyRequest("zero-a@h", []string{"github_copilot/*"}, "", nil)
-	b, _ := json.Marshal(req)
-	for _, want := range []string{`"no-mcp-servers"`, `"user_id":"default_user_id"`, `"models":["github_copilot/*"]`, `"key_alias":"zero-a@h"`} {
-		if !strings.Contains(string(b), want) {
-			t.Errorf("key request lacks %s: %s", want, b)
-		}
-	}
-	ids, err := litellm.Models([]byte(`{"data":[{"id":"github_copilot/*"},{"id":"github_copilot/gpt-5","max_input_tokens":400000,"max_output_tokens":128000},{"id":"github_copilot/emb","mode":"embedding"},{"id":"github_copilot/img","mode":"image_generation"},{"id":"github_copilot/half","mode":"chat","max_input_tokens":1000},{"id":"github_copilot/claude-haiku-4.5"}]}`))
-	if err != nil || len(ids) != 3 || ids[2].ID != "github_copilot/half" || ids[0].ID != "github_copilot/claude-haiku-4.5" || ids[1].In != 400000 {
-		t.Errorf("models: %v %v", ids, err)
-	}
-	if _, err := litellm.Models([]byte("nope")); err == nil {
-		t.Error("unreadable list accepted")
-	}
-	got := guidanceConfig(nil, nil, litellm.CoreModels(ids), "", "https://llm.example.com/v1", false, nil)
-	if strings.Contains(got, `"context": 1000`) || strings.Contains(got, "emb") || strings.Contains(got, "img") {
-		t.Errorf("opencode config has a half limit or a model that cannot chat: %s", got)
-	}
-	if ms, err := litellm.Models([]byte(`{"data":[]}`)); err != nil || len(ms) != 0 {
-		t.Errorf("empty list: %v %v", ms, err)
-	}
-	for _, want := range []string{`"llm"`, `"baseURL": "https://llm.example.com/v1"`, `"apiKey": "{env:LLM_API_KEY}"`, `"cacheFormat": "anthropic"`, `"context": 400000`, `"output": 128000`} {
-		if !strings.Contains(got, want) {
-			t.Errorf("opencode config lacks %s", want)
-		}
-	}
-	if n := litellm.NotConnected([]byte(`{"connections":[{"credential_name":"github-copilot","connected":false},{"credential_name":"x","connected":true}]}`)); len(n) != 1 || n[0] != "github-copilot" {
-		t.Errorf("not connected: %v", n)
-	}
-	if strings.Contains(got, "sk-") {
-		t.Error("key in the opencode config")
-	}
-}
-
 func TestClaudeScript(t *testing.T) {
 	got := claude.Script("/tmp/zero/a b", "http://"+gateHost+":18096", litellm.KeyEnv, []string{"--model", "github_copilot/x", "-p", "it's"})
 	for _, want := range []string{"cd '/tmp/zero/a b' &&", `[ -n "$LLM_API_KEY" ]`, "ANTHROPIC_BASE_URL=http://host.openshell.internal:18096 ", `ANTHROPIC_AUTH_TOKEN="$LLM_API_KEY"`, "DISABLE_AUTOUPDATER=1", "exec " + claude.Bin + " '--model' 'github_copilot/x' '-p' 'it'\\''s'"} {
@@ -1421,7 +1369,6 @@ func TestModelArg(t *testing.T) {
 func TestHostLoginNeeded(t *testing.T) {
 	proxy := &workspace.Workspace{Directories: []string{"/a"}, Models: []string{"github_copilot/*"}}
 	plain := &workspace.Workspace{Directories: []string{"/b"}}
-	on := workspace.Parts{Models: workspace.PartLLM}
 	for _, tc := range []struct {
 		name string
 		c    *workspace.Config
@@ -1429,9 +1376,9 @@ func TestHostLoginNeeded(t *testing.T) {
 	}{
 		{"no config", nil, true},
 		{"no proxy", &workspace.Config{Workspaces: map[string]*workspace.Workspace{"a": plain}}, true},
-		{"proxy, no workspace", &workspace.Config{Parts: on}, true},
-		{"proxy, one workspace without models", &workspace.Config{Parts: on, Workspaces: map[string]*workspace.Workspace{"a": proxy, "b": plain}}, true},
-		{"proxy, every workspace with models", &workspace.Config{Parts: on, Workspaces: map[string]*workspace.Workspace{"a": proxy}}, false},
+		{"proxy, no workspace", &workspace.Config{LiteLLM: "https://llm.example.com"}, true},
+		{"proxy, one workspace without models", &workspace.Config{LiteLLM: "https://llm.example.com", Workspaces: map[string]*workspace.Workspace{"a": proxy, "b": plain}}, true},
+		{"proxy, every workspace with models", &workspace.Config{LiteLLM: "https://llm.example.com", Workspaces: map[string]*workspace.Workspace{"a": proxy}}, false},
 	} {
 		if got := hostLoginNeeded(tc.c); got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
@@ -1455,7 +1402,7 @@ func TestDefaultModel(t *testing.T) {
 	if core.ModelListed("github_copilot/b", []string{"github_copilot/a"}) {
 		t.Error("a model outside a list without wildcard counts")
 	}
-	c := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLLM}, Providers: []string{"github_copilot"},
+	c := &workspace.Config{LiteLLM: "https://llm.example.com", Providers: []string{"github_copilot"},
 		Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: []string{"github_copilot/a"}, Model: "github_copilot/b"}}}
 	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "is not one of its models") {
 		t.Errorf("default model outside the list: %v", err)
@@ -1469,10 +1416,10 @@ func TestDefaultModel(t *testing.T) {
 		t.Error("default model without models accepted")
 	}
 	ms := []core.Model{{ID: "github_copilot/a"}}
-	if got := guidanceConfig(nil, nil, ms, "github_copilot/a", "https://llm.example.com/v1", false, nil); !strings.Contains(got, `"model": "llm/github_copilot/a"`) {
+	if got := guidanceConfig(nil, nil, ms, "github_copilot/a", "https://llm.example.com/v1", nil); !strings.Contains(got, `"model": "llm/github_copilot/a"`) {
 		t.Errorf("default model not written:\n%s", got)
 	}
-	if got := guidanceConfig(nil, nil, ms, "", "https://llm.example.com/v1", false, nil); strings.Contains(got, `"model":`) {
+	if got := guidanceConfig(nil, nil, ms, "", "https://llm.example.com/v1", nil); strings.Contains(got, `"model":`) {
 		t.Errorf("model written without a default:\n%s", got)
 	}
 	s := &Sandbox{Model: "github_copilot/a"}
@@ -1487,111 +1434,8 @@ func TestDefaultModel(t *testing.T) {
 	}
 }
 
-func TestMCPProxy(t *testing.T) {
-	if got := litellm.MCPName("zero-a-b"); got != "gitlab_a_b" {
-		t.Errorf("mcpName = %q", got)
-	}
-	if got := litellm.MCPEnvName("zero-a-b"); got != "ZERO_MCP_A_B" {
-		t.Errorf("mcpEnvName = %q", got)
-	}
-	e := []litellm.MCPEntry{{Name: "gitlab_a", URL: "https://gitlab.example/api/v4/mcp", Env: "ZERO_MCP_A", Token: "SECRETTOKEN"}}
-	c := litellm.MCPConfig(e)
-	for _, want := range []string{"mcp_servers:", "gitlab_a:", `url: "https://gitlab.example/api/v4/mcp"`, "auth_value: os.environ/ZERO_MCP_A"} {
-		if !strings.Contains(c, want) {
-			t.Errorf("mcpConfig lacks %q:\n%s", want, c)
-		}
-	}
-	if strings.Contains(c, "SECRETTOKEN") {
-		t.Error("token in the proxy config")
-	}
-	if litellm.MCPConfig(nil) != "" {
-		t.Error("mcpConfig without entries is not empty")
-	}
-	if got := litellm.MCPEnv(e); got != "ZERO_MCP_A=SECRETTOKEN\n" {
-		t.Errorf("mcpEnv = %q", got)
-	}
-	if !strings.Contains(litellm.Config([]string{"github_copilot"}, e), "mcp_servers:") {
-		t.Error("modelConfig lacks the servers")
-	}
-	if strings.Contains(litellm.Config([]string{"github_copilot"}, nil), "mcp_servers:") {
-		t.Error("modelConfig names servers without entries")
-	}
-
-	with := fmt.Sprint(litellm.KeyRequest("k", []string{"m"}, "gitlab_a", []string{"get_project"})["object_permission"])
-	if !strings.Contains(with, "gitlab_a") || !strings.Contains(with, "get_project") || strings.Contains(with, "no-mcp-servers") {
-		t.Errorf("key with tools: %s", with)
-	}
-	for _, none := range []string{
-		fmt.Sprint(litellm.KeyRequest("k", []string{"m"}, "", nil)["object_permission"]),
-		fmt.Sprint(litellm.KeyRequest("k", []string{"m"}, "gitlab_a", nil)["object_permission"]),
-		fmt.Sprint(litellm.KeyRequest("k", []string{"m"}, "", []string{"get_project"})["object_permission"]),
-	} {
-		if !strings.Contains(none, "no-mcp-servers") {
-			t.Errorf("key without tools: %s", none)
-		}
-	}
-
-	ms := []core.Model{{ID: "github_copilot/a"}}
-	g := guidanceConfig(nil, nil, ms, "", "https://llm.example.com/v1", true, nil)
-	for _, want := range []string{`"mcp"`, `"gitlab"`, "/mcp", "Bearer {env:LLM_API_KEY}"} {
-		if !strings.Contains(g, want) {
-			t.Errorf("opencode config lacks %q:\n%s", want, g)
-		}
-	}
-	if strings.Contains(guidanceConfig(nil, nil, ms, "", "https://llm.example.com/v1", false, nil), `"mcp"`) {
-		t.Error("opencode config names the server without tools")
-	}
-
-	route := false
-	for _, r := range litellm.Routes {
-		route = route || r.Method == "POST" && r.Path == "/mcp"
-	}
-	if !route {
-		t.Error("no POST /mcp in the model routes")
-	}
-
-	s := &Sandbox{Name: "zero-a", State: t.TempDir()}
-	s.write("tools", "get_project list_commits", 0o600)
-	if got := s.tokenTools(); len(got) != 2 {
-		t.Errorf("tokenTools without the proxy = %v", got)
-	}
-	s.Models, s.Tools = []string{"github_copilot/*"}, []string{"get_project"}
-	if got := s.tokenTools(); got != nil {
-		t.Errorf("tokenTools with the proxy = %v", got)
-	}
-	if !s.proxyTools() {
-		t.Error("proxyTools false with models and tools")
-	}
-
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	d := filepath.Join(core.StateRoot(), "zero-b")
-	os.MkdirAll(d, 0o700)
-	os.WriteFile(filepath.Join(d, "mcp.token"), []byte("T"), 0o600)
-	os.WriteFile(filepath.Join(d, "mcp.url"), []byte("https://gitlab.example/api/v4/mcp"), 0o600)
-	os.MkdirAll(filepath.Join(core.StateRoot(), "zero-c"), 0o700)
-	got, err := litellm.MCPEntries()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 || got[0].Name != "gitlab_b" || got[0].Env != "ZERO_MCP_B" || got[0].Token != "T" || got[0].URL != "https://gitlab.example/api/v4/mcp" {
-		t.Errorf("mcpEntries = %+v", got)
-	}
-	// A URL that would break out of its line in the proxy's config is refused.
-	bad := filepath.Join(core.StateRoot(), "zero-bad")
-	os.MkdirAll(bad, 0o700)
-	os.WriteFile(filepath.Join(bad, "mcp.token"), []byte("tok"), 0o600)
-	os.WriteFile(filepath.Join(bad, "mcp.url"), []byte("https://a\"b/api/v4/mcp"), 0o600)
-	if _, err := litellm.MCPEntries(); err == nil {
-		t.Error("mcpEntries accepted a URL with a quote")
-	}
-	if (&Sandbox{State: bad}).mcpAged() == false {
-		t.Error("a tool token without a date counts as fresh")
-	}
-
-}
-
 func TestProviderKeys(t *testing.T) {
-	c := &workspace.Config{Parts: workspace.Parts{Models: workspace.PartLLM}, Providers: []string{"openrouter"},
+	c := &workspace.Config{LiteLLM: "https://llm.example.com", Providers: []string{"openrouter"},
 		Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: []string{"openrouter/*"}}}}
 	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "provider_keys.openrouter") {
 		t.Errorf("key provider without a command: %v", err)
@@ -1610,54 +1454,6 @@ func TestProviderKeys(t *testing.T) {
 		t.Error("a key command for a provider that is not listed is accepted")
 	}
 
-	cfg := litellm.Config([]string{"github_copilot", "openrouter"}, nil)
-	for _, want := range []string{`model_name: "openrouter/*"`, `api_key: os.environ/OPENROUTER_API_KEY`, `model_name: "github_copilot/*"`} {
-		if !strings.Contains(cfg, want) {
-			t.Errorf("proxy config lacks %q:\n%s", want, cfg)
-		}
-	}
-
-	keys, err := litellm.ProviderKeys(map[string]string{"openrouter": "printf sk-one\\nrest"})
-	if err != nil || keys["openrouter"] != "sk-one" {
-		t.Errorf("key command: %v %v", keys, err)
-	}
-	if strings.Contains(cfg, "sk-one") {
-		t.Error("key in the proxy config")
-	}
-	_, err = litellm.ProviderKeys(map[string]string{"openrouter": "false"})
-	if err == nil || strings.Contains(err.Error(), "sk-") || !strings.Contains(err.Error(), "openrouter") {
-		t.Errorf("failing key command: %v", err)
-	}
-	if _, err := litellm.ProviderKeys(map[string]string{"openrouter": "true"}); err == nil {
-		t.Error("a command that prints nothing gives a key")
-	}
-	a, b := litellm.KeysSum(map[string]string{"x": "1"}), litellm.KeysSum(map[string]string{"x": "2"})
-	if a == b || a != litellm.KeysSum(map[string]string{"x": "1"}) || strings.Contains(a, "1=") {
-		t.Errorf("key sums: %s %s", a, b)
-	}
-	// The error names the provider, never the command or what it printed.
-	if _, err := litellm.ProviderKeys(map[string]string{"openrouter": "echo sk-inline"}); err != nil {
-		t.Errorf("inline key: %v", err)
-	}
-	d := t.TempDir()
-	script := filepath.Join(d, "k")
-	os.WriteFile(script, []byte("#!/bin/sh\necho sk-printed\nexit 1\n"), 0o755)
-	if _, err := litellm.ProviderKeys(map[string]string{"openrouter": script}); err == nil || strings.Contains(err.Error(), "sk-printed") || strings.Contains(err.Error(), script) {
-		t.Errorf("failing key command leaks: %v", err)
-	}
-	c.ProviderKeys = map[string]string{"openrouter": "sh -c 'echo k'"}
-	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "without a shell") {
-		t.Errorf("command with quotes: %v", err)
-	}
-	// Every key provider's variable is handed to the proxy container.
-	for p, env := range core.KeyProviders {
-		if !strings.Contains(string(litellm.ComposeYAML), env+": ${ZERO_KEY_"+strings.ToUpper(p)+"-}") {
-			t.Errorf("compose file lacks %s for %s", env, p)
-		}
-	}
-	if litellm.ProviderKeysProblem(map[string]string{"x": "false"}) == "" || litellm.ProviderKeysProblem(map[string]string{"x": "echo k"}) != "" {
-		t.Error("doctor check of the key commands")
-	}
 }
 
 func TestStep(t *testing.T) {

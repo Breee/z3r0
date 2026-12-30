@@ -222,9 +222,6 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
-	case "/token":
-		tokenHandler(w, r, tokenSecret, "model proxy key")
-		return
 	case "/token/forge":
 		tokenHandler(w, r, forgeSecret, "forge token")
 		return

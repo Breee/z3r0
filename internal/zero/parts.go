@@ -1,6 +1,7 @@
 package zero
 
 import (
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -8,7 +9,6 @@ import (
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/doctor"
 	"github.com/Breee/z3r0/internal/forge/gitlab"
-	"github.com/Breee/z3r0/internal/model/litellm"
 	"github.com/Breee/z3r0/internal/sandbox/openshell"
 	"github.com/Breee/z3r0/internal/workspace"
 )
@@ -48,7 +48,7 @@ func defaultPartProbes() partProbes {
 		runtimes:   installedRuntimes,
 		reachable:  gatewayReachable,
 		helper:     gateUp,
-		aiModels:   litellm.Healthy,
+		aiModels:   externalLiteLLMUp,
 		config:     func() *workspace.Config { c, _ := loadConfig(); return c },
 		gitLab:     partGitLab,
 		modelLogin: modelLogin,
@@ -107,7 +107,7 @@ func partGitLab(c *workspace.Config) (bool, string) {
 // modelsEnabled reports whether a workspace takes its models through zero's
 // AI model service. The same condition decides `zero doctor`'s model sign-in.
 func modelsEnabled(c *workspace.Config) bool {
-	if c == nil || c.Parts.Models != workspace.PartLLM {
+	if c == nil || c.LiteLLM == "" {
 		return false
 	}
 	for _, w := range c.Workspaces {
@@ -164,9 +164,9 @@ func cheapParts(o *overview, p partProbes) []partState {
 	if modelsEnabled(cfg) {
 		ai.State, ai.Value, ai.Note = partUnknown, "…", "not checked"
 		if p.aiModels != nil {
-			ai.State, ai.Value, ai.Note = partBad, "not answering", "the AI model service does not answer; fix: zero up"
+			ai.State, ai.Value, ai.Note = partBad, "not answering", "the external LiteLLM does not answer; check: zero auth status litellm, and that litellm is the right URL"
 			if p.aiModels() {
-				ai.State, ai.Value, ai.Note = partOK, "ready", "the AI model service is answering"
+				ai.State, ai.Value, ai.Note = partOK, "ready", "the external LiteLLM is answering"
 			}
 		}
 	}
@@ -228,4 +228,21 @@ func unknownSignIns() []partState {
 		{Name: "Model sign-in", State: partUnknown, Value: "…", Note: "checking in the background"},
 		{Name: "Identity", State: partUnknown, Value: "…", Note: "checking in the background"},
 	}
+}
+
+// externalLiteLLMUp is the AI model service's health: the external LiteLLM
+// (config litellm, ADR 0105) answers its liveliness route. Nothing is started
+// on this machine; a failure is the endpoint's, shown as "not answering".
+func externalLiteLLMUp() bool {
+	c, err := loadConfig()
+	if err != nil || c == nil || c.LiteLLM == "" {
+		return false
+	}
+	cl := http.Client{Timeout: 2 * time.Second}
+	resp, err := cl.Get(strings.TrimRight(c.LiteLLM, "/") + "/health/liveliness")
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == 200
 }

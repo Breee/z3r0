@@ -2,7 +2,7 @@
 // one narrow key per workspace, minted on the host with the user's sign-in
 // and deleted when the workspace goes. It is a core.ModelProvider. The key
 // never enters the sandbox by a file of zero's; the caller binds it the same
-// way the bundled proxy's key is bound.
+// way any sandbox credential is bound.
 package litellmext
 
 import (
@@ -63,7 +63,7 @@ func (p Proxy) Ensure(out io.Writer) error {
 }
 
 // Grant mints a new key for the workspace with its models, on every call. The
-// key is the credential's secret. The bundled proxy's keep rule is not carried
+// key is the credential's secret. The external LiteLLM's keep rule is not carried
 // over: a key is not reused, so its models and lifetime are always the ones zero
 // asks for now.
 func (p Proxy) Grant(ws string, models []string) (core.ModelAccess, error) {

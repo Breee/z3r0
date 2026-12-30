@@ -68,11 +68,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  sb["sandbox"] -->|"workspace key, 127.0.0.1:18096"| proxy["model proxy (LiteLLM container)"]
+  sb["sandbox"] -->|"workspace key, the endpoint"| proxy["external LiteLLM (llm.example.com)"]
   proxy -->|"provider key"| prov(["model providers"])
 ```
 
-The proxy runs on the host at port 18096 (`internal/model/litellm/litellm.go`). The provider keys stay in the proxy; the sandbox only sees its own workspace key, limited to its models.
+zero runs no proxy. The LiteLLM is an external endpoint, signed in by `zero auth login litellm` (`internal/model/litellmauth`); the sandbox's rule names that endpoint's host and port. The provider keys stay in the proxy; the sandbox only sees its own workspace key, limited to its models.
 
 ## Identity part (optional)
 

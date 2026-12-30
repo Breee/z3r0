@@ -103,13 +103,7 @@ type Policy struct {
 	MCPServers []core.MCPServer `yaml:"mcp_servers,omitempty"`
 }
 
-// Parts are the opt-in services next to the sandbox (ADR 0049).
-type Parts struct {
-	Models string `yaml:"models,omitempty"`
-}
-
 type Config struct {
-	Parts Parts `yaml:"parts,omitempty"`
 	// Providers are the model providers behind the model proxy.
 	Providers []string `yaml:"providers,omitempty"`
 	// ProviderKeys names, per provider that takes a key, the command that
@@ -437,14 +431,14 @@ func (c *Config) encode() ([]byte, error) {
 	}
 	root := doc.Content[0]
 
-	fresh := &Config{Parts: c.Parts, Providers: c.Providers, Endpoints: c.Endpoints}
+	fresh := &Config{Providers: c.Providers, Endpoints: c.Endpoints}
 	ws := map[string]*Workspace{}
 	for name, w := range c.Workspaces {
 		if _, file := dropinOf(name); !file && !c.local[name] {
 			ws[name] = w
 		}
 	}
-	owned := map[string]any{"parts": fresh.Parts, "providers": fresh.Providers, "endpoints": fresh.Endpoints}
+	owned := map[string]any{"providers": fresh.Providers, "endpoints": fresh.Endpoints}
 	for key, v := range owned {
 		var val yaml.Node
 		if err := val.Encode(v); err != nil {

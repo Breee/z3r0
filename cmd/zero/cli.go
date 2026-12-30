@@ -242,7 +242,7 @@ func configCommand() *cobra.Command {
 	}
 	c := &cobra.Command{
 		Use: "config", Short: "the config keys of a workspace or --global; a change opens a merge request for the team config",
-		Long: "Keys: capabilities, network.allow, tools, instructions, skills (lists); model, sandbox_backend, image (values) of a workspace; providers, provider_keys.<provider>, parts.models with --global. A team change opens a merge request (ADR 0089) and is not live until it is merged; a machine-local workspace is changed at once.",
+		Long: "Keys: capabilities, network.allow, tools, instructions, skills (lists); model, sandbox_backend, image (values) of a workspace; providers, provider_keys.<provider>, litellm with --global. A team change opens a merge request (ADR 0089) and is not live until it is merged; a machine-local workspace is changed at once.",
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, a []string) error { return c.Help() },
 	}
@@ -266,7 +266,7 @@ func configCommand() *cobra.Command {
 				return zero.ConfigCommand(os.Stdout, ws, global, personal, verb, configArgs(c, a))
 			},
 		}
-		sub.Flags().Bool("global", false, "the global config: providers, provider_keys.<name>, parts.models")
+		sub.Flags().Bool("global", false, "the global config: providers, provider_keys.<name>, litellm")
 		sub.Flags().Bool("personal", false, "edit only: open your own file (local.yaml) instead of the workspace")
 		if verb == "list" {
 			outputFlag(sub)

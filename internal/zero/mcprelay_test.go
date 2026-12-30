@@ -127,7 +127,7 @@ func TestRelayConfigHoldsNoUpstreamOrToken(t *testing.T) {
 	if !strings.Contains(relay[0].URL, "/s/"+key+"/mcp/gitlab") {
 		t.Errorf("relay URL %q lacks the gate key route", relay[0].URL)
 	}
-	got := guidanceConfig(nil, nil, nil, "", "https://llm.example.com/v1", false, relay)
+	got := guidanceConfig(nil, nil, nil, "", "", relay)
 	if !strings.Contains(got, "/s/"+key+"/mcp/gitlab") {
 		t.Errorf("config lacks relay URL: %s", got)
 	}
