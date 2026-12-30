@@ -23,10 +23,11 @@ func zeroCPUnit(t *testing.T) string {
 
 // zero-cp runs ssh (upkeep, forge tokens). A mount namespace makes ssh read
 // the root-owned /etc/ssh/ssh_config.d as unowned and exit 255 (#402), so the
-// unit must not set any directive that creates one.
+// unit must not set any directive that creates one. ProtectHostname and
+// ProtectKernelLogs also make ssh exit 255 (#403 table).
 func TestZeroCPUnitHasNoMountNamespace(t *testing.T) {
 	unit := zeroCPUnit(t)
-	for _, d := range []string{"PrivateTmp", "ProtectSystem", "ProtectHome", "ReadWritePaths", "ProtectKernelTunables", "ProtectControlGroups"} {
+	for _, d := range []string{"PrivateTmp", "ProtectSystem", "ProtectHome", "ReadWritePaths", "ProtectKernelTunables", "ProtectControlGroups", "ProtectHostname", "ProtectKernelLogs"} {
 		if strings.Contains(unit, "\n"+d+"=") || strings.HasPrefix(unit, d+"=") {
 			t.Errorf("zero-cp unit sets %s: its ssh children fail with 'Bad owner or permissions' (#402)", d)
 		}
