@@ -1,0 +1,13 @@
+workspaces:
+  app:
+    directories: [~/src/app]
+    policy:
+      mcp_servers:
+        - name: gitlab
+          url: https://gitlab.example.com/api/v4/mcp
+          token_env: GITLAB_MCP_TOKEN
+          tools: [get_project]
+        - name: kube-readonly
+          url: http://127.0.0.1:18093/mcp
+          token_env: KUBE_TOKEN
+          tools: [pods_get, pods_list_in_namespace]

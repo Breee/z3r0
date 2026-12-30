@@ -1,0 +1,5 @@
+workspaces:
+  app:
+    directories: [~/src/app]
+    policy:
+      tools: [get_project, list_branches]
