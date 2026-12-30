@@ -20,6 +20,12 @@ func (s *Sandbox) firstRunAsk(sent *PolicyOf, ask func(string, []string) bool) e
 	}
 	var shown *policy.Policy
 	if sent != nil {
+		// the server writes only what it offered (#473): unknown permissions
+		// and hosts outside the package sources are refused before anything
+		// is shown or written
+		if err := policy.CheckSentFirstRun(sent.Capabilities, sent.Allow); err != nil {
+			return err
+		}
 		shown = &policy.Policy{Capabilities: append([]string(nil), sent.Capabilities...)}
 		shown.Network.Allow = append([]string(nil), sent.Allow...)
 	} else {
