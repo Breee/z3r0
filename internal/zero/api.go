@@ -183,6 +183,10 @@ var routes = []route{
 	{"GET", func(p []string) bool { return len(p) == 3 && p[0] == "workspaces" && p[2] == "status" }, serveStatus},
 	{"GET", func(p []string) bool { return len(p) == 3 && p[0] == "workspaces" && p[2] == "details" }, serveDetails},
 	{"GET", func(p []string) bool { return len(p) == 3 && p[0] == "workspaces" && p[2] == "activity" }, serveActivity},
+	{"GET", func(p []string) bool { return len(p) == 3 && p[0] == "workspaces" && p[2] == "first-run" }, serveFirstRun},
+	{"POST", func(p []string) bool {
+		return len(p) == 4 && p[0] == "workspaces" && p[2] == "first-run" && p[3] == "preview"
+	}, servePreview},
 	{"GET", func(p []string) bool { return len(p) == 2 && p[0] == "operations" }, serveOp},
 	{"POST", func(p []string) bool { return len(p) == 3 && p[0] == "operations" && p[2] == "confirm" }, serveConfirm},
 }
