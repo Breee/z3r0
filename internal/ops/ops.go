@@ -8,6 +8,7 @@ package ops
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -55,15 +56,36 @@ type Result struct {
 	Text  string   `json:"text,omitempty"`
 }
 
+// Approval is the record of one question the operation asked and the user
+// answered. Shown is a hash of the lines shown, so the record says which
+// question was answered without keeping the text. Answer is "yes" or "no";
+// By is how it was decided: "answered" (the client sent it), "timeout" (no
+// answer in time: a no), or "none" (the question was never answered: a no).
+type Approval struct {
+	Kind   string    `json:"kind"`
+	Shown  string    `json:"shown"`
+	Answer string    `json:"answer"`
+	By     string    `json:"by"`
+	At     time.Time `json:"at"`
+}
+
+// Decided values of Approval.By.
+const (
+	ByAnswered = "answered"
+	ByTimeout  = "timeout"
+	ByNone     = "none"
+)
+
 // Operation is what the API answers for up, down and rm.
 type Operation struct {
-	ID        string   `json:"id"`
-	Workspace string   `json:"workspace"`
-	Kind      string   `json:"kind"`
-	State     string   `json:"state"`
-	Progress  []string `json:"progress"`
-	Error     *Error   `json:"error,omitempty"`
-	Result    *Result  `json:"result,omitempty"`
+	ID        string     `json:"id"`
+	Workspace string     `json:"workspace"`
+	Kind      string     `json:"kind"`
+	State     string     `json:"state"`
+	Progress  []string   `json:"progress"`
+	Error     *Error     `json:"error,omitempty"`
+	Result    *Result    `json:"result,omitempty"`
+	Approvals []Approval `json:"approvals"`
 }
 
 // Work is what an operation does. It calls ask with the kind of question and
@@ -80,6 +102,7 @@ type op struct {
 	o        Operation
 	pending  bool
 	answer   chan bool
+	asked    Approval  // the open question, recorded when it is decided
 	last     string    // last non-empty line written, kept even past maxProgressLines
 	finished time.Time // zero while running
 }
@@ -94,12 +117,13 @@ type Operations interface {
 
 // Store holds the operations of one server. It lives in memory.
 type Store struct {
-	mu sync.Mutex
-	m  map[string]*op
+	mu      sync.Mutex
+	m       map[string]*op
+	timeout time.Duration // how long a stop waits; copied from Timeout by New
 }
 
-// New returns an empty store.
-func New() Operations { return &Store{m: map[string]*op{}} }
+// New returns an empty store. Its stops wait Timeout as it is now.
+func New() Operations { return &Store{m: map[string]*op{}, timeout: Timeout} }
 
 func newID() string {
 	b := make([]byte, 8)
@@ -134,13 +158,27 @@ func (s *Store) ask(st *op, kind string, lines []string) bool {
 	st.pending, st.answer = true, ch
 	st.o.State = NeedsConfirmation
 	st.o.Result = &Result{Kind: kind, Lines: append([]string(nil), lines...)}
+	st.asked = Approval{Kind: kind, Shown: shownHash(lines)}
 	s.mu.Unlock()
 	select {
 	case yes := <-ch:
 		return yes
-	case <-time.After(Timeout):
+	case <-time.After(s.timeout):
 		return s.expire(st, ch)
 	}
+}
+
+// shownHash identifies the lines a question showed.
+func shownHash(lines []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+// decide records the answer to the open question. The caller holds mu.
+func (st *op) decide(answer, by string) {
+	a := st.asked
+	a.Answer, a.By, a.At = answer, by, time.Now()
+	st.o.Approvals = append(st.o.Approvals, a)
 }
 
 // expire ends a stop whose time is up. If an answer was given at the boundary
@@ -152,6 +190,7 @@ func (s *Store) expire(st *op, ch chan bool) bool {
 		st.pending = false
 		st.o.State = Running
 		st.o.Result = nil
+		st.decide("no", ByTimeout)
 		s.mu.Unlock()
 		return false
 	}
@@ -173,6 +212,9 @@ func (s *Store) finish(st *op, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st.finished = time.Now()
+	if st.pending {
+		st.decide("no", ByNone)
+	}
 	st.pending = false
 	st.o.Result = nil
 	if st.last != "" {
@@ -214,6 +256,11 @@ func (s *Store) Confirm(id string, yes bool) error {
 	st.pending = false
 	st.o.State = Running
 	st.o.Result = nil
+	ans := "no"
+	if yes {
+		ans = "yes"
+	}
+	st.decide(ans, ByAnswered)
 	ch := st.answer
 	s.mu.Unlock()
 	select {
