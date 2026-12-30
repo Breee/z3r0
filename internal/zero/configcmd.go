@@ -100,6 +100,13 @@ func configList(out io.Writer, ws string, global bool, args []string) error {
 			}
 		}
 	}
+	if global {
+		// A refused team block (provider_keys, mcp_tokens) is reported here,
+		// not silently skipped: the refusal says what to move (#430, #442).
+		if _, err := workspace.Load(); err != nil {
+			return err
+		}
+	}
 	m := map[string]any{}
 	for _, k := range settings {
 		if (k.level == levelGlobal) != global || isProviderKey(k.name) || isMCPToken(k.name) {
