@@ -454,13 +454,12 @@ func pollStart(p *startProc, gen int, name string, req UpRequest) {
 	}
 }
 
-// lostStart is the end of a start whose connection to zero-cp was lost for
-// good. The start is not over for the workspace: once zero-cp answers again
+// lostStart is the end of a start whose connection to zero-cp was lost, or
+// whose operation zero-cp forgot after a restart. Once zero-cp answers again
 // the workspace state is read and shown (the same read as workspace inspect),
-// then the start ends with the lost-connection error. Any other error is
-// returned as it is.
+// then the start ends with the error. Any other error is returned as it is.
 func lostStart(p *startProc, name string, err error, send func(tea.Msg) bool, gen int) error {
-	if !errors.Is(err, errNoAnswer) {
+	if !errors.Is(err, errNoAnswer) && !errors.Is(err, errOpGone) {
 		return err
 	}
 	for {
