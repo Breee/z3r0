@@ -131,3 +131,16 @@ func TestRenamedQuestion(t *testing.T) {
 		t.Fatalf("y did not start the rename: %+v", y.busy)
 	}
 }
+
+// The start asks about a hand rename from the server's answer (renamed_from on
+// the row): a row with candidates asks, a row without them starts (#238).
+func TestRenamedQuestionFromAnswer(t *testing.T) {
+	m := home{exe: "/bin/sh", w: 80, h: 24, rows: []wsRow{{Name: "my apps", Status: "none"}, {Name: "plain", Status: "none"}},
+		info: map[string]wsInfo{"my apps": {renamedFrom: []string{"apps"}}}}
+	if q := m.renamedQuestion("my apps"); q == nil || q.mode != homeRenamed || q.renameFrom != "apps" || q.renameTo != "my apps" {
+		t.Fatalf("a row with a candidate did not ask: %+v", q)
+	}
+	if q := m.renamedQuestion("plain"); q != nil {
+		t.Fatalf("a row without candidates asked: %+v", q)
+	}
+}

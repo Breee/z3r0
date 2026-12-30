@@ -2,18 +2,17 @@ package zero
 
 import (
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/Breee/z3r0/internal/workspace"
 )
 
 // renamedQuestion asks before a start whether name is an old workspace
-// renamed by hand in the config (ADR 0077 rule 6, #238); nil when not.
+// renamed by hand in the config (ADR 0077 rule 6, #238); nil when not. The
+// candidates are the server's answer on the row (renamed_from).
 func (m home) renamedQuestion(name string) *home {
-	names := make([]string, 0, len(m.ws))
-	for n := range m.ws {
-		names = append(names, n)
+	r := m.rowNamed(name)
+	if r == nil {
+		return nil
 	}
-	gone := workspace.RenamedFrom(name, names)
+	gone := m.info[name].renamedFrom
 	switch {
 	case len(gone) == 0:
 		return nil
