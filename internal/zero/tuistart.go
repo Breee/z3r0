@@ -402,10 +402,18 @@ func pollStart(p *startProc, gen int, name string, req UpRequest) {
 			if !send(startQuestion{gen: gen, kind: op.Result.Kind, lines: op.Result.Lines}) {
 				return
 			}
-			var yes bool
-			select {
-			case yes = <-p.answer:
-			case <-p.quit:
+			yes, cur, ended, err := waitKey(p, op.ID, func(text string) { send(startLine{gen: gen, text: text}) })
+			if err != nil {
+				send(startExit{gen: gen, err: err})
+				return
+			}
+			if ended {
+				// the server stopped waiting (its timeout: a no); the question is over
+				op, answered = cur, false
+				if !send(startAnswered{gen: gen}) {
+					return
+				}
+				continue
 			}
 			if err := answerOp(op.ID, yes); err != nil {
 				send(startExit{gen: gen, err: err})
@@ -425,6 +433,28 @@ func pollStart(p *startProc, gen int, name string, req UpRequest) {
 		}); err != nil {
 			send(startExit{gen: gen, err: err})
 			return
+		}
+	}
+}
+
+// waitKey waits for the screen's answer to the question of operation id. While
+// it waits it reads the operation: when the server's stop has ended (its own
+// timeout is a no), ended is true and no answer is sent.
+func waitKey(p *startProc, id string, progress func(string)) (yes bool, cur Operation, ended bool, err error) {
+	for {
+		select {
+		case yes = <-p.answer:
+			return yes, cur, false, nil
+		case <-p.quit:
+			return false, cur, false, nil
+		case <-time.After(time.Second):
+		}
+		cur, err = pollWithRetry(id, progress)
+		if err != nil {
+			return false, cur, false, err
+		}
+		if cur.State != "needs_confirmation" {
+			return false, cur, true, nil
 		}
 	}
 }
