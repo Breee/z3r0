@@ -106,6 +106,10 @@ func detailHome(t *testing.T) (home, *recEffects) {
 		"cve":       {Directories: []string{t.TempDir()}, Policy: pol},
 		"developer": {Directories: []string{"/home/demo/projects/example-app", "/home/demo/projects/example-lib"}, Policy: pol},
 	}}, rows: rows}
+	// the screen and the server read the same config: write it where Load finds it
+	if err := o.c.Save(); err != nil {
+		t.Fatal(err)
+	}
 	eff := &recEffects{}
 	p := testProbes()
 	n, _ := home{w: 120, h: 30, eff: eff}.Update(homeLoaded{o: o, info: infoOf(rows), parts: cheapParts(nil, p),
