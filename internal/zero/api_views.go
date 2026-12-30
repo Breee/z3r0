@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/sandbox/openshell"
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
@@ -23,6 +24,9 @@ type Overview struct {
 	Leftovers  []string       `json:"leftovers"`
 	Warnings   []string       `json:"warnings"`
 	Parts      []Part         `json:"parts"`
+	// VMAvailable: the MicroVM gateway answered, so a new workspace may ask for
+	// a VM; the screen offers the kind only then (ADR 0061)
+	VMAvailable bool `json:"vm_available"`
 }
 
 // WorkspaceRow is one workspace of the overview (schema Row). Its fields are
@@ -107,10 +111,11 @@ func serveOverview(w http.ResponseWriter, _ *http.Request, _ []string) {
 	}
 	leftovers, warnings := o.report()
 	writeJSON(w, http.StatusOK, Overview{
-		Workspaces: o.workspaceRows(),
-		Leftovers:  leftovers,
-		Warnings:   warnings,
-		Parts:      o.parts(),
+		Workspaces:  o.workspaceRows(),
+		Leftovers:   leftovers,
+		Warnings:    warnings,
+		Parts:       o.parts(),
+		VMAvailable: o.reachable[openshell.VMGateway],
 	})
 }
 

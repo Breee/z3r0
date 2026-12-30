@@ -24,7 +24,11 @@ func overviewRead() (*overview, []string, []Part, error) {
 	if _, err := apiDo("GET", "/v1/overview", nil, &ov); err != nil {
 		return nil, nil, nil, err
 	}
-	return overviewFrom(&ov)
+	o, leftovers, parts, err := overviewFrom(&ov)
+	if o != nil {
+		o.vmAvailable = ov.VMAvailable
+	}
+	return o, leftovers, parts, err
 }
 
 // overviewFrom turns an overview answer into the screen's model.
