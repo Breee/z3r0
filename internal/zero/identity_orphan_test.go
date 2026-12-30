@@ -206,3 +206,33 @@ func TestOrphansIdentityOffNoSocketError(t *testing.T) {
 		t.Fatalf("pending entry not listed once: %v", orphans)
 	}
 }
+
+// An entry deleted by hand in SPIRE: the server is reachable and no longer
+// lists it, so zero ps clears the pending record (#406).
+func TestPendingClearedWhenDeletedByHand(t *testing.T) {
+	fakeSpire(t, false)
+	identityOnMarker(t)
+	if err := addPending("e-gone", "/openshell/sandbox/s9"); err != nil {
+		t.Fatal(err)
+	}
+	orphans, err := identityOrphans(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := readPending(); len(left) != 0 {
+		t.Errorf("pending kept after hand delete: %+v", left)
+	}
+	for _, o := range orphans {
+		if strings.Contains(o, "e-gone") {
+			t.Errorf("deleted entry still listed: %s", o)
+		}
+	}
+}
+
+// Delete of an entry that is already gone (NotFound) counts as deleted.
+func TestDeleteEntryNotFoundIsDeleted(t *testing.T) {
+	err := fmt.Errorf("exit status 1: Error: entry not found")
+	if !notFound(err) {
+		t.Fatal("NotFound not recognised")
+	}
+}
