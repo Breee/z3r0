@@ -31,15 +31,16 @@ type wsRow struct {
 
 // overview is the live state behind `zero ps`.
 type overview struct {
-	c          *workspace.Config
-	rows       []wsRow
-	tokens     map[string][]core.Token
-	liveTokens map[string]bool
-	sandboxes  map[string][]string
-	reachable  map[string]bool // gateway -> sandbox service answered, learned while listing
-	dirs       []string
-	warn       []string
-	forges     map[string]core.ForgeHost
+	c           *workspace.Config
+	vmAvailable bool // the MicroVM gateway answered (from the server, or from reachable)
+	rows        []wsRow
+	tokens      map[string][]core.Token
+	liveTokens  map[string]bool
+	sandboxes   map[string][]string
+	reachable   map[string]bool // gateway -> sandbox service answered, learned while listing
+	dirs        []string
+	warn        []string
+	forges      map[string]core.ForgeHost
 }
 
 func loadOverview() (*overview, error) {
