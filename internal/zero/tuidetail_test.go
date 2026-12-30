@@ -70,6 +70,9 @@ func detailRecords() []string {
 // granted to its identity, cve is paused, apps has no sandbox.
 func detailHome(t *testing.T) (home, *recEffects) {
 	t.Helper()
+	// config and state must not reach the user's real files: the workspace
+	// save in TestRemoveDialog wrote ~/.config/zero before this was set.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	files := map[string]map[string]string{
 		"developer": {"runtime": "podman", "gateway": "openshell", "forge": "gitlab", "forge.host": "gitlab.example",
@@ -476,5 +479,15 @@ func TestTUIRemoveAnswersYes(t *testing.T) {
 	}
 	if len(answers) != 1 || !answers[0] {
 		t.Fatalf("the TUI's rm answered the question %v, want yes once", answers)
+	}
+}
+
+// TestDetailHomeKeepsUserConfig: detailHome saves workspaces (TestRemoveDialog
+// does); the save must land in a temp dir, never in the user's config.
+func TestDetailHomeKeepsUserConfig(t *testing.T) {
+	detailHome(t)
+	p := workspace.Path()
+	if !strings.HasPrefix(p, os.TempDir()) {
+		t.Fatalf("workspace config path %s is outside the test temp dir", p)
 	}
 }
