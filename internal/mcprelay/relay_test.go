@@ -172,3 +172,34 @@ func TestRelayRedactsTokenEchoedOn200(t *testing.T) {
 		t.Errorf("200 body not redacted: %s", rec.Body)
 	}
 }
+
+// A streamable-HTTP upstream answers as one SSE event: the sandbox gets its
+// JSON, and the MCP session id goes both ways.
+func TestRelayUnwrapsSSEAndPassesSession(t *testing.T) {
+	var sawSession string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sawSession = r.Header.Get("Mcp-Session-Id")
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Mcp-Session-Id", "SESSION-1")
+		_, _ = io.WriteString(w, "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n\n")
+	}))
+	defer up.Close()
+	h := New([]Server{{Name: "kube", URL: up.URL, Tools: []string{"pods_get"}, Token: "TOK"}})
+	req := httptest.NewRequest(http.MethodPost, "/mcp/kube", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Mcp-Session-Id", "SESSION-1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Errorf("content type %q; the sandbox gets JSON", ct)
+	}
+	if strings.Contains(rec.Body.String(), "event:") || !strings.Contains(rec.Body.String(), `"result"`) {
+		t.Errorf("body is not the bare JSON-RPC answer: %q", rec.Body.String())
+	}
+	if rec.Header().Get("Mcp-Session-Id") != "SESSION-1" || sawSession != "SESSION-1" {
+		t.Errorf("session not passed both ways: upstream saw %q, sandbox got %q", sawSession, rec.Header().Get("Mcp-Session-Id"))
+	}
+}

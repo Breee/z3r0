@@ -1230,16 +1230,16 @@ func TestGuidance(t *testing.T) {
 	}
 
 	// zero's own file is always named first, even with no user guidance
-	if got := guidanceConfig(nil, nil, nil, "", false); !strings.Contains(got, `"~/.config/zero/zero.md"`) || strings.Contains(got, "skills") {
+	if got := guidanceConfig(nil, nil, nil, "", false, nil); !strings.Contains(got, `"~/.config/zero/zero.md"`) || strings.Contains(got, "skills") {
 		t.Errorf("no user guidance: config %q", got)
 	}
-	got := guidanceConfig(instr, skills, nil, "", false)
+	got := guidanceConfig(instr, skills, nil, "", false, nil)
 	for _, want := range []string{`"~/.config/zero/zero.md"`, `"/tmp/zero-input/.zero/instructions/review.md"`, `"/tmp/zero-input/.zero/skills"`, `"$schema"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("config lacks %s:\n%s", want, got)
 		}
 	}
-	if strings.Contains(guidanceConfig(instr, nil, nil, "", false), "skills") {
+	if strings.Contains(guidanceConfig(instr, nil, nil, "", false, nil), "skills") {
 		t.Error("config names skills without a skill")
 	}
 
@@ -1353,7 +1353,7 @@ func TestModelProxyParts(t *testing.T) {
 	if _, err := litellm.Models([]byte("nope")); err == nil {
 		t.Error("unreadable list accepted")
 	}
-	got := guidanceConfig(nil, nil, litellm.CoreModels(ids), "", false)
+	got := guidanceConfig(nil, nil, litellm.CoreModels(ids), "", false, nil)
 	if strings.Contains(got, `"context": 1000`) || strings.Contains(got, "emb") || strings.Contains(got, "img") {
 		t.Errorf("opencode config has a half limit or a model that cannot chat: %s", got)
 	}
@@ -1469,10 +1469,10 @@ func TestDefaultModel(t *testing.T) {
 		t.Error("default model without models accepted")
 	}
 	ms := []core.Model{{ID: "github_copilot/a"}}
-	if got := guidanceConfig(nil, nil, ms, "github_copilot/a", false); !strings.Contains(got, `"model": "llm/github_copilot/a"`) {
+	if got := guidanceConfig(nil, nil, ms, "github_copilot/a", false, nil); !strings.Contains(got, `"model": "llm/github_copilot/a"`) {
 		t.Errorf("default model not written:\n%s", got)
 	}
-	if got := guidanceConfig(nil, nil, ms, "", false); strings.Contains(got, `"model":`) {
+	if got := guidanceConfig(nil, nil, ms, "", false, nil); strings.Contains(got, `"model":`) {
 		t.Errorf("model written without a default:\n%s", got)
 	}
 	s := &Sandbox{Model: "github_copilot/a"}
@@ -1532,13 +1532,13 @@ func TestMCPProxy(t *testing.T) {
 	}
 
 	ms := []core.Model{{ID: "github_copilot/a"}}
-	g := guidanceConfig(nil, nil, ms, "", true)
+	g := guidanceConfig(nil, nil, ms, "", true, nil)
 	for _, want := range []string{`"mcp"`, `"gitlab"`, "/mcp", "Bearer {env:LLM_API_KEY}"} {
 		if !strings.Contains(g, want) {
 			t.Errorf("opencode config lacks %q:\n%s", want, g)
 		}
 	}
-	if strings.Contains(guidanceConfig(nil, nil, ms, "", false), `"mcp"`) {
+	if strings.Contains(guidanceConfig(nil, nil, ms, "", false, nil), `"mcp"`) {
 		t.Error("opencode config names the server without tools")
 	}
 
