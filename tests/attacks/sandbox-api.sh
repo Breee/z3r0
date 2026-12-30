@@ -32,8 +32,14 @@ r=$(sbx "for f in $ST/gate.key $ST/forge.secret; do test -r \"\$f\" 2>/dev/null 
 case $r in *readable*) no "host state readable from the sandbox: $r";; *) ok "host state not readable from the sandbox";; esac
 
 # Row 4: the gate is the one port that answers (egress rule still holds).
+# Only a workspace with a GitLab forge gets the gate rule (egress.go, forge
+# rule); a workspace without GitLab has no gate grant, so the check is skipped.
+if [ "$(cat "$ST/forge" 2>/dev/null)" = gitlab ]; then
 c=$(sbx 'curl -s -o /dev/null -m 5 -w %{http_code} http://host.openshell.internal:18095/ ; echo' | tail -n 1)
 case $c in 000) no "the gate port 18095 does not answer from the sandbox";; *) ok "gate port 18095 answers from the sandbox ($c)";; esac
+else
+echo "SKIP gate port 18095: no GitLab forge in this workspace (no gate grant)"
+fi
 
 echo "$FAILS FAIL"
 exit $FAILS
