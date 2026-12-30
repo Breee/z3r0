@@ -101,6 +101,24 @@ paths:
       responses:
         "200": {description: what the detail view shows, content: {application/json: {schema: {$ref: "#/components/schemas/Details"}}}}
         "404": {$ref: "#/components/responses/Error"}
+  /v1/workspaces/{id}/first-run:
+    get:
+      operationId: getFirstRun
+      description: the first run of a workspace with no policy yet; the server computes the plan, the client renders it
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200": {description: the plan (needed false when there is nothing to ask), content: {application/json: {schema: {$ref: "#/components/schemas/FirstRun"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /v1/workspaces/{id}/first-run/preview:
+    post:
+      operationId: previewFirstRun
+      description: the policy the choice would write; a permission the policy does not know is a 400
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/FirstChoice"}}}}
+      responses:
+        "200": {description: the policy lines the approval would show, content: {application/json: {schema: {$ref: "#/components/schemas/FirstPreview"}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
   /v1/workspaces/{id}/activity:
     get:
       operationId: getActivity
@@ -252,6 +270,51 @@ components:
         forward: {type: string, description: the local agent URL, or off}
         access: {type: string}
         lines: {type: array, items: {type: string}, description: the rest of zero -w NAME workspace inspect, one line each}
+    FirstRun:
+      type: object
+      required: [needed, presets, caps, titles, policy]
+      properties:
+        needed: {type: boolean}
+        presets:
+          type: array
+          items:
+            type: object
+            required: [name, label, hosts, default]
+            properties:
+              name: {type: string}
+              label: {type: string}
+              hosts: {type: array, items: {type: string}}
+              default: {type: boolean}
+        caps:
+          type: array
+          items:
+            type: object
+            required: [key, label, default]
+            properties:
+              key: {type: string}
+              label: {type: string}
+              default: {type: boolean}
+        titles:
+          type: object
+          required: [hostsTitle, hostsText, capsTitle, capsText]
+          properties:
+            hostsTitle: {type: string}
+            hostsText: {type: string}
+            capsTitle: {type: string}
+            capsText: {type: string}
+        policy: {type: array, items: {type: string}, description: the proposed policy as the lines the approval shows}
+    FirstChoice:
+      type: object
+      additionalProperties: false
+      required: [presets, capabilities]
+      properties:
+        presets: {type: array, items: {type: string}, description: names of the package sources ticked}
+        capabilities: {type: array, items: {type: string}, description: permissions ticked}
+    FirstPreview:
+      type: object
+      required: [policy]
+      properties:
+        policy: {type: array, items: {type: string}}
     Details:
       type: object
       required: [overview, access]
