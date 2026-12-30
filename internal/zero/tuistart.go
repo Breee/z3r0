@@ -405,7 +405,9 @@ func pollStart(p *startProc, gen int, name string, req UpRequest) {
 			}
 		}
 		time.Sleep(300 * time.Millisecond)
-		if op, err = pollWithRetry(op.ID, func(string) {}); err != nil {
+		if op, err = pollWithRetry(op.ID, func(text string) {
+			send(startLine{gen: gen, text: text})
+		}); err != nil {
 			send(startExit{gen: gen, err: err})
 			return
 		}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -15,12 +16,14 @@ import (
 // way zero-cp does. stop closes the listener (zero-cp gone); start reopens it
 // (zero-cp back), with the same operation still there.
 type fakeCP struct {
-	t      *testing.T
-	sock   string
-	op     Operation
-	srv    *http.Server
-	ln     net.Listener
-	polled int
+	t        *testing.T
+	sock     string
+	mu       sync.Mutex
+	op       Operation
+	srv      *http.Server
+	ln       net.Listener
+	polledID string
+	starts   int
 }
 
 func newFakeCP(t *testing.T, op Operation) *fakeCP {
@@ -48,8 +51,16 @@ func (f *fakeCP) start() {
 	f.ln = ln
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/operations/", func(w http.ResponseWriter, r *http.Request) {
-		f.polled++
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.polledID = strings.TrimPrefix(r.URL.Path, "/v1/operations/")
 		_ = json.NewEncoder(w).Encode(f.op)
+	})
+	mux.HandleFunc("/v1/workspaces/", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.starts++
+		f.mu.Unlock()
+		http.Error(w, "unexpected start", http.StatusInternalServerError)
 	})
 	f.srv = &http.Server{Handler: mux}
 	go f.srv.Serve(ln)
@@ -68,19 +79,39 @@ func (f *fakeCP) stop() {
 func TestPollRetriesWhileZeroCPIsDown(t *testing.T) {
 	f := newFakeCP(t, Operation{ID: "op-1", State: "running"})
 	f.stop()
+	var (
+		mu      sync.Mutex
+		notices []string
+		got     Operation
+		err     error
+	)
 	done := make(chan struct{})
-	var got Operation
-	var err error
 	go func() {
-		got, err = pollWithRetry("op-1", func(string) {})
+		got, err = pollWithRetry("op-1", func(s string) {
+			mu.Lock()
+			notices = append(notices, s)
+			mu.Unlock()
+		})
 		close(done)
 	}()
 	time.Sleep(700 * time.Millisecond)
+	f.mu.Lock()
 	f.op = Operation{ID: "op-1", State: "succeeded", Result: &Result{Text: "up done"}}
+	f.mu.Unlock()
 	f.start()
 	<-done
 	if err != nil || got.State != "succeeded" {
 		t.Fatalf("poll after reconnect: %v %+v", err, got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(notices) != 1 || !strings.Contains(notices[0], "lost") {
+		t.Fatalf("the user is not told the connection is lost: notices %q", notices)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.polledID != "op-1" || f.starts != 0 {
+		t.Fatalf("want op-1 polled and nothing started: polled %q, starts %d", f.polledID, f.starts)
 	}
 }
 
