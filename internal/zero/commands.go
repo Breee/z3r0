@@ -79,6 +79,10 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 		return 0, err
 	}
 	lap("model host rules")
+	if err := s.syncMCPRule(); err != nil {
+		return 0, err
+	}
+	lap("mcp relay rule")
 	if err := s.connect(); err != nil {
 		return 0, err
 	}
