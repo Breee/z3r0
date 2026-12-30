@@ -86,7 +86,9 @@ func Doctor(out io.Writer) error {
 	check("sandbox service user", gatewayUser())
 	check("access key", clientKey())
 	if gateUp() {
-		check("zero-cp", "")
+		// The gate answers on a fixed port, so another login user's zero-cp
+		// can answer for this one. Pass only when this user's unit is running.
+		check("zero-cp", zeroCPOwnProblem(unitState(serveUnit)))
 	} else {
 		check("zero-cp", "not running: systemctl --user start zero-cp (or zero up)")
 	}
@@ -471,4 +473,25 @@ func loginPodmanChecks(check func(name, problem string)) {
 	check("login podman socket", doctor.LoginSocketProblem(active == "active"))
 	_, lerr := exec.LookPath("pasta")
 	check("login podman passt", doctor.PasstProblem(lerr == nil))
+}
+
+// unitState is the systemd state of a user unit ("active", "failed", ...). It
+// reads the state even when systemctl exits non-zero (is-active exits 3 when
+// the unit is not active).
+var unitState = func(unit string) string {
+	out, _ := exec.Command("systemctl", "--user", "is-active", unit).Output()
+	if s := strings.TrimSpace(string(out)); s != "" {
+		return s
+	}
+	return "unknown"
+}
+
+// zeroCPOwnProblem is the zero-cp check when the gate answers: the answer
+// proves only that some process holds the port, so it passes only when this
+// user's own unit is active.
+func zeroCPOwnProblem(state string) string {
+	if state == "active" {
+		return ""
+	}
+	return fmt.Sprintf("port %d answers, but zero-cp.service is %s: another user's zero-cp may hold the port; see: journalctl --user -u zero-cp", gatePort, state)
 }
