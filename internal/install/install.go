@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	osuser "os/user"
 	"regexp"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -210,6 +211,11 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 		// The units may already name the new binaries; the record is written
 		// only on success, so a rerun finishes both.
 		return err
+	}
+	if slices.Contains(runtimes, "podman") {
+		if err := loginPodman(lu, os.Stdin, os.Stdout, core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stdout)); err != nil {
+			return err
+		}
 	}
 	return setup.WritePaths(setup.PathsFile, paths)
 }

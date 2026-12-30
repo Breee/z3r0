@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -77,6 +79,9 @@ func Doctor(out io.Writer) error {
 	}
 	if prob := podmanNetworkProblem(); prob != "" {
 		fmt.Fprintln(out, "FAIL  container tool podman network: "+prob)
+	}
+	if slices.Contains(installedRuntimes(), "podman") {
+		loginPodmanChecks(check)
 	}
 	check("sandbox service user", gatewayUser())
 	check("access key", clientKey())
@@ -439,4 +444,31 @@ func podmanCrunLine() string {
 		return ""
 	}
 	return "warn  " + problem
+}
+
+// loginPodmanChecks checks the login user's podman (ADR 0102): the config and
+// policy files, lingering, the socket and passt. Doctor runs as the login user,
+// so these are that user's own files and services. Each failed check names its fix.
+func loginPodmanChecks(check func(name, problem string)) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		check("login podman", err.Error())
+		return
+	}
+	conf, cerr := os.ReadFile(filepath.Join(home, ".config", "containers", "containers.conf"))
+	check("login podman containers.conf", doctor.LoginConfProblem(string(conf), cerr == nil))
+	_, perr := os.Stat(filepath.Join(home, ".config", "containers", "policy.json"))
+	check("login podman policy.json", doctor.LoginPolicyProblem(perr == nil))
+	u, err := user.Current()
+	if err != nil {
+		check("login podman lingering", err.Error())
+		return
+	}
+	user := u.Username
+	linger, _ := core.Sh("loginctl", "show-user", user, "--property=Linger", "--value")
+	check("login podman lingering", doctor.LoginLingerProblem(user, linger == "yes"))
+	active, _ := core.Sh("systemctl", "--user", "is-active", "podman.socket")
+	check("login podman socket", doctor.LoginSocketProblem(active == "active"))
+	_, lerr := exec.LookPath("pasta")
+	check("login podman passt", doctor.PasstProblem(lerr == nil))
 }
