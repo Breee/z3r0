@@ -7,22 +7,13 @@ zero runs a coding agent in a sandbox on your machine. The agent works on a copy
 ```sh
 cd ~/repos/app
 zero -w app workspace create    # workspace "app" with this directory
-zero -w app up            # start the sandbox
-zero -w app opencode      # the agent, in this terminal
+zero -w app up                  # start the sandbox
+zero -w app opencode            # the agent, in this terminal
 ```
 
 `zero help` lists every command. `zero COMMAND --help` shows its options.
 
-## What works today
-
-- **Install:** `make build`, then `sudo install -m 0755 bin/zero bin/zero-cp /usr/local/bin/`, then `sudo zero install --podman` (or `--docker-rootless`, `--docker`) ([install guide](docs/content/docs/install.md)).
-- **Workspaces:** `zero -w NAME workspace create [PATH...]`, `zero workspace ls`, and `-w NAME` to pick one (`zero -w app workspace inspect`).
-- **Sandbox backends:** `--podman`, `--docker-rootless`, `--docker`, or `--sandbox-backend vm` on `zero up` for a new sandbox.
-- **Not yet:**
-  - GitLab merge-request gate: #230 (one branch per MR), #189 (`gitlab.mr.create` and `ci.run`)
-  - MCP policy: #297 (zero-owned MCP servers per workspace), #178
-  - Identity: #179 (identity provider for zero)
-  - Kubernetes API: #133 (evaluation of Warden for Kubernetes access, still open)
+**Status:** pre-release. Linux only. Not yet: the GitLab merge-request gate (#230, #189), MCP policy (#297, #178), identity (#179), Kubernetes API (#133).
 
 **Documentation:** https://breee.github.io/z3r0/
 

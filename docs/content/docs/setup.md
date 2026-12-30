@@ -66,24 +66,9 @@ openshell:
 
 Keys: `cli`, `gateway`, `driver_dir` under `openshell`. Each path must be owned by root, and its directories must not be writable by others. Otherwise `sudo zero install` refuses and names the fix. Then run `sudo zero install` again.
 
-## External SPIRE server: /etc/zero/setup.yaml
+## External SPIRE server
 
-For a SPIRE server you run yourself, add the `identity.external` block. zero then runs no SPIRE server and creates no local CAs; the agents join the server you name. Install with `sudo zero install --identity`:
-
-```yaml
-# /etc/zero/setup.yaml
-identity:
-  enabled: true
-  spire_agent: /usr/local/bin/spire-agent
-  external:
-    address: spire.corp.example:8081
-    trust_domain: corp.example
-    bundle: /etc/zero/spire/bundle.crt
-    agent_cert: /etc/zero/spire/agent.crt
-    agent_key: /etc/zero/spire/agent.key
-```
-
-All five `external` keys are required. The files stay where they are; they must be root-owned, and the key must be 0600. See [Install](../install/#external-spire-server) for the details.
+See [Install](../install/#external-spire-server).
 
 ## Update OpenShell on a running host
 

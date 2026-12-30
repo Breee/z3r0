@@ -37,9 +37,9 @@ directories:
 sandbox_backend: podman
 ```
 
-The name is the file name without `.yaml`, so this file defines the workspace `app`. A name can be any text up to 100 characters. It cannot start with `-`, and it cannot start or end with a space.
+The name is the file name without `.yaml`, so this file defines the workspace `app`. A name can be any text up to 100 characters. It cannot start with `-`, end or start with a space, or contain a control character.
 
-`sandbox_backend` is optional. It takes `podman`, `docker-rootless`, `docker` or `vm` (a MicroVM, ADR 0061). The old key `runtime` is an error.
+`sandbox_backend` is optional. It takes `podman`, `docker-rootless`, `docker` or `vm` (a MicroVM, ADR 0061). It applies when the sandbox is created. The old key `runtime` is an error.
 
 ## Rules for `workspaces.d/`
 
@@ -63,8 +63,6 @@ A workspace zero creates gets the head comment `# created by zero`. Delete it if
 
 1. Open the file and change the value.
 2. Run `zero up` to start the workspace.
-
-The runtime is fixed by the first `zero up`. To change it, see [Getting started](../getting-started/).
 
 To rename a workspace, use `zero -w OLD workspace rename NEW`. This also recovers a rename made by hand in the config: run the command with the old name zero still has in its mapping and the new name in the config. zero then keeps the same ID, sandbox, access and state.
 

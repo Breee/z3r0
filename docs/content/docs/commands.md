@@ -23,26 +23,19 @@ Without `-w`:
 
 ## Examples
 
-Captured with `zero` built from this branch (`make build`), a fresh HOME and runtime dir, and a git repo:
+Output of `zero` built from `main`, with a fresh HOME and runtime dir and no zero-cp running:
 
 ```
 $ zero -w demo workspace create ~/src/app
 $ zero workspace ls
-demo                 /tmp/ex/home/src/app
-$ zero -w demo workspace inspect
-zero: zero-cp is not running (no answer on /tmp/ex/run/zero/zero-cp.sock); start it: systemctl --user start zero-cp.service
+demo                 /tmp/zh/home/src/app
 $ zero workspace inspect
 zero workspace inspect: name the workspace: zero -w NAME workspace inspect
-$ zero ui
-zero: unknown command "ui"; try: zero help
-$ zero completion zsh | head -2
-#compdef zero
-compdef _zero zero
+$ zero -w demo workspace inspect
+zero: no answer from zero-cp: zero-cp is not running on /tmp/zh/run/zero/zero-cp.sock; start it: systemctl --user start zero-cp.service
 ```
 
-`zero workspace inspect` outside a workspace directory stops with exit 1 and names the flag. `zero -w NAME workspace inspect` talks to zero-cp over its socket; zero-cp starts with `zero up`. Without it the command fails with `zero-cp is not running` and exit 1.
-
-Every command that acts on a workspace prints it as its first line, for example `workspace: app (flag)`.
+`zero workspace inspect` without `-w` exits 2 and names the flag. `zero -w NAME workspace inspect` talks to zero-cp over its socket; zero-cp starts with `zero up`. Without it the command fails with `zero-cp is not running` and exit 1.
 
 ## Sandbox
 
@@ -115,13 +108,13 @@ Workspace keys: `capabilities`, `network.allow`, `tools`, `instructions`, `skill
 
 `build` and `endpoints` are nested blocks: change them with `zero -w NAME config edit`, not `config set` (ADR 0099).
 
-A team change opens a merge request for the team config (`~/.config/zero`) and is not live until it is merged. A machine-local workspace is changed at once and takes effect at the next `zero up`.
+A team change opens a merge request for the team config (`~/.config/zero`) and is not live until it is merged. A machine-local workspace is changed at once and takes effect at the next `zero up`. A workspace is machine-local when `zero up` created it in a Git repository with no workspace of its own.
 
 ```
+$ zero up                                  # in a repository, as a new workspace "mine"
 $ zero -w mine config set network.allow example.test
-changed workspace mine (machine-local, ~/.local/state/zero/local.yaml); takes effect at the next zero up
+changed workspace mine (machine-local, /home/alice/.local/state/zero/local.yaml); takes effect at the next zero up
 $ zero -w mine config list
-capabilities       git.read
 network.allow      example.test
 ```
 
@@ -136,7 +129,7 @@ network.allow      example.test
 | `zero auth status [gitlab] [--hostname HOST]` | signed in? Prints the reason when not. Exit 1 when not signed in. `-o json\\|yaml` for scripts |
 | `zero auth logout [gitlab] [--hostname HOST]` | remove the stored GitLab sign-in |
 | `zero doctor` | checks the sandbox services, host setup, identity, GitLab sign-in and model sign-in. Each failure names the fix |
-| `zero tutorial` | guided first start in the screen |
+| `zero tutorial` | guided first start in the screen. `--offer` asks first; `--plain` prints the text without the screen |
 | `zero completion bash\|zsh\|fish` | the completion script for one shell, to print or source. `sudo zero install` installs all three; `sudo zero uninstall` removes them. They complete commands, flags, `-w` workspace names and arguments |
 | `zero version` | build commit and date |
 | `zero help [COMMAND]` | usage and options |
