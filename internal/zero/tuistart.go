@@ -2,6 +2,7 @@ package zero
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -420,7 +421,7 @@ func pollStart(p *startProc, gen int, name string, req UpRequest) {
 			}
 			yes, cur, ended, err := waitKey(p, op.ID, func(text string) { send(startLine{gen: gen, text: text}) })
 			if err != nil {
-				send(startExit{gen: gen, err: err})
+				send(startExit{gen: gen, err: lostStart(p, name, err, send, gen)})
 				return
 			}
 			if ended {
@@ -447,9 +448,38 @@ func pollStart(p *startProc, gen int, name string, req UpRequest) {
 		if op, err = pollWithRetry(op.ID, func(text string) {
 			send(startLine{gen: gen, text: text})
 		}); err != nil {
-			send(startExit{gen: gen, err: err})
+			send(startExit{gen: gen, err: lostStart(p, name, err, send, gen)})
 			return
 		}
+	}
+}
+
+// lostStart is the end of a start whose connection to zero-cp was lost, or
+// whose operation zero-cp forgot after a restart. Once zero-cp answers again
+// the workspace state is read and shown (the same read as workspace inspect),
+// then the start ends with the error. Any other error is returned as it is.
+func lostStart(p *startProc, name string, err error, send func(tea.Msg) bool, gen int) error {
+	if !errors.Is(err, errNoAnswer) && !errors.Is(err, errOpGone) {
+		return err
+	}
+	for {
+		select {
+		case <-p.quit:
+			return err
+		case <-time.After(time.Second):
+		}
+		lines, rerr := statusRead(name)
+		if errors.Is(rerr, errNoAnswer) {
+			continue
+		}
+		if rerr == nil {
+			for _, l := range lines {
+				if !send(startLine{gen: gen, text: l}) {
+					return err
+				}
+			}
+		}
+		return err
 	}
 }
 

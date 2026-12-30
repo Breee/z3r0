@@ -156,13 +156,16 @@ func startOp(kind, name string, body any) (Operation, error) {
 	return op, nil
 }
 
+// errOpGone is the error of an operation zero-cp no longer has: it restarted
+// (operations live in its memory), or the operation ended long ago.
+var errOpGone = errors.New("operation is gone:")
+
 // pollOp reads the operation once.
 func pollOp(id string) (Operation, error) {
 	var op Operation
 	code, err := apiDo("GET", "/v1/operations/"+id, nil, &op)
 	if code == http.StatusNotFound {
-		// operations live in zero-cp's memory: a restart forgets them
-		return op, fmt.Errorf("operation %s is gone: zero-cp restarted, or it ended long ago; run: zero -w NAME workspace inspect", id)
+		return op, fmt.Errorf("%w %s: zero-cp restarted, or it ended long ago; run: zero -w NAME workspace inspect", errOpGone, id)
 	}
 	return op, err
 }
@@ -233,7 +236,7 @@ func pollWithRetry(id string, progress func(string)) (Operation, error) {
 			return op, err
 		}
 		if try == pollRetries {
-			return op, fmt.Errorf("lost the connection to zero-cp; operation %s keeps running there and ends on its own; it is not started again", id)
+			return op, fmt.Errorf("%w; operation %s keeps running there and ends on its own, it is not started again; read the workspace with: zero -w NAME workspace inspect", errNoAnswer, id)
 		}
 		if try == 0 {
 			progress("connection to zero-cp lost; retrying")
