@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Breee/z3r0/internal/workspace"
@@ -20,6 +21,16 @@ import (
 
 // The client side of the API (ADR 0096): the CLI and the TUI call zero-cp over
 // the socket. They never run zero as a child for these operations.
+
+// isConnReset reports a connection cut before any answer: the peer closed it
+// (EOF or reset) or a write hit a closed socket. A timeout is not this.
+func isConnReset(err error) bool {
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return false
+	}
+	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+}
 
 // apiTimeout bounds one request to zero-cp; a variable so a test can shorten it.
 var apiTimeout = 30 * time.Second
@@ -65,6 +76,15 @@ func apiDo(method, path string, body, out any) (int, error) {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := hc.Do(req)
+	if err != nil && isConnReset(err) {
+		if method != "GET" {
+			// a cut POST may have reached zero-cp and started the work: never
+			// retried, and not reported as "not running"
+			return 0, fmt.Errorf("%s %s: the connection was cut; the request may have been done, check before you run it again: %w", method, path, err)
+		}
+		// the connection was cut before any answer: zero-cp went away mid-request
+		err = fmt.Errorf("%w: %v", errNoAnswer, err)
+	}
 	if err != nil {
 		if errors.Is(err, errNoAnswer) {
 			return 0, fmt.Errorf("%w: zero-cp is not running on %s; start it: systemctl --user start %s", errNoAnswer, sock, serveUnit)
