@@ -13,13 +13,13 @@ Verified against main's code (`cmd/zero/cli.go`, `internal/zero/*`).
 | Command | What it does | What it asks | What it writes | API call / operation | #401 |
 |---|---|---|---|---|---|
 | `up` | start or continue the sandbox | first run and widened policy (`[y/N]`; `--approve` answers yes) | sandbox, operation state | `POST /v1/workspaces/{id}/up` (operation) | unchanged |
-| `opencode`, `web`, `vscode`, `copilot`, `claude`, `run` | `up` through the API, then the tool | same as `up` | same as `up`, then attaches | `up` as above; the attach is client-side (ssh, browser, VS Code) | unchanged |
-| `status` | sandbox, access, rules | nothing | nothing | `GET /v1/workspaces/{id}/status` | unchanged |
+| `opencode` (`--web`), `vscode`, `copilot`, `claude`, `run` | `up` through the API, then the tool | same as `up` | same as `up`, then attaches | `up` as above; the attach is client-side (ssh, browser, VS Code) | unchanged |
+| `workspace inspect` | sandbox, access, rules, port forward | nothing | nothing | `GET /v1/workspaces/{id}/status` | unchanged |
 | `logs` (`-f`) | agent log | nothing | nothing | `GET /v1/workspaces/{id}/logs` (follow polls it) | unchanged |
 | `down` | stop the sandbox, revoke access | nothing | sandbox | `POST /v1/workspaces/{id}/down` (operation) | unchanged |
 | `rm` | delete the sandbox | unpushed work, `[y/N]` (`-y` answers yes) | sandbox; config kept | `POST /v1/workspaces/{id}/rm` (operation) | unchanged |
-| `ls` | all workspaces, leftovers | nothing | nothing | `GET /v1/overview` | unchanged |
-| `workspace` / `workspace list` | list workspaces and directories | nothing | nothing | none: reads the config in process | may change (decided in #401) |
+| `ps` | all workspaces with status, access and rules, leftovers | nothing | nothing | `GET /v1/overview` | unchanged |
+| `workspace` / `workspace ls` | list workspaces and directories | nothing | nothing | none: reads the config in process | may change (decided in #401) |
 | `workspace new`, `add`, `drop` | edit the user's workspace config | nothing | config only | none: in process (ADR 0096) | unchanged |
 | `workspace rename OLD NEW` | rename | nothing | ID map | `POST /v1/workspaces/{id}/rename` | unchanged |
 | `workspace rm NAME` | delete sandbox, then config entry | unpushed work, `[y/N]` | sandbox (API), config (in process) | `rm` operation, then config removed | unchanged |
@@ -87,4 +87,4 @@ Team and remote executor are constraints only: no design yet. Every question is 
 
 ## 3. What #401 will change
 
-Expected (from the inventory above): the TUI's `new`, `add`, `drop`, VS Code and doctor run `zero` as a child; these move to the API or to in-process calls. Not decided here: `workspace list`, `workspace new/add/drop` (config only; ADR 0096 keeps them in process). #401 decides them.
+Expected (from the inventory above): the TUI's `new`, `add`, `drop`, VS Code and doctor run `zero` as a child; these move to the API or to in-process calls. Not decided here: `workspace ls`, `workspace new/add/drop` (config only; ADR 0096 keeps them in process). #401 decides them.
