@@ -9,7 +9,7 @@ zero assumes the agent can be turned against you. The cause could be a prompt hi
 ## What the agent has
 
 - a copy of the repositories and input directories of its workspace
-- network access to the workspace's GitLab projects through the GitLab host's API, and to git fetch, and to the model endpoint and the hosts in the [rules](../policy). With the identity part, git goes through the push gate instead of direct fetch.
+- network access to the workspace's GitLab projects through the GitLab host's API, and to git fetch, and to the model endpoint and the hosts in the [rules](../policy). With the identity part, git goes through the push gate instead of direct fetch. Without it, a fetch through the gate is refused with "fetch through the gate needs the identity part, which is off; turn it on: sudo zero install --identity".
 - GitLab access for exactly the projects of the workspace, with the permissions the rules grant. The access is valid for one to two days (it ends at midnight UTC of the day after next) and is renewed while the sandbox runs.
 - one way to hand over work: `git push` to a new `zero/<topic>` branch per merge request
 
