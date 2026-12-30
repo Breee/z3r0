@@ -110,7 +110,7 @@ func TestAPISpecMatchesRoutes(t *testing.T) {
 // TestAPISpecErrorCodes: the codes in the spec are the codes the code uses.
 func TestAPISpecErrorCodes(t *testing.T) {
 	s := readSpec(t)
-	want := []string{codeBadRequest, codeNotFound, codeMethod, codeTooLarge, codeConflict, codeFailed, codeNoConfirm, codeBrowser, codeNotAvailable}
+	want := []string{codeBadRequest, codeNotFound, codeMethod, codeTooLarge, codeConflict, codeFailed, codeNoConfirm, codeBrowser, codeNotAvailable, codeImageRequired}
 	got := s.Components.Schemas["Error"].Properties["code"].Enum
 	slices.Sort(want)
 	slices.Sort(got)
