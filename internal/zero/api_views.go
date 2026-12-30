@@ -46,6 +46,9 @@ type WorkspaceRow struct {
 	Permissions []string `json:"sandbox_permissions"`
 	Identity    string   `json:"identity"`
 	Grant       bool     `json:"grant"`
+	// RenamedFrom are the old names this workspace may have been renamed from
+	// by hand (ADR 0077 rule 6); the screen asks before it starts (#238)
+	RenamedFrom []string `json:"renamed_from"`
 	Agent       string   `json:"agent"`
 	CPU         string   `json:"cpu"`
 	Mem         string   `json:"mem"`
@@ -123,7 +126,8 @@ func (o *overview) workspaceRows() []WorkspaceRow {
 			Policy: PolicyOf{Capabilities: w.Policy.Capabilities, Allow: w.Policy.Network.Allow}, MRs: mrsOf(r.info.mrs),
 			GitLabHost: r.info.host, Projects: r.info.paths, Permissions: r.info.caps,
 			Identity: r.info.identity, Grant: r.info.grant,
-			Agent: u.Agent, CPU: u.CPU, Mem: u.Mem, Usage: u.Note})
+			RenamedFrom: renamedFrom(r.Name, o),
+			Agent:       u.Agent, CPU: u.CPU, Mem: u.Mem, Usage: u.Note})
 	}
 	return out
 }
@@ -327,4 +331,14 @@ func readLines(path string) []string {
 		return nil
 	}
 	return strings.Split(s, "\n")
+}
+
+// renamedFrom is what the start of workspace name asks about: the names that
+// left the config with their state, when name is new (ADR 0077 rule 6).
+func renamedFrom(name string, o *overview) []string {
+	names := make([]string, 0, len(o.c.Workspaces))
+	for n := range o.c.Workspaces {
+		names = append(names, n)
+	}
+	return workspace.RenamedFrom(name, names)
 }

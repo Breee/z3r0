@@ -26,15 +26,16 @@ const (
 // wsInfo is what the screen reads from a workspace's state directory, next
 // to the row of the overview. Read in the background with each load.
 type wsInfo struct {
-	kind     string     // container tool or vm; "" while it has no sandbox
-	grant    bool       // access granted to the sandbox's identity
-	last     time.Time  // time of the last gate.log record
-	port     string     // forwarded agent port, "" if no forward runs
-	identity string     // identity id of the sandbox
-	host     string     // GitLab host
-	paths    []string   // GitLab projects
-	caps     []string   // permissions the sandbox runs with
-	mrs      []mrRecord // merge requests the gate opened, oldest first
+	kind        string     // container tool or vm; "" while it has no sandbox
+	grant       bool       // access granted to the sandbox's identity
+	last        time.Time  // time of the last gate.log record
+	port        string     // forwarded agent port, "" if no forward runs
+	identity    string     // identity id of the sandbox
+	host        string     // GitLab host
+	paths       []string   // GitLab projects
+	caps        []string   // permissions the sandbox runs with
+	mrs         []mrRecord // merge requests the gate opened, oldest first
+	renamedFrom []string   // old names this workspace may have been renamed from (the server's answer)
 }
 
 // ago is the time since t in one short word; "-" for none.
