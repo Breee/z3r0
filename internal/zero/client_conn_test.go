@@ -2,6 +2,7 @@ package zero
 
 import (
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -148,5 +149,45 @@ func TestPollAnswerErrorIsNotRetried(t *testing.T) {
 	}
 	if time.Since(start) > 2*time.Second {
 		t.Fatalf("a 404 was retried for %s", time.Since(start))
+	}
+}
+
+// TestNoSocketIsNoAnswer: with no socket, apiDo reports no answer (retried by
+// the poll). That is the only case the poll retries.
+func TestNoSocketIsNoAnswer(t *testing.T) {
+	isolateHome(t)
+	_, err := apiDo("GET", "/v1/health", nil, nil)
+	if !errors.Is(err, errNoAnswer) {
+		t.Fatalf("no socket: want errNoAnswer, got %v", err)
+	}
+}
+
+// TestSlowAnswerIsNotNoAnswer: a zero-cp that accepts the connection and does
+// not answer is not "not running": the error is not errNoAnswer, so the poll
+// does not retry it.
+func TestSlowAnswerIsNotNoAnswer(t *testing.T) {
+	old := apiTimeout
+	apiTimeout = 200 * time.Millisecond
+	defer func() { apiTimeout = old }()
+	isolateHome(t)
+	sock, _ := SocketPath()
+	os.MkdirAll(filepath.Dir(sock), 0o700)
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close()
+		}
+	}()
+	_, err = apiDo("GET", "/v1/operations/op-1", nil, nil)
+	if err == nil || errors.Is(err, errNoAnswer) {
+		t.Fatalf("slow answer: want a non-retried error, got %v", err)
 	}
 }
