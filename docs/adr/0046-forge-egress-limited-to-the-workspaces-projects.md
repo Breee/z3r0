@@ -27,6 +27,11 @@ Probe: `pocs/16-forge-paths`. Test: `tests/attacks/forge.sh`.
 5. A policy file given with `Z3R0_POLICY` gets the same rule.
 6. The GitLab MCP endpoint is no longer registered in the sandbox's opencode config. One URL serves all projects and all tools, so a path rule cannot limit it. MCP comes back through the gateway of ADR 0043.
 
+
+## Amendment (2026-12-30)
+
+Item 5 is withdrawn. The environment variable `Z3R0_POLICY` no longer replaces the sandbox base policy: `zero up` always writes the embedded policy. A policy from the environment could drop the rule of item 2 without any review, and P3 requires the base to be fixed. Nothing replaces it; a different base needs a new ADR.
+
 ## Consequences
 
 - A sandbox created before this change keeps its old profile and reaches the whole host until `zero rm` + `zero up`; `zero up` says so.

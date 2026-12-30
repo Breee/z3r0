@@ -74,6 +74,20 @@ func detailHome(t *testing.T) (home, *recEffects) {
 	// save in TestRemoveDialog wrote ~/.config/zero before this was set.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	// each workspace's state dir is its fixed ID (ADR 0077)
+	ids := map[string]string{"developer": "z-0123456789ab", "cve": "z-0123456789ac", "apps": "z-0123456789ad"}
+	// record the names' IDs as zero does, so stateDir and idOf resolve them
+	if err := os.MkdirAll(core.StateRoot(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var mapping strings.Builder
+	mapping.WriteString("version: 1\nworkspaces:\n")
+	for _, n := range []string{"apps", "cve", "developer"} {
+		mapping.WriteString("  " + n + ": " + ids[n] + "\n")
+	}
+	if err := os.WriteFile(filepath.Join(core.StateRoot(), "workspaces.yaml"), []byte(mapping.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	files := map[string]map[string]string{
 		"developer": {"runtime": "podman", "gateway": "openshell", "forge": "gitlab", "forge.host": "gitlab.example",
 			"forge.path": "group/developer\ngroup/developer2", "caps": "git.read git.push", "forge.grant": "g1",
@@ -82,7 +96,7 @@ func detailHome(t *testing.T) (home, *recEffects) {
 		"apps": {},
 	}
 	for ws, fs := range files {
-		d := filepath.Join(core.StateRoot(), "zero-"+ws) // state from before IDs
+		d := filepath.Join(core.StateRoot(), ids[ws])
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -99,9 +113,9 @@ func detailHome(t *testing.T) (home, *recEffects) {
 	rows := []wsRow{
 		{Name: "apps", Status: "none", Token: "-", Policy: "-", Directories: 1, info: rowInfo("", "", "")},
 		{Name: "cve", Status: "paused", Runtime: "docker-rootless", Token: "gitlab 3d", Policy: "ok", Directories: 1,
-			info: rowInfo(filepath.Join(core.StateRoot(), "zero-cve"), "docker-rootless", "")},
+			info: rowInfo(filepath.Join(core.StateRoot(), ids["cve"]), "docker-rootless", "")},
 		{Name: "developer", Status: "running", Runtime: "podman", Token: "gitlab 5d", Policy: "changed", Directories: 2,
-			info: rowInfo(filepath.Join(core.StateRoot(), "zero-developer"), "podman", "")},
+			info: rowInfo(filepath.Join(core.StateRoot(), "z-0123456789ab"), "podman", "")},
 	}
 	pol := workspace.Policy{Capabilities: []string{"git.read"}}
 	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{

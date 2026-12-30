@@ -68,14 +68,11 @@ func TestOwnerReleaseOnRefusedPush(t *testing.T) {
 	}
 }
 
-func TestOwnerMigratesLegacySessionBranch(t *testing.T) {
+func TestOwnerNoLegacySessionBranch(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	ws := "zero-developer"
-	if _, err := checkBranches(ws, []gate.Update{upd(strings.Repeat("a", 40), "refs/heads/zero/developer")}); err != nil {
-		t.Errorf("legacy zero/<name> not updatable by its workspace: %v", err)
-	}
-	if _, err := checkBranches("z-0123456789ab", []gate.Update{upd(strings.Repeat("a", 40), "refs/heads/zero/developer")}); err == nil {
-		t.Error("legacy branch updated by another workspace")
+	// zero/<name> from before ADR 0085 has no record: no workspace owns it.
+	if _, err := checkBranches("zero-developer", []gate.Update{upd(strings.Repeat("a", 40), "refs/heads/zero/developer")}); err == nil {
+		t.Error("unrecorded zero/<name> updatable: no owner may claim it")
 	}
 }
 

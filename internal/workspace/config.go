@@ -596,20 +596,6 @@ func (c *Config) At(dir string) []string {
 	return names
 }
 
-// Adopt registers a sandbox made before workspaces existed: state for the
-// repo around cwd, but no config entry.
-func (c *Config) Adopt(top string) bool {
-	name := Name(filepath.Base(top))
-	if top == "" || name == "" || c.Workspaces[name] != nil || len(c.At(top)) > 0 {
-		return false
-	}
-	if _, err := os.Stat(filepath.Join(core.StateRoot(), "zero-"+name)); err != nil {
-		return false
-	}
-	c.Workspaces[name] = &Workspace{Directories: []string{top}}
-	return true
-}
-
 // SetBuildApproved records the sha256 of the Containerfile the user approved
 // for the workspace's build (zero -w NAME up --approve). It goes to the
 // workspace's own file when it has one, else to config.yaml.

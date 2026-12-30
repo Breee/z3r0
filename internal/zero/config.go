@@ -443,38 +443,22 @@ func leftoverID(arg string) string {
 	if workspace.IDRe.MatchString(arg) {
 		return arg
 	}
-	if old := "zero-" + arg; workspace.IDRe.MatchString(old) {
-		return old
-	}
 	return ""
 }
 
 // ensureID gives workspace name its ID (ADR 0077) before a command creates
-// or starts it, and first cleans up what a start under a too long old name
-// left behind. created: zero itself just added name to the config.
+// or starts it. created: zero itself just added name to the config.
 func ensureID(c *workspace.Config, name string, created bool) error {
 	names := make([]string, 0, len(c.Workspaces))
 	for n := range c.Workspaces {
 		names = append(names, n)
 	}
-	var stale string
-	for range 2 {
-		id, st, err := workspace.Assign(name, names, created)
-		if err != nil {
-			return err
-		}
-		if stale = st; stale == "" {
-			c.IDs[name] = id
-			return nil
-		}
-		s := &Sandbox{Name: stale, Workspace: name, State: filepath.Join(core.StateRoot(), stale)}
-		s.setGateway(stateGateway(s.State, ""))
-		fmt.Fprintf(os.Stderr, "workspace %s: cleaning up a start that failed under the name %s (too long for the sandbox service); it gets a new ID\n", name, stale)
-		if err := s.Rm(io.Discard, true); err != nil {
-			return fmt.Errorf("clean up %s: %w; then run the command again", stale, err)
-		}
+	id, err := workspace.Assign(name, names, created)
+	if err != nil {
+		return err
 	}
-	return fmt.Errorf("workspace %s: %s is still there after cleaning it up; remove it with zero -w %s workspace rm -y", name, stale, stale)
+	c.IDs[name] = id
+	return nil
 }
 
 // renameWorkspace renames old to new in the config and the mapping; the ID

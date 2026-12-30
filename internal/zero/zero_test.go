@@ -881,6 +881,7 @@ func TestSyncForgePathsRevokes(t *testing.T) {
 	s.write("forge.host", "gitlab.example", 0o600)
 	s.write("forge.path", "g/p", 0o600)
 	s.write("forge.id", "9", 0o600)
+	s.write("forge.label", legacyLabel("zero-x"), 0o600)
 
 	_, err := s.syncForgePaths()
 	if err == nil || !strings.Contains(err.Error(), "its token is revoked") || !strings.Contains(err.Error(), "was g/p, now none") {
@@ -1126,18 +1127,18 @@ func TestRmLeftover(t *testing.T) {
 	os.WriteFile(filepath.Join(bin, "openshell"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	var out strings.Builder
-	if err := Workspace(&out, "gone", []string{"rm", "-y"}); err == nil || !strings.Contains(err.Error(), "nothing left") {
+	if err := Workspace(&out, "gone", []string{"rm", "-y"}); err == nil || !strings.Contains(err.Error(), "no workspace") {
 		t.Errorf("nothing there: %v", err)
 	}
 	if err := Workspace(&out, "../x", []string{"rm", "-y"}); err == nil {
 		t.Error("name with a path accepted")
 	}
-	state := filepath.Join(core.StateRoot(), "zero-gone")
+	state := filepath.Join(core.StateRoot(), "z-0123456789ab")
 	os.MkdirAll(state, 0o700)
-	if err := Workspace(&out, "gone", []string{"rm", "-y"}); err != nil {
+	if err := Workspace(&out, "z-0123456789ab", []string{"rm", "-y"}); err != nil {
 		t.Fatal(err)
 	}
-	if core.FileExists(state) || !strings.Contains(out.String(), "removed sandbox zero-gone") {
+	if core.FileExists(state) || !strings.Contains(out.String(), "removed sandbox z-0123456789ab") {
 		t.Errorf("state left or no message: %q", out.String())
 	}
 }
@@ -1148,8 +1149,6 @@ func TestWorkspaceLeftoversByOldNameAndID(t *testing.T) {
 	}{
 		{name: "new ID by old name", id: "z-0123456789ab", mappedName: "old display name", shown: `"old display name"`, removeArg: "old display name"},
 		{name: "new ID itself", id: "z-0123456789ab", shown: "z-0123456789ab", removeArg: "z-0123456789ab"},
-		{name: "legacy by old name", id: "zero-old", shown: `"old"`, removeArg: "old"},
-		{name: "legacy ID itself", id: "zero-old", shown: `"old"`, removeArg: "zero-old"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_STATE_HOME", t.TempDir())
@@ -1564,20 +1563,20 @@ func TestMCPProxy(t *testing.T) {
 	}
 
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	d := filepath.Join(core.StateRoot(), "zero-b")
+	d := filepath.Join(core.StateRoot(), "z-0123456789ab")
 	os.MkdirAll(d, 0o700)
 	os.WriteFile(filepath.Join(d, "mcp.token"), []byte("T"), 0o600)
 	os.WriteFile(filepath.Join(d, "mcp.url"), []byte("https://gitlab.example/api/v4/mcp"), 0o600)
-	os.MkdirAll(filepath.Join(core.StateRoot(), "zero-c"), 0o700)
+	os.MkdirAll(filepath.Join(core.StateRoot(), "z-0123456789ac"), 0o700)
 	got, err := litellm.MCPEntries()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Name != "gitlab_b" || got[0].Env != "ZERO_MCP_B" || got[0].Token != "T" || got[0].URL != "https://gitlab.example/api/v4/mcp" {
+	if len(got) != 1 || got[0].Name != "gitlab_z_0123456789ab" || got[0].Env != "ZERO_MCP_Z_0123456789AB" || got[0].Token != "T" || got[0].URL != "https://gitlab.example/api/v4/mcp" {
 		t.Errorf("mcpEntries = %+v", got)
 	}
 	// A URL that would break out of its line in the proxy's config is refused.
-	bad := filepath.Join(core.StateRoot(), "zero-bad")
+	bad := filepath.Join(core.StateRoot(), "z-0123456789ad")
 	os.MkdirAll(bad, 0o700)
 	os.WriteFile(filepath.Join(bad, "mcp.token"), []byte("tok"), 0o600)
 	os.WriteFile(filepath.Join(bad, "mcp.url"), []byte("https://a\"b/api/v4/mcp"), 0o600)

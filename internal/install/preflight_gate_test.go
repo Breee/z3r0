@@ -18,7 +18,7 @@ func TestCheckPortsRefusesForeignGatePort(t *testing.T) {
 	}
 	processAtPort = func(int) (string, string) { return "999", "/usr/bin/zero-cp" }
 	unitPID = func(string, string) string { return "" }
-	err := checkPorts(nil, "zero", "alice", "off", false)
+	err := checkPorts(nil, "zero", "alice", "off")
 	if err == nil || !strings.Contains(err.Error(), "port 18095 is held") {
 		t.Fatalf("second user with the gate port taken: %v", err)
 	}
@@ -38,7 +38,7 @@ func TestCheckPortsAllowsOwnZeroCP(t *testing.T) {
 		}
 		return ""
 	}
-	if err := checkPorts(nil, "zero", "alice", "off", false); err != nil {
+	if err := checkPorts(nil, "zero", "alice", "off"); err != nil {
 		t.Fatalf("own zero-cp: %v", err)
 	}
 }

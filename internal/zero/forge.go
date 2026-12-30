@@ -20,9 +20,8 @@ import (
 // renewBefore is how long before expiry zero up re-mints the token.
 const renewBefore = 12 * time.Hour
 
-// legacyLabel is the token name before ADR 0075, <sandbox>@<hostname>. A
-// sandbox minted before then has no recorded name; its tokens carry this one.
-// The model proxy's key alias keeps this form too.
+// legacyLabel is the token name <sandbox>@<hostname>. It is used only by the
+// model proxy's key alias (modelproxy.go), never to revoke a token (ADR 0076).
 func legacyLabel(sandbox string) string {
 	h, _ := os.Hostname()
 	return sandbox + "@" + h
@@ -40,13 +39,11 @@ func labelSuffix() (string, error) {
 	return "@" + h + "/" + id, nil
 }
 
-// label is the name recorded with the token of kind ("forge" or "mcp"), or
-// the old name for a token minted before ADR 0075.
+// label is the exact name recorded with the token of kind ("forge" or "mcp"),
+// or "" when none is recorded. zero never guesses a name: Revoke refuses ""
+// (ADR 0076 rule 5).
 func (s *Sandbox) label(kind string) string {
-	if n := s.read(kind + ".label"); n != "" {
-		return n
-	}
-	return legacyLabel(s.Name)
+	return s.read(kind + ".label")
 }
 
 // beginMint names a token about to be minted and writes the name into the
@@ -833,10 +830,8 @@ func (s *Sandbox) workspace() string {
 	return s.Name
 }
 
-// idOf is the ID of workspace name. A name without an entry is a
-// workspace from before IDs: zero-<name> (ADR 0077 rule 4); loadConfig
-// records it, or gives a new workspace its own ID, before anything is
-// created.
+// idOf is the recorded ID of workspace name, "" when it has none yet. Only
+// zero's own mapping counts; there is no pre-release name to read (ADR 0077).
 func idOf(name string) string {
 	ids, _ := workspace.IDs()
 	return workspace.Lookup(ids, name)

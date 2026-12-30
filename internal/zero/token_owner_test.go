@@ -57,12 +57,12 @@ func TestTokenNames(t *testing.T) {
 	if !strings.HasPrefix(suffix, "@"+h+"/") || len(suffix) != len("@"+h+"/")+16 {
 		t.Fatalf("suffix %q", suffix)
 	}
-	s := &Sandbox{Name: "zero-x", State: t.TempDir()}
-	if got := s.label("forge"); got != legacyLabel("zero-x") {
-		t.Errorf("no recorded name: %q, want the old one", got)
+	s := &Sandbox{Name: "z-0123456789ad", State: t.TempDir()}
+	if got := s.label("forge"); got != "" {
+		t.Errorf("no recorded name: %q, want none (never guessed)", got)
 	}
 	name, err := s.beginMint()
-	if err != nil || !regexp.MustCompile(`^zero-x`+regexp.QuoteMeta(suffix)+`/[0-9a-f]{32}$`).MatchString(name) || s.read("forge.minting") != name {
+	if err != nil || !regexp.MustCompile(`^z-0123456789ad`+regexp.QuoteMeta(suffix)+`/[0-9a-f]{32}$`).MatchString(name) || s.read("forge.minting") != name {
 		t.Fatalf("beginMint: %q, %v, marker %q", name, err, s.read("forge.minting"))
 	}
 	if again, _ := s.beginMint(); again == name {
@@ -75,7 +75,7 @@ func TestTokenNames(t *testing.T) {
 	if s.label("forge") != name || s.read("forge.id") != "77" || s.read("forge.minting") != "" {
 		t.Errorf("recorded: label %q id %q marker %q", s.label("forge"), s.read("forge.id"), s.read("forge.minting"))
 	}
-	if s.modelKeyAlias() != legacyLabel("zero-x") {
+	if s.modelKeyAlias() != legacyLabel("z-0123456789ad") {
 		t.Errorf("the model key alias changed: %q", s.modelKeyAlias())
 	}
 }
@@ -100,15 +100,15 @@ func TestOrphanSweepOnlyRecordedNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mine := "zero-gone" + suffix + "/" + strings.Repeat("a", 32)
-	twin := "zero-gone" + suffix + "/" + strings.Repeat("b", 32) // same host and machine id, other nonce
-	gone := &Sandbox{Name: "zero-gone", State: filepath.Join(core.StateRoot(), "zero-gone")}
+	mine := "z-0123456789ab" + suffix + "/" + strings.Repeat("a", 32)
+	twin := "z-0123456789ab" + suffix + "/" + strings.Repeat("b", 32) // same host and machine id, other nonce
+	gone := &Sandbox{Name: "z-0123456789ab", State: filepath.Join(core.StateRoot(), "z-0123456789ab")}
 	os.MkdirAll(gone.State, 0o700)
 	gone.write("forge.id", "1", 0o600)
 	gone.write("forge.label", mine, 0o600)
 	gone.write("mcp.id", "7", 0o600)
-	gone.write("mcp.label", "zero-gone"+suffix+"/"+strings.Repeat("c", 32), 0o600)
-	old := &Sandbox{Name: "zero-old", State: filepath.Join(core.StateRoot(), "zero-old")}
+	gone.write("mcp.label", "z-0123456789ab"+suffix+"/"+strings.Repeat("c", 32), 0o600)
+	old := &Sandbox{Name: "z-0123456789ac", State: filepath.Join(core.StateRoot(), "z-0123456789ac")}
 	os.MkdirAll(old.State, 0o700)
 	old.write("forge.id", "6", 0o600) // recorded before ADR 0075: no label, old name
 
@@ -118,22 +118,21 @@ func TestOrphanSweepOnlyRecordedNames(t *testing.T) {
 	list := "[" + strings.Join([]string{
 		tok(1, 1001, mine), // recorded, sandbox gone: revoke
 		tok(2, 1001, twin), // look-alike of another machine: keep
-		tok(3, 1001, "zero-nostate"+suffix+"/"+strings.Repeat("d", 32)), // recorded nowhere: keep
-		tok(4, 2002, mine),                    // another user's: never
-		tok(5, 1001, "zero-../../x@h/1"),      // not a workspace name: keep
-		tok(6, 1001, legacyLabel("zero-old")), // recorded id, old name: revoke
-		tok(7, 1001, mine),                    // recorded id, another name: keep
+		tok(3, 1001, "z-0123456789af"+suffix+"/"+strings.Repeat("d", 32)), // recorded nowhere: keep
+		tok(4, 2002, mine),                          // another user's: never
+		tok(5, 1001, "z-0123456789ad/../../x@h/1"),  // not a workspace name: keep
+		tok(6, 1001, legacyLabel("z-0123456789ac")), // recorded id, no recorded name: keep (ADR 0076)
+		tok(7, 1001, mine),                          // recorded id, another name: keep
 		tok(8, 1001, "cursor"),
 	}, ",") + "]"
 	calls := sweepFakes(t, list, map[string]string{
 		"1": `{"user_id":1001,"name":"` + mine + `","active":true}`,
-		"6": `{"user_id":1001,"name":"` + legacyLabel("zero-old") + `","active":true}`,
 	})
 	if err := revokeOrphans(gitlab.Forge{HostName: "gitlab.example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := deletes(calls); strings.Join(got, ",") != "1,6" {
-		t.Fatalf("revoked %v, want 1 and 6", got)
+	if got := deletes(calls); strings.Join(got, ",") != "1" {
+		t.Fatalf("revoked %v, want 1 only", got)
 	}
 }
 
@@ -141,11 +140,11 @@ func TestOrphanSweepOnlyRecordedNames(t *testing.T) {
 // carries it.
 func TestStoppedMintExactlyOne(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	name := "zero-x@h/0123456789abcdef/" + strings.Repeat("e", 32)
+	name := "z-0123456789ad@h/0123456789abcdef/" + strings.Repeat("e", 32)
 	tok := func(id int, name string) string {
 		return fmt.Sprintf(`{"id":%d,"user_id":1001,"name":%q,"expires_at":"2099-01-01"}`, id, name)
 	}
-	s := &Sandbox{Name: "zero-x", State: t.TempDir()}
+	s := &Sandbox{Name: "z-0123456789ad", State: t.TempDir()}
 	s.write("forge.minting", name, 0o600)
 	calls := ownerGlab(t, "["+tok(1, name)+","+tok(2, name)+"]", nil)
 	if err := s.revokeUnrecorded(gitlab.Forge{HostName: "gitlab.example.com"}); err == nil || !strings.Contains(err.Error(), "revokes none") {
@@ -167,11 +166,11 @@ func TestStoppedMintExactlyOne(t *testing.T) {
 // confirm keeps the state, nothing is deleted.
 func TestRevokeForgeUsesRecordedName(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	s := &Sandbox{Name: "zero-x", State: t.TempDir()}
+	s := &Sandbox{Name: "z-0123456789ad", State: t.TempDir()}
 	s.write("forge", "gitlab", 0o600)
 	s.write("forge.host", "gitlab.example.com", 0o600)
 	s.write("forge.id", "77", 0o600)
-	s.write("forge.label", "zero-x@h/0123456789abcdef", 0o600)
+	s.write("forge.label", "z-0123456789ad@h/0123456789abcdef", 0o600)
 
 	calls := ownerGlab(t, "[]", map[string]string{"77": `{"user_id":1001,"name":"someone-else","active":true}`})
 	if err := s.revokeForge(); err == nil || !strings.Contains(err.Error(), "zero did not revoke it") {
@@ -191,20 +190,20 @@ func TestTokenLeftover(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := func(sb, nonce string) string { return sb + suffix + "/" + strings.Repeat(nonce, 32) }
-	rec := &Sandbox{Name: "zero-rec", State: filepath.Join(core.StateRoot(), "zero-rec")}
+	rec := &Sandbox{Name: "z-0123456789ae", State: filepath.Join(core.StateRoot(), "z-0123456789ae")}
 	os.MkdirAll(rec.State, 0o700)
 	rec.write("forge.id", "1", 0o600)
-	rec.write("forge.label", n("zero-rec", "a"), 0o600)
-	rec.write("forge.minting", n("zero-rec", "b"), 0o600)
+	rec.write("forge.label", n("z-0123456789ae", "a"), 0o600)
+	rec.write("forge.minting", n("z-0123456789ae", "b"), 0o600)
 	exp := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
 	for _, c := range []struct {
 		id, name, want string
 	}{
-		{"1", n("zero-rec", "a"), "no workspace); to remove it: zero -w \"rec\" workspace rm"},
-		{"2", n("zero-rec", "b"), "stopped mint; the next zero up of \"rec\" revokes it)"},
-		{"3", n("zero-rec", "c"), "recorded nowhere on this machine; zero does not touch it, it expires on 2026-12-18)"},
-		{"4", "zero-rec@otherhost/0123456789abcdef/" + strings.Repeat("d", 32), ""},
-		{"5", "zero-../../x" + suffix + "/" + strings.Repeat("e", 32), ""},
+		{"1", n("z-0123456789ae", "a"), "no workspace); to remove it: zero -w z-0123456789ae workspace rm"},
+		{"2", n("z-0123456789ae", "b"), "stopped mint; the next zero up of z-0123456789ae revokes it)"},
+		{"3", n("z-0123456789ae", "c"), "recorded nowhere on this machine; zero does not touch it, it expires on 2026-12-18)"},
+		{"4", "z-0123456789ae@otherhost/0123456789abcdef/" + strings.Repeat("d", 32), ""},
+		{"5", "z-0123456789ad/../../x" + suffix + "/" + strings.Repeat("e", 32), ""},
 		{"6", "cursor", ""},
 	} {
 		why, ok := tokenLeftover(core.Token{ID: c.id, Name: c.name, Expires: exp}, suffix)

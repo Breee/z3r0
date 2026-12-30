@@ -329,7 +329,7 @@ func (s *Sandbox) finish(out io.Writer, port int) {
 }
 
 // create makes the sandbox from the dev image with the embedded filesystem
-// policy (override with Z3R0_POLICY).
+// policy (ADR 0046: no override by environment).
 func (s *Sandbox) create() error {
 	if err := s.write("gateway", s.gw, 0o600); err != nil {
 		return err
@@ -339,16 +339,8 @@ func (s *Sandbox) create() error {
 			return err
 		}
 	}
-	base := policyYAML
-	if custom := os.Getenv("Z3R0_POLICY"); custom != "" {
-		b, err := os.ReadFile(custom)
-		if err != nil {
-			return fmt.Errorf("Z3R0_POLICY: %w", err)
-		}
-		base = b
-	}
 	policy := s.path("policy.yaml")
-	if err := os.WriteFile(policy, base, 0o600); err != nil {
+	if err := os.WriteFile(policy, policyYAML, 0o600); err != nil {
 		return fmt.Errorf("write rules file: %w", err)
 	}
 	pol, err := s.loadPolicy()
@@ -376,7 +368,7 @@ func (s *Sandbox) create() error {
 		if s.forgeGrant() {
 			env = append(env, s.forge().TokenEnv()+"="+modelGrantWord)
 		} else {
-			if err := s.forgePolicyFile(base, prov); err != nil {
+			if err := s.forgePolicyFile(policyYAML, prov); err != nil {
 				return err
 			}
 			if err := s.write("forge.rule", "1", 0o600); err != nil {

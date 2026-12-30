@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -63,7 +62,7 @@ func TestPortOwnedByGatewayAllowed(t *testing.T) {
 	}
 }
 
-func TestPortLegacyUserDoesNotOwnCurrentGateway(t *testing.T) {
+func TestPortCurrentGatewayIsOwn(t *testing.T) {
 	oldListen, oldProcess, oldPID := listenPort, processAtPort, unitPID
 	defer func() { listenPort, processAtPort, unitPID = oldListen, oldProcess, oldPID }()
 	listenPort = func(port int) (net.Listener, error) {
@@ -87,11 +86,8 @@ func TestPortLegacyUserDoesNotOwnCurrentGateway(t *testing.T) {
 		}
 		return ""
 	}
-	if err := checkPorts([]string{"podman"}, "", "login", "off", false); err != nil {
+	if err := checkPorts([]string{"podman"}, "", "login", "off"); err != nil {
 		t.Fatalf("current gateway = %v", err)
-	}
-	if err := checkPorts([]string{"podman"}, "", "login", "off", true); err == nil {
-		t.Fatal("legacy record must not claim the current user's gateway")
 	}
 }
 
@@ -112,53 +108,11 @@ func TestCheckPortsSelectedRuntimes(t *testing.T) {
 		ports = append(ports, port)
 		return nil, fmt.Errorf("stop at %d", port)
 	}
-	if err := checkPorts([]string{"podman", "vm"}, "zero", "login", "off", false); err == nil {
+	if err := checkPorts([]string{"podman", "vm"}, "zero", "login", "off"); err == nil {
 		t.Fatal("expected a check failure")
 	}
 	if fmt.Sprint(ports) != "[17670]" {
 		t.Fatalf("checked %v", ports)
-	}
-}
-
-func TestLegacyUser(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "user")
-	legacy, err := legacyInstall(file)
-	if err != nil || legacy {
-		t.Fatalf("absent record: %v, %v", legacy, err)
-	}
-	if err := os.WriteFile(file, []byte("openshell\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	legacy, err = legacyInstall(file)
-	if err != nil || !legacy {
-		t.Fatalf("old record: %v, %v", legacy, err)
-	}
-	err = legacyUser("/usr/local/bin/zero")
-	if err == nil || !strings.Contains(err.Error(), "sudo bin/zero install") {
-		t.Fatalf("old binary = %v", err)
-	}
-	err = legacyUser("/work/bin/zero")
-	if err == nil || !strings.Contains(err.Error(), "systemctl stop user@") {
-		t.Fatalf("old user = %v", err)
-	}
-	if err := os.WriteFile(file, []byte("zero\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	legacy, err = legacyInstall(file)
-	if err != nil || legacy {
-		t.Fatalf("new record: %v, %v", legacy, err)
-	}
-}
-
-func TestLegacyCLI(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "openshell")
-	if err := os.Symlink("/usr/local/lib/zero/openshell-0.1.8/openshell", path); err != nil {
-		t.Fatal(err)
-	}
-	err := legacyCLI(path)
-	if err == nil || !strings.Contains(err.Error(), "uniget install openshell") {
-		t.Fatalf("legacyCLI = %v", err)
 	}
 }
 

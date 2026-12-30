@@ -179,7 +179,10 @@ func buildBin(runtime string) string {
 // loadIntoGateway copies a local image into the gateway user's podman store.
 // Nothing is copied when the gateway user is the current user or does not exist.
 func (s *Sandbox) loadIntoGateway(tag string) error {
-	load, ok := gatewayPodman("load")
+	load, ok, err := gatewayPodman("load")
+	if err != nil {
+		return err
+	}
 	if !ok {
 		return nil
 	}
@@ -225,18 +228,19 @@ func pipeImage(save, load *exec.Cmd, tag string) error {
 	return nil
 }
 
-// gatewayPodman is podman as the gateway user (scripts/podman-gw.sh). The bool is
-// false when the gateway user is the current user or missing: then the
-// user's own store is the gateway's.
-func gatewayPodman(args ...string) (*exec.Cmd, bool) {
+// gatewayPodman is podman as the gateway user. The bool is false when the
+// current user is the gateway user: then the user's own podman is the
+// gateway's. A missing gateway user is an error, never a fallback to the
+// caller's own store (fail closed, P3; ADR 0046 rule 5 relies on one store).
+func gatewayPodman(args ...string) (*exec.Cmd, bool, error) {
 	u, err := user.Lookup(core.SystemUser())
 	if err != nil {
-		return nil, false
+		return nil, false, fmt.Errorf("the gateway user %s is missing (%v); run: sudo zero install", core.SystemUser(), err)
 	}
 	if cur, err := user.Current(); err == nil && cur.Uid == u.Uid {
-		return nil, false
+		return nil, false, nil
 	}
-	return gatewayCommand(u, args...), true
+	return gatewayCommand(u, args...), true, nil
 }
 
 // gatewayCommand is sudo running podman as the gateway user u. It runs from "/":
@@ -255,17 +259,23 @@ func (s *Sandbox) resolveImageDigest(ref string) (string, error) {
 	if strings.Contains(ref, "@sha256:") {
 		return ref, nil
 	}
-	pull, ok := gatewayPodman("pull", "--quiet", ref)
+	pull, ok, err := gatewayPodman("pull", "--quiet", ref)
+	if err != nil {
+		return "", err
+	}
 	if !ok {
 		pull = exec.Command("podman", "pull", "--quiet", ref)
 	}
 	done := s.step("pulling the sandbox image " + ref)
-	err := runCmd(pull)
+	err = runCmd(pull)
 	done(err)
 	if err != nil {
 		return "", fmt.Errorf("image %s: %w; a registry must be allowed by the podman policy (zero doctor)", ref, err)
 	}
-	insp, ok := gatewayPodman("image", "inspect", "--format", "{{.Digest}}", ref)
+	insp, ok, err := gatewayPodman("image", "inspect", "--format", "{{.Digest}}", ref)
+	if err != nil {
+		return "", err
+	}
 	if !ok {
 		insp = exec.Command("podman", "image", "inspect", "--format", "{{.Digest}}", ref)
 	}

@@ -39,3 +39,7 @@ OpenShell sandbox labels and annotations can only be changed on a stopped sandbo
 ## Upstream
 
 - OpenShell CLI has no command for `SandboxUpdates/UpdateSandbox` (labels, annotations of a stopped sandbox): `ai-docs/upstream/openshell-sandbox-update-cli.md`. Not needed by this decision.
+
+## Amendment (2026-12-30)
+
+Rule 4 (old workspaces) is withdrawn. A `zero-<name>` state directory is no longer mapped to an ID, and `zero-*` state is not read by `StateDirs`, `Lookup`, `Assign` or `Adopt`. The too-long cleanup for a start under an old name goes with it. Workspace IDs are `z-<12 hex>` only. Pre-release state is rebuilt with `zero rm` and `zero up`.

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
@@ -161,5 +162,23 @@ func TestUpRefusesCustomImageWithoutPreparedRef(t *testing.T) {
 	ref, err := s.baseImage()
 	if err != nil || ref != "example.org/app@sha256:aa" {
 		t.Fatalf("baseImage with a prepared ref = %q, %v", ref, err)
+	}
+}
+
+// A missing gateway user is an error: the caller's own podman store is never
+// used in its place (fail closed, P3).
+func TestGatewayPodmanFailsClosedWhenUserMissing(t *testing.T) {
+	old := core.SystemUserFile
+	defer func() { core.SystemUserFile = old }()
+	core.SystemUserFile = filepath.Join(t.TempDir(), "user")
+	if err := os.WriteFile(core.SystemUserFile, []byte("zero-no-such-user-for-test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd, ok, err := gatewayPodman("ps")
+	if err == nil || ok || cmd != nil {
+		t.Fatalf("gatewayPodman with a missing user = %v, %v, %v; want an error and no command", cmd, ok, err)
+	}
+	if !strings.Contains(err.Error(), "sudo zero install") {
+		t.Errorf("error does not say how to fix it: %v", err)
 	}
 }

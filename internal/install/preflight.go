@@ -36,7 +36,7 @@ var (
 
 // checkPorts refuses a foreign listener before install changes the host. A
 // listener owned by the unit install manages is an ordinary reinstall.
-func checkPorts(runtimes []string, user, login, identity string, legacy bool) error {
+func checkPorts(runtimes []string, user, login, identity string) error {
 	ou := user
 	if ou == "" {
 		if b, err := os.ReadFile(coreUserFile); err == nil {
@@ -53,11 +53,7 @@ func checkPorts(runtimes []string, user, login, identity string, legacy bool) er
 		if !ok {
 			continue
 		}
-		unitUser := ou
-		if legacy {
-			unitUser = "openshell"
-		}
-		if err := checkPort(g.port, unitUser, g.unit); err != nil {
+		if err := checkPort(g.port, ou, g.unit); err != nil {
 			return err
 		}
 	}
@@ -179,35 +175,4 @@ func owningUnitPID(user, unit string) string {
 		return ""
 	}
 	return pid
-}
-
-// legacyUser prevents the pre-ADR-0064 install from being re-created by the
-// old /usr/local/bin/zero. Its sandboxes are not carried over (ADR 0064).
-func legacyInstall(userFile string) (bool, error) {
-	b, err := os.ReadFile(userFile)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("zero install: cannot read %s: %w", userFile, err)
-	}
-	return strings.TrimSpace(string(b)) == "openshell", nil
-}
-
-func legacyUser(exe string) error {
-	cleanExe := filepath.Clean(exe)
-	if cleanExe == "/usr/local/bin/zero" {
-		return errors.New("zero install: /usr/local/bin/zero predates the current install and recreates the old openshell user; run the new build: sudo bin/zero install (or make install)")
-	}
-	return errors.New("zero install: the old openshell user and its sandboxes are not carried over (ADR 0064); stop and remove it: sudo systemctl stop user@$(id -u openshell).service && sudo loginctl disable-linger openshell && sudo userdel -r openshell, then run this install again")
-}
-
-// legacyCLI identifies the link made by installs before ADR 0073. Resolving it
-// as the host's root-owned OpenShell would otherwise hide the useful fix.
-func legacyCLI(path string) error {
-	target, err := os.Readlink(path)
-	if err != nil || !strings.HasPrefix(target, "/usr/local/lib/zero/openshell-") {
-		return nil
-	}
-	return fmt.Errorf("zero install: %s is an old zero install's link to %s; restore the host's OpenShell: sudo rm %s && uniget install openshell, then run: sudo zero install", path, target, path)
 }

@@ -445,10 +445,6 @@ func leftoverName(id string) string {
 			}
 		}
 	}
-	// An ID from before IDs is zero-<name>.
-	if n, ok := strings.CutPrefix(id, "zero-"); ok {
-		return strconv.Quote(n)
-	}
 	return id
 }
 func stateDir(name string) string {

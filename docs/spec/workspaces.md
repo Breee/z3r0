@@ -30,7 +30,7 @@ workspaces:
       - /tmp/opencode/developer
 ```
 
-Runtime state stays per workspace: `~/.local/state/zero/<ID>/` (port, forge token id, policy sha, lock, `runtime`, `gateway`). Sandbox name `<ID>`. The ID is `z-` and 12 hex digits, made once and recorded in the name-to-ID mapping `~/.local/state/zero/workspaces.yaml` before anything else; a workspace made before IDs keeps `zero-<name>` (ADR 0077). The user's output shows the workspace name, not the ID.
+Runtime state stays per workspace: `~/.local/state/zero/<ID>/` (port, forge token id, policy sha, lock, `runtime`, `gateway`). Sandbox name `<ID>`. The ID is `z-` and 12 hex digits, made once and recorded in the name-to-ID mapping `~/.local/state/zero/workspaces.yaml` before anything else; every workspace has a `z-` ID; there is no pre-ID form (ADR 0077, amended). The user's output shows the workspace name, not the ID.
 
 `runtime` (ADR 0061) is written when the sandbox is created. A flag at the first `zero up`, then `sandbox_backend:` in the config (ADR 0061, amended), then podman when installed, else the first installed runtime decides it. An existing sandbox keeps its runtime until `zero rm`. Each runtime has its own gateway, named in the `gateway` state file; state without `runtime` or `gateway` files uses the configured gateway, or `openshell` when none is configured. With no `/var/lib/zero/runtimes` file nothing is set up and `zero up` asks for `sudo zero install`. `zero ps` shows the tool in the `TOOL` column.
 
