@@ -118,6 +118,14 @@ func (r *Refresher) Access(ctx context.Context) (string, int, error) {
 	lk, _ := locks.LoadOrStore(r.C.Base, &sync.Mutex{})
 	lk.(*sync.Mutex).Lock()
 	defer lk.(*sync.Mutex).Unlock()
+	if r.Storage == File {
+		// Across processes (the CLI and zero-cp) the file lock serialises too.
+		unlock, err := lockFile(r.Dir, r.C.Base)
+		if err != nil {
+			return "", 0, err
+		}
+		defer unlock()
+	}
 	s, err := Load(r.Storage, r.Dir, r.C.Base)
 	if err != nil {
 		return "", 0, err
@@ -133,6 +141,11 @@ func (r *Refresher) Access(ctx context.Context) (string, int, error) {
 	t, err := r.C.Refresh(ctx, d, s.ClientID, s.RefreshToken)
 	if err != nil {
 		if strings.Contains(err.Error(), "invalid_grant") {
+			// Another process may have rotated the token meanwhile: a newer
+			// stored token is not dead, so it is kept and used on the next run.
+			if cur, lerr := Load(r.Storage, r.Dir, r.C.Base); lerr == nil && cur.RefreshToken != "" && cur.RefreshToken != s.RefreshToken {
+				return "", 0, fmt.Errorf("LiteLLM sign-in for %s changed in another process; run the command again", r.C.Base)
+			}
 			// A reuse or an expired session: the old tokens are dead. Drop them
 			// so the next run asks for sign-in instead of retrying.
 			_ = Delete(r.Storage, r.Dir, r.C.Base)

@@ -27,7 +27,7 @@ const builtinRel = ".config/zero/zero.md"
 
 // guidanceConfig is the opencode config that names zero's instruction file
 // first, then the copied instructions and skills of the workspace.
-func guidanceConfig(instr, skills []string, models []core.Model, model string, tools bool, relay []core.ToolServer) string {
+func guidanceConfig(instr, skills []string, models []core.Model, model, baseURL string, tools bool, relay []core.ToolServer) string {
 	root := inputMount + "/" + hostfiles.Dir
 	c := map[string]any{"$schema": "https://opencode.ai/config.json"}
 	l := []string{"~/" + builtinRel}
@@ -39,7 +39,7 @@ func guidanceConfig(instr, skills []string, models []core.Model, model string, t
 		c["skills"] = []string{root + "/skills"}
 	}
 	if len(models) > 0 {
-		c["providers"] = map[string]any{litellm.OpencodeID: litellm.OpencodeProvider(models)}
+		c["providers"] = map[string]any{litellm.OpencodeID: litellm.OpencodeProvider(models, baseURL)}
 		if model != "" {
 			c["model"] = litellm.OpencodeID + "/" + model
 		}
@@ -135,7 +135,7 @@ func (s *Sandbox) syncGuidance(out io.Writer, models []core.Model) error {
 	if err != nil {
 		return err
 	}
-	want := guidanceConfig(s.Instructions, s.Skills, models, s.Model, s.read("mcp.id") != "", relay)
+	want := guidanceConfig(s.Instructions, s.Skills, models, s.Model, strings.TrimRight(s.LiteLLM, "/")+"/v1", s.read("mcp.id") != "", relay)
 	mine := s.read("opencode.sha")
 	cur, err := s.ssh("f=" + opencode.ConfigPath + "; test -e \"$f\" && sha256sum \"$f\" | cut -d' ' -f1 || true")
 	if err != nil {

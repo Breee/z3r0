@@ -24,5 +24,5 @@ How zero handles a service credential: the user's sign-in, the per-workspace cre
 ## Status: what the code does today
 
 - GitLab: as described above. Keyring through glab; plain-text warning in doctor; Mint and Revoke per workspace exist.
-- LiteLLM: sign-in, refresh with rotation, logout and `--insecure-storage` exist (`internal/model/litellmauth`). **Not yet:** per-workspace mint and delete are not wired into `zero up`/`rm` (PR 3 work), and the doctor check for a plain-text LiteLLM sign-in is not wired.
+- LiteLLM: sign-in, refresh with rotation, logout and `--insecure-storage` exist (`internal/model/litellmauth`). Per-workspace mint runs in `zero up` and the key is deleted on `zero rm`; a failed delete keeps the key on record and fails `rm`. `zero doctor` checks the external LiteLLM sign-in (`AI model service: sign-in`) and warns on a plaintext sign-in (`PlaintextLogin`).
 - A service that only takes a pasted token is not built. The interface allows it through a token file, as in LiteLLM. Each integration is evaluated against the checklist in `.opencode/skills/add-integration/SKILL.md` before anything is built (ADR 0105 has the research table).

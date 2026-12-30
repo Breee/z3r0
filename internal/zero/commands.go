@@ -980,8 +980,7 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 		return fmt.Errorf("%w (state kept for retry)", err)
 	}
 	if err := s.revokeModelKey(); err != nil {
-		fmt.Fprintf(out, "models: %v; its only copy is deleted, the AI model service drops the key when it ends (7 days)\n", err)
-		os.Remove(s.path("models.key"))
+		return fmt.Errorf("%w (state kept for retry)", err)
 	}
 	if err := os.RemoveAll(s.stage()); err != nil {
 		return fmt.Errorf("remove input copy: %w", err)

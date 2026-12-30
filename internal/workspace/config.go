@@ -275,6 +275,9 @@ func Load() (*Config, error) {
 	if len(c.MCPTokens) > 0 {
 		return nil, teamMCPTokensRefusal(Path(), LocalPath())
 	}
+	if c.LiteLLM != "" {
+		return nil, teamLiteLLMRefusal(Path(), LocalPath())
+	}
 	if err := c.loadDropins(); err != nil {
 		return nil, err
 	}

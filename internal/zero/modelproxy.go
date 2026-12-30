@@ -3,7 +3,9 @@ package zero
 import (
 	"fmt"
 	"io"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/Breee/z3r0/internal/agent/claude"
@@ -67,10 +69,11 @@ func (s *Sandbox) syncExternalModels(out io.Writer) ([]core.Model, error) {
 	if err != nil {
 		return nil, fmt.Errorf("model key of %s not minted at %s: %w; check: zero auth status litellm", s.Name, s.LiteLLM, err)
 	}
-	if err := s.write(extKeyFile, a.Credential.Secret, 0o600); err != nil {
+	// The marker goes first: a key without a marker could never be revoked.
+	if err := s.write("models.key", "1", 0o600); err != nil {
 		return nil, err
 	}
-	if err := s.write("models.key", "1", 0o600); err != nil {
+	if err := s.write(extKeyFile, a.Credential.Secret, 0o600); err != nil {
 		return nil, err
 	}
 	if err := s.bindModelKey(a.Credential.Secret); err != nil {
@@ -239,10 +242,30 @@ func (s *Sandbox) bindModelKey(key string) error {
 			return err
 		}
 	}
-	if err := s.rt().SetRule(s.Name, litellm.Rule, litellm.Policy(id, modelClients)); err != nil {
+	host, port, err := s.endpointHostPort()
+	if err != nil {
+		return err
+	}
+	if err := s.rt().SetRule(s.Name, litellm.Rule, litellm.Policy(host, port, id, modelClients)); err != nil {
 		return err
 	}
 	return s.rt().CredentialReady(s.Name, id)
+}
+
+// endpointHostPort is the host and port of the external LiteLLM: the sandbox
+// may reach it on these and nothing else (ADR 0105).
+func (s *Sandbox) endpointHostPort() (string, int, error) {
+	u, err := url.Parse(s.LiteLLM)
+	if err != nil || u.Hostname() == "" {
+		return "", 0, fmt.Errorf("litellm %q is not a URL", s.LiteLLM)
+	}
+	port := 443
+	if u.Port() != "" {
+		if port, err = strconv.Atoi(u.Port()); err != nil {
+			return "", 0, fmt.Errorf("litellm %q: bad port", s.LiteLLM)
+		}
+	}
+	return u.Hostname(), port, nil
 }
 
 // modelGrantWord stands where a client wants a key when the key is granted

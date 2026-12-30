@@ -3,6 +3,8 @@ package zero
 import (
 	"bytes"
 	"fmt"
+	"github.com/Breee/z3r0/internal/model/litellmauth"
+	"github.com/Breee/z3r0/internal/model/litellmext"
 	"io"
 	"net/http"
 	"os"
@@ -18,7 +20,6 @@ import (
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/doctor"
 	"github.com/Breee/z3r0/internal/forge/gitlab"
-	"github.com/Breee/z3r0/internal/model/litellm"
 	"github.com/Breee/z3r0/internal/sandbox/openshell"
 	"github.com/Breee/z3r0/internal/setup"
 	"github.com/Breee/z3r0/internal/workspace"
@@ -114,10 +115,15 @@ func Doctor(out io.Writer) error {
 	default:
 		fmt.Fprintln(out, "na    model sign-in: every workspace uses the AI model service")
 	}
-	if c != nil && c.Parts.Models != "" {
-		var mp core.ModelProvider = litellm.Proxy{KeyCmds: c.ProviderKeys, Endpoints: c.Endpoints}
+	if c != nil && c.LiteLLM != "" {
+		// The external LiteLLM's sign-in (ADR 0105): missing or expired, say so.
+		dir := litellmext.DefaultDir(core.StateRoot())
+		mp := litellmext.Proxy{Endpoint: c.LiteLLM, Dir: dir}
 		for _, k := range mp.Check() {
 			check(k.Name, k.Problem)
+		}
+		if litellmauth.PlaintextFor(dir, c.LiteLLM) {
+			fmt.Fprintf(out, "warn  PlaintextLogin: LiteLLM sign-in for %s is stored in a 0600 file (--insecure-storage); fix: zero auth login litellm --endpoint %s\n", c.LiteLLM, c.LiteLLM)
 		}
 	}
 

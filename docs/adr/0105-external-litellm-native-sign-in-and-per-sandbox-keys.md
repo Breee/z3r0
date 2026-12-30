@@ -52,9 +52,9 @@ The flow:
    any redirect on the token, register and revoke calls. The refresh token is
    stored before use; a refresh rotates it. Logout and re-login revoke the old
    tokens.
-2. A second option takes a token from a key command in the user's own local file
-   (never team config, the repo, argv, or logs). It goes through the same code
-   path after it has the credential.
+2. A second option takes a token from a 0600 token file the user names with
+   `--token-file` (never team config, the repo, argv, or logs). zero runs no
+   command for it. It goes through the same code path after it has the credential.
 3. Per sandbox, zero mints a key on the host with the user's token. zero sets the
    model list itself (the proxy does not refuse an ungranted model at mint), and
    caps the duration itself (the proxy accepted a 900-day key). The key is deleted
@@ -66,12 +66,12 @@ The flow:
 
 | Invariant | Holds, weaker, or lost | Evidence |
 |---|---|---|
-| Z-INV-1 (agent not trusted; endpoint URL and key command not settable by repo or sandbox; https only unless allow_http; no TLS skip; no redirect carrying the key) | Holds for the design; implementation pending in PR 2 | PoC 58 `run.sh` covers the redirect-free token and register calls; the endpoint and key-command rules are in ADR 0072 (own endpoint) and PR 2 tests |
-| Z-INV-2 (capabilities, not ambient authority; egress limited to model routes) | Holds: the sandbox policy keeps the model routes only; MCP, admin, key and config routes are not in the sandbox policy | `internal/model/litellm/litellm.go` `Routes` (unchanged); PR 2 negative tests for encoded slashes and admin routes |
+| Z-INV-1 (agent not trusted; endpoint URL and key command not settable by repo or sandbox; https only unless allow_http; no TLS skip; no redirect carrying the key) | Holds in the code. A team `config.yaml` that names `litellm` is refused at load (`TestTeamLiteLLMRefused`), like `provider_keys` and `mcp_tokens`. **Not** settable by the repo, but the endpoint is set in the user's own `local.yaml` | PoC 58 `run.sh` covers the redirect-free token and register calls; ADR 0072 (own endpoint); `internal/workspace/litellm_team_test.go` |
+| Z-INV-2 (capabilities, not ambient authority; egress limited to model routes) | Holds: the sandbox policy keeps the model routes only; MCP, admin, key and config routes are not in the sandbox policy | `internal/model/litellm/litellm.go` `Routes` (unchanged); `TestSandboxRoutesExcludeManagement` (prefixes) and `TestSandboxRoutesHaveNoEncodedSlashOrDotSegment` (no `%2f`, `..`, `//`) |
 | Z-INV-3 (every request attributable) | **Weaker.** A shared key per sandbox is attributed to the workspace (`key_alias`), not to the person who sent the request. The proxy's decision log keeps the key id | PoC 58: a minted key's `user_id` is the signed-in user; calls show the key, not the person |
 | Z-INV-4 (no long-lived credential in agent-controlled places) | Holds. The real key is kept in zero's state (0600) and handed to the proxy path only; the sandbox holds a placeholder | ADR 0068/0105; PoC 58 keychain section for the store |
 | Z-INV-5 (runtime containment) | Unchanged by this ADR | not affected |
-| Z-INV-6 (revocation without the workstation's cooperation) | **Weaker.** `zero rm` deletes the key at the proxy, but the proxy does not revoke a refresh-token family on reuse (PoC 58), and the proxy keeps the key until expiry if zero cannot reach it. A remote revocation of the user's session is not in zero | PoC 58: reuse of an old refresh token does not revoke the newer one; key delete returns 200 |
+| Z-INV-6 (revocation without the workstation's cooperation) | **Weaker.** `zero rm` deletes the key at the proxy. If the proxy cannot be reached, `zero rm` fails and keeps the key and its record (state kept for retry, like forge and MCP), so the key stays live only until the user retries or the 7-day cap ends it. The proxy does not revoke a refresh-token family on reuse (PoC 58). A remote revocation of the user's session is not in zero | PoC 58: reuse of an old refresh token does not revoke the newer one; key delete returns 200 |
 
 ## Storage of the user's token: the keychain is preferred and works from a zero-cp-like unit
 
@@ -86,12 +86,12 @@ secret. That is the same boundary as glab's token today (`zero auth login` keeps
 the GitLab token in the keyring). A keychain entry adds no protection against the
 user's own processes.
 
-**Owner decision needed:** store the LiteLLM token in the keychain (chosen here),
-or in a 0600 file under zero's state. The keychain needs a running secret service
-on the user's bus; on a host without one (a headless server) the sign-in fails
-with a clear message, and a 0600 file would be the only option. I have not
-measured a headless host without a secret service. This ADR does not decide
-between them without your approval.
+**Decided (owner approved, "like gitlab yes"):** the keychain is the default, as for
+the GitLab token (`glab` precedent). A plaintext 0600 file under zero's state is
+used only with `--insecure-storage`; there is no silent file fallback. A keyring
+failure is an error that names `--insecure-storage`. `zero doctor` warns
+(`PlaintextLogin`) when a plaintext sign-in exists. A headless host without a
+secret service needs `--insecure-storage`; that host was not measured.
 
 ## What the MCP relay, endpoints and doctor do with an external proxy
 
@@ -119,11 +119,16 @@ between them without your approval.
   licence terms of the deployed version.
 * **Family revocation:** reuse of an old refresh token does not revoke the
   current token family in the proxy. zero must handle this: after a reuse error
-  zero deletes its stored tokens and asks for sign-in again. Not implemented in
-  PR 2 yet; the ADR states it as a requirement.
+  zero re-reads the stored token and deletes it only if it is still the one
+  that failed; a newer token written by another process is kept and the command
+  is run again.
 * **Concurrent refresh:** two concurrent refreshes with one token give one 200 and
-  one 400 (PoC 58). zero serializes refresh with a lock per credential and stores
-  the new refresh token before using the new access token.
+  one 400 (PoC 58). zero serializes refresh with a process lock per endpoint and,
+  for file storage, a `flock` on a file in the state dir, so the CLI and zero-cp
+  do not race. The keychain path has only the process lock: a second process on
+  the keychain can still see `invalid_grant`, and then sign-in is asked again
+  (a limit, not a guarantee). The new refresh token is stored before the new
+  access token is used.
 * **Minimum version:** discovery, registration and authorize are confirmed on
   v1.99.0 and v1.115.0; the key calls were run on v1.115.0 only.
 * **Team keys:** `max_budget` on a key needs a team; a non-admin team key was not

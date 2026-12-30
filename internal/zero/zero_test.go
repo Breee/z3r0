@@ -1230,16 +1230,16 @@ func TestGuidance(t *testing.T) {
 	}
 
 	// zero's own file is always named first, even with no user guidance
-	if got := guidanceConfig(nil, nil, nil, "", false, nil); !strings.Contains(got, `"~/.config/zero/zero.md"`) || strings.Contains(got, "skills") {
+	if got := guidanceConfig(nil, nil, nil, "", "https://llm.example.com/v1", false, nil); !strings.Contains(got, `"~/.config/zero/zero.md"`) || strings.Contains(got, "skills") {
 		t.Errorf("no user guidance: config %q", got)
 	}
-	got := guidanceConfig(instr, skills, nil, "", false, nil)
+	got := guidanceConfig(instr, skills, nil, "", "https://llm.example.com/v1", false, nil)
 	for _, want := range []string{`"~/.config/zero/zero.md"`, `"/tmp/zero-input/.zero/instructions/review.md"`, `"/tmp/zero-input/.zero/skills"`, `"$schema"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("config lacks %s:\n%s", want, got)
 		}
 	}
-	if strings.Contains(guidanceConfig(instr, nil, nil, "", false, nil), "skills") {
+	if strings.Contains(guidanceConfig(instr, nil, nil, "", "https://llm.example.com/v1", false, nil), "skills") {
 		t.Error("config names skills without a skill")
 	}
 
@@ -1279,7 +1279,7 @@ type noSandbox struct{ core.Runtime }
 func (noSandbox) Exists(string) bool { return false }
 
 func TestModelRoutes(t *testing.T) {
-	p := fmt.Sprint(litellm.Policy("zero-a-models", modelClients))
+	p := fmt.Sprint(litellm.Policy("llm.example.com", 443, "zero-a-models", modelClients))
 	for _, want := range []string{"path:/v1/models", "path:/v1/chat/completions", "path:/v1/messages", "path:/v1/responses"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("models rule lacks %s: %s", want, p)
@@ -1310,7 +1310,7 @@ func TestCopilotProxyScript(t *testing.T) {
 			t.Errorf("hasModelArg(%q) = %v", args, got)
 		}
 	}
-	pol := fmt.Sprint(litellm.Policy("zero-a-models", modelClients))
+	pol := fmt.Sprint(litellm.Policy("llm.example.com", 443, "zero-a-models", modelClients))
 	if !strings.Contains(pol, copilot.Bin) {
 		t.Error("models rule does not name the Copilot CLI")
 	}
@@ -1353,14 +1353,14 @@ func TestModelProxyParts(t *testing.T) {
 	if _, err := litellm.Models([]byte("nope")); err == nil {
 		t.Error("unreadable list accepted")
 	}
-	got := guidanceConfig(nil, nil, litellm.CoreModels(ids), "", false, nil)
+	got := guidanceConfig(nil, nil, litellm.CoreModels(ids), "", "https://llm.example.com/v1", false, nil)
 	if strings.Contains(got, `"context": 1000`) || strings.Contains(got, "emb") || strings.Contains(got, "img") {
 		t.Errorf("opencode config has a half limit or a model that cannot chat: %s", got)
 	}
 	if ms, err := litellm.Models([]byte(`{"data":[]}`)); err != nil || len(ms) != 0 {
 		t.Errorf("empty list: %v %v", ms, err)
 	}
-	for _, want := range []string{`"llm"`, `"baseURL": "http://host.openshell.internal:18096/v1"`, `"apiKey": "{env:LLM_API_KEY}"`, `"cacheFormat": "anthropic"`, `"context": 400000`, `"output": 128000`} {
+	for _, want := range []string{`"llm"`, `"baseURL": "https://llm.example.com/v1"`, `"apiKey": "{env:LLM_API_KEY}"`, `"cacheFormat": "anthropic"`, `"context": 400000`, `"output": 128000`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("opencode config lacks %s", want)
 		}
@@ -1383,7 +1383,7 @@ func TestClaudeScript(t *testing.T) {
 	if strings.Contains(got, "ANTHROPIC_API_KEY") || strings.Contains(got, "/v1") {
 		t.Errorf("script %q: x-api-key form or /v1 in the address", got)
 	}
-	if !strings.Contains(fmt.Sprint(litellm.Policy("p", modelClients)), claude.Bin) {
+	if !strings.Contains(fmt.Sprint(litellm.Policy("llm.example.com", 443, "p", modelClients)), claude.Bin) {
 		t.Error("models rule does not name Claude Code")
 	}
 }
@@ -1469,10 +1469,10 @@ func TestDefaultModel(t *testing.T) {
 		t.Error("default model without models accepted")
 	}
 	ms := []core.Model{{ID: "github_copilot/a"}}
-	if got := guidanceConfig(nil, nil, ms, "github_copilot/a", false, nil); !strings.Contains(got, `"model": "llm/github_copilot/a"`) {
+	if got := guidanceConfig(nil, nil, ms, "github_copilot/a", "https://llm.example.com/v1", false, nil); !strings.Contains(got, `"model": "llm/github_copilot/a"`) {
 		t.Errorf("default model not written:\n%s", got)
 	}
-	if got := guidanceConfig(nil, nil, ms, "", false, nil); strings.Contains(got, `"model":`) {
+	if got := guidanceConfig(nil, nil, ms, "", "https://llm.example.com/v1", false, nil); strings.Contains(got, `"model":`) {
 		t.Errorf("model written without a default:\n%s", got)
 	}
 	s := &Sandbox{Model: "github_copilot/a"}
@@ -1532,13 +1532,13 @@ func TestMCPProxy(t *testing.T) {
 	}
 
 	ms := []core.Model{{ID: "github_copilot/a"}}
-	g := guidanceConfig(nil, nil, ms, "", true, nil)
+	g := guidanceConfig(nil, nil, ms, "", "https://llm.example.com/v1", true, nil)
 	for _, want := range []string{`"mcp"`, `"gitlab"`, "/mcp", "Bearer {env:LLM_API_KEY}"} {
 		if !strings.Contains(g, want) {
 			t.Errorf("opencode config lacks %q:\n%s", want, g)
 		}
 	}
-	if strings.Contains(guidanceConfig(nil, nil, ms, "", false, nil), `"mcp"`) {
+	if strings.Contains(guidanceConfig(nil, nil, ms, "", "https://llm.example.com/v1", false, nil), `"mcp"`) {
 		t.Error("opencode config names the server without tools")
 	}
 

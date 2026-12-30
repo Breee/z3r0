@@ -561,7 +561,7 @@ func Models(list []byte) ([]Model, error) {
 // OpencodeProvider is the opencode provider entry for the proxy. opencode finds
 // no model of the proxy by itself (PoC 21), so every model is written, with
 // the proxy's limits where it reports them.
-func OpencodeProvider(ms []core.Model) map[string]any {
+func OpencodeProvider(ms []core.Model, baseURL string) map[string]any {
 	models := map[string]any{}
 	for _, pm := range ms {
 		m := map[string]any{"name": pm.ID}
@@ -578,7 +578,7 @@ func OpencodeProvider(ms []core.Model) map[string]any {
 		"env":     []string{KeyEnv},
 		"package": "@opencode/ai/providers/openai-compatible",
 		"settings": map[string]any{
-			"baseURL": fmt.Sprintf("http://%s:%d/v1", core.SandboxHost, Port),
+			"baseURL": baseURL,
 			"apiKey":  "{env:" + KeyEnv + "}",
 		},
 		"models": models,
@@ -588,7 +588,7 @@ func OpencodeProvider(ms []core.Model) map[string]any {
 // Policy lets the sandbox's model clients reach the proxy and binds the
 // sandbox's key to it: the sandbox holds a placeholder, the real key is put
 // in on the way to the proxy and nowhere else (PoC 20).
-func Policy(provider string, binaries []string) map[string]any {
+func Policy(host string, port int, provider string, binaries []string) map[string]any {
 	var rules []map[string]any
 	for _, r := range Routes {
 		rules = append(rules, map[string]any{"allow": r.Matcher()})
@@ -600,7 +600,7 @@ func Policy(provider string, binaries []string) map[string]any {
 	return map[string]any{
 		"name": Rule,
 		"endpoints": []map[string]any{{
-			"host": core.SandboxHost, "port": Port, "protocol": "rest", "enforcement": "enforce",
+			"host": host, "port": port, "protocol": "rest", "enforcement": "enforce",
 			"credential_binding": map[string]any{"provider": provider},
 			"rules":              rules,
 		}},
