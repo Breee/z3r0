@@ -43,3 +43,48 @@ systemd unit run. Those checks are NOT done and are NOT claimed here.
 ## Branch rules (Breee comment 8196206819)
 - The comment's branch/tag/push-option rules are on Warden `main`, not in v0.23.0: 0 hits in v0.23.0 source (see above). Consistent with the comment ("will ship in the next release").
 - Warden does not look at changed files (quoted from the comment; source grep consistent). zero's push gate (ADR 0030, `DefinitionChanged` in internal/zero) stays. KNOWN DECISION, not re-tested.
+
+## Live run (2026-12-30, lab on the host, not the shared Warden)
+Setup, all loopback, unprivileged, under /tmp/w441/lab (HOME overridden):
+- Warden v0.23.0 `warden server -dev` on 127.0.0.1:18400 (warden version 0.23.0). Dev mode, in-memory storage.
+- SPIRE server and agent 1.17.0 (local binaries; the pinned 1.16.1 stack server was not used). Trust domain openshell.local, join_token attestation, unix workload attestor.
+- Entry: spiffe://openshell.local/zero/ws/ws-a/sb/sb-1, selector unix:uid:1000, jwtSVIDTTL 300.
+- The shared Warden and the shared SPIRE were not touched. Both lab processes were stopped afterwards.
+
+### W2 (#362) SVID login, local: PASS for the checks run
+- `auth/spiffe` mount: trust-domain bundle from `spire-server bundle show`; config bound_audiences=warden-lab.
+- Correct audience (warden-lab): verified by the mount (the login reached the transparent-auth guard, HTTP 400 "explicit login is not supported for transparent auth methods"). Explicit login is refused by design; the SVID is used on gateway requests.
+- Wrong audience (other-aud): HTTP 401 "authentication failed". Server log: `expected audience in ["warden-lab"] (audience=["other-aud"])`. Audit: response 401 on auth/spiffe/login.
+- Expired SVID (5 min TTL, used ~6 min later) on a gateway request: refused, server log "token already expired". This is W2 check 6 (expiry).
+- Gateway with no credential: 401, "requires an X.509-SVID or a JWT-SVID bearer token".
+- NOT RUN: X.509-SVID mTLS variant (check 3, reason: not set up in the lab); team variant at spire.localhost (check 4-5, reason: not run in this session).
+
+### W3 (#363) GitLab isolation: PARTIAL
+- Setup: gitlab provider mount, auto_auth_path=auth/spiffe/, role ws-a bound to spec (mint_method=personal_access_token, permissions=read_project, project_ids=34), group ws-a-grp (rule spiffe_id=spiffe://openshell.local/zero/ws/ws-a/sb/*), policy allowing gitlab/role/ws-a/gateway/api/v4/projects/34.
+- Check 1 cross-workspace refusal: project 35 via ws-a role -> 403 "permission denied". PASS.
+- Check 2 positive control: project 34 via ws-a role -> 200 with the project JSON. PASS.
+- Wrong audience on gateway -> 401. PASS.
+- Check 3 distinct tokens / Check 4 owner and scopes: NOT RUN (reason: no ws-b role/SVID created; only one workspace was set up).
+- Check 5 new workspace without config edit: NOT RUN (reason: time; the mechanism is the same role+group API used for ws-a).
+- Check 6 wildcard sub pattern: NOT RUN (reason: see above).
+- Finding: mint_method=personal_access_token with permissions=read_api returns GitLab 500 on this 19.8 instance; read_project and read_job work. Warden's spec test reports this as "GitLab answers 500 to a permission it does not know". Documented, not filed.
+- Finding: spiffe groups must use the fact name spiffe_id (not sub); the built-in facts are spiffe_id, trust_domain, path, svid, audiences.
+- Warning from Warden: storing a personal_access_token in a source is refused under keyless_enforcement_level=enforce.
+
+### W4 (#364) lifecycle/audit: PARTIAL
+- Role removal ends access: 200 before `warden role delete ws-a`, 403 "role not found" after, with the same SVID. PASS for the role-removal check.
+- Audit file enabled (file device). Request and response lines written for each login and gateway call, with decision/status_code. Allow line for path role/ws-a/gateway/api/v4/projects/34 seen.
+- NOT RUN: token deletion at lease end (reason: TTL 120s test not run; GitLab was unavailable for part of the session, see below).
+- NOT RUN: minted-token revocation at Warden (reason: no revoke API checked).
+- NOT RUN: audit completeness count (reason: audit format not checked line-by-line against the request count).
+
+### W5 (#365) local unit and resources: NOT RUN as a unit
+- systemd unit not installed (reason: per the task, the unit need not be installed; no host systemctl run).
+- Resource sample (dev-mode Warden, idle, few minutes): RSS ~105 MB, CPU 0.1-0.3%. SPIRE server RSS ~108 MB, agent ~70 MB. Load test (hey 1000 logins): NOT RUN (reason: hey not installed).
+- Restart with static seal, non-root user check: NOT RUN (reason: dev mode, no seal file; no systemd).
+
+### Shared-infrastructure incident
+- The local GitLab pod (gitlab/gitlab-5bdc4c889d-t7t6z) was OOMKilled repeatedly during the run (exit 137) and returned 503 for several minutes. The cleanup step was killed by it. Not repaired (shared). Consequence: the test objects are STILL PRESENT: projects 34/35, group 63 and bot 32 (zero-poc-bot). Lab PATs 233 revoked; 234, 239, 241 may still be active (the revoke step was killed before confirming). The pre-existing PAT 232 (poc16-bot) was not touched.
+
+### Decision
+Not all checks PASS (W3 partial, W4 partial, W5 not run, cleanup incomplete). Not merged. Remaining work: finish W3 checks 3-6, W4 lease/audit, W5 unit and load, and cleanup of the GitLab objects once the pod is stable.
