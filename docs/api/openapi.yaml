@@ -254,6 +254,10 @@ components:
         identity: {type: string, description: "the identity id of the sandbox; empty when none"}
         grant: {type: boolean, description: "the GitLab access is granted to the sandbox's identity"}
         renamed_from: {type: array, items: {type: string}, description: "old names this workspace may have been renamed from by hand; the start asks before it runs"}
+        model: {type: string, description: "the model the workspace uses; empty when none"}
+        models: {type: array, items: {type: string}, description: "the models the workspace may use"}
+        tools: {type: array, items: {type: string}, description: "the tools of the workspace config"}
+        sandbox_backend: {type: string, description: "the sandbox kind the workspace config asks for; empty when none"}
     Policy:
       type: object
       required: [capabilities, allow]

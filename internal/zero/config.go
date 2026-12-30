@@ -234,13 +234,23 @@ func listed(directories, args []string) ([]string, error) {
 
 // newNameErr says why name cannot be the name of a new workspace.
 func newNameErr(ws map[string]*workspace.Workspace, name string) error {
+	names := map[string]bool{}
+	for n, w := range ws {
+		names[n] = w != nil
+	}
+	return newNameErrIn(names, name)
+}
+
+// newNameErrIn is newNameErr over the names that exist (the screen's view has
+// no config of its own): the same checks, from the names only.
+func newNameErrIn(exists map[string]bool, name string) error {
 	if name == "" {
 		return fmt.Errorf("usage: zero -w NAME workspace create [PATH...]")
 	}
 	if err := workspace.ValidName(name); err != nil {
 		return err
 	}
-	if ws[name] != nil {
+	if exists[name] {
 		return fmt.Errorf("workspace %s exists", name)
 	}
 	return nil

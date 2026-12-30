@@ -33,7 +33,7 @@ func overviewRead() (*overview, []string, []Part, error) {
 
 // overviewFrom turns an overview answer into the screen's model.
 func overviewFrom(ov *Overview) (*overview, []string, []Part, error) {
-	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{}}, warn: ov.Warnings}
+	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{}}, warn: ov.Warnings, views: viewsOf(ov.Workspaces)}
 	for _, r := range ov.Workspaces {
 		o.rows = append(o.rows, wsRow{ID: r.ID, Name: r.Name, Status: r.Status, Runtime: r.Tool, Token: r.Access,
 			Policy: r.Rules, Directories: r.Directories,
