@@ -8,7 +8,7 @@ import (
 )
 
 // The relay's port answers /healthz with zero-cp's greeting: doctor's relay
-// check (mcpRelayProblem) must pass on a healthy zero-cp (#468 follow-up).
+// check (relayProblem) must pass on a healthy zero-cp (#468 follow-up).
 func TestMCPRelayAnswersHealthz(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mcpOnlyHandler(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))

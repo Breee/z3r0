@@ -165,7 +165,7 @@ func (s *Sandbox) bindModelKey(key string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.rt().SetRule(s.Name, litellm.Rule, litellm.Policy(gateHost, mcpPort, prefix, id, modelClients)); err != nil {
+	if err := s.rt().SetRule(s.Name, litellm.Rule, litellm.Policy(gateHost, llmPort, prefix, id, modelClients)); err != nil {
 		return err
 	}
 	return s.rt().CredentialReady(s.Name, id)

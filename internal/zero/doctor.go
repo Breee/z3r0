@@ -93,7 +93,8 @@ func Doctor(out io.Writer) error {
 		// can answer for this one. Pass only when this user's unit is running.
 		check("zero-cp", zeroCPOwnProblem(unitState(serveUnit)))
 		// the MCP relay's listener (#468) is zero-cp's too: it must answer
-		check("zero-cp MCP relay", mcpRelayProblem())
+		check("zero-cp MCP relay", relayProblem(mcpPort, "MCP relay"))
+		check("zero-cp model relay", relayProblem(llmPort, "model relay"))
 	} else {
 		check("zero-cp", "not running: systemctl --user start zero-cp (or zero up)")
 	}
@@ -495,18 +496,18 @@ var unitState = func(unit string) string {
 	return "unknown"
 }
 
-// mcpRelayProblem checks that the MCP relay's port answers zero-cp. It is
-// the listener that serves granted MCP servers (#468).
-func mcpRelayProblem() string {
+// relayProblem checks that a relay's port answers zero-cp: the MCP relay
+// (#468) or the model relay (ADR 0105). Each serves only its own paths.
+func relayProblem(port int, what string) string {
 	c := &http.Client{Timeout: 2 * time.Second}
-	resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/healthz", mcpPort))
+	resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/healthz", port))
 	if err != nil {
-		return fmt.Sprintf("port %d does not answer: restart zero-cp (systemctl --user restart zero-cp)", mcpPort)
+		return fmt.Sprintf("%s: port %d does not answer: restart zero-cp (systemctl --user restart zero-cp)", what, port)
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64))
 	if strings.TrimSpace(string(b)) != serveGreeting {
-		return fmt.Sprintf("port %d answers, but not zero-cp: another process holds it; see: journalctl --user -u zero-cp", mcpPort)
+		return fmt.Sprintf("%s: port %d answers, but not zero-cp: another process holds it; see: journalctl --user -u zero-cp", what, port)
 	}
 	return ""
 }

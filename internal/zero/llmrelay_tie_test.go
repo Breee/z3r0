@@ -15,7 +15,7 @@ import (
 	"github.com/Breee/z3r0/internal/model/litellm"
 )
 
-// ADR 0105, the 403 fix: for every model route, the path the sandbox calls on
+// ADR 0105, the 403 fix (on llmPort): for every model route, the path the sandbox calls on
 // the relay is exactly a path in the sandbox's egress rule on the relay's host
 // and port, and the relay forwards that same route to the endpoint. The sandbox's
 // opencode base URL is <prefix>/v1, so its /v1 calls are the prefix plus the route.
@@ -38,7 +38,7 @@ func TestSandboxURLRuleAndRelayRouteAgree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.Host != gateHost+":"+strconv.Itoa(mcpPort) {
+	if u.Host != gateHost+":"+strconv.Itoa(llmPort) {
 		t.Fatalf("sandbox URL host = %s, want the relay", u.Host)
 	}
 	prefix, err := modelPrefix(s)
@@ -48,7 +48,7 @@ func TestSandboxURLRuleAndRelayRouteAgree(t *testing.T) {
 	if u.Path != prefix+"/v1" {
 		t.Fatalf("sandbox URL path = %s, want %s/v1", u.Path, prefix)
 	}
-	rules := ruleAllows(t, litellm.Policy(gateHost, mcpPort, prefix, "zero-a-models", nil))
+	rules := ruleAllows(t, litellm.Policy(gateHost, llmPort, prefix, "zero-a-models", nil))
 	key := modelKeyOf(t, s)
 
 	for _, r := range litellm.Routes {
@@ -91,7 +91,7 @@ func ruleAllows(t *testing.T, pol map[string]any) map[string]bool {
 	}
 	out := map[string]bool{}
 	for _, e := range doc.Endpoints {
-		if e.Host != gateHost || e.Port != mcpPort {
+		if e.Host != gateHost || e.Port != llmPort {
 			t.Fatalf("rule endpoint %s:%d is not the relay", e.Host, e.Port)
 		}
 		for _, r := range e.Rules {

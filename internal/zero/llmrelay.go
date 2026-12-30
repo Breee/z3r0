@@ -23,7 +23,7 @@ const llmPrefix = "llm/"
 // llmRelayURL is the sandbox's base path for the model relay, without the
 // host: the sandbox's model URL is http://<host>:<mcpPort>/s/<key>/llm/v1.
 func llmRelayURL(prefix string) string {
-	return "http://" + gateHost + ":" + strconv.Itoa(mcpPort) + prefix + "/v1"
+	return "http://" + gateHost + ":" + strconv.Itoa(llmPort) + prefix + "/v1"
 }
 
 // gateLLM answers one model-relay request for the sandbox gs. rest is the path

@@ -38,13 +38,15 @@ import (
 // profile that declares the endpoint is shared. A sandbox is identified by the
 // secret key in its push URL: /s/<key>/<group/project>.git
 const (
-	gatePort = 18095
+	gatePort = core.GatePort
 	gateHost = core.SandboxHost
 	// mcpPort is the MCP relay's own listener (#468). The forge rule binds its
 	// credential to gatePort; a second rule on that host:port with no binding
 	// is rejected by OpenShell, and sharing the port would hand the forge
 	// credential to the relay's paths. This port serves MCP paths only.
-	mcpPort = 18097
+	mcpPort = core.MCPPort
+	// llmPort is the model relay's listener (ADR 0105, core/relayports.go).
+	llmPort = core.LLMPort
 )
 
 const commandTimeout = 30 * time.Second

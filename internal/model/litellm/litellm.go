@@ -148,7 +148,6 @@ var Routes = []core.EgressRule{
 	{Method: "POST", Path: "/v1/messages"},
 	{Method: "POST", Path: "/v1/messages/count_tokens"},
 	{Method: "POST", Path: "/v1/embeddings"},
-	{Method: "POST", Path: "/mcp"},
 }
 
 // ApprovedEndpoints returns the endpoints of eps that the user approved: one

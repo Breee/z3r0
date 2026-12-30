@@ -3,6 +3,7 @@ package install
 import (
 	"errors"
 	"fmt"
+	"github.com/Breee/z3r0/internal/core"
 	"net"
 	"os"
 	"os/exec"
@@ -64,12 +65,14 @@ func checkPorts(runtimes []string, user, login, identity string, legacy bool) er
 	// zero-cp binds the push gate on a fixed port that every sandbox reaches
 	// (ADR 0030). A second login user cannot bind it: its zero-cp crash-loops.
 	// Refuse here, before install changes the host, unless it is this user's own.
-	if err := checkPort(gatePort, login, "zero-cp.service"); err != nil {
+	if err := checkPort(core.GatePort, login, "zero-cp.service"); err != nil {
 		return err
 	}
-	// the MCP relay's own port (#468)
-	if err := checkPort(18097, login, "zero-cp.service"); err != nil {
-		return err
+	// the MCP and model relays' own ports (#468, ADR 0105)
+	for _, p := range core.RelayPorts[1:] {
+		if err := checkPort(p, login, "zero-cp.service"); err != nil {
+			return err
+		}
 	}
 	if identity == "on" || identity == "" && fileExists("/var/lib/zero/identity/on") {
 		if err := checkPort(17680, login, "zero-identity.service"); err != nil {
@@ -81,8 +84,6 @@ func checkPorts(runtimes []string, user, login, identity string, legacy bool) er
 
 const (
 	coreUserFile = "/var/lib/zero/user"
-	// gatePort is zero-cp's push gate port (internal/zero gatePort, ADR 0030).
-	gatePort = 18095
 )
 
 func fileExists(path string) bool {

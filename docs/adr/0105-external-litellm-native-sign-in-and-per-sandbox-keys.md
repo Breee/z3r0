@@ -79,9 +79,9 @@ A sandbox cannot reach a LiteLLM bound to loopback, and a sandbox must not get
 the endpoint's URL or its CA. So the sandbox calls a zero-owned host relay, the
 same shape as the MCP relay (ADR 0098, `internal/mcprelay`):
 
-* The sandbox's opencode URL is `http://host.openshell.internal:18097/s/<gate
+* The sandbox's opencode URL is `http://host.openshell.internal:18098/s/<gate
   key>/llm/v1`, on the MCP listener. Its egress rule names that host and port
-  only (`litellm.Policy(gateHost, mcpPort, ...)`), never the endpoint.
+  only (`litellm.Policy(gateHost, llmPort, ...)`), never the endpoint.
 * The relay (`internal/llmrelay`, wired in `internal/zero/llmrelay.go`) forwards
   only the routes in `litellm.Routes`, with the path matched exactly (encoded
   slashes, backslashes, double slashes and dot segments are refused).
@@ -115,6 +115,40 @@ trust store.
 the sandbox's use of the relay URL are not yet live-tested; a separate live proof
 runs it. The relay's unit tests fail on each revert (key check, route check,
 redirects, egress rule, model URL).
+
+### Blocker fixes on the live proof (f7ec30b)
+
+Live proof on a disposable test VM found two blockers. Both are fixed here.
+
+1. **Two credential rules on one host:port.** A sandbox with both MCP and models
+   failed at policy set: OpenShell rejected `mcp-relay` and the model rule on
+   `host.openshell.internal:18097` (conflicting `credential_binding`). The model
+   relay now has its own fixed port, `llmPort` = 18098 (`internal/core/relayports.go`,
+   the one source of truth with `GatePort` 18095 and `MCPPort` 18097). The model
+   listener serves only `/s/<key>/llm/...`; the MCP listener serves only
+   `/s/<key>/mcp/...`. Preflight checks all three ports, doctor checks the MCP and
+   the model relay (`relayProblem`), and the architecture diagram lists both.
+   Tests: `TestRelayPortsAreDistinct`, `TestModelRuleIsOnTheModelPort`,
+   `TestListenersServeOnlyTheirOwnPaths`, and the tie test on `llmPort`.
+2. **`/mcp` reached LiteLLM's own MCP tools with the model key.** `/mcp` is
+   removed from `litellm.Routes`. The model routes are now `GET /v1/models`,
+   `POST /v1/chat/completions`, `/v1/responses`, `/v1/messages`,
+   `/v1/messages/count_tokens` and `/v1/embeddings`: the calls a model makes. Each
+   of the others is needed for a model call. Test: `TestNoMCPRouteInTheModelRoutes`.
+
+**Key restriction on the LiteLLM side: not verified here.** The minted key is
+`key_type: llm_api`, which 1.115.0 refuses on `/key/*` and `/user/*` (PoC 58). It was
+not shown to refuse `/mcp` or other routes, so zero's own route list is the control.
+A live check of the minted key against a LiteLLM master key was not run (no master
+key is available to this session). The route removal is the fix; the LiteLLM-side
+restriction is an open check for the live agent.
+
+**MCP through the host relay still works.** An `mcp_servers` entry can point at the
+external LiteLLM's MCP gateway (`https://llm.example.com/mcp/<server>`). The relay
+checks the sandbox's gate key and the grant, then calls the URL with the host's
+`mcp_tokens` token (`Authorization: Bearer`). The sandbox never gets the URL or the
+token. `https` is accepted for any host (ADR 0101 unchanged). This is a host-side
+path, separate from the model key, so it works with the `/mcp` route removed.
 
 ## Storage of the user's token: the keychain is preferred and works from a zero-cp-like unit
 
