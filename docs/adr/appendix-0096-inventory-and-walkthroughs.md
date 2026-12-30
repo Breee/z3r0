@@ -35,8 +35,8 @@ Verified against main's code (`cmd/zero/cli.go`, `internal/zero/*`).
 | `s` stop | stop the sandbox | API `down` | `POST .../down` | unchanged |
 | `r` remove | remove sandbox after `y/N` | API `rm` | `POST .../rm` | unchanged |
 | `e` rename | rename | API | `POST .../rename` | unchanged |
-| `o` open (agent) | attach opencode in the terminal | `zero -w NAME opencode` as a child, in the terminal | attach is client-side | changes |
-| open VS Code | open VS Code | `zero -w NAME vscode` as a child | attach is client-side | changes |
+| `o` open (agent) | attach opencode in the terminal | `ssh -t` into the sandbox running `opencode` (agentCmd, tuirun.go), not `zero` | attach is client-side | changes |
+| open VS Code | open VS Code | `code` run by the TUI after the start goes through the API (no `zero` child) | attach is client-side | changes |
 | `n` new, add, drop directories | create or edit a workspace | `zero workspace new/add/drop` as a child | config only | changes |
 | `c` doctor | setup check | `zero doctor` as a child | in process | changes |
 | status, list, details, logs | read the screen | API reads | `GET` routes | unchanged |
@@ -87,4 +87,4 @@ Team and remote executor are constraints only: no design yet. Every question is 
 
 ## 3. What #401 will change
 
-Expected (from the inventory above): the TUI's `new`, `add`, `drop`, VS Code and doctor run `zero` as a child; these move to the API or to in-process calls. Not decided here: `workspace ls`, `workspace new/add/drop` (config only; ADR 0096 keeps them in process). #401 decides them.
+Expected (from the inventory above): since #413 the TUI runs no `zero` child. Its only child processes are the agent attach (`ssh -t` running `opencode`) and VS Code (`code`), both client-side; these stay or move as #401 decides. Not decided here: `workspace ls`, `workspace new/add/drop` (config only; ADR 0096 keeps them in process). #401 decides them.
