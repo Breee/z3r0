@@ -49,9 +49,6 @@ func apiDo(method, path string, body, out any) (int, error) {
 	hc := &http.Client{
 		Timeout: apiTimeout,
 		Transport: &http.Transport{
-			// one request per connection: a pooled connection to a zero-cp
-			// that has gone away is a broken pipe, not a live answer
-			DisableKeepAlives: true,
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				var d net.Dialer
 				c, err := d.DialContext(ctx, "unix", sock)
@@ -80,6 +77,11 @@ func apiDo(method, path string, body, out any) (int, error) {
 	}
 	resp, err := hc.Do(req)
 	if err != nil && isConnReset(err) {
+		if method != "GET" {
+			// a cut POST may have reached zero-cp and started the work: never
+			// retried, and not reported as "not running"
+			return 0, fmt.Errorf("%s %s: the connection was cut; the request may have been done, check before you run it again: %w", method, path, err)
+		}
 		// the connection was cut before any answer: zero-cp went away mid-request
 		err = fmt.Errorf("%w: %v", errNoAnswer, err)
 	}
