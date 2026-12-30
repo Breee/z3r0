@@ -1,10 +1,7 @@
 package zero
 
 import (
-	"path/filepath"
 	"strings"
-
-	"github.com/Breee/z3r0/internal/core"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -34,19 +31,6 @@ type firstView struct {
 	titles       FirstTitles
 	hosts        map[string][]string // the hosts each package source allows
 	err          string
-}
-
-// firstSandbox is enough of a sandbox to know the repositories and the state
-// directory of a workspace.
-func (m home) firstSandbox(name string) *Sandbox {
-	sb := idOf(name)
-	state := ""
-	if sb != "" {
-		state = filepath.Join(core.StateRoot(), sb)
-	}
-	w := m.ws[name]
-	return &Sandbox{Name: sb, Workspace: name, Directories: w.Directories, State: state,
-		Caps: w.Policy.Capabilities, Allow: w.Policy.Network.Allow}
 }
 
 // first opens the first run when the workspace has no sandbox yet and a
