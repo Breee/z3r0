@@ -641,7 +641,10 @@ RestartSec=5s
 # permissions"), so no sandbox upload or token renewal runs (#402).
 NoNewPrivileges=yes
 RestrictSUIDSGID=yes
-RestrictNamespaces=yes
+# No RestrictNamespaces: rootless podman (zero up's build:, image pull, zero
+# doctor's podman info) runs as a child of zero-cp and fails under any value,
+# even a list of all seven types ("cannot set user namespace"); the sandbox
+# gets no namespace from zero-cp, and NoNewPrivileges still applies to it.
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
