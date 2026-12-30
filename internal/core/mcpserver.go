@@ -23,6 +23,10 @@ var (
 	mcpHostRe = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]+)?$`)
 )
 
+// MCPServerNameOK reports whether s is a server name zero accepts (a path
+// segment, lowercase, unique in the policy).
+func MCPServerNameOK(s string) bool { return mcpNameRe.MatchString(s) }
+
 // CheckMCPServers refuses a server the relay could not serve safely: a name
 // that is not a path segment, a URL that is not plain https, an env name
 // that is not a variable name, or a tool name with other characters.

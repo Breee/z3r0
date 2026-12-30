@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -68,7 +69,7 @@ func settingAt(k setting, ws string) (*yaml.Node, error) {
 
 // configGet prints one key's value: one line per list item, or the value.
 func configGet(out io.Writer, ws string, k setting) error {
-	if isProviderKey(k.name) {
+	if isProviderKey(k.name) || isMCPToken(k.name) {
 		return fmt.Errorf("%s holds a command that runs on this machine; zero does not print it. Set it with zero config set --global %s COMMAND", k.name, k.name)
 	}
 	n, err := settingAt(k, ws)
@@ -101,7 +102,7 @@ func configList(out io.Writer, ws string, global bool, args []string) error {
 	}
 	m := map[string]any{}
 	for _, k := range settings {
-		if (k.level == levelGlobal) != global || isProviderKey(k.name) {
+		if (k.level == levelGlobal) != global || isProviderKey(k.name) || isMCPToken(k.name) {
 			continue
 		}
 		if !global && ws == "" {
@@ -122,6 +123,9 @@ func configList(out io.Writer, ws string, global bool, args []string) error {
 	}
 	if global {
 		if err := providerKeysInto(m); err != nil {
+			return err
+		}
+		if err := mcpTokensInto(m); err != nil {
 			return err
 		}
 	}
@@ -152,9 +156,27 @@ func providerKeysInto(m map[string]any) error {
 	return nil
 }
 
+// mcpTokensInto lists which MCP servers have a token command, never the
+// command: the value is "set" (ADR 0099).
+func mcpTokensInto(m map[string]any) error {
+	n, err := teamconfig.Value(workspace.LocalPath(), []string{"mcp_tokens"})
+	if err != nil || n == nil || n.Kind != yaml.MappingNode {
+		return err
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		m[mcpTokenPrefix+n.Content[i].Value] = "set"
+	}
+	return nil
+}
+
 // isProviderKey is a global key provider_keys.<provider>.
 func isProviderKey(name string) bool {
 	return strings.HasPrefix(name, providerKeyPrefix)
+}
+
+// isMCPToken is a global key mcp_tokens.<server>: a command, never printed.
+func isMCPToken(name string) bool {
+	return strings.HasPrefix(name, mcpTokenPrefix)
 }
 
 // listValues is a value as words for the plain list.
@@ -190,12 +212,12 @@ func configSet(out io.Writer, ws string, global bool, verb, name string, values 
 	if err := checkValue(k, values); err != nil {
 		return err
 	}
-	if isProviderKey(k.name) {
+	if isProviderKey(k.name) || isMCPToken(k.name) {
 		if verb != "set" {
 			return fmt.Errorf("%s is a single value: use zero config set %s COMMAND", k.name, k.name)
 		}
 		if len(values) != 1 || strings.TrimSpace(values[0]) == "" {
-			return fmt.Errorf("%s needs one COMMAND that prints the key, for example: zero config set --global %s \"pass show NAME\"", k.name, k.name)
+			return fmt.Errorf("%s needs one COMMAND that prints the token, for example: zero config set --global %s \"pass show NAME\"", k.name, k.name)
 		}
 	}
 	edit := func(file string, at []string) error {
@@ -356,7 +378,7 @@ func checkCopy(file string, content []byte) error {
 // config as a merge request (ADR 0089). Every write is validated first and
 // rolled back when the config no longer loads.
 func change(out io.Writer, ws string, k setting, global bool, title string, edit func(file string, at []string) error) error {
-	if k.name == "provider_keys" || strings.HasPrefix(k.name, providerKeyPrefix) {
+	if k.name == "provider_keys" || isProviderKey(k.name) || isMCPToken(k.name) {
 		return personalChange(out, k, title, edit)
 	}
 	file, at, local := keyFile(k, ws)
@@ -392,6 +414,9 @@ func personalChange(out io.Writer, k setting, title string, edit func(file strin
 	file := workspace.LocalPath()
 	before, err := os.ReadFile(file)
 	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
 	if err := edit(file, nil); err != nil {

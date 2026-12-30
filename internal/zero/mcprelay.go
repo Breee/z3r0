@@ -1,8 +1,11 @@
 package zero
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -10,7 +13,9 @@ import (
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/gate"
 	"github.com/Breee/z3r0/internal/mcprelay"
+	"github.com/Breee/z3r0/internal/model/litellm"
 	"github.com/Breee/z3r0/internal/policy"
+	"github.com/Breee/z3r0/internal/workspace"
 )
 
 // The MCP relay (ADR 0098, #419) is a route on the push gate's listener: a
@@ -36,6 +41,42 @@ func approvedMCPServers(dir string) []core.MCPServer {
 	return p.MCPServers
 }
 
+// mcpToken is the token of one granted server on this machine. A personal
+// mcp_tokens.<name> command wins (ADR 0099); otherwise the variable token_env
+// names. The command runs with no shell, under a timeout, at each request, so
+// a rotated token needs no restart. A command that fails grants nothing.
+func mcpToken(m core.MCPServer) (string, error) {
+	cmds := personalMCPTokens()
+	c, ok := cmds[m.Name]
+	if !ok {
+		return os.Getenv(m.TokenEnv), nil
+	}
+	f := strings.Fields(c)
+	if len(f) == 0 {
+		return "", fmt.Errorf("mcp_tokens.%s is empty", m.Name)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), litellm.KeyTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, f[0], f[1:]...).Output()
+	line, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	line = strings.TrimSpace(line)
+	if err != nil || line == "" {
+		// Neither the command nor its output is shown: both can hold the token.
+		return "", fmt.Errorf("mcp_tokens.%s: its command gave no token; run it by hand to see why", m.Name)
+	}
+	return line, nil
+}
+
+// personalMCPTokens reads mcp_tokens from local.yaml only, never the team
+// config. A file that does not load grants no token (fail closed).
+func personalMCPTokens() map[string]string {
+	c, err := workspace.Load()
+	if err != nil {
+		return nil
+	}
+	return c.MCPTokens
+}
+
 // gateMCP answers one relay request for the sandbox gs. It is called by the
 // gate after the key matched; rest is the path after the key (/mcp/<server>...).
 func gateMCP(w http.ResponseWriter, r *http.Request, gs *gateSession, rest string) {
@@ -51,7 +92,12 @@ func gateMCP(w http.ResponseWriter, r *http.Request, gs *gateSession, rest strin
 		if m.Name != name {
 			continue
 		}
-		tok := os.Getenv(m.TokenEnv)
+		tok, err := mcpToken(m)
+		if err != nil {
+			gateRecord(gs, gate.Update{Ref: "mcp/" + m.Name}, "deny", "host token not set")
+			http.Error(w, "zero: mcp server "+m.Name+" has no token on the host: "+err.Error(), http.StatusForbidden)
+			return
+		}
 		if tok == "" {
 			gateRecord(gs, gate.Update{Ref: "mcp/" + m.Name}, "deny", "host token not set")
 			http.Error(w, "zero: mcp server "+m.Name+" has no token on the host", http.StatusForbidden)
