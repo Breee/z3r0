@@ -27,7 +27,7 @@ const builtinRel = ".config/zero/zero.md"
 
 // guidanceConfig is the opencode config that names zero's instruction file
 // first, then the copied instructions and skills of the workspace.
-func guidanceConfig(instr, skills []string, models []core.Model, model string, tools bool) string {
+func guidanceConfig(instr, skills []string, models []core.Model, model string, tools bool, relay []core.ToolServer) string {
 	root := inputMount + "/" + hostfiles.Dir
 	c := map[string]any{"$schema": "https://opencode.ai/config.json"}
 	l := []string{"~/" + builtinRel}
@@ -50,6 +50,15 @@ func guidanceConfig(instr, skills []string, models []core.Model, model string, t
 				"headers": map[string]string{"Authorization": "Bearer {env:" + litellm.KeyEnv + "}"},
 			}}}
 		}
+	}
+	// The MCP servers the approved policy grants, through zero's relay (ADR
+	// 0098): a name and a URL only; the sandbox never holds a token.
+	if len(relay) > 0 {
+		servers := map[string]any{}
+		for _, t := range relay {
+			servers[t.Name] = map[string]any{"type": "remote", "url": t.URL, "oauth": false}
+		}
+		c["mcp"] = map[string]any{"servers": servers}
 	}
 	b, _ := json.MarshalIndent(c, "", "  ")
 	return string(b) + "\n"
@@ -122,7 +131,11 @@ func (s *Sandbox) syncGuidance(out io.Writer, models []core.Model) error {
 	if _, err := s.ssh(builtinScript(s.Caps, len(s.repos()) > 0 && s.read("forge") != "")); err != nil {
 		return err
 	}
-	want := guidanceConfig(s.Instructions, s.Skills, models, s.Model, s.read("mcp.id") != "")
+	relay, err := s.relayServers()
+	if err != nil {
+		return err
+	}
+	want := guidanceConfig(s.Instructions, s.Skills, models, s.Model, s.read("mcp.id") != "", relay)
 	mine := s.read("opencode.sha")
 	cur, err := s.ssh("f=" + opencode.ConfigPath + "; test -e \"$f\" && sha256sum \"$f\" | cut -d' ' -f1 || true")
 	if err != nil {
