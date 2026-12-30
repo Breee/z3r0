@@ -52,8 +52,9 @@ The flow:
    any redirect on the token, register and revoke calls. The refresh token is
    stored before use; a refresh rotates it. Logout and re-login revoke the old
    tokens.
-2. A second option takes a token from a key command in the user's own local file
-   (never team config, the repo, argv, or logs). It goes through the same code
+2. A second option takes a token from a 0600 token file the user names with
+   `--token-file` (never team config, the repo, argv, or logs). zero runs no
+   command for it. It goes through the same code
    path after it has the credential.
 3. Per sandbox, zero mints a key on the host with the user's token. zero sets the
    model list itself (the proxy does not refuse an ungranted model at mint), and
@@ -66,8 +67,8 @@ The flow:
 
 | Invariant | Holds, weaker, or lost | Evidence |
 |---|---|---|
-| Z-INV-1 (agent not trusted; endpoint URL and key command not settable by repo or sandbox; https only unless allow_http; no TLS skip; no redirect carrying the key) | Holds for the design; implementation pending in PR 2 | PoC 58 `run.sh` covers the redirect-free token and register calls; the endpoint and key-command rules are in ADR 0072 (own endpoint) and PR 2 tests |
-| Z-INV-2 (capabilities, not ambient authority; egress limited to model routes) | Holds: the sandbox policy keeps the model routes only; MCP, admin, key and config routes are not in the sandbox policy | `internal/model/litellm/litellm.go` `Routes` (unchanged); PR 2 negative tests for encoded slashes and admin routes |
+| Z-INV-1 (agent not trusted; endpoint URL and key command not settable by repo or sandbox; https only unless allow_http; no TLS skip; no redirect carrying the key) | Holds for the design; the endpoint is settable only in the user's `local.yaml` (a team `config.yaml` that names it is refused: `TestTeamLiteLLMRefused`, PR 2) | PoC 58 `run.sh` covers the redirect-free token and register calls; the endpoint and key-command rules are in ADR 0072 (own endpoint) and PR 2 tests |
+| Z-INV-2 (capabilities, not ambient authority; egress limited to model routes) | Holds: the sandbox policy keeps the model routes only; MCP, admin, key and config routes are not in the sandbox policy | `internal/model/litellm/litellm.go` `Routes` (unchanged); `TestSandboxRoutesExcludeManagement` and `TestSandboxRoutesHaveNoEncodedSlashOrDotSegment` (PR 2, #537) |
 | Z-INV-3 (every request attributable) | **Weaker.** A shared key per sandbox is attributed to the workspace (`key_alias`), not to the person who sent the request. The proxy's decision log keeps the key id | PoC 58: a minted key's `user_id` is the signed-in user; calls show the key, not the person |
 | Z-INV-4 (no long-lived credential in agent-controlled places) | Holds. The real key is kept in zero's state (0600) and handed to the proxy path only; the sandbox holds a placeholder | ADR 0068/0105; PoC 58 keychain section for the store |
 | Z-INV-5 (runtime containment) | Unchanged by this ADR | not affected |
@@ -86,12 +87,13 @@ secret. That is the same boundary as glab's token today (`zero auth login` keeps
 the GitLab token in the keyring). A keychain entry adds no protection against the
 user's own processes.
 
-**Owner decision needed:** store the LiteLLM token in the keychain (chosen here),
-or in a 0600 file under zero's state. The keychain needs a running secret service
+**Decided (owner approved, "like gitlab yes"):** store the LiteLLM token in the
+keychain, the default, as for the GitLab token (`glab` precedent). A 0600 file under
+zero's state is used only with `--insecure-storage`; there is no silent file fallback. The keychain needs a running secret service
 on the user's bus; on a host without one (a headless server) the sign-in fails
 with a clear message, and a 0600 file would be the only option. I have not
-measured a headless host without a secret service. This ADR does not decide
-between them without your approval.
+measured a headless host without a secret service. A headless host without a secret service
+needs `--insecure-storage`; that host was not measured.
 
 ## What the MCP relay, endpoints and doctor do with an external proxy
 
