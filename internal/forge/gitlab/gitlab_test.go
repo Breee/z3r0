@@ -59,6 +59,37 @@ func TestGitlabToolPermissions(t *testing.T) {
 	}
 }
 
+// TestStatusPermissionsAreReadOnly: the MR-status token (ADR 0103) must never
+// carry a permission that can change anything on the forge.
+func TestStatusPermissionsAreReadOnly(t *testing.T) {
+	if len(StatusPermissions) == 0 {
+		t.Fatal("StatusPermissions is empty")
+	}
+	want := []string{"read_merge_request", "read_pipeline", "read_job", "read_project"}
+	if !slices.Equal(StatusPermissions, want) {
+		t.Fatalf("StatusPermissions = %v, want %v", StatusPermissions, want)
+	}
+	for _, p := range StatusPermissions {
+		if !strings.HasPrefix(p, "read_") {
+			t.Errorf("status permission %q is not a read permission", p)
+		}
+	}
+}
+
+// TestMintStatusTokenRequestsReadOnlyScopes: the mint call asks for exactly
+// StatusPermissions, account-wide (no project id: a status read is not one
+// project's). AuthLogin failing to sign in (no glab) is covered elsewhere;
+// this only checks that MintStatusToken refuses before shelling out when
+// not signed in, same as Mint.
+func TestMintStatusTokenRefusesWhenNotSignedIn(t *testing.T) {
+	prev := glabRun
+	t.Cleanup(func() { glabRun = prev })
+	glabRun = func(args ...string) (string, error) { return "", errFake }
+	if _, err := (Forge{HostName: "gitlab.example.test"}).MintStatusToken(); err == nil {
+		t.Fatal("mint without a signed-in user accepted")
+	}
+}
+
 func TestDefinitionFile(t *testing.T) {
 	for f, want := range map[string]bool{
 		".gitlab-ci.yml": true, "ci/build.yaml": true, "deploy/app.YML": true, ".gitlab/CODEOWNERS": true,

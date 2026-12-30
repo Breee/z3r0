@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+
+	"github.com/Breee/z3r0/internal/core"
+	"github.com/Breee/z3r0/internal/keyring"
 )
 
 // fakeGlab records the glab calls and answers the status check.
@@ -60,6 +63,12 @@ func TestAuthLoginGivesGlabTheTerminal(t *testing.T) {
 	glabTerminal = func(args ...string) error {
 		got = args
 		return nil
+	}
+	keyring.MockInit()
+	prevMint := mintStatusToken
+	t.Cleanup(func() { mintStatusToken = prevMint })
+	mintStatusToken = func(g Forge) (core.MintedToken, error) {
+		return core.MintedToken{Secret: "s", ID: "1", Name: statusLabel}, nil
 	}
 	if err := (Forge{HostName: "gitlab.example.test"}).AuthLogin(); err != nil {
 		t.Fatal(err)
@@ -144,6 +153,80 @@ func TestAuthLogoutCallsGlab(t *testing.T) {
 	}
 	if got := strings.Join((*calls)[0], " "); !strings.Contains(got, "auth logout --hostname gitlab.example.test") {
 		t.Errorf("logout call %q", got)
+	}
+}
+
+// TestAuthLoginStoresStatusTokenInKeyring: a successful glab login also
+// mints the host's MR-status read token (ADR 0103) and stores it in the OS
+// keyring, not in any sandbox state.
+func TestAuthLoginStoresStatusTokenInKeyring(t *testing.T) {
+	keyring.MockInit()
+	prevTerm := glabTerminal
+	t.Cleanup(func() { glabTerminal = prevTerm })
+	glabTerminal = func(args ...string) error { return nil }
+	prevMint := mintStatusToken
+	t.Cleanup(func() { mintStatusToken = prevMint })
+	mintStatusToken = func(g Forge) (core.MintedToken, error) {
+		return core.MintedToken{Secret: "status-tok", ID: "9", Name: statusLabel}, nil
+	}
+	if err := (Forge{HostName: "gitlab.example.test"}).AuthLogin(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := keyring.Token("gitlab.example.test")
+	if err != nil || got != "status-tok" {
+		t.Fatalf("keyring token = %q, %v", got, err)
+	}
+}
+
+// TestAuthLoginDoesNotStoreOnMintFailure: when minting the status token
+// fails, login still reports the error and nothing is stored.
+func TestAuthLoginDoesNotStoreOnMintFailure(t *testing.T) {
+	keyring.MockInit()
+	prevTerm := glabTerminal
+	t.Cleanup(func() { glabTerminal = prevTerm })
+	glabTerminal = func(args ...string) error { return nil }
+	prevMint := mintStatusToken
+	t.Cleanup(func() { mintStatusToken = prevMint })
+	mintStatusToken = func(g Forge) (core.MintedToken, error) {
+		return core.MintedToken{}, errFake
+	}
+	if err := (Forge{HostName: "gitlab.example.test"}).AuthLogin(); err == nil {
+		t.Fatal("mint failure was not reported")
+	}
+	if _, err := keyring.Token("gitlab.example.test"); err != keyring.ErrNotFound {
+		t.Errorf("a token was stored despite the mint failure: %v", err)
+	}
+}
+
+// TestAuthLogoutRevokesAndRemovesStatusToken: logout revokes the forge's
+// status token by the id its own name recorded, and clears the keyring.
+func TestAuthLogoutRevokesAndRemovesStatusToken(t *testing.T) {
+	keyring.MockInit()
+	if err := keyring.SetToken("gitlab.example.test", "status-tok"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	sh := "#!/bin/sh\necho \"$*\" >> " + calls + "\ncase \"$*\" in\n" +
+		"'api /user '*) echo '{\"id\":1001}';;\n" +
+		"'auth status '*) exit 0;;\n" +
+		"'auth logout '*) exit 0;;\n" +
+		"'api --paginate '*) echo '[{\"id\":55,\"user_id\":1001,\"name\":\"" + statusLabel + "\"}]';;\n" +
+		"'api -X DELETE '*) ;;\n" +
+		"'api /personal_access_tokens/55 '*) echo '{\"user_id\":1001,\"name\":\"" + statusLabel + "\",\"active\":true}';;\n" +
+		"*) echo 'unexpected call' >&2; exit 1;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(dir, "glab"), []byte(sh), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	if err := (Forge{HostName: "gitlab.example.test"}).AuthLogout(); err != nil {
+		t.Fatal(err)
+	}
+	if !deleted(t, calls) {
+		t.Error("the status token was not revoked on the forge")
+	}
+	if _, err := keyring.Token("gitlab.example.test"); err != keyring.ErrNotFound {
+		t.Errorf("the status token was not removed from the keyring: %v", err)
 	}
 }
 
