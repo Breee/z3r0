@@ -45,6 +45,9 @@ const (
 	codeNoConfirm    = "no_confirmation"
 	codeBrowser      = "browser_refused"
 	codeNotAvailable = "not_available"
+	// codeImageRequired: the approved image is not prepared; the client
+	// prepares it and sends it as imageRef (ADR 0096, addendum).
+	codeImageRequired = "image_required"
 )
 
 // Error is the body of every failed answer.
@@ -411,13 +414,13 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 		}
 	}
 	s.preImage = req.ImageRef
-	// An image the user has not approved is asked for first. After the yes
-	// the server prepares it: the CLI's PrepareImage is only the fast path.
+	// An image the user has not approved is asked for first. After the yes the
+	// server does not build or pull: an approved image with no imageRef is
+	// answered as image_required, and the client prepares it and sends it.
 	// The approval is checked whether or not the caller sent a reference: a
 	// sent imageRef is a prepared image, not a yes (ADR 0096).
 	if s.needsImagePrep() {
-		ref, err := s.baseImageIfApproved()
-		if err != nil {
+		if _, err := s.imageIfApproved(true); err != nil {
 			if !errors.As(err, new(*needsConfirm)) {
 				return err
 			}
@@ -429,15 +432,8 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 				return err
 			}
 		}
-		// no reference sent: the image is prepared here, once, after the check
-		// (or the yes); a sent reference was checked above
 		if req.ImageRef == "" {
-			if ref == "" {
-				if ref, err = s.baseImageIfApproved(); err != nil {
-					return err
-				}
-			}
-			s.preImage = ref
+			return errImageRequired
 		}
 	}
 	if err := checkRepoCommits(s.repos()); err != nil {
@@ -463,6 +459,20 @@ func (s *Sandbox) upAsk(req UpRequest, ask func(string, []string) bool, out io.W
 }
 
 var errNotConfirmed = errors.New("not confirmed: nothing changed")
+
+// errImageRequired ends an up whose approved image was not sent: the client
+// prepares it (PrepareImage) and sends it as imageRef. The server builds and
+// pulls nothing (ADR 0096, addendum).
+var errImageRequired = &imageRequired{}
+
+type imageRequired struct{}
+
+// ErrorCode is the code of the failed operation (ops.Error.Code).
+func (*imageRequired) ErrorCode() string { return codeImageRequired }
+
+func (*imageRequired) Error() string {
+	return "the image is approved but not prepared: the client prepares it and sends imageRef"
+}
 
 // maxInputMiBLimit is the largest input limit a request may ask for: 1 TiB.
 // Shifted by 20 it still fits int64.

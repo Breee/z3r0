@@ -189,7 +189,7 @@ components:
       properties:
         code:
           type: string
-          enum: [bad_request, not_found, method_not_allowed, too_large, conflict, failed, no_confirmation, browser_refused, not_available]
+          enum: [bad_request, not_found, method_not_allowed, too_large, conflict, failed, no_confirmation, browser_refused, not_available, image_required]
         message: {type: string}
     Health:
       type: object
@@ -365,7 +365,7 @@ components:
         runtime: {type: string, description: "a backend from core.Runtimes, or empty"}
         approve: {type: boolean}
         maxInputMiB: {type: integer, minimum: 0, maximum: 1048576, description: "at most 1 TiB (2^20 MiB); a larger value is refused"}
-        imageRef: {type: string, description: "the image the sandbox is created from, made by the CLI (PrepareImage) for a build or image workspace; the server does not pull or build"}
+        imageRef: {type: string, description: "the image the sandbox is created from. The client prepares it for a build or image workspace; the server does not pull or build. When the approved image is missing here, the operation fails with code image_required: prepare it and send up again with imageRef"}
         policy: {$ref: "#/components/schemas/Policy"}
     RenameRequest:
       type: object

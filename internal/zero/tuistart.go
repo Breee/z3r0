@@ -388,6 +388,22 @@ func pollStart(p *startProc, gen int, name string, req UpRequest) {
 			}
 		}
 		if e := opEnd(op); e != nil || op.State == "succeeded" {
+			// image_required: the image is prepared and the up is sent once more
+			if op.Error != nil && op.Error.Code == codeImageRequired && req.ImageRef == "" {
+				ref, perr := prepareImageFn(name)
+				if perr != nil {
+					send(startExit{gen: gen, err: perr})
+					return
+				}
+				req.ImageRef = ref
+				if op, err = startFn("up", name, req); err != nil {
+					send(startExit{gen: gen, err: err})
+					return
+				}
+				p.op = op.ID
+				seen = 0
+				continue
+			}
 			send(startExit{gen: gen, err: e})
 			return
 		}

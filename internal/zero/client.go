@@ -279,10 +279,25 @@ func doAction(kind, name string, body any, ask func(Operation) bool, progress fu
 		return "", err
 	}
 	op, err = runOp(op, ask, progress)
-	if err != nil {
-		return "", err
+	if err == nil {
+		return resultLine(op), nil
 	}
-	return resultLine(op), nil
+	// The approved image was not sent (image_required): the client prepares it
+	// and sends the up again with imageRef. Only an up has an image, and the
+	// resend is made once.
+	if kind == "up" && op.Error != nil && op.Error.Code == codeImageRequired {
+		req, ok := body.(UpRequest)
+		if !ok {
+			return "", err
+		}
+		ref, perr := PrepareImage(name)
+		if perr != nil {
+			return "", perr
+		}
+		req.ImageRef = ref
+		return doAction(kind, name, req, ask, progress)
+	}
+	return "", err
 }
 
 // resultLine is the last line of a finished operation for the caller to print.
