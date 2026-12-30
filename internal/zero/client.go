@@ -21,6 +21,13 @@ import (
 // The client side of the API (ADR 0096): the CLI and the TUI call zero-cp over
 // the socket. They never run zero as a child for these operations.
 
+// apiTimeout bounds one request to zero-cp; a variable so a test can shorten it.
+var apiTimeout = 30 * time.Second
+
+// errNoAnswer is the error of a request zero-cp did not answer at all. The
+// error text is the reason only; apiDo adds the hint to start zero-cp.
+var errNoAnswer = errors.New("no answer from zero-cp")
+
 // apiDo sends one request and decodes the answer into out (nil = discard).
 // A failed answer is returned as *Error.
 func apiDo(method, path string, body, out any) (int, error) {
@@ -29,11 +36,16 @@ func apiDo(method, path string, body, out any) (int, error) {
 		return 0, err
 	}
 	hc := &http.Client{
-		Timeout: 30 * time.Second,
+		Timeout: apiTimeout,
 		Transport: &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				var d net.Dialer
-				return d.DialContext(ctx, "unix", sock)
+				c, err := d.DialContext(ctx, "unix", sock)
+				if err != nil {
+					// no socket, or nothing listening: zero-cp is not up
+					return nil, fmt.Errorf("%w: %v", errNoAnswer, err)
+				}
+				return c, nil
 			},
 		},
 	}
@@ -54,7 +66,12 @@ func apiDo(method, path string, body, out any) (int, error) {
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("zero-cp is not running (no answer on %s); start it: systemctl --user start %s", sock, serveUnit)
+		if errors.Is(err, errNoAnswer) {
+			return 0, fmt.Errorf("%w: zero-cp is not running on %s; start it: systemctl --user start %s", errNoAnswer, sock, serveUnit)
+		}
+		// zero-cp answered late or not at all after the connection: not a
+		// dead socket, so it is not retried
+		return 0, fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -176,9 +193,32 @@ func runOp(op Operation, ask func(Operation) bool, progress func(string)) (Opera
 		}
 		time.Sleep(300 * time.Millisecond)
 		var err error
-		if op, err = pollOp(op.ID); err != nil {
+		if op, err = pollWithRetry(op.ID, progress); err != nil {
 			return op, err
 		}
+	}
+}
+
+// pollRetries is how many times a poll is retried when zero-cp does not answer
+// at all (a restart, or the socket gone for a moment): about 6 s in all. The
+// operation keeps running on zero-cp meanwhile; a later poll reads it.
+var pollRetries = 20
+
+// pollWithRetry reads the operation, retrying while zero-cp does not answer.
+// An answer with an error (404, 500) is not retried.
+func pollWithRetry(id string, progress func(string)) (Operation, error) {
+	for try := 0; ; try++ {
+		op, err := pollOp(id)
+		if !errors.Is(err, errNoAnswer) {
+			return op, err
+		}
+		if try == pollRetries {
+			return op, fmt.Errorf("lost the connection to zero-cp; operation %s keeps running there and ends on its own; it is not started again", id)
+		}
+		if try == 0 {
+			progress("connection to zero-cp lost; retrying")
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
 }
 
