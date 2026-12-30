@@ -215,12 +215,21 @@ func deleteEntry(id, name string) error {
 	for _, e := range entries {
 		if e.ID == id {
 			if _, err := spire("entry", "delete", "-entryID", id); err != nil {
+				if notFound(err) {
+					return nil
+				}
 				return fmt.Errorf("remove entry of %s: %w", name, err)
 			}
 			return nil
 		}
 	}
 	return nil
+}
+
+// notFound reports whether a SPIRE call failed because the entry is gone:
+// the entry was deleted by hand, so it counts as deleted (#406).
+func notFound(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "entry not found")
 }
 
 // identityPendingFile records entries zero could not delete: one line per
@@ -330,10 +339,40 @@ func retryPending() {
 	}
 }
 
+// prunePending removes the pending records whose entry the server does not
+// list any more.
+func prunePending(live []identityEntry) {
+	have := map[string]bool{}
+	for _, e := range live {
+		have[e.ID] = true
+	}
+	err := withPending(func(list []identityEntry) ([]identityEntry, error) {
+		var keep []identityEntry
+		for _, e := range list {
+			if have[e.ID] {
+				keep = append(keep, e)
+			}
+		}
+		return keep, nil
+	})
+	if err != nil {
+		log.Printf("identity: prune pending entries: %v", err)
+	}
+}
+
 // identityOrphans lists sandbox entries no state dir in dirs records, and the
 // pending entries (deletes that failed). With the part off and nothing
 // pending there is nothing to list.
 func identityOrphans(dirs []string) ([]string, error) {
+	if identityOn() {
+		// A pending entry the server no longer has was deleted by hand: drop
+		// it from the record (#406). A server that cannot answer keeps it.
+		if live, err := identityEntries(); err == nil {
+			prunePending(live)
+		} else {
+			log.Printf("identity: keep pending entries, the SPIRE server did not answer: %v", err)
+		}
+	}
 	pending, err := readPending()
 	if err != nil {
 		return nil, err
