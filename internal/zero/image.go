@@ -341,7 +341,11 @@ func (s *Sandbox) needsImagePrep() bool {
 // user has not approved is a question, and no podman runs for it. The approved
 // state is per sandbox (policy.approved), never the team config, so a team
 // edit alone cannot grant an image or a build (ADR 0096).
-func (s *Sandbox) baseImageIfApproved() (string, error) {
+func (s *Sandbox) baseImageIfApproved() (string, error) { return s.imageIfApproved(false) }
+
+// imageIfApproved is baseImageIfApproved; with checkOnly the approval is
+// checked and no image is resolved (the server path, ADR 0096 addendum).
+func (s *Sandbox) imageIfApproved(checkOnly bool) (string, error) {
 	// A reference the caller sent is not an approval: the question comes first
 	// whether or not preImage is set (ADR 0096).
 	if s.Build == nil && s.Image == "" {
@@ -361,6 +365,10 @@ func (s *Sandbox) baseImageIfApproved() (string, error) {
 	}
 	if old.Image != want {
 		return "", &needsConfirm{Widens: []string{"image " + dev(old.Image) + " -> " + dev(want)}, ShownHash: policyHashString(want), FromHash: policyHashString(old.Image)}
+	}
+	if s.preImage == "" && checkOnly {
+		// the server asks only: the image is prepared by the client
+		return "", nil
 	}
 	if s.preImage != "" {
 		// the CLI's prepared reference must be the approved image itself
