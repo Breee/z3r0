@@ -144,13 +144,14 @@ A server outside the model proxy is granted in the workspace policy. The sandbox
 policy:
   mcp_servers:
     - name: kube-readonly
-      url: https://kube-mcp.example.internal:18443/mcp   # https only
+      url: http://127.0.0.1:18093/mcp   # https, or http to 127.0.0.1 or localhost only (ADR 0101)
       token_env: LIVE440_KUBE_TOKEN                     # env var on the host
       tools:
         - pods_list_in_namespace
         - pods_get
 ```
 
+- A URL is `https`, or `http` to `127.0.0.1` or `localhost` (a server on the same machine). Any other `http` URL is refused. A server on the machine needs no TLS front (ADR 0101).
 - A new server, or a widened tool list, asks at `zero up`. Without a terminal the run stops with "the policy widening needs an answer" and changes nothing. `zero up --approve` accepts it.
 - Only the granted tools are listed to opencode and only they are called. An ungranted tool returns HTTP 403 "tool not granted to this workspace". An ungranted server or a wrong gate key returns 403.
 - The sandbox gets one `mcp.servers` entry with the relay URL. Its environment and files hold no upstream URL or token.

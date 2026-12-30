@@ -86,3 +86,78 @@ Asked: a tool-calling model through zero's normal path (a LiteLLM you run, added
 - The kind LiteLLM (`https://litellm.localhost`) answers and `ollama/llama3.2:3b` returns a real `get_project` tool call (checked directly against the LiteLLM API).
 - zero's model proxy did not start on that VM: it needs Docker, and the proxy image's layers need more free root disk than the test VM has (2.4 GB root, full at the LiteLLM pull). This is a finding, not a fix; the proxy runs on a machine with enough space.
 - Because the proxy did not start, opencode in the sandbox did not call `get_project` through zero's model path. Not verified.
+
+## 6. Kubernetes on this machine, read-only (setup, ADR 0101)
+
+This is the Kubernetes path on one machine. The server runs on the host (never in the sandbox), read-only, on loopback. zero's relay calls it over `http://127.0.0.1` (allowed only for loopback, ADR 0101). No TLS front, no tunnel, no server flag that turns off a check.
+
+1. **Identity: a ServiceAccount bound to `view`, in one namespace.** The namespace is yours; use a placeholder.
+
+   ```sh
+   kubectl --context <context> create namespace <ns>
+   kubectl --context <context> -n <ns> create serviceaccount mcp-reader
+   kubectl --context <context> -n <ns> create rolebinding mcp-reader-view \
+     --clusterrole=view --serviceaccount=<ns>:mcp-reader
+   kubectl --context <context> auth can-i get secrets -n <ns> --as=system:serviceaccount:<ns>:mcp-reader   # expect: no
+   ```
+
+2. **A short-lived token, in a 600 file the server's kubeconfig reads.** Never print it.
+
+   ```sh
+   umask 077; mkdir -p ~/.local/state/zero/mcp-kube
+   kubectl --context <context> -n <ns> create token mcp-reader --duration=1h > ~/.local/state/zero/mcp-kube/token
+   ```
+
+   Keep the kubeconfig (same cluster server and CA, that token) in the same directory, mode 600.
+
+3. **The read-only server, on loopback.** `config.toml`:
+
+   ```toml
+   port = "18093"
+   bind_address = "127.0.0.1"
+   read_only = true
+   disable_destructive = true
+   toolsets = ["core"]
+
+   [[denied_resources]]
+   group = ""
+   version = "v1"
+   kind = "Secret"
+   ```
+
+   ```sh
+   KUBECONFIG=~/.local/state/zero/mcp-kube/kubeconfig kubernetes-mcp-server --config config.toml
+   ```
+
+   Check it listens on `127.0.0.1:18093` only (`ss -ltn`).
+
+4. **The token for zero, by command (never in the team config).**
+
+   ```sh
+   zero config set --global mcp_tokens.kube-readonly "cat $HOME/.local/state/zero/mcp-kube/token"
+   ```
+
+   The relay reads the token at each call, so a rotated token needs no restart.
+
+5. **Grant the read tools in the workspace policy.** Only read tools; the list is explicit.
+
+   ```yaml
+   policy:
+     mcp_servers:
+       - name: kube-readonly
+         url: http://127.0.0.1:18093/mcp
+         token_env: KUBE_MCP_TOKEN   # used only if mcp_tokens.kube-readonly is not set
+         tools:
+           - pods_get
+           - pods_list_in_namespace
+   ```
+
+   `zero up --approve` accepts the new grant (a new server asks first; see section 2).
+
+6. **Check from inside the sandbox.** The relay URL is in the sandbox's opencode config; initialize, then call a tool. A write tool or a Secret read is refused (`tool not granted`, or the server's own refusal).
+
+Restart `zero-cp` after installing a new zero build (`systemctl --user restart zero-cp`), or the relay keeps the old check.
+
+### Not done here: LiteLLM as the upstream
+
+The cluster LiteLLM (https) can front the same server through its MCP gateway, with `allow_all_keys: false` and a per-key grant (PoC 57). That changes a shared gateway's config, so it is not part of this setup. It is a follow-up with its own decision.

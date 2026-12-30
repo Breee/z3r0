@@ -203,3 +203,23 @@ func TestRelayUnwrapsSSEAndPassesSession(t *testing.T) {
 		t.Errorf("session not passed both ways: upstream saw %q, sandbox got %q", sawSession, rec.Header().Get("Mcp-Session-Id"))
 	}
 }
+
+// ADR 0101: a loopback upstream (plain http, allowed by the policy) sees its
+// own Host, which is what its DNS-rebinding check accepts. The relay does not
+// rewrite the Host to the sandbox-facing one.
+func TestRelayUpstreamSeesItsOwnLoopbackHost(t *testing.T) {
+	var host string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host = r.Host
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`)
+	}))
+	defer up.Close()
+	h := New([]Server{{Name: "kube", URL: up.URL, Tools: []string{"pods_get"}, Token: "HOST-SECRET"}})
+	if rec := call(t, h, "/mcp/kube", `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`, ""); rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	if !strings.HasPrefix(host, "127.0.0.1:") {
+		t.Errorf("upstream Host %q; want its own loopback host", host)
+	}
+}
