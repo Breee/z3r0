@@ -137,3 +137,23 @@ func TestRelayConfigHoldsNoUpstreamOrToken(t *testing.T) {
 		t.Errorf("config leaks upstream or token: %s", got)
 	}
 }
+
+// An MCP-only workspace has no forge and no repo (no forge.path): its gate key
+// still finds the sandbox, so the relay answers it. Its git path is refused.
+func TestRelayMCPOnlySandboxFound(t *testing.T) {
+	key, _, _ := relayFixture(t, []string{"get_project"})
+	dir := filepath.Join(core.StateRoot(), "zero-team")
+	os.Remove(filepath.Join(dir, "forge"))
+	os.Remove(filepath.Join(dir, "forge.path"))
+	if gs := gateLookup(key); gs == nil {
+		t.Fatal("MCP-only sandbox not found by its gate key")
+	}
+	w := relayCall(key, "/mcp/gitlab", toolCall)
+	if w.Code == http.StatusNotFound || strings.Contains(w.Body.String(), "unknown sandbox") {
+		t.Fatalf("relay did not answer the MCP-only sandbox: %d %s", w.Code, w.Body.String())
+	}
+	g := relayCall(key, "/zero-team.git/info/refs?service=git-receive-pack", "")
+	if strings.Contains(g.Body.String(), "unknown sandbox") || g.Code == http.StatusOK {
+		t.Fatalf("git path served an MCP-only sandbox: %d", g.Code)
+	}
+}

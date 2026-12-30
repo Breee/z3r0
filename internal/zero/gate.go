@@ -136,11 +136,18 @@ func gateLookup(key string) *gateSession {
 		for _, p := range strings.Fields(read("forge.path")) {
 			repos = append(repos, "/"+p+".git")
 		}
-		if f == nil || len(repos) == 0 {
+		caps := strings.Fields(read("caps"))
+		upstream := ""
+		if f != nil {
+			upstream = "https://" + f.Host()
+		}
+		// A sandbox without a forge (an MCP-only workspace) is still found, so
+		// the MCP relay answers it; the git path refuses it on its own checks
+		// (no repos, no upstream). The gate key is the only credential.
+		if f == nil && len(repos) > 0 {
 			return nil
 		}
-		caps := strings.Fields(read("caps"))
-		return &gateSession{filepath.Base(dir), dir, "https://" + f.Host(), repos,
+		return &gateSession{filepath.Base(dir), dir, upstream, repos,
 			slices.Contains(caps, core.CapCIRun), false, slices.Contains(caps, core.CapMRCreate)}
 	}
 	return nil
@@ -231,6 +238,11 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(rest, "/"+mcpPrefix) {
 		// the MCP relay (ADR 0098): its own grants, no forge token or git path
 		gateMCP(w, r, gs, rest)
+		return
+	}
+	if gs.upstream == "" {
+		// an MCP-only sandbox has no forge: nothing to push to
+		gateRefuse(w, r, gs, key, rest, "this workspace has no git forge")
 		return
 	}
 	// With the identity part the sandbox holds no forge token: the request
