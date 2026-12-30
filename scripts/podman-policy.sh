@@ -8,6 +8,7 @@ cat > "$HOME/.config/containers/policy.json" <<'JSON'
   "transports": {
     "docker": {
       "ghcr.io/nvidia": [{"type": "insecureAcceptAnything"}],
+      "ghcr.io/berriai": [{"type": "insecureAcceptAnything"}],
       "ghcr.io/anomalyco": [{"type": "insecureAcceptAnything"}],
       "nvcr.io": [{"type": "insecureAcceptAnything"}],
       "docker.io/library": [{"type": "insecureAcceptAnything"}]

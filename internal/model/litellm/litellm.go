@@ -85,20 +85,124 @@ const OpencodeID = "llm"
 // gate host for the tool endpoint, the sandbox host for model clients).
 func BaseURL(host string) string { return fmt.Sprintf("http://%s:%d", host, Port) }
 
-// Compose is the compose command for the opt-in parts: Docker, until the
-// podman here runs health checks (ADR 0051, C58); ZERO_COMPOSE overrides it.
+// Compose is the compose command for the opt-in parts (ADR 0051, 0100):
+// docker compose when it runs, else podman compose, else docker compose so
+// that the error names it. ZERO_COMPOSE overrides it.
 func Compose() []string {
 	if v := strings.Fields(os.Getenv("ZERO_COMPOSE")); len(v) > 0 {
 		return v
 	}
+	// Docker counts only when its daemon answers to this user: a compose
+	// plugin without a daemon (or without the docker group) does not run.
+	// A docker client on podman's socket is podman, not Docker.
+	if !strings.Contains(os.Getenv("DOCKER_HOST"), "podman") {
+		if _, err := core.Sh("docker", "info"); err == nil {
+			if _, err := core.Sh("docker", "compose", "version"); err == nil {
+				return []string{"docker", "compose"}
+			}
+		}
+	}
+	if _, err := podmanRemote("compose", "version"); err == nil {
+		return []string{"podman", "compose"}
+	}
 	return []string{"docker", "compose"}
+}
+
+// newestID is the last container ID of podman's list, sorted oldest first:
+// the one created last. Empty when the list is empty.
+func newestID(out string) string {
+	ids := strings.Fields(out)
+	if len(ids) == 0 {
+		return ""
+	}
+	return ids[len(ids)-1]
+}
+
+// podmanRemote runs podman through the login user's podman API socket, not
+// as a local rootless child. zero-cp's unit sets RestrictNamespaces=yes (C75),
+// so a local rootless podman fails there ("cannot set user namespace"); the
+// socket is served by the user's podman service and is not affected.
+func podmanRemote(args ...string) (string, error) {
+	out, err := core.Sh("podman", append([]string{"--remote", "--url", podmanSocket()}, args...)...)
+	if err != nil && !core.FileExists(strings.TrimPrefix(podmanSocket(), "unix://")) {
+		return out, fmt.Errorf("podman's socket is not running; start it: systemctl --user enable --now podman.socket")
+	}
+	return out, err
+}
+
+// podmanSocket is the user's podman API socket: $XDG_RUNTIME_DIR/podman/podman.sock.
+func podmanSocket() string {
+	dir := os.Getenv("XDG_RUNTIME_DIR")
+	if dir == "" {
+		dir = fmt.Sprintf("/run/user/%d", os.Getuid())
+	}
+	return "unix://" + filepath.Join(dir, "podman", "podman.sock")
+}
+
+// podmanParts says whether the compose command is podman's: then zero runs
+// the health check of the database itself (ADR 0100, C58).
+func podmanParts(c []string) bool { return len(c) > 0 && c[0] == "podman" }
+
+// waitDB runs the database's health check until it passes (ADR 0100, C58):
+// podman does not run it by itself. Each attempt takes the newest container
+// of the service (compose may have created an older one that never ran); a
+// container compose left created or exited is started, then checked once it
+// runs. The check is the one in compose.yaml. Every podman call goes through
+// the user's socket (C75); the last error is kept for the message.
+func waitDB(dir string) error {
+	var last error
+	for i := 0; i < 60; i++ {
+		id, state, err := newestDB()
+		if err != nil {
+			last = err
+		} else if id != "" {
+			if state == "created" || state == "exited" {
+				if _, err := podmanRemote("start", id); err != nil {
+					last = err
+				}
+			} else if state == "running" {
+				if _, err := podmanRemote("healthcheck", "run", id); err == nil {
+					return nil
+				} else {
+					last = err
+				}
+			}
+		} else {
+			last = errors.New("no database container yet")
+		}
+		time.Sleep(2 * time.Second)
+	}
+	return fmt.Errorf("model proxy: database not healthy after 2 minutes (last error: %v); check: podman compose -p %s logs models-db", last, Project)
+}
+
+// newestDB is the ID and state of the newest container of the database
+// service, in any state; "" while there is none. Errors are returned, not
+// swallowed.
+func newestDB() (string, string, error) {
+	out, err := podmanRemote("ps", "-a", "-q", "--sort", "created", "--filter", "label=com.docker.compose.project="+Project, "--filter", "label=com.docker.compose.service=models-db")
+	if err != nil {
+		return "", "", err
+	}
+	id := newestID(out)
+	if id == "" {
+		return "", "", nil
+	}
+	state, err := podmanRemote("inspect", "--format", "{{.State.Status}}", id)
+	if err != nil {
+		return "", "", err
+	}
+	return id, strings.TrimSpace(state), nil
 }
 
 // ComposeProblem says why the compose command of the parts does not run.
 func ComposeProblem() string {
 	c := Compose()
-	if _, err := core.Sh(c[0], append(c[1:], "version")...); err != nil {
-		return fmt.Sprintf("%s does not run (%s); the model proxy needs Docker with its compose plugin and a user who may use it, or another compose command in ZERO_COMPOSE", strings.Join(c, " "), core.Clean(strings.SplitN(err.Error(), "\n", 2)[0]))
+	probe := core.Sh
+	if podmanParts(c) {
+		probe = func(_ string, a ...string) (string, error) { return podmanRemote(a...) }
+	}
+	if _, err := probe(c[0], append(c[1:], "version")...); err != nil {
+		return fmt.Sprintf("%s does not run (%s); the model proxy needs a compose command: Docker with its compose plugin (a user who may use it) or podman compose; or name one in ZERO_COMPOSE", strings.Join(c, " "), core.Clean(strings.SplitN(err.Error(), "\n", 2)[0]))
 	}
 	return ""
 }
@@ -227,16 +331,34 @@ func Start(out io.Writer, providers []string, keyCmds map[string]string, endpoin
 	os.Remove(filepath.Join(dir, "keys.sha"))
 	fmt.Fprintf(out, "model proxy: starting (LiteLLM on 127.0.0.1:%d)\n", Port)
 	c := Compose()
-	args := append(c[1:], "-p", Project, "-f", filepath.Join(dir, "compose.yaml"), "--profile", "models", "up", "-d")
-	if !same {
-		args = append(args, "--force-recreate")
+	cmdEnv := append(os.Environ(), "ZERO_MODELS_KEY="+key, "ZERO_MODELS_DB_PASSWORD="+pg)
+	if podmanParts(c) {
+		cmdEnv = append(cmdEnv, "CONTAINER_HOST="+podmanSocket())
 	}
-	cmd := exec.Command(c[0], args...)
-	cmd.Env = append(os.Environ(), "ZERO_MODELS_KEY="+key, "ZERO_MODELS_DB_PASSWORD="+pg)
 	for p, v := range keys {
-		cmd.Env = append(cmd.Env, "ZERO_KEY_"+strings.ToUpper(p)+"="+v)
+		cmdEnv = append(cmdEnv, "ZERO_KEY_"+strings.ToUpper(p)+"="+v)
 	}
-	if b, err := cmd.CombinedOutput(); err != nil {
+	file := filepath.Join(dir, "compose.yaml")
+	run := func(args ...string) ([]byte, error) {
+		cmd := exec.Command(c[0], append(c[1:], append([]string{"-p", Project, "-f", file}, args...)...)...)
+		cmd.Env = cmdEnv
+		return cmd.CombinedOutput()
+	}
+	if podmanParts(c) {
+		// podman does not wait for the database's health check (ADR 0100):
+		// start it, run its check, then the rest of the profile.
+		if b, err := run("--profile", "models", "up", "-d", "models-db"); err != nil {
+			return fmt.Errorf("model proxy: %s failed: %v\n%s", strings.Join(c, " "), err, core.Clean(string(b)))
+		}
+		if err := waitDB(dir); err != nil {
+			return err
+		}
+	}
+	upArgs := []string{"--profile", "models", "up", "-d"}
+	if !same {
+		upArgs = append(upArgs, "--force-recreate")
+	}
+	if b, err := run(upArgs...); err != nil {
 		return fmt.Errorf("model proxy: %s failed: %v\n%s", strings.Join(c, " "), err, core.Clean(string(b)))
 	}
 	for i := 0; i < 150; i++ {
@@ -608,8 +730,21 @@ func ComposeFor(eps []core.Endpoint) []byte {
 	for _, e := range eps {
 		add += fmt.Sprintf("      %s: ${ZERO_KEY_%s-}\n", EndpointEnv(e.Name), strings.ToUpper(e.Name))
 	}
-	return []byte(strings.Replace(string(ComposeYAML), anchor, anchor+add, 1))
+	out := strings.Replace(string(ComposeYAML), anchor, anchor+add, 1)
+	// An own endpoint may sit behind a private CA (the host trusts it, the
+	// container does not). The host's CA bundle is mounted read-only and
+	// named to LiteLLM; without endpoints the compose file is unchanged.
+	if len(eps) > 0 {
+		const vol = "      - ./litellm.yaml:/app/config.yaml:ro\n"
+		out = strings.Replace(out, vol, vol+"      - "+CABundle+":/etc/zero/ca-bundle.crt:ro\n", 1)
+		out = strings.Replace(out, anchor, anchor+"      SSL_CERT_FILE: /etc/zero/ca-bundle.crt\n      REQUESTS_CA_BUNDLE: /etc/zero/ca-bundle.crt\n", 1)
+	}
+	return []byte(out)
 }
+
+// CABundle is the host's system CA bundle (the store zero's own requests
+// use). Debian and Ubuntu keep the merged bundle here.
+const CABundle = "/etc/ssl/certs/ca-certificates.crt"
 
 // EndpointIDs lists the models of the endpoint with its key (ADR 0072).
 // Neither the key nor the answer goes into an error.

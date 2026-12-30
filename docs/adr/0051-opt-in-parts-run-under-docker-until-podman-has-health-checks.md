@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (amended by ADR 0100: podman compose when Docker is not there)
 date: 2026-11-26
 deciders: bree
 requirements: [Z-INV-1, Z-INV-5]

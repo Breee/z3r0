@@ -383,6 +383,7 @@ for rt in $RTS; do
   "transports": {
     "docker": {
       "ghcr.io/nvidia": [{"type": "insecureAcceptAnything"}],
+      "ghcr.io/berriai": [{"type": "insecureAcceptAnything"}],
       "ghcr.io/anomalyco": [{"type": "insecureAcceptAnything"}],
       "ghcr.io/uniget-org": [{"type": "insecureAcceptAnything"}],
       "ghcr.io/breee/z3r0-dev": [{"type": "insecureAcceptAnything"}],
