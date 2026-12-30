@@ -216,6 +216,7 @@ func TestAgentKeepsView(t *testing.T) {
 func TestFirstRunVSCodeEnv(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	startTestAPI(t)
 	m, _ := detailHome(t)
 	repo := m.ws["apps"].Directories[0]
 	m.ws["apps"].Policy.Capabilities = nil

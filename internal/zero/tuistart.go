@@ -306,7 +306,8 @@ func (m *home) beginStart(name string, env []string) tea.Cmd {
 		kind = m.startKind
 	}
 	approve := m.startApprove
-	m.startFlag, m.startKind, m.startApprove = "", nil, false
+	policyOf := m.firstPolicy
+	m.startFlag, m.startKind, m.startApprove, m.firstPolicy = "", nil, false, nil
 	m.mode, m.st = homeStart, newStartView(name)
 	m.st.verb = "up"
 	m.st.kind = kind
@@ -315,7 +316,9 @@ func (m *home) beginStart(name string, env []string) tea.Cmd {
 	m.msg = ""
 	m.sp = p
 	p.answer = make(chan bool, 1)
-	go pollStart(p, gen, name, upRequestOf(kind, approve))
+	req := upRequestOf(kind, approve)
+	req.Policy = policyOf
+	go pollStart(p, gen, name, req)
 	return tea.Batch(m.nextStartMsg(), startTickCmd(gen))
 }
 
