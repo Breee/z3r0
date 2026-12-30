@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 
 	"github.com/Breee/z3r0/internal/core"
@@ -36,15 +35,9 @@ func branchOwners() (map[string]string, error) {
 	return m, nil
 }
 
-// legacyBranch is the session branch of a sandbox before ADR 0085
-// (zero/<name>): it still counts as created by that workspace (migration).
-func legacyBranch(ws string) string {
-	return "refs/heads/zero/" + strings.TrimPrefix(ws, "zero-")
-}
-
-// branchOwner tells which workspace created ref. A branch with no record is
-// owned by the workspace whose legacy session branch it is.
-func branchOwner(ws, ref string) string {
+// branchOwner tells which workspace created ref. A branch with no record has
+// no owner.
+func branchOwner(ref string) string {
 	branchMu.Lock()
 	defer branchMu.Unlock()
 	m, err := branchOwners()
@@ -53,9 +46,6 @@ func branchOwner(ws, ref string) string {
 	}
 	if o, ok := m[ref]; ok {
 		return o
-	}
-	if ref == legacyBranch(ws) || ref == "refs/heads/zero/"+ws {
-		return ws
 	}
 	return ""
 }
@@ -107,7 +97,7 @@ func writeBranchOwners(m map[string]string) error {
 // On success it returns the refs it claimed for the push (created by it);
 // the caller releases them if the forge does not take the push.
 func checkBranches(ws string, ups []gate.Update) (claimed []string, err error) {
-	owner := func(ref string) string { return branchOwner(ws, ref) }
+	owner := branchOwner
 	if err := gate.CheckRefs(ups, ws, owner); err != nil {
 		return nil, err
 	}

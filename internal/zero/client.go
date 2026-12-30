@@ -332,12 +332,6 @@ func ResolveWorkspace(flag string, create bool) (string, error) {
 	}
 	top := gitTop()
 	changed := false
-	if top != "" && c.Adopt(top) {
-		// the adopted workspace is machine state, not team config
-		adopted := workspace.Name(filepath.Base(top))
-		c.AddLocal(adopted, c.Workspaces[adopted])
-		changed = true
-	}
 	created := false
 	if flag == "" && create && len(c.At(dir)) == 0 {
 		if top == "" {

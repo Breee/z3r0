@@ -23,15 +23,8 @@ import (
 // (ADR 0077). Every technical name is built from the ID; the mapping lives
 // in zero's state, not in the user's config.
 
-// IDRe is what an ID looks like: z-<12 hex>, or zero-<old name> for a
-// workspace made before IDs.
-var IDRe = regexp.MustCompile(`^(z-[0-9a-f]{12}|zero-[a-z0-9-]{1,40})$`)
-
-// maxSandbox is the longest sandbox name OpenShell accepts
-// (MAX_ROUTABLE_NAME_LEN).
-const maxSandbox = 19
-
-const legacyPrefix = "zero-"
+// IDRe is what an ID looks like: z-<12 hex>.
+var IDRe = regexp.MustCompile(`^z-[0-9a-f]{12}$`)
 
 // MaxNameLen is the longest workspace name.
 const MaxNameLen = 100
@@ -56,10 +49,6 @@ func ValidName(name string) error {
 type idFile struct {
 	Version    int               `yaml:"version"`
 	Workspaces map[string]string `yaml:"workspaces"`
-	// LegacyDirectories is the per-directory choice of #244 (ADR 0080), which
-	// this build no longer uses. It is read so an existing file parses; the
-	// next write drops it.
-	LegacyDirectories map[string]string `yaml:"directories,omitempty"`
 }
 
 const idHead = "# Written by zero, not by hand (ADR 0077): the fixed ID of each workspace\n# name in ~/.config/zero/config.yaml. The ID names its state, sandbox and tokens.\n"
@@ -179,7 +168,7 @@ func goneNames(f *idFile, config []string) []string {
 // anything: the names it may have been renamed from by hand (rule 6).
 func RenamedFrom(name string, config []string) []string {
 	f, err := readIDs()
-	if err != nil || f.Workspaces[name] != "" || core.FileExists(filepath.Join(core.StateRoot(), legacyPrefix+name)) {
+	if err != nil || f.Workspaces[name] != "" {
 		return nil
 	}
 	return goneNames(f, config)
@@ -188,26 +177,16 @@ func RenamedFrom(name string, config []string) []string {
 // Assign gives workspace name its ID, for a command that is about to create
 // or start it (ADR 0077 rules 3, 4, 6); reading commands never call it.
 //   - mapped: that ID;
-//   - state under zero-<name> from before IDs: that, if OpenShell can hold
-//     it; if not, it never had a sandbox, and stale names it for the caller
-//     to clean up before calling again (nothing is recorded meanwhile);
 //   - else a new ID. Unless zero itself just created the workspace
 //     (created), a name that is new while names with state left the config
 //     may be a rename by hand: *Renamed asks the user instead.
-func Assign(name string, config []string, created bool) (id, stale string, err error) {
+func Assign(name string, config []string, created bool) (string, error) {
 	if err := ValidName(name); err != nil {
-		return "", "", err
+		return "", err
 	}
-	err = withIDs(func(f *idFile) (bool, error) {
+	var id string
+	err := withIDs(func(f *idFile) (bool, error) {
 		if id = f.Workspaces[name]; id != "" {
-			return false, nil
-		}
-		if old := legacyPrefix + name; !strings.HasPrefix(name, "z-") && IDRe.MatchString(old) && core.FileExists(filepath.Join(core.StateRoot(), old)) {
-			if len(old) <= maxSandbox {
-				id, f.Workspaces[name] = old, old
-				return true, nil
-			}
-			stale = old
 			return false, nil
 		}
 		if !created {
@@ -222,20 +201,12 @@ func Assign(name string, config []string, created bool) (id, stale string, err e
 		id, f.Workspaces[name] = nid, nid
 		return true, nil
 	})
-	return id, stale, err
+	return id, err
 }
 
-// Lookup is the ID of name without recording anything: the mapping, or
-// zero-<name> when state from before IDs exists that OpenShell can hold;
-// "" when name has none yet.
+// Lookup is the ID of name without recording anything; "" when name has none yet.
 func Lookup(ids map[string]string, name string) string {
-	if ids[name] != "" {
-		return ids[name]
-	}
-	if old := legacyPrefix + name; !strings.HasPrefix(name, "z-") && IDRe.MatchString(old) && len(old) <= maxSandbox && core.FileExists(filepath.Join(core.StateRoot(), old)) {
-		return old
-	}
-	return ""
+	return ids[name]
 }
 
 // Rename moves name old to new; the ID stays.
@@ -271,12 +242,10 @@ func Leave(nameOrID string) error {
 // StateDirs are the state directories of every workspace ID under root.
 func StateDirs(root string) []string {
 	var out []string
-	for _, g := range []string{"z-*", legacyPrefix + "*"} {
-		m, _ := filepath.Glob(filepath.Join(root, g))
-		for _, d := range m {
-			if IDRe.MatchString(filepath.Base(d)) {
-				out = append(out, d)
-			}
+	m, _ := filepath.Glob(filepath.Join(root, "z-*"))
+	for _, d := range m {
+		if IDRe.MatchString(filepath.Base(d)) {
+			out = append(out, d)
 		}
 	}
 	sort.Strings(out)

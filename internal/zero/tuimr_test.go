@@ -1,6 +1,7 @@
 package zero
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,7 +19,10 @@ const mrURL = "https://gitlab.example.com/group/developer/-/merge_requests/24"
 // gate does after it opened one.
 func withSavedMR(t *testing.T) {
 	t.Helper()
-	dir := filepath.Join(core.StateRoot(), "zero-developer")
+	dir := filepath.Join(core.StateRoot(), "z-0123456789ab")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := recordMR(dir, mrRecord{Project: "group/developer", URL: mrURL, Title: "Add the feature"}); err != nil {
 		t.Fatal(err)
 	}

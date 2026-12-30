@@ -28,3 +28,7 @@ PoC 48: for a non-administrator, GitLab returns owner, exact name and `active` p
 - `ForgeHost.Revoke` takes the expected name; `ForgeHost.Tokens` lists only the signed-in user's own tokens.
 - One more GitLab call per revoke (the check).
 - The model proxy's key alias keeps its old form (`<sandbox>@<hostname>`); it is not a GitLab token.
+
+## Amendment (2026-12-30)
+
+Rule 4 (old names) is withdrawn. zero no longer derives a token name from a sandbox name: `label()` returns only the name recorded with the token. A token with a recorded id and no recorded name is kept and expires on its own. Guessing a name and revoking by it broke ADR 0076 rule 5 (exact recorded names only). Pre-release state carries no such names, and the first release has no compatibility promise (AGENTS.md).
