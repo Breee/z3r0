@@ -206,3 +206,66 @@ func TestOrphansIdentityOffNoSocketError(t *testing.T) {
 		t.Fatalf("pending entry not listed once: %v", orphans)
 	}
 }
+
+// An entry deleted by hand in SPIRE: the server is reachable and no longer
+// lists it, so zero ps clears the pending record (#406).
+func TestPendingClearedWhenDeletedByHand(t *testing.T) {
+	fakeSpire(t, false)
+	identityOnMarker(t)
+	if err := addPending("e-gone", "/openshell/sandbox/s9"); err != nil {
+		t.Fatal(err)
+	}
+	orphans, err := identityOrphans(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := readPending(); len(left) != 0 {
+		t.Errorf("pending kept after hand delete: %+v", left)
+	}
+	for _, o := range orphans {
+		if strings.Contains(o, "e-gone") {
+			t.Errorf("deleted entry still listed: %s", o)
+		}
+	}
+}
+
+// Delete of an entry that is already gone (NotFound) counts as deleted.
+func TestDeleteEntryNotFoundIsDeleted(t *testing.T) {
+	err := fmt.Errorf("exit status 1: Error: entry not found")
+	if !notFound(err) {
+		t.Fatal("NotFound not recognised")
+	}
+}
+
+// The server is down: the prune must keep the pending record (it cannot tell
+// whether the entry is gone).
+func TestPendingKeptWhenServerDown(t *testing.T) {
+	fakeSpire(t, true)
+	identityOnMarker(t)
+	if err := addPending("e-stale", "/openshell/sandbox/s1"); err != nil {
+		t.Fatal(err)
+	}
+	identityOrphans(nil)
+	if left, _ := readPending(); len(left) != 1 || left[0].ID != "e-stale" {
+		t.Fatalf("pending dropped while the server is down: %+v", left)
+	}
+}
+
+// deleteEntry with the entry listed but the delete answering NotFound counts
+// as deleted: the fake lists e-stale, and its delete fails with NotFound.
+func TestDeleteEntryNotFoundThroughSpire(t *testing.T) {
+	calls := fakeSpire(t, false)
+	bin := identityPaths().SpireServer
+	script := "#!/bin/sh\n" +
+		"echo \"$*\" >> " + calls + "\n" +
+		"case \"$*\" in\n" +
+		"  *'entry show'*) echo '{\"entries\":[{\"id\":\"e-stale\",\"spiffe_id\":{\"path\":\"/openshell/sandbox/s1\"}}]}' ;;\n" +
+		"  *'entry delete'*) echo 'Error: entry not found' >&2; exit 1 ;;\n" +
+		"esac\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := deleteEntry("e-stale", "zero-s1"); err != nil {
+		t.Fatalf("NotFound on delete must count as deleted: %v", err)
+	}
+}
