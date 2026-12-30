@@ -1,7 +1,7 @@
 # uniget: `crun` package reports installed but ships no binary
 
 Project: uniget (https://gitlab.com/uniget-org/cli, tools at https://gitlab.com/uniget-org/tools)
-zero ref: caveat C78, issue #540
+zero ref: caveat C78, issue #540. Filed: https://github.com/uniget-org/tools/issues/32003 (the GitLab tracker was not searchable from here)
 
 ## Problem
 
