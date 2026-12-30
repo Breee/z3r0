@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-05-02
 deciders: Julian Löffler
 requirements: [Z-INV-1, Z-INV-4]
@@ -47,7 +47,7 @@ Rules:
 4. Revocation: `zero auth logout` revokes it on the forge and removes it from the keyring.
 5. The status is computed on the server (the `/v1` API, `docs/api/openapi.yaml`); the TUI only renders it (boundary test).
 
-Until the user approves this ADR, no code reads a forge token for MR status. Option A is rejected: 401 today, and the glab login has every scope of the user.
+Built in small form (this PR): zero auth login now also mints this host-only read token and stores it in the OS keyring; zero auth logout revokes it and removes it from the keyring. The `zero ps` display of MR status itself is a follow-up (ADR scope is the credential decision).
 
 ## Threat row
 
@@ -66,4 +66,4 @@ Until the user approves this ADR, no code reads a forge token for MR status. Opt
 
 ## Confirmation
 
-A test lists the permissions of the status token and fails if one is not a read permission. A test checks that the sandbox state dir and the logs do not contain the token value. A PoC `pocs/58-mr-status/` runs the status read against a local self-managed GitLab with a test project, and its output is pasted into the PR.
+A test lists the permissions of the status token and fails if one is not a read permission (`TestStatusPermissionsAreReadOnly`, `internal/forge/gitlab/gitlab_test.go`). `zero auth login`/`logout` tests check the token reaches the OS keyring and nowhere else (`internal/forge/gitlab/auth_test.go`). Not yet run: a PoC against a live GitLab instance pasting real `zero auth login`/`logout` output; that stays open for a follow-up.

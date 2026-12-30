@@ -350,6 +350,65 @@ func (g Forge) Mint(label string, paths []string, perms []string) (core.MintedTo
 	return core.MintedToken{Secret: r.Token, ID: fmt.Sprint(r.ID), Name: label, Expires: expires}, nil
 }
 
+// StatusPermissions is the fixed, read-only permission list of the MR-status
+// token (ADR 0103): it can read merge requests, pipelines, jobs and
+// projects, nothing else. A test checks that none of these is a write
+// permission.
+var StatusPermissions = []string{"read_merge_request", "read_pipeline", "read_job", "read_project"}
+
+// statusLabel is the name zero gives the host's MR-status token.
+const statusLabel = "zero-mr-status"
+
+// mintStatusToken is MintStatusToken as AuthLogin calls it; a variable so
+// tests can fake the mint without shelling out to glab.
+var mintStatusToken = func(g Forge) (core.MintedToken, error) { return g.mintStatusToken() }
+
+// MintStatusToken mints the host's MR-status read token (ADR 0103): one
+// account-wide token, not bound to any project, with StatusPermissions only.
+// It is never written to a sandbox's state; the caller stores it in the OS
+// keyring.
+func (g Forge) MintStatusToken() (core.MintedToken, error) { return mintStatusToken(g) }
+
+func (g Forge) mintStatusToken() (core.MintedToken, error) {
+	if _, err := g.signedIn(); err != nil {
+		return core.MintedToken{}, fmt.Errorf("mint status token: %w", err)
+	}
+	expires := time.Now().UTC().AddDate(0, 0, 30)
+	body, _ := json.Marshal(map[string]any{
+		"name":       statusLabel,
+		"expires_at": expires.Format("2006-01-02"),
+		"granular_scopes": []map[string]any{{
+			"access":      "user",
+			"permissions": StatusPermissions,
+		}},
+	})
+	cmd := exec.Command("glab", "api", "-X", "POST", "/user/personal_access_tokens",
+		"-H", "Content-Type: application/json", "--input", "-", "--hostname", g.HostName)
+	cmd.Stdin = strings.NewReader(string(body))
+	b, err := cmd.Output()
+	if err != nil {
+		var stderr []byte
+		if ee, ok := err.(*exec.ExitError); ok {
+			stderr = ee.Stderr
+		}
+		return core.MintedToken{}, fmt.Errorf("mint status token: %v: %s", err, strings.TrimSpace(string(stderr)))
+	}
+	var r struct {
+		ID    int64
+		Token string
+	}
+	if err := json.Unmarshal(b, &r); err != nil || r.Token == "" {
+		return core.MintedToken{}, fmt.Errorf("mint status token: bad response")
+	}
+	return core.MintedToken{Secret: r.Token, ID: fmt.Sprint(r.ID), Name: statusLabel, Expires: expires}, nil
+}
+
+// RevokeStatusToken revokes the host's MR-status token by id; see Revoke
+// for the ownership and name checks (ADR 0075, ADR 0103).
+func (g Forge) RevokeStatusToken(id string) error {
+	return g.Revoke(id, statusLabel)
+}
+
 // Revoke revokes token id only if it is the signed-in user's own and has
 // exactly the name zero minted it with (ADR 0075). A token that is gone, not
 // active or not visible to this login is left alone; one of another owner or
