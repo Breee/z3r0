@@ -109,6 +109,7 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | `zero config edit --personal` | opens your own file (`local.yaml`) in `$EDITOR`; never a team change. `--personal` is for `edit` only |
 | `zero config set --global KEY VALUE...` | the same verbs for the global keys (`providers`, `parts.models`). `provider_keys.<provider>` is personal: a command kept in your local file, shown as `set`, never printed |
 | `zero config set --global mcp_tokens.<server> COMMAND` | the token command of one MCP server (ADR 0099). Personal like `provider_keys`: kept in your local file, shown as `set`, never printed |
+| `zero config check` | load the whole config the way `zero up` does; prints `config ok`, or the reason and exit 1 (for example a workspace name defined in both the team config and `local.yaml`) |
 
 Workspace keys: `capabilities`, `network.allow`, `tools`, `instructions`, `skills` (lists); `model`, `sandbox_backend`, `image` (values). A key at the wrong level is refused and the refusal names the right command. An unknown key names the nearest one.
 
