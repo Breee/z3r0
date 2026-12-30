@@ -7,7 +7,9 @@ description: "Copy-ready workspace entries for common use cases: a policy for ea
 
 Each folder holds a `config.yaml` with one workspace entry. Each file loads as it is (`zero config check`). Copy the entry into `~/.config/zero/config.yaml`, under `workspaces:`, and change the `directories:` line to your checkout.
 
-Replace the `directories:` path with your own. Keep the workspace name, the policy and the rest unless a README says otherwise.
+Replace the `directories:` path with your own. Keep the rest unless a README says otherwise.
+
+A `policy:` block replaces the defaults: a block with no `capabilities:` gets none. So each stack example lists the six default read and push capabilities again, in full. Only the question at first run gives the defaults, and only when a workspace has no `policy:` block at all.
 
 | Example | What it shows |
 |---|---|
@@ -21,4 +23,4 @@ Replace the `directories:` path with your own. Keep the workspace name, the poli
 | [`ai-model-service`](ai-model-service/README.md) | Running the agent through the AI model service |
 | [`mcp-readonly`](mcp-readonly/README.md) | Read-only MCP servers through zero's relay |
 
-The stack examples list the default capabilities in full, so the file shows what is on. The [policy page](../../docs/content/docs/policy.md) has the meaning of each capability.
+The [policy page](../../docs/content/docs/policy.md) has the meaning of each capability.
