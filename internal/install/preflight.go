@@ -67,6 +67,10 @@ func checkPorts(runtimes []string, user, login, identity string, legacy bool) er
 	if err := checkPort(gatePort, login, "zero-cp.service"); err != nil {
 		return err
 	}
+	// the MCP relay's own port (#468)
+	if err := checkPort(18097, login, "zero-cp.service"); err != nil {
+		return err
+	}
 	if identity == "on" || identity == "" && fileExists("/var/lib/zero/identity/on") {
 		if err := checkPort(17680, login, "zero-identity.service"); err != nil {
 			return err

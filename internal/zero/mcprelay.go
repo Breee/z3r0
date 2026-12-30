@@ -128,7 +128,7 @@ func (s *Sandbox) relayServers() ([]core.ToolServer, error) {
 	}
 	var out []core.ToolServer
 	for _, m := range ms {
-		out = append(out, core.ToolServer{Name: m.Name, URL: "http://" + gateHost + ":" + strconv.Itoa(gatePort) + "/s/" + key + "/" + mcpPrefix + m.Name})
+		out = append(out, core.ToolServer{Name: m.Name, URL: "http://" + gateHost + ":" + strconv.Itoa(mcpPort) + "/s/" + key + "/" + mcpPrefix + m.Name})
 	}
 	return out, nil
 }

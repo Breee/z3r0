@@ -3,6 +3,7 @@ package zero
 import (
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -28,6 +29,21 @@ const (
 // Serve runs the service; it is the whole of the zero-cp binary.
 func Serve() error {
 	log.SetFlags(log.LstdFlags | log.LUTC)
+	mcp := &http.Server{
+		Addr:              fmt.Sprintf("127.0.0.1:%d", mcpPort),
+		Handler:           http.HandlerFunc(mcpOnlyHandler),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       pushTimeout,
+		WriteTimeout:      pushTimeout,
+		IdleTimeout:       time.Minute,
+		MaxHeaderBytes:    64 << 10,
+	}
+	// The relay's port must bind: without it granted MCP calls fail silently,
+	// so a failed bind stops zero-cp (systemd restarts it) instead of logging.
+	ml, err := net.Listen("tcp", mcp.Addr)
+	if err != nil {
+		return fmt.Errorf("MCP relay cannot listen on %s: %w", mcp.Addr, err)
+	}
 	go func() {
 		for {
 			upkeep()
@@ -48,7 +64,26 @@ func Serve() error {
 		IdleTimeout:       time.Minute,
 		MaxHeaderBytes:    64 << 10,
 	}
+	go func() {
+		if err := mcp.Serve(ml); err != nil {
+			log.Printf("zero-cp: MCP relay on %s stopped: %v", mcp.Addr, err)
+		}
+	}()
 	return srv.ListenAndServe()
+}
+
+// mcpOnlyHandler serves the MCP relay's listener: only /s/<key>/mcp/... paths
+// reach gateHandler. The forge token endpoint and the git paths are not
+// reachable here, so the relay's sandbox rule never leads to the forge
+// credential (#468).
+func mcpOnlyHandler(w http.ResponseWriter, r *http.Request) {
+	rest, ok := strings.CutPrefix(r.URL.Path, "/s/")
+	_, rest, _ = strings.Cut(rest, "/")
+	if !ok || !strings.HasPrefix(rest, mcpPrefix) {
+		http.NotFound(w, r)
+		return
+	}
+	gateHandler(w, r)
 }
 
 // startAPI serves the API on the socket in the background. A socket that
