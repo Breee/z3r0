@@ -30,12 +30,7 @@ func Mint(ctx context.Context, r *Refresher, alias string, models []string, ttl 
 	if err != nil {
 		return "", err
 	}
-	body := map[string]any{
-		"models":         models,
-		"duration":       fmt.Sprintf("%ds", int(ttl.Seconds())),
-		"key_alias":      alias,
-		"allowed_routes": []string{},
-	}
+	body := mintBody(models, ttl, alias)
 	var out struct {
 		Key string `json:"key"`
 	}
@@ -79,4 +74,17 @@ func (c *Client) authJSON(ctx context.Context, access, path string, body any, ou
 	req.Header.Set("Authorization", "Bearer "+access)
 	req.Header.Set("Content-Type", "application/json")
 	return c.do(req, out)
+}
+
+// mintBody is the request to /key/generate. key_type llm_api keeps the key on
+// the model routes: without it a non-admin key could create keys and list the
+// hashes of all keys (LiteLLM 1.115.0, reproduced on the stand-in; ADR 0105).
+// allowed_routes is not sent: a non-admin is refused it (403).
+func mintBody(models []string, ttl time.Duration, alias string) map[string]any {
+	return map[string]any{
+		"models":    models,
+		"duration":  fmt.Sprintf("%ds", int(ttl.Seconds())),
+		"key_alias": alias,
+		"key_type":  "llm_api",
+	}
 }
