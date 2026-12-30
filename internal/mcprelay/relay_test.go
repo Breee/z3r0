@@ -204,22 +204,23 @@ func TestRelayUnwrapsSSEAndPassesSession(t *testing.T) {
 	}
 }
 
-// ADR 0101: a loopback upstream (plain http, allowed by the policy) sees its
-// own Host, which is what its DNS-rebinding check accepts. The relay does not
-// rewrite the Host to the sandbox-facing one.
-func TestRelayUpstreamSeesItsOwnLoopbackHost(t *testing.T) {
+// The Host the upstream sees is the upstream's own host, never the
+// sandbox-facing relay host: a server that checks Host (DNS-rebinding
+// protection) must get the name it was configured for (#448).
+func TestUpstreamSeesItsOwnHost(t *testing.T) {
 	var host string
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host = r.Host
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`)
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{}}`)
 	}))
-	defer up.Close()
-	h := New([]Server{{Name: "kube", URL: up.URL, Tools: []string{"pods_get"}, Token: "HOST-SECRET"}})
-	if rec := call(t, h, "/mcp/kube", `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`, ""); rec.Code != 200 {
-		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	defer srv.Close()
+	h := New([]Server{{Name: "kube", URL: srv.URL + "/mcp", Tools: []string{"get"}, Token: "tok"}})
+	rec := call(t, h, "/mcp/kube", `{"jsonrpc":"2.0","id":1,"method":"initialize"}`, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
 	}
-	if !strings.HasPrefix(host, "127.0.0.1:") {
-		t.Errorf("upstream Host %q; want its own loopback host", host)
+	if want := strings.TrimPrefix(srv.URL, "http://"); host != want {
+		t.Fatalf("upstream Host = %q, want upstream %q", host, want)
 	}
 }
