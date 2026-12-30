@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (tool path superseded by ADR 0104)
 date: 2026-11-27
 deciders: bree
 requirements: [Z-INV-1, Z-INV-2, Z-INV-4, Z-INV-6]
@@ -10,6 +10,8 @@ requirements: [Z-INV-1, Z-INV-2, Z-INV-4, Z-INV-6]
 ## Context
 
 A workspace can list GitLab MCP tools (`tools:`, #132). Until now the list only widened the sandbox's own token, and since ADR 0046 the sandbox cannot reach GitLab's MCP endpoint, so the agent had no tool. ADR 0049 (amended) put tool lists on the sandbox's model proxy key. PoC 27 showed it: MCP servers declared in the proxy's config, the list on the key, GitLab's endpoint behind the proxy, and that the proxy reads one upstream token per server entry from its environment at start (#164).
+
+> Superseded for the tool path by ADR 0104 (decision 7): GitLab tools no longer go through the model proxy. Points 1–6 below are the tool path and no longer apply; the proxy itself is unchanged by this note.
 
 ## Decision
 

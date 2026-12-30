@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-30
 deciders: bree
 requirements: [Z-INV-1, Z-INV-4, Z-INV-6]
@@ -76,7 +76,7 @@ A role names tools and, for Kubernetes, a cluster role and namespaces. Tool choi
 * `policy.mcp_servers` and `policy.tools` in their current form.
 * The model-proxy (LiteLLM) tool path for GitLab (ADR 0055). Its tool token and proxy entry go.
 
-Amends ADR 0055 (tool path) and ADR 0098 (Kubernetes and GitLab paths). Both are named here; their status lines change when this ADR is accepted.
+Amends ADR 0055 (tool path, superseded: status line changed) and ADR 0098 (Kubernetes and GitLab paths, still proposed: amendment note added).
 
 ### Warden (PR #509 verdict)
 
@@ -91,9 +91,24 @@ Warden is not a dependency. PR #509 verdict (owner-facing text in that PR): wait
 * (-) Grafana: minting a service-account token from zero is unverified (see Confirmation).
 * (~) Kubernetes MCP through the relay is blocked (#448, open). Kubernetes is not "done" until #448 is.
 
-## Open decisions for the owner
+## Decisions (accepted)
 
-Each is one line with a recommendation. These need an answer before the ADR is accepted.
+The owner approved PR #514 with all eight recommendations below. Each is now the decision.
+
+1. **GitLab token lifetime: 2 days.** Keep the code (`gitlab.go`, 2 days). ADR 0020's "next day" text is corrected (see ADR 0020, amended 2026-12-30). GitLab token dates are day-granular.
+2. **Kubernetes identity: ServiceAccount by default.** A user's own identity per workspace is used only when chosen per workspace.
+3. **Grafana sign-in: zero's own OIDC flow.** No fork of `gcx`. PR grafana/gcx#1781 is a reference only.
+4. **Grafana token source: paste-from-admin is the fallback only.** It is shown as the fallback in `zero auth status`.
+5. **Grafana identity in MCP: not relied on.** The Grafana token is a service-account token until tested.
+6. **Kubernetes MCP: decided after the Grafana tests.** Kubernetes MCP is not built first.
+7. **ADR 0055 tool path is superseded; ADR 0098 is amended.** 0055's model-proxy tool path (tool token and proxy entry) goes. 0098's Kubernetes and GitLab paths are amended as above. ADR 0055's status line changes to show the supersede; ADR 0098 stays proposed and gets an amendment note.
+8. **Phase 2** (identity and credentials), the phase whose exit check is the credential-layer ADR.
+
+The former open-decision list is kept below as the record of the question.
+
+## Open decisions for the owner (answered, see Decisions)
+
+Each is one line with a recommendation. Answered by the owner; see Decisions above.
 
 1. **GitLab token lifetime.** Code mints 2 days (`gitlab.go:307`); ADR 0020 says "next day". Recommend: keep 2 days, correct ADR 0020's text (GitLab dates are day-granular).
 2. **Kubernetes identity.** ServiceAccount from login (default) or the user's own identity per workspace? Recommend: ServiceAccount by default; own identity only when chosen per workspace.
