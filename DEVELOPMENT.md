@@ -46,6 +46,20 @@ Rule of thumb: the sandbox runtime is reached through `internal/sandbox/openshel
 
 The screen (`tui*.go`) is a client of the API (ADR 0096): it imports none of `internal/policy`, `internal/workspace` or `internal/sandbox/openshell`, and reads what it shows from the answers of `/v1` (`WorkspaceRow`, `Overview`, the first-run plan). `TestTUIImportsNoInternalLogic` in `internal/zero/tuiboundary_test.go` enforces this with no allowlist; a planted import makes it fail. The CLI's own list of allowed imports is in `cmd/zero/boundary_test.go`.
 
+#### Conformance suites (#400)
+
+A conformance suite exists only for an interface that exists in code today; none is invented ahead of the type it would test:
+
+| Interface | Go type | Conformance suite | Real implementation | Fake |
+|---|---|---|---|---|
+| sandbox provider | `core.SandboxProvider` (`internal/core/interfaces.go`) | `internal/sandbox/conformance` | `internal/sandbox/openshell` | `internal/sandbox/fake` |
+| forge | `core.ForgeHost` (`internal/core/forge.go`) | `internal/forge/conformance` | `internal/forge/gitlab` | `internal/forge/fake` (GitHub (`internal/forge/github`) does not mint tokens yet (#186) and is excluded from the suite until it does) |
+| operations (part of the client API) | `ops.Operations` (`internal/ops/ops.go`) | `internal/ops/conformance` | `ops.New()` (also the fake: there is no other backend) | — |
+
+"Client API", "node" and "storage" as named in #400's original scope have no interface type in code: the API is a set of HTTP handlers over one in-process store, there is no node abstraction (only LOCAL mode is built), and there is no storage interface distinct from `ops.Operations` and the workspace config file. A conformance suite for a type that does not exist would test nothing, so none is written; this is tracked as a gap in #400, not hidden as done.
+
+Run every suite: `go test -count=1 ./internal/sandbox/... ./internal/forge/... ./internal/ops/... -run Conformance -v`.
+
 ### 2.3 Where state lives
 
 | What | Where | Who writes |
