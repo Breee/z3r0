@@ -6,6 +6,8 @@ description: "Take one repository from a fresh install to an agent working on a 
 
 **Outcome:** after this page, one repository runs in its own sandbox, an agent works on it there, and its work lands on the branch `zero/app` for you to review.
 
+zero runs a coding agent in a sandbox on your computer. The agent works on a copy of your code inside the sandbox and cannot reach your files or the internet beyond the hosts you allow. Its work leaves the sandbox only as a `git push` to a branch, which you review. Only the steps below are needed for a first run; [Workspace files](../workspace-files/) and [Policy](../policy/) come after.
+
 ## Prerequisites
 
 - Everything in [Install](../install/): zero, a container tool, OpenShell, and `glab` and `opencode` signed in.
@@ -33,7 +35,7 @@ The first `up` asks a few policy questions. Enter keeps the safe default. Use `-
 
 To use a MicroVM for this workspace, add `--sandbox-backend vm` to its first `up`.
 
-Start the agent:
+Start the agent (`zero -w app up` only starts the sandbox; `opencode` starts the agent):
 
 ```sh
 zero -w app opencode   # in this terminal, inside the sandbox

@@ -179,4 +179,4 @@ Tools that `scripts/setup.sh` installed with uniget are removed; tools you insta
 
 ## Next
 
-[Start here](../start-here/): run your first sandbox.
+[Getting started](../getting-started/): run your first sandbox.
