@@ -74,3 +74,30 @@ func TestNewestID(t *testing.T) {
 		t.Errorf("newest: %q", got)
 	}
 }
+
+// A database container that compose left created is started by zero, then
+// its health check passes (the case that timed out in #445).
+func TestWaitDBStartsCreated(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "log")
+	script := `#!/bin/sh
+echo "$*" >> ` + log + `
+case "$1" in
+ps) echo abc123 ;;
+inspect) if [ -f ` + dir + `/started ]; then echo running; else echo created; fi ;;
+start) touch ` + dir + `/started ;;
+healthcheck) exit 0 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "podman"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if err := waitDB(dir); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(log)
+	if !strings.Contains(string(b), "start abc123") || !strings.Contains(string(b), "healthcheck run abc123") {
+		t.Errorf("calls: %q", b)
+	}
+}

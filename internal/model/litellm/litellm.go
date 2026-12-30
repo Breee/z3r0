@@ -124,13 +124,18 @@ func podmanParts(c []string) bool { return len(c) > 0 && c[0] == "podman" }
 
 // waitDB runs the database's health check until it passes (ADR 0100, C58):
 // podman does not run it by itself. Each attempt takes the newest container
-// of the service (compose may have created an older one that never ran) and
-// checks only a running one; the check is the one in compose.yaml.
+// of the service (compose may have created an older one that never ran); a
+// container compose left created or exited is started, then checked once it
+// runs. The check is the one in compose.yaml.
 func waitDB(dir string) error {
 	for i := 0; i < 60; i++ {
-		if id := runningDB(); id != "" {
-			if _, err := core.Sh("podman", "healthcheck", "run", id); err == nil {
-				return nil
+		if id, state := newestDB(); id != "" {
+			if state == "created" || state == "exited" {
+				core.Sh("podman", "start", id)
+			} else if state == "running" {
+				if _, err := core.Sh("podman", "healthcheck", "run", id); err == nil {
+					return nil
+				}
 			}
 		}
 		time.Sleep(2 * time.Second)
@@ -138,14 +143,22 @@ func waitDB(dir string) error {
 	return fmt.Errorf("model proxy: database not healthy after 2 minutes; check: podman compose -p %s logs models-db", Project)
 }
 
-// runningDB is the ID of the newest running container of the database
-// service, or "" while there is none.
-func runningDB() string {
-	out, err := core.Sh("podman", "ps", "-q", "--sort", "created", "--filter", "label=com.docker.compose.project="+Project, "--filter", "label=com.docker.compose.service=models-db")
+// newestDB is the ID and state of the newest container of the database
+// service, in any state; "" while there is none.
+func newestDB() (string, string) {
+	out, err := core.Sh("podman", "ps", "-a", "-q", "--sort", "created", "--filter", "label=com.docker.compose.project="+Project, "--filter", "label=com.docker.compose.service=models-db")
 	if err != nil {
-		return ""
+		return "", ""
 	}
-	return newestID(out)
+	id := newestID(out)
+	if id == "" {
+		return "", ""
+	}
+	state, err := core.Sh("podman", "inspect", "--format", "{{.State.Status}}", id)
+	if err != nil {
+		return "", ""
+	}
+	return id, strings.TrimSpace(state)
 }
 
 // ComposeProblem says why the compose command of the parts does not run.
