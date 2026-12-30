@@ -102,3 +102,4 @@ New ADRs start from [template.md](template.md) (MADR 4.0). Append-only: supersed
 | 0099 | zero config: one key table, workspace or --global, one namespace | accepted | [0099-zero-config-one-key-table-workspace-or-global.md](0099-zero-config-one-key-table-workspace-or-global.md) |
 | 0100 | The model proxy runs under podman when Docker is not there | accepted | [0100-the-model-proxy-runs-under-podman-when-docker-is-not-there.md](0100-the-model-proxy-runs-under-podman-when-docker-is-not-there.md) |
 | 0101 | The MCP relay allows plain http only to a loopback host | accepted | [0101-mcp-relay-allows-http-only-to-loopback.md](0101-mcp-relay-allows-http-only-to-loopback.md) |
+| 0102 | Zero install sets up the login user's podman | accepted | [0102-zero-install-sets-up-the-login-users-podman.md](0102-zero-install-sets-up-the-login-users-podman.md) |
