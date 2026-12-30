@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-12-30
 deciders: bree
-requirements: [Z-INV-1, Z-INV-4, Z-INV-6, P2, P3, P4, P5]
+requirements: [Z-INV-1, Z-INV-4, Z-INV-6]
 ---
 
 # 0104. Integrations: one login and one grant per service
