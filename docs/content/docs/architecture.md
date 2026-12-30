@@ -54,6 +54,7 @@ The supervisor applies the file system and network rules. Requests to GitLab car
 ```mermaid
 flowchart LR
   sb["sandbox"] -->|"host.openshell.internal:18095"| gate["push gate"]
+  sb -->|"host.openshell.internal:18097, MCP paths only"| mcpl["MCP relay listener"]
   gate -->|"zero/&lt;workspace&gt; only"| gl(["GitLab"])
   gate --> log["gate.log"]
   up["token renewal, every 10 min"] --> gl

@@ -14,7 +14,7 @@ Naming superseded by [ADR 0040](0040-zero-cp-service-binary.md): the process is 
 The push gate (ADR 0030) ran as its own detached process, and forge tokens were renewed and orphans revoked only when someone ran `zero up`. A sandbox left running over night kept an expiring token; a crashed sandbox kept a live one.
 
 ## Decision
-- `zero serve` is the only long-running zero process on the host. It hosts the push gate (127.0.0.1:18095) and runs an upkeep loop at start and every 10 minutes: renew the token of every live forge sandbox that expires within 12 h, revoke this machine's zero tokens that no live sandbox owns.
+- `zero serve` is the only long-running zero process on the host. It hosts the push gate (127.0.0.1:18095) and the MCP relay listener (127.0.0.1:18097, MCP paths only; #468) and runs an upkeep loop at start and every 10 minutes: renew the token of every live forge sandbox that expires within 12 h, revoke this machine's zero tokens that no live sandbox owns.
 - `zero up` starts it if it is not answering; `sudo zero install` installs `/usr/local/bin/zero` and a systemd user unit `zero.service` for the login user; `zero doctor` checks it.
 - It runs as the login user and uses that user's forge login (glab). It holds no credential of its own.
 - Upkeep takes the per-sandbox lock; a sandbox another zero command is working on is skipped. Capabilities for re-minting come from the state file `caps` written by `zero up`, not from the checkout.
