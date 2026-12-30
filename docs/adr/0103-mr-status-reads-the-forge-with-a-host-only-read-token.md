@@ -13,10 +13,10 @@ Refers to #395, #417, ADR 0020, 0038, 0098.
 
 `zero ps` should show, per workspace, the state of the merge requests the gate opened: only open ones, and only those that need the user (failed pipeline, unresolved comments, conflicts, ready to merge). Answering that needs a GitLab API read of MR state. The question is which credential does the read. It must stay on the host, never reach the sandbox, and not be able to push or change anything.
 
-What exists today, checked on this branch and the kind GitLab (`gitlab.localhost`, 2026-05-02):
+What exists today, checked on this branch and the kind GitLab (`gitlab.example.com`, 2026-05-02):
 
 - `zero auth login gitlab` drives `glab auth login`. The token stays in glab's keyring. zero does not copy it. `zero-cp` (the zero control plane on the host) reads it only to call `POST /user/personal_access_tokens` and to revoke tokens (`internal/forge/gitlab/gitlab.go`). The token of this login is used by zero-cp, not by the sandbox.
-- On the kind GitLab, the stored glab login for `gitlab.localhost` answers `401 Unauthorized` on `GET /api/v4/user`. It cannot be used as a read credential until the user signs in again.
+- On the kind GitLab, the stored glab login for `gitlab.example.com` answers `401 Unauthorized` on `GET /api/v4/user`. It cannot be used as a read credential until the user signs in again.
 - The per-sandbox forge token (`forge.secret`, `internal/zero/forge.go`) is minted for one project with `read_project`, `push_code` and the MR permissions as the workspace needs. It is in the sandbox's state dir, and its value is bound into the sandbox's credential provider. It can push. Reusing it would let the status code read a credential with write rights.
 - The merge request the gate opens uses a short-lived token minted for that one call and revoked after it (`internal/zero/mr.go`). It is not stored.
 
