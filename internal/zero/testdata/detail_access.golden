@@ -1,0 +1,31 @@
+ GitLab:    gitlab.example.com
+ Time left: gitlab 5d
+ Kept:      granted to the sandbox's identity
+ Identity:  abc123
+
+Projects:
+   group/developer
+   group/developer2
+
+Permissions (the sandbox runs with):
+   git.read
+   git.push
+
+Other hosts the sandbox may reach besides GitLab:
+   registry.example.com:443
+--- overview
+ Status:    running
+ Sandbox:   podman
+ Agent:     - (no forward running)
+ Access:    gitlab 5d
+ Rules:     ok
+
+Directories:
+   /home/demo/projects/example-app
+   /home/demo/projects/example-lib
+
+Permissions (policy of the workspace config):
+   git.read
+
+Other hosts the sandbox may reach besides GitLab:
+   registry.example.com:443

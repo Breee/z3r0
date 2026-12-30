@@ -2,6 +2,7 @@ package zero
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -447,4 +448,77 @@ func leftoverName(id string) string {
 		return strconv.Quote(n)
 	}
 	return id
+}
+func stateDir(name string) string {
+	if id := idOf(name); id != "" {
+		return filepath.Join(core.StateRoot(), id)
+	}
+	return ""
+}
+
+// rowInfo reads the state files of one workspace for its detail view; it
+// changes nothing. dir is the state dir ("" when the workspace has no sandbox).
+func rowInfo(dir, runtime, gw string) wsInfo {
+	if dir == "" {
+		return wsInfo{kind: runtime}
+	}
+	in := wsInfo{kind: runtime, grant: readState(dir, "forge.grant") != "",
+		last: lastRecord(filepath.Join(dir, "gate.log")), port: forwardedPort(dir),
+		paths: strings.Fields(readState(dir, "forge.path")), caps: strings.Fields(readState(dir, "caps")),
+		mrs: readMRs(dir)}
+	if gw := readState(dir, "gateway"); gw != "" && isVM(openshell.GatewayName(gw)) {
+		in.kind = "vm"
+	}
+	if id := readState(dir, "identity.id"); id != "" {
+		in.identity = identityID(id)
+	}
+	if f := forgeOf(dir); f != nil {
+		in.host = f.Host()
+	}
+	return in
+}
+
+// lastRecord is the time of the last record of a gate.log; zero if none.
+func lastRecord(path string) time.Time {
+	f, err := os.Open(path)
+	if err != nil {
+		return time.Time{}
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return time.Time{}
+	}
+	off := max(fi.Size()-8192, 0)
+	b := make([]byte, fi.Size()-off)
+	if _, err := f.ReadAt(b, off); err != nil {
+		return time.Time{}
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		var r struct{ Time string }
+		if json.Unmarshal([]byte(lines[i]), &r) == nil {
+			if t, err := time.Parse(time.RFC3339, r.Time); err == nil {
+				return t
+			}
+		}
+	}
+	return time.Time{}
+}
+
+// forwardedPort is the port of the running agent forward, as currentForward
+// checks it, without healing the port file.
+func forwardedPort(dir string) string {
+	pid, err := strconv.Atoi(readState(dir, "fwd.pid"))
+	if err != nil || pid <= 0 || !pidAlive(pid) {
+		return ""
+	}
+	cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	if err != nil {
+		return ""
+	}
+	if m := fwdRe.FindStringSubmatch(string(cmdline)); m != nil {
+		return m[1]
+	}
+	return ""
 }

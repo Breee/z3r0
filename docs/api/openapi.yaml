@@ -248,6 +248,11 @@ components:
         dirs: {type: array, items: {type: string}, description: the host directories of the workspace}
         policy: {$ref: "#/components/schemas/Policy"}
         mrs: {type: array, items: {$ref: "#/components/schemas/MR"}, description: merge requests the gate saved, oldest first}
+        gitlab_host: {type: string, description: "the GitLab host the workspace uses; empty when it has no GitLab access"}
+        projects: {type: array, items: {type: string}, description: "the GitLab projects the workspace uses"}
+        sandbox_permissions: {type: array, items: {type: string}, description: "the permissions the sandbox runs with"}
+        identity: {type: string, description: "the identity id of the sandbox; empty when none"}
+        grant: {type: boolean, description: "the GitLab access is granted to the sandbox's identity"}
     Policy:
       type: object
       required: [capabilities, allow]

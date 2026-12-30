@@ -4,15 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Breee/z3r0/internal/core"
-	"github.com/Breee/z3r0/internal/policy"
-	"github.com/Breee/z3r0/internal/sandbox/openshell"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -38,80 +35,6 @@ type wsInfo struct {
 	paths    []string   // GitLab projects
 	caps     []string   // permissions the sandbox runs with
 	mrs      []mrRecord // merge requests the gate opened, oldest first
-}
-
-func stateDir(name string) string {
-	if id := idOf(name); id != "" {
-		return filepath.Join(core.StateRoot(), id)
-	}
-	return ""
-}
-
-// rowInfo reads the state files of one workspace for its detail view; it
-// changes nothing. dir is the state dir ("" when the workspace has no sandbox).
-func rowInfo(dir, runtime, gw string) wsInfo {
-	if dir == "" {
-		return wsInfo{kind: runtime}
-	}
-	in := wsInfo{kind: runtime, grant: readState(dir, "forge.grant") != "",
-		last: lastRecord(filepath.Join(dir, "gate.log")), port: forwardedPort(dir),
-		paths: strings.Fields(readState(dir, "forge.path")), caps: strings.Fields(readState(dir, "caps")),
-		mrs: readMRs(dir)}
-	if gw := readState(dir, "gateway"); gw != "" && isVM(openshell.GatewayName(gw)) {
-		in.kind = "vm"
-	}
-	if id := readState(dir, "identity.id"); id != "" {
-		in.identity = identityID(id)
-	}
-	if f := forgeOf(dir); f != nil {
-		in.host = f.Host()
-	}
-	return in
-}
-
-// lastRecord is the time of the last record of a gate.log; zero if none.
-func lastRecord(path string) time.Time {
-	f, err := os.Open(path)
-	if err != nil {
-		return time.Time{}
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return time.Time{}
-	}
-	off := max(fi.Size()-8192, 0)
-	b := make([]byte, fi.Size()-off)
-	if _, err := f.ReadAt(b, off); err != nil {
-		return time.Time{}
-	}
-	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-	for i := len(lines) - 1; i >= 0; i-- {
-		var r struct{ Time string }
-		if json.Unmarshal([]byte(lines[i]), &r) == nil {
-			if t, err := time.Parse(time.RFC3339, r.Time); err == nil {
-				return t
-			}
-		}
-	}
-	return time.Time{}
-}
-
-// forwardedPort is the port of the running agent forward, as currentForward
-// checks it, without healing the port file.
-func forwardedPort(dir string) string {
-	pid, err := strconv.Atoi(readState(dir, "fwd.pid"))
-	if err != nil || pid <= 0 || !pidAlive(pid) {
-		return ""
-	}
-	cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
-	if err != nil {
-		return ""
-	}
-	if m := fwdRe.FindStringSubmatch(string(cmdline)); m != nil {
-		return m[1]
-	}
-	return ""
 }
 
 // ago is the time since t in one short word; "-" for none.
@@ -318,18 +241,6 @@ func (m home) followLine(p pane, extra string) string {
 
 func kv(label, value string) string { return " " + cLabel.Render(pad(label+":", 11)) + value }
 
-// policyOf is the union of the rules of the workspace's directories, and the
-// errors of the files that could not be read.
-func (m home) policyOf(name string) (*policy.Policy, []string) {
-	w := m.ws[name]
-	if w == nil {
-		return &policy.Policy{}, nil
-	}
-	p := &policy.Policy{Capabilities: w.Policy.Capabilities}
-	p.Network.Allow = w.Policy.Network.Allow
-	return p, nil
-}
-
 func (m home) overviewLines(r *wsRow) []string {
 	in := m.info[r.Name]
 	kind := in.kind
@@ -354,9 +265,10 @@ func (m home) overviewLines(r *wsRow) []string {
 		out = append(out, kv("Model", w.Model))
 	}
 	out = listLines(out, "Directories", w.Directories)
-	u, _ := m.policyOf(r.Name)
-	out = listLines(out, "Permissions (policy of the workspace config)", u.Capabilities)
-	out = listLines(out, "Other hosts the sandbox may reach besides GitLab", u.Network.Allow)
+	if w != nil {
+		out = listLines(out, "Permissions (policy of the workspace config)", w.Policy.Capabilities)
+		out = listLines(out, "Other hosts the sandbox may reach besides GitLab", w.Policy.Network.Allow)
+	}
 	out = listLines(out, "Tools", w.Policy.Tools)
 	return listLines(out, "Models", w.Models)
 }
@@ -397,9 +309,8 @@ func (m home) accessLines(r *wsRow) []string {
 	out := []string{kv("GitLab", host), kv("Time left", r.Token), kv("Kept", where), kv("Identity", id)}
 	out = listLines(out, "Projects", in.paths)
 	out = listLines(out, "Permissions (the sandbox runs with)", in.caps)
-	u, _ := m.policyOf(r.Name)
-	out = listLines(out, "Other hosts the sandbox may reach besides GitLab", u.Network.Allow)
 	if w := m.ws[r.Name]; w != nil {
+		out = listLines(out, "Other hosts the sandbox may reach besides GitLab", w.Policy.Network.Allow)
 		out = listLines(out, "Tools", w.Policy.Tools)
 	}
 	return out
