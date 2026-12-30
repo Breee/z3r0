@@ -124,6 +124,9 @@ func keyNames() string {
 func checkKey(name string, global bool, ws string) (setting, error) {
 	k, ok := find(name)
 	if !ok {
+		if name == "build" || name == "endpoints" {
+			return setting{}, fmt.Errorf("%s is not a set key (ADR 0099): it is a nested block; change it with zero -w %s config edit", name, wsName(ws))
+		}
 		if s := suggest(name); s != "" {
 			return setting{}, fmt.Errorf("unknown key %q: did you mean %s? keys: %s", name, s, keyNames())
 		}
