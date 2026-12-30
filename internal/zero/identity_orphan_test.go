@@ -187,3 +187,22 @@ func TestPendingUsesSandboxID(t *testing.T) {
 		t.Fatalf("pending path = %+v; want /openshell/sandbox/<sandbox ID>", pend)
 	}
 }
+
+// With the identity part off there is no socket: a pending entry is listed
+// once, and no SPIRE socket error comes back for the caller to print (#469).
+func TestOrphansIdentityOffNoSocketError(t *testing.T) {
+	fakeSpire(t, true)
+	old := identityMarker
+	identityMarker = filepath.Join(t.TempDir(), "absent")
+	t.Cleanup(func() { identityMarker = old })
+	if err := addPending("e-stale", "/openshell/sandbox/s1"); err != nil {
+		t.Fatal(err)
+	}
+	orphans, err := identityOrphans(nil)
+	if err != nil {
+		t.Fatalf("identity off must not query the server: %v", err)
+	}
+	if len(orphans) != 1 || !strings.Contains(orphans[0], "e-stale") {
+		t.Fatalf("pending entry not listed once: %v", orphans)
+	}
+}

@@ -345,8 +345,10 @@ func identityOrphans(dirs []string) ([]string, error) {
 		out = append(out, fmt.Sprintf("identity entry %s %s (pending: the SPIRE server could not delete it); to remove it: %s entry delete -entryID %s -socketPath %s",
 			e.ID, e.SpiffeID.Path, identityPaths().SpireServer, e.ID, filepath.Join(identityDir(), "api.sock")))
 	}
-	if !identityOn() && len(pending) == 0 {
-		return nil, nil
+	if !identityOn() {
+		// The part is off, so its socket is gone and the server cannot answer:
+		// only the pending entries above are listed (#469).
+		return out, nil
 	}
 	entries, err := identityEntries()
 	if err != nil {
