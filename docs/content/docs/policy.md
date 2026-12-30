@@ -140,16 +140,30 @@ Without the AI model service, the list above only decides what the access may do
 
 A server outside the model proxy is granted in the workspace policy. The sandbox calls zero's relay on the host; the relay holds the upstream token, so the sandbox never sees it.
 
-```yaml
-policy:
-  mcp_servers:
-    - name: kube-readonly
-      url: http://127.0.0.1:18093/mcp   # https, or http to 127.0.0.1 or localhost only (ADR 0101)
-      token_env: LIVE440_KUBE_TOKEN                     # env var on the host
-      tools:
-        - pods_list_in_namespace
-        - pods_get
+The grant is in the workspace's `policy:` block in `~/.config/zero/config.yaml`, under `workspaces.<name>`:
+
+```yaml {filename="~/.config/zero/config.yaml"}
+workspaces:
+  app:
+    directories: [...]
+    policy:
+      mcp_servers:
+        - name: kube-readonly
+          url: http://127.0.0.1:18093/mcp   # https, or http to 127.0.0.1 or localhost only (ADR 0101)
+          token_env: LIVE440_KUBE_TOKEN     # env var on the host; required by validation
+          tools:
+            - pods_list_in_namespace
+            - pods_get
 ```
+
+The server's token comes from `mcp_tokens` in your local file, `~/.local/state/zero/local.yaml` (not the team config):
+
+```yaml {filename="~/.local/state/zero/local.yaml"}
+mcp_tokens:
+  kube-readonly: pass show KUBE_RO_TOKEN   # a command, no shell; set it with zero config set --global mcp_tokens.kube-readonly COMMAND
+```
+
+`mcp_tokens.<name>` binds by server name: it is used for the `mcp_servers` entry with that `name`. The command runs at each request, with no shell, and is never printed. If the command is not set, the relay reads `token_env` from the host environment instead. `token_env` is required even when the command is set.
 
 - A URL is `https`, or `http` to `127.0.0.1` or `localhost` (a server on the same machine). Any other `http` URL is refused. A server on the machine needs no TLS front (ADR 0101).
 - A new server, or a widened tool list, asks at `zero up`. Without a terminal the run stops with "the policy widening needs an answer" and changes nothing. `zero up --approve` accepts it.
@@ -157,7 +171,7 @@ policy:
 - The sandbox gets one `mcp.servers` entry with the relay URL. Its environment and files hold no upstream URL or token.
 - A sandbox with no GitLab folder (an MCP-only workspace) works too: zero writes a gate-only network rule for the relay while a server is granted.
 
-Checked live (kubernetes-mcp-server over TLS in a test VM; GitLab 19.7 test instance), from inside a real sandbox:
+Checked live (kubernetes-mcp-server over TLS in a test environment; GitLab 19.7 test instance), from inside a real sandbox:
 
 ```
 1 initialize via relay: HTTP/1.1 200 OK
