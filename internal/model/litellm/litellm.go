@@ -105,6 +105,16 @@ func Compose() []string {
 	return []string{"docker", "compose"}
 }
 
+// newestID is the last container ID of podman's list, sorted oldest first:
+// the one created last. Empty when the list is empty.
+func newestID(out string) string {
+	ids := strings.Fields(out)
+	if len(ids) == 0 {
+		return ""
+	}
+	return ids[len(ids)-1]
+}
+
 // podmanParts says whether the compose command is podman's: then zero runs
 // the health check of the database itself (ADR 0100, C58).
 func podmanParts(c []string) bool { return len(c) > 0 && c[0] == "podman" }
@@ -115,10 +125,11 @@ func podmanParts(c []string) bool { return len(c) > 0 && c[0] == "podman" }
 func waitDB(dir string) error {
 	var id string
 	for i := 0; i < 60 && id == ""; i++ {
-		out, err := core.Sh("podman", "ps", "-q", "-a", "--filter", "label=com.docker.compose.project="+Project, "--filter", "label=com.docker.compose.service=models-db")
+		// Several can exist after earlier runs: the newest is the one just
+		// started (podman lists by creation time, newest first).
+		out, err := core.Sh("podman", "ps", "-q", "-a", "--sort", "created", "--filter", "label=com.docker.compose.project="+Project, "--filter", "label=com.docker.compose.service=models-db")
 		if err == nil {
-			// One container per service; the first line if podman lists more.
-			id, _, _ = strings.Cut(strings.TrimSpace(out), "\n")
+			id = newestID(out)
 		}
 		if id == "" {
 			time.Sleep(2 * time.Second)

@@ -53,3 +53,13 @@ func TestCompose(t *testing.T) {
 		t.Errorf("command that fails: %q", got)
 	}
 }
+
+func TestNewestID(t *testing.T) {
+	if got := newestID(""); got != "" {
+		t.Errorf("empty list: %q", got)
+	}
+	// podman --sort created lists the oldest first; the last one is the newest.
+	if got := newestID("aaa\nbbb\nccc\n"); got != "ccc" {
+		t.Errorf("newest: %q", got)
+	}
+}
