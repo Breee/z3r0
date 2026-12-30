@@ -224,7 +224,7 @@ func (c *Config) saveLocal() error {
 		}
 	}
 	p := LocalPath()
-	if len(out) == 0 && len(c.ProviderKeys) == 0 && len(c.MCPTokens) == 0 {
+	if len(out) == 0 && len(c.ProviderKeys) == 0 && len(c.MCPTokens) == 0 && c.LiteLLM == "" {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -234,7 +234,8 @@ func (c *Config) saveLocal() error {
 		Workspaces   map[string]*Workspace `yaml:"workspaces,omitempty"`
 		ProviderKeys map[string]string     `yaml:"provider_keys,omitempty"`
 		MCPTokens    map[string]string     `yaml:"mcp_tokens,omitempty"`
-	}{out, c.ProviderKeys, c.MCPTokens})
+		LiteLLM      string                `yaml:"litellm,omitempty"`
+	}{out, c.ProviderKeys, c.MCPTokens, c.LiteLLM})
 	if err != nil {
 		return err
 	}

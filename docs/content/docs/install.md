@@ -16,7 +16,7 @@ Install zero and one sandbox provider: podman, rootless Docker, or the system Do
 | `uniget` | installs OpenShell, podman and uidmap below. Not in a fresh Ubuntu: see [uniget](https://github.com/uniget-org/cli) |
 | OpenShell 0.1.12 or newer | runs the sandboxes |
 | `glab`, signed in to GitLab | mints the agent's short-lived GitLab token |
-| `opencode`, signed in to GitHub Copilot | gives the agent its model |
+| `opencode`, signed in to GitHub Copilot | gives the agent its model, unless you use an external LiteLLM (see below) |
 
 On a fresh Ubuntu 24.04 VM, nothing above is installed yet. Install `uniget`
 first, then the tools with it. `make` is not preinstalled either:
@@ -90,7 +90,7 @@ Replace `HOST` with your GitLab host. zero keeps the token in the OS keyring (`z
 
 For each sandbox, zero uses this login to mint a short-lived fine-grained project token. The token expires after 2 days, and zero revokes it when the sandbox is removed. The agent only gets that token.
 
-Sign in to GitHub Copilot. This is the model the agent uses. It runs `opencode auth login`, so choose GitHub Copilot in the prompt:
+Sign in to GitHub Copilot. This is the model the agent uses. It runs `opencode auth login`, so choose GitHub Copilot in the prompt. Skip this if you use an external LiteLLM (`zero config set --global litellm URL`, then `zero auth login litellm --endpoint URL`, see [Providers](../providers/)); a sandbox created with the LiteLLM set does not use the Copilot login.
 
 ```sh
 opencode auth login

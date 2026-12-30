@@ -320,7 +320,14 @@ func (s *Sandbox) finish(out io.Writer, port int) {
 	if s.forge() == nil {
 		fmt.Fprintln(out, s.noForgeLine())
 	}
-	if s.read("copilot") == "" && len(s.Models) == 0 {
+	s.finishHints(out)
+}
+
+// finishHints prints the model notices of a sandbox at up. A sandbox with the
+// external LiteLLM (ADR 0105) has no use for the Copilot login: the Copilot
+// hint is for a sandbox that has neither.
+func (s *Sandbox) finishHints(out io.Writer) {
+	if s.LiteLLM == "" && s.read("copilot") == "" && len(s.Models) == 0 {
 		fmt.Fprintln(out, noModel)
 	}
 	if s.read("copilot") != "" && len(s.Models) > 0 {
