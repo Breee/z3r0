@@ -115,6 +115,9 @@ type Config struct {
 	// ProviderKeys names, per provider that takes a key, the command that
 	// prints it. The key itself is in no file of zero (ADR 0056).
 	ProviderKeys map[string]string `yaml:"provider_keys,omitempty"`
+	// MCPTokens names, per MCP server, the command that prints its token on
+	// this machine (ADR 0099). Personal only: refused in the team config.
+	MCPTokens map[string]string `yaml:"mcp_tokens,omitempty"`
 	// Endpoints are the user's own LiteLLMs behind the model proxy; the key
 	// of each is the command in provider_keys.<name> (ADR 0072).
 	Endpoints  []core.Endpoint       `yaml:"endpoints,omitempty"`
@@ -158,6 +161,7 @@ func (c *Config) loadLocal() error {
 	var doc struct {
 		Workspaces   map[string]*Workspace `yaml:"workspaces"`
 		ProviderKeys map[string]string     `yaml:"provider_keys"`
+		MCPTokens    map[string]string     `yaml:"mcp_tokens"`
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
@@ -165,6 +169,7 @@ func (c *Config) loadLocal() error {
 		return fmt.Errorf("%s: %w", LocalPath(), err)
 	}
 	c.ProviderKeys = doc.ProviderKeys
+	c.MCPTokens = doc.MCPTokens
 	for name, w := range doc.Workspaces {
 		if err := ValidName(name); err != nil {
 			return fmt.Errorf("%s: %w", LocalPath(), err)
@@ -214,7 +219,7 @@ func (c *Config) saveLocal() error {
 		}
 	}
 	p := LocalPath()
-	if len(out) == 0 && len(c.ProviderKeys) == 0 {
+	if len(out) == 0 && len(c.ProviderKeys) == 0 && len(c.MCPTokens) == 0 {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -223,7 +228,8 @@ func (c *Config) saveLocal() error {
 	b, err := yaml.Marshal(struct {
 		Workspaces   map[string]*Workspace `yaml:"workspaces,omitempty"`
 		ProviderKeys map[string]string     `yaml:"provider_keys,omitempty"`
-	}{out, c.ProviderKeys})
+		MCPTokens    map[string]string     `yaml:"mcp_tokens,omitempty"`
+	}{out, c.ProviderKeys, c.MCPTokens})
 	if err != nil {
 		return err
 	}
@@ -257,6 +263,9 @@ func Load() (*Config, error) {
 	}
 	if len(c.ProviderKeys) > 0 {
 		return nil, teamProviderKeysRefusal(Path(), LocalPath())
+	}
+	if len(c.MCPTokens) > 0 {
+		return nil, teamMCPTokensRefusal(Path(), LocalPath())
 	}
 	if err := c.loadDropins(); err != nil {
 		return nil, err

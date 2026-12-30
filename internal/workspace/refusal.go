@@ -18,3 +18,17 @@ zero does not move it for you (#430). Move it by hand:
   3. Run: zero config list --global   (it prints provider_keys.<name> set, with no error).`,
 		team, local, local, team)
 }
+
+// teamMCPTokensRefusal is the error when the team config carries mcp_tokens.
+// The token command runs on this machine, so it is personal like
+// provider_keys (ADR 0099): a team file cannot add one.
+func teamMCPTokensRefusal(team, local string) error {
+	return fmt.Errorf(`%s: mcp_tokens runs a command on this machine, so it is kept in %s, never in the team config.
+zero does not move it for you. Move it by hand:
+  1. Put the mcp_tokens block into %s (create the file if it is missing; it is yours, not the team's), for example:
+       mcp_tokens:
+         gitlab: pass show GITLAB_MCP_TOKEN
+  2. Delete the mcp_tokens block from %s.
+  3. Run: zero config list --global   (it prints mcp_tokens.<name> set, with no error).`,
+		team, local, local, team)
+}

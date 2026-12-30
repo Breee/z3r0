@@ -50,6 +50,10 @@ var settings = []setting{
 // that prints a provider's key. One per provider, so find builds them.
 const providerKeyPrefix = "provider_keys."
 
+// mcpTokenPrefix names the global keys mcp_tokens.<server>: the command that
+// prints an MCP server's token on this machine (ADR 0099). Personal only.
+const mcpTokenPrefix = "mcp_tokens."
+
 // find returns the key named name. A provider key is named
 // provider_keys.<provider>; it is a global single value.
 func find(name string) (setting, bool) {
@@ -63,6 +67,9 @@ func find(name string) (setting, bool) {
 			return setting{}, false
 		}
 		return setting{name: name, level: levelGlobal, path: []string{"provider_keys", p}}, true
+	}
+	if s, ok := strings.CutPrefix(name, mcpTokenPrefix); ok && core.MCPServerNameOK(s) {
+		return setting{name: name, level: levelGlobal, path: []string{"mcp_tokens", s}}, true
 	}
 	return setting{}, false
 }
@@ -105,7 +112,7 @@ func keyNames() string {
 	for _, k := range settings {
 		names = append(names, k.name)
 	}
-	names = append(names, providerKeyPrefix+"<"+strings.Join(providerNames(), "|")+">")
+	names = append(names, providerKeyPrefix+"<"+strings.Join(providerNames(), "|")+">", mcpTokenPrefix+"<server>")
 	return strings.Join(names, ", ")
 }
 
