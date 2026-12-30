@@ -48,7 +48,7 @@ Every change has an issue (root `AGENTS.md`). Use these per kind of change.
 ### New or changed page
 
 - GOOD: a user can do the task with this page alone.
-- DONE: every command on the page was run and is listed in the PROOF comment, or is named there as not run with the reason; every link target exists; the page is linked from `content/docs/_index.md`.
+- DONE: every command on the page was run and is listed in the closing comment, or is named there as not run with the reason; every link target exists; the page is linked from `content/docs/_index.md`.
 - PROOF:
   ```sh
   hugo --source docs --panicOnWarning
@@ -70,4 +70,4 @@ Every change has an issue (root `AGENTS.md`). Use these per kind of change.
 
 ### Close
 
-PROOF comment with the commands above and their decisive output, what was not shown, and the findings of a review subagent that checks every claim against the code.
+closing comment with the commands above and their decisive output, what was not shown, and the findings of a review subagent that checks every claim against the code.
