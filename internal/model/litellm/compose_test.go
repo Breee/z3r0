@@ -25,6 +25,7 @@ func fakeTools(t *testing.T, ok map[string]bool) {
 
 func TestCompose(t *testing.T) {
 	t.Setenv("ZERO_COMPOSE", "")
+	t.Setenv("DOCKER_HOST", "")
 	fakeTools(t, map[string]bool{"docker": true, "podman": true})
 	if got := strings.Join(Compose(), " "); got != "docker compose" {
 		t.Errorf("docker and podman: %q", got)
@@ -33,6 +34,16 @@ func TestCompose(t *testing.T) {
 	if got := strings.Join(Compose(), " "); got != "podman compose" {
 		t.Errorf("podman only: %q", got)
 	}
+	// A docker client that talks to podman's socket is podman: its compose
+	// must not be picked, or the parts would be started by podman compose's
+	// docker shim without zero's own health check.
+	t.Setenv("DOCKER_HOST", "unix:///run/user/1000/podman/podman.sock")
+	fakeTools(t, map[string]bool{"docker": true, "podman": true})
+	if got := strings.Join(Compose(), " "); got != "podman compose" {
+		t.Errorf("docker on podman's socket: %q", got)
+	}
+	t.Setenv("DOCKER_HOST", "")
+	fakeTools(t, map[string]bool{"podman": true})
 	if !podmanParts(Compose()) {
 		t.Error("podman only: the parts are started by zero's health check")
 	}
