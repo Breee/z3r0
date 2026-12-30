@@ -104,3 +104,4 @@ New ADRs start from [template.md](template.md) (MADR 4.0). Append-only: supersed
 | 0101 | The MCP relay allows plain http only to a loopback host | accepted | [0101-mcp-relay-allows-http-only-to-loopback.md](0101-mcp-relay-allows-http-only-to-loopback.md) |
 | 0102 | Zero install sets up the login user's podman | accepted | [0102-zero-install-sets-up-the-login-users-podman.md](0102-zero-install-sets-up-the-login-users-podman.md) |
 | 0103 | The MR status list reads the forge with a host-only, read-only token | accepted | [0103-mr-status-reads-the-forge-with-a-host-only-read-token.md](0103-mr-status-reads-the-forge-with-a-host-only-read-token.md) |
+| 0104 | The local API is frozen as v1; after the freeze only additive changes | proposed | [0104-api-v1-freeze.md](0104-api-v1-freeze.md) |

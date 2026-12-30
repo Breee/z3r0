@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: zero API
-  version: "1"
+  version: "1"  # v1, frozen by ADR 0104
   license:
     name: MIT
     url: https://github.com/Breee/z3r0/blob/main/LICENSE
@@ -12,7 +12,8 @@ info:
     GET /v1/operations/{id}. A widened policy stops an operation in
     needs_confirmation; POST /v1/operations/{id}/confirm answers it. No answer
     or a timeout is no. A widening made with zero config (capabilities,
-    network.allow) is asked at the next up; tools are not yet (see ADR 0099). Errors are {code, message}. No secret is returned.
+    network.allow, tools, image, providers) is asked at the next up. Errors are {code, message}. No secret is returned.
+    Status: v1, frozen by ADR 0104. Breaking changes go to /v2; v1 takes additive changes only.
     Clients check GET /v1/health and refuse another apiVersion.
 servers:
   - url: /
