@@ -37,7 +37,7 @@ func TestZeroCPUnitHasNoMountNamespace(t *testing.T) {
 // The directives that do not need a mount namespace stay.
 func TestZeroCPUnitKeepsHardening(t *testing.T) {
 	unit := zeroCPUnit(t)
-	for _, d := range []string{"NoNewPrivileges=yes", "RestrictSUIDSGID=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6", "LockPersonality=yes", "MemoryDenyWriteExecute=yes", "SystemCallArchitectures=native", "RestrictRealtime=yes"} {
+	for _, d := range []string{"NoNewPrivileges=yes", "RestrictSUIDSGID=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK", "LockPersonality=yes", "MemoryDenyWriteExecute=yes", "SystemCallArchitectures=native", "RestrictRealtime=yes"} {
 		if !strings.Contains(unit, d) {
 			t.Errorf("zero-cp unit lost %s", d)
 		}

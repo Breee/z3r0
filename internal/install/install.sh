@@ -645,7 +645,10 @@ RestrictSUIDSGID=yes
 # doctor's podman info) runs as a child of zero-cp and fails under any value,
 # even a list of all seven types ("cannot set user namespace"); the sandbox
 # gets no namespace from zero-cp, and NoNewPrivileges still applies to it.
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# AF_NETLINK: runc and netavark configure a RUN step's network over netlink;
+# without it a build step that needs network fails "address family not
+# supported by protocol" (#403).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
