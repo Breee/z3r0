@@ -166,6 +166,7 @@ func (c *Config) loadLocal() error {
 		Workspaces   map[string]*Workspace `yaml:"workspaces"`
 		ProviderKeys map[string]string     `yaml:"provider_keys"`
 		MCPTokens    map[string]string     `yaml:"mcp_tokens"`
+		LiteLLM      string                `yaml:"litellm"`
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
@@ -174,6 +175,9 @@ func (c *Config) loadLocal() error {
 	}
 	c.ProviderKeys = doc.ProviderKeys
 	c.MCPTokens = doc.MCPTokens
+	if doc.LiteLLM != "" {
+		c.LiteLLM = doc.LiteLLM
+	}
 	for name, w := range doc.Workspaces {
 		if err := ValidName(name); err != nil {
 			return fmt.Errorf("%s: %w", LocalPath(), err)

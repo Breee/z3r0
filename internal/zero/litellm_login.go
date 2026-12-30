@@ -30,7 +30,7 @@ func (l LiteLLMLogin) storage() litellmauth.Storage {
 	if l.Insecure {
 		return litellmauth.File
 	}
-	return litellmauth.Keyring
+	return litellmauth.Resolve(litellmDir(), l.Endpoint)
 }
 
 func (l LiteLLMLogin) client() (*litellmauth.Client, error) {

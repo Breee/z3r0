@@ -128,3 +128,13 @@ func writeFile(p string, b []byte) error {
 	}
 	return os.Rename(tmp, p)
 }
+
+// Resolve is where the sign-in for endpoint is kept: the plain-text file when
+// one was written with --insecure-storage, else the keyring. The file is the
+// record of that choice, so status and the model path read what login wrote.
+func Resolve(dir, endpoint string) Storage {
+	if PlaintextFor(dir, endpoint) {
+		return File
+	}
+	return Keyring
+}

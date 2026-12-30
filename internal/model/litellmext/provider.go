@@ -47,10 +47,7 @@ func (p Proxy) signInProblem() string {
 	if err != nil {
 		return err.Error()
 	}
-	st := p.Storage
-	if st == "" {
-		st = litellmauth.Keyring
-	}
+	st := p.storage()
 	if _, err := litellmauth.Load(st, p.Dir, c.Base); err != nil {
 		return fmt.Sprintf("not signed in to %s; sign in: zero auth login litellm --endpoint %s", c.Base, c.Base)
 	}
@@ -110,7 +107,7 @@ func (p Proxy) Revoke(ws string) error {
 
 func (p Proxy) storage() litellmauth.Storage {
 	if p.Storage == "" {
-		return litellmauth.Keyring
+		return litellmauth.Resolve(p.Dir, p.Endpoint)
 	}
 	return p.Storage
 }

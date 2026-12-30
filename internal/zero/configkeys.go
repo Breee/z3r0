@@ -188,6 +188,9 @@ func backends() []string { return core.Runtimes }
 // A workspace key is in the workspace's drop-in file (top level), in
 // local.yaml (machine-local) or in config.yaml; a global key is in config.yaml.
 func keyFile(k setting, ws string) (file string, at []string, local bool) {
+	if k.name == "litellm" {
+		return workspace.LocalPath(), nil, true
+	}
 	if k.level == levelGlobal {
 		return workspace.Path(), nil, false
 	}
