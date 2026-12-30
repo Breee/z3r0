@@ -33,7 +33,7 @@ func TestRemoveQuestionSaysWorkspaceStays(t *testing.T) {
 	m := home{w: 100, h: 24}
 	m.rv = &rmView{name: "dev"}
 	out := strings.Join(m.removeLines(100, 20), "\n")
-	if strings.Contains(out, "the workspace and its sandbox") || !strings.Contains(out, "The workspace stays") {
+	if strings.Contains(out, "Remove the workspace") || !strings.Contains(out, "The workspace stays") {
 		t.Fatalf("remove question misstates the op:\n%s", out)
 	}
 }
