@@ -1,4 +1,4 @@
-.PHONY: build install test docs-serve adr-index adr-check board-check
+.PHONY: build install test docs-serve adr-index adr-check board-check openapi-check
 
 build:
 	mkdir -p bin
@@ -12,6 +12,9 @@ test:
 	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 	go vet ./...
 	go test -count=1 ./...
+
+openapi-check:
+	npx -y @redocly/cli@2.99.0 lint docs/api/openapi.yaml
 
 adr-index:
 	scripts/adr-index.sh

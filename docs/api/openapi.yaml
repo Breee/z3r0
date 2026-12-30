@@ -2,6 +2,9 @@ openapi: 3.1.0
 info:
   title: zero API
   version: "1"
+  license:
+    name: MIT
+    url: https://github.com/Breee/z3r0/blob/main/LICENSE
   description: |
     Local API of zero-cp (ADR 0096), HTTP/1.1 on the user's Unix socket, under
     /v1. Paths name a workspace by its ID (ADR 0077); the name may change.
@@ -11,26 +14,37 @@ info:
     or a timeout is no. A widening made with zero config (capabilities,
     network.allow) is asked at the next up; tools are not yet (see ADR 0099). Errors are {code, message}. No secret is returned.
     Clients check GET /v1/health and refuse another apiVersion.
+servers:
+  - url: /
+    description: paths are relative to the user's Unix socket (ADR 0096); there is no TCP listener and no fixed host
+security: []
 paths:
   /v1/health:
     get:
       operationId: getHealth
+      summary: get health
       responses:
+        "403": {$ref: "#/components/responses/Error"}
         "200": {description: versions, content: {application/json: {schema: {$ref: "#/components/schemas/Health"}}}}
   /v1/workspaces:
     get:
       operationId: listWorkspaces
+      summary: list workspaces
       responses:
+        "403": {$ref: "#/components/responses/Error"}
         "200": {description: all workspaces, content: {application/json: {schema: {$ref: "#/components/schemas/WorkspaceList"}}}}
   /v1/overview:
     get:
       operationId: getOverview
+      summary: get overview
       description: the workspace table of zero ps, the top block parts, and what is left over
       responses:
+        "403": {$ref: "#/components/responses/Error"}
         "200": {description: the overview, content: {application/json: {schema: {$ref: "#/components/schemas/Overview"}}}}
   /v1/workspaces/{id}:
     get:
       operationId: getWorkspace
+      summary: get workspace
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
         "200": {description: the workspace, content: {application/json: {schema: {$ref: "#/components/schemas/Workspace"}}}}
@@ -38,6 +52,7 @@ paths:
   /v1/workspaces/{id}/up:
     post:
       operationId: upWorkspace
+      summary: up workspace
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         required: false
@@ -51,6 +66,7 @@ paths:
   /v1/workspaces/{id}/down:
     post:
       operationId: downWorkspace
+      summary: down workspace
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
         "202": {description: the operation, content: {application/json: {schema: {$ref: "#/components/schemas/Operation"}}}}
@@ -58,6 +74,7 @@ paths:
   /v1/workspaces/{id}/rm:
     post:
       operationId: rmWorkspace
+      summary: rm workspace
       description: removes the sandbox; stops in needs_confirmation with the unpushed work first (kind rm); the sandbox goes only on a yes
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
@@ -66,6 +83,7 @@ paths:
   /v1/workspaces/{id}/rename:
     post:
       operationId: renameWorkspace
+      summary: rename workspace
       description: renames the workspace; its ID, state and sandbox stay (ADR 0077)
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
@@ -81,6 +99,7 @@ paths:
   /v1/workspaces/{id}/logs:
     get:
       operationId: getLogs
+      summary: get logs
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: after, in: query, required: false, schema: {type: string}, description: cursor from the previous answer}
@@ -90,13 +109,15 @@ paths:
   /v1/workspaces/{id}/status:
     get:
       operationId: getStatus
+      summary: get status
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
-        "200": {description: sandbox, access, rules and forward state, content: {application/json: {schema: {$ref: "#/components/schemas/Status"}}}}
+        "200": {description: "sandbox, access, rules and forward state", content: {application/json: {schema: {$ref: "#/components/schemas/Status"}}}}
         "404": {$ref: "#/components/responses/Error"}
   /v1/workspaces/{id}/details:
     get:
       operationId: getDetails
+      summary: get details
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
         "200": {description: what the detail view shows, content: {application/json: {schema: {$ref: "#/components/schemas/Details"}}}}
@@ -104,6 +125,7 @@ paths:
   /v1/workspaces/{id}/first-run:
     get:
       operationId: getFirstRun
+      summary: get first run
       description: the first run of a workspace with no policy yet; the server computes the plan, the client renders it
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
@@ -112,6 +134,7 @@ paths:
   /v1/workspaces/{id}/first-run/preview:
     post:
       operationId: previewFirstRun
+      summary: preview first run
       description: the policy the choice would write; a permission the policy does not know is a 400
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/FirstChoice"}}}}
@@ -122,6 +145,7 @@ paths:
   /v1/workspaces/{id}/activity:
     get:
       operationId: getActivity
+      summary: get activity
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: after, in: query, required: false, schema: {type: string}, description: cursor from the previous answer}
@@ -131,6 +155,7 @@ paths:
   /v1/operations/{id}:
     get:
       operationId: getOperation
+      summary: get operation
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
         "200": {description: the operation, content: {application/json: {schema: {$ref: "#/components/schemas/Operation"}}}}
@@ -138,6 +163,7 @@ paths:
   /v1/operations/{id}/confirm:
     post:
       operationId: confirmOperation
+      summary: confirm operation
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       requestBody:
         required: true
@@ -217,7 +243,7 @@ components:
       required: [workspaces, leftovers, warnings, parts]
       properties:
         workspaces: {type: array, items: {$ref: "#/components/schemas/Row"}}
-        leftovers: {type: array, items: {type: string}, description: things without a workspace, one line each}
+        leftovers: {type: array, items: {type: string}, description: "things without a workspace, one line each"}
         warnings: {type: array, items: {type: string}}
         parts: {type: array, items: {$ref: "#/components/schemas/Part"}}
     Part:
@@ -243,11 +269,11 @@ components:
         mem: {type: string, description: "approximate memory (summed VmRSS) of the visible processes of the sandbox, e.g. 159.5MiB; no limit is shown; n/a when it cannot be read or is pending; - when the workspace is not running"}
         usage: {type: string, description: "why a value is n/a or unknown, one short line; empty when all are known"}
         directories: {type: integer}
-        access: {type: string, description: GitLab sign-in and time left, or none, or no answer}
+        access: {type: string, description: "GitLab sign-in and time left, or none, or no answer"}
         rules: {type: string, enum: [ok, changed, "-"]}
         dirs: {type: array, items: {type: string}, description: the host directories of the workspace}
         policy: {$ref: "#/components/schemas/Policy"}
-        mrs: {type: array, items: {$ref: "#/components/schemas/MR"}, description: merge requests the gate saved, oldest first}
+        mrs: {type: array, items: {$ref: "#/components/schemas/MR"}, description: "merge requests the gate saved, oldest first"}
         gitlab_host: {type: string, description: "the GitLab host the workspace uses; empty when it has no GitLab access"}
         projects: {type: array, items: {type: string}, description: "the GitLab projects the workspace uses"}
         sandbox_permissions: {type: array, items: {type: string}, description: "the permissions the sandbox runs with"}
@@ -277,9 +303,9 @@ components:
       required: [sandbox, forward, access, lines]
       properties:
         sandbox: {type: string, enum: [up, paused, none]}
-        forward: {type: string, description: the local agent URL, or off}
+        forward: {type: string, description: "the local agent URL, or off"}
         access: {type: string}
-        lines: {type: array, items: {type: string}, description: the rest of zero -w NAME workspace inspect, one line each}
+        lines: {type: array, items: {type: string}, description: "the rest of zero -w NAME workspace inspect, one line each"}
     FirstRun:
       type: object
       required: [needed, presets, caps, titles, policy]
@@ -329,14 +355,14 @@ components:
       type: object
       required: [overview, access]
       properties:
-        overview: {type: array, items: {type: string}, description: the Overview tab, one line each}
-        access: {type: array, items: {type: string}, description: the Access tab, one line each}
+        overview: {type: array, items: {type: string}, description: "the Overview tab, one line each"}
+        access: {type: array, items: {type: string}, description: "the Access tab, one line each"}
     UpRequest:
       type: object
       description: "the body of up; every field is optional. approve is zero up --approve; policy is the first run proposal the user chose (its capabilities and allow hosts)."
       additionalProperties: false
       properties:
-        runtime: {type: string, description: a backend from core.Runtimes, or empty}
+        runtime: {type: string, description: "a backend from core.Runtimes, or empty"}
         approve: {type: boolean}
         maxInputMiB: {type: integer, minimum: 0, maximum: 1048576, description: "at most 1 TiB (2^20 MiB); a larger value is refused"}
         imageRef: {type: string, description: "the image the sandbox is created from, made by the CLI (PrepareImage) for a build or image workspace; the server does not pull or build"}

@@ -1,11 +1,23 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-30
 deciders: Breee
 requirements: [Z-INV-1, Z-INV-2, Z-INV-3, Z-INV-6, G6, G8]
 ---
 
 # 0096. The local API is HTTP on a Unix socket owned by the user
+
+## Acceptance
+
+Accepted by the owner, who delegated the open decisions in #398 ("make good decisions"). The owner did not review each point line by line; the decisions below were made on the owner's behalf and are open to change by a later ADR.
+
+Decisions made in acceptance:
+
+* Path version: `/v1`, not `/api/v1` as #397 first wrote. The code serves `/v1/...` and the contract matches it; `/api` is not a prefix. The spec is `info.version: "1"` for the draft. `APIVersion` stays `"1"` (the health check).
+* The v1 freeze is not done. #397 freezes v1 only after `up`, approval and removal work from both the CLI and the TUI. Until then the spec may change in breaking ways. The freeze gets its own ADR when it happens.
+* The inventory and walkthroughs are in `docs/adr/appendix-0096-inventory-and-walkthroughs.md`.
+* The OpenAPI document is checked by `make openapi-check` (Redocly CLI, pinned). It is valid with no warnings. The Go drift tests keep it in line with the routes and types.
+* PR #287 is closed and superseded by this draft on main.
 
 ## Context and Problem Statement
 
