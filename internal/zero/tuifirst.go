@@ -105,7 +105,6 @@ func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
 			}
 			// the choice is sent with the start: the server writes exactly the
 			// policy that was shown (firstRunAsk), the client writes nothing
-			m.firstPolicy = &PolicyOf{Capabilities: f.chosenCaps, Allow: f.chosenAllow}
 			c, err := loadConfig()
 			if err == nil {
 				err = ensureID(c, f.name, false)
@@ -117,8 +116,11 @@ func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
 			m.mode, m.fr = m.base(), nil
 			(&m).selectName(f.name)
 			if f.action == "up" {
+				// the choice rides on this start only: the server writes exactly it
+				m.firstPolicy = &PolicyOf{Capabilities: f.chosenCaps, Allow: f.chosenAllow}
 				return m, (&m).beginStart(f.name, nil)
 			}
+			m.firstPolicy = nil
 			return m.open(f.name, f.action, nil)
 		}
 		return m, nil
