@@ -292,14 +292,14 @@ func TestAgentStartsStoppedSandbox(t *testing.T) {
 		rows: []wsRow{{Name: "dev", Status: "stopped"}},
 		op:   &openView{name: "dev"}}
 	x, cmd := keys(m, "enter")
-	if x.mode != homeStart || x.st == nil || x.agentNext != "dev" || cmd == nil {
-		t.Fatalf("o on a stopped sandbox did not start it: mode %v next %q", x.mode, x.agentNext)
+	if x.mode != homeStart || x.st == nil || x.openNext != "dev" || cmd == nil {
+		t.Fatalf("o on a stopped sandbox did not start it: mode %v next %q", x.mode, x.openNext)
 	}
 	// the start finishes well: the agent opens for the same workspace
 	n, next := x.Update(startExit{gen: x.startGen})
 	y := n.(home)
-	if y.agentNext != "" || y.mode == homeStart {
-		t.Fatalf("a finished start kept the view or the agent: mode %v next %q", y.mode, y.agentNext)
+	if y.openNext != "" || y.mode == homeStart {
+		t.Fatalf("a finished start kept the view or the agent: mode %v next %q", y.mode, y.openNext)
 	}
 	if next == nil {
 		t.Fatal("no command after the start: the agent did not open")
@@ -309,10 +309,10 @@ func TestAgentStartsStoppedSandbox(t *testing.T) {
 // A failed start does not open the agent.
 func TestAgentStartFailureNoAttach(t *testing.T) {
 	m := home{exe: "/bin/true", w: 80, h: 24, mode: homeStart, st: newStartView("dev"),
-		startGen: 1, agentNext: "dev"}
+		startGen: 1, openNext: "dev"}
 	n, _ := m.Update(startExit{gen: 1, err: errors.New("no")})
-	if y := n.(home); y.agentNext != "" || y.mode != homeStart {
-		t.Errorf("a failed start opened the agent: mode %v next %q", y.mode, y.agentNext)
+	if y := n.(home); y.openNext != "" || y.mode != homeStart {
+		t.Errorf("a failed start opened the agent: mode %v next %q", y.mode, y.openNext)
 	}
 }
 
@@ -340,5 +340,46 @@ func TestExistingPolicyNoFirstRun(t *testing.T) {
 	if len(*ran) == 0 {
 		t.Logf("mode %v msg %q", y.mode, y.msg)
 		t.Errorf("the action did not run for a workspace with its policy")
+	}
+}
+
+// v on a sandbox that is not running starts it through the API first, as
+// zero vscode does (apiUpFirst): VS Code does not run before the start
+// succeeds, and runs after it.
+func TestVSCodeStartsStoppedSandbox(t *testing.T) {
+	m := home{exe: "/bin/true", w: 80, h: 24, mode: homeOpen,
+		rows: []wsRow{{Name: "dev", Status: "stopped"}},
+		op:   &openView{name: "dev", cur: 1}}
+	ran := fakeWork(t)
+	x, cmd := keys(m, "enter")
+	if x.mode != homeStart || x.st == nil || x.openNext != "dev" || x.openAction != "vscode" || cmd == nil {
+		t.Fatalf("vscode on a stopped sandbox did not start it: mode %v next %q action %q", x.mode, x.openNext, x.openAction)
+	}
+	if len(*ran) != 0 {
+		t.Fatalf("vscode ran before the sandbox was up: %v", *ran)
+	}
+	n, next := x.Update(startExit{gen: x.startGen})
+	y := n.(home)
+	if y.openNext != "" || y.mode == homeStart {
+		t.Fatalf("a finished start kept the view or the action: mode %v next %q", y.mode, y.openNext)
+	}
+	runCmds(next)
+	if !slices.Contains(*ran, "vscode dev") {
+		t.Fatalf("vscode did not run after the start: %v", *ran)
+	}
+}
+
+// A failed start does not run VS Code.
+func TestVSCodeStartFailureNoOpen(t *testing.T) {
+	ran := fakeWork(t)
+	m := home{exe: "/bin/true", w: 80, h: 24, mode: homeStart, st: newStartView("dev"),
+		startGen: 1, openNext: "dev", openAction: "vscode"}
+	n, next := m.Update(startExit{gen: 1, err: errors.New("no")})
+	if y := n.(home); y.openNext != "" || y.mode != homeStart {
+		t.Errorf("a failed start ran the action: mode %v next %q", y.mode, y.openNext)
+	}
+	runCmds(next)
+	if len(*ran) != 0 {
+		t.Errorf("vscode ran after a failed start: %v", *ran)
 	}
 }
