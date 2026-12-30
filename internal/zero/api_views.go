@@ -39,6 +39,13 @@ type WorkspaceRow struct {
 	Dirs        []string `json:"dirs"`
 	Policy      PolicyOf `json:"policy"`
 	MRs         []MR     `json:"mrs"`
+	// the detail facts, computed by the server from the state (ADR 0096): the
+	// client formats them and reads no state itself
+	GitLabHost  string   `json:"gitlab_host"`
+	Projects    []string `json:"projects"`
+	Permissions []string `json:"sandbox_permissions"`
+	Identity    string   `json:"identity"`
+	Grant       bool     `json:"grant"`
 	Agent       string   `json:"agent"`
 	CPU         string   `json:"cpu"`
 	Mem         string   `json:"mem"`
@@ -114,6 +121,8 @@ func (o *overview) workspaceRows() []WorkspaceRow {
 		out = append(out, WorkspaceRow{ID: r.ID, Name: r.Name, Owner: "local", Status: r.Status, Tool: r.Runtime,
 			Directories: r.Directories, Access: r.Token, Rules: r.Policy, Dirs: w.Directories,
 			Policy: PolicyOf{Capabilities: w.Policy.Capabilities, Allow: w.Policy.Network.Allow}, MRs: mrsOf(r.info.mrs),
+			GitLabHost: r.info.host, Projects: r.info.paths, Permissions: r.info.caps,
+			Identity: r.info.identity, Grant: r.info.grant,
 			Agent: u.Agent, CPU: u.CPU, Mem: u.Mem, Usage: u.Note})
 	}
 	return out
