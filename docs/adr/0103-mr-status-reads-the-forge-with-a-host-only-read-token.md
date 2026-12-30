@@ -30,7 +30,7 @@ What exists today, checked on this branch and a local self-managed GitLab instan
 
 ## Considered Options
 
-* **A. Reuse the stored glab login (keyring) on the host.** No new credential. Its scope is the user's whole account, not read-only. It is 401 on the kind GitLab today.
+* **A. Reuse the stored glab login (keyring) on the host.** No new credential. Its scope is the user's whole account, not read-only. It is 401 on the local GitLab today.
 * **B. Reuse the per-sandbox `forge.secret`.** Already on the host. It can push, and it is one per sandbox, so the status would depend on a sandbox's life.
 * **C. A new host-only read token, minted by zero-cp for the MR read permissions only, per forge host, stored in the OS keyring, revoked on `zero auth logout`.** Least privilege, one token per host, never in the sandbox.
 * **D. The MR state from the gate's own record (`mr.log`) and a poll with a short-lived token per refresh.** No stored token. It mints on every refresh, which adds a GitLab write (token create and revoke) per poll.
@@ -66,4 +66,4 @@ Until the user approves this ADR, no code reads a forge token for MR status. Opt
 
 ## Confirmation
 
-A test lists the permissions of the status token and fails if one is not a read permission. A test checks that the sandbox state dir and the logs do not contain the token value. A PoC `pocs/58-mr-status/` runs the status read against the kind GitLab with a test project, and its output is pasted into the PR.
+A test lists the permissions of the status token and fails if one is not a read permission. A test checks that the sandbox state dir and the logs do not contain the token value. A PoC `pocs/58-mr-status/` runs the status read against a local self-managed GitLab with a test project, and its output is pasted into the PR.
