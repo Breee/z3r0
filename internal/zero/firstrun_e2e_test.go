@@ -100,7 +100,9 @@ func policyOf(t *testing.T, name string) policy.Policy {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return policy.Policy{Capabilities: c.Workspaces[name].Policy.Capabilities}
+	p := policy.Policy{Capabilities: c.Workspaces[name].Policy.Capabilities}
+	p.Network.Allow = c.Workspaces[name].Policy.Network.Allow
+	return p
 }
 
 // drive runs the real client against the server: it asks with answer and

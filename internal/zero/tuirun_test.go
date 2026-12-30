@@ -238,11 +238,13 @@ func TestFirstRunVSCodeEnv(t *testing.T) {
 	for i := 0; i < 20 && y.mode == homeFirst; i++ {
 		y, cmd = keys(y, "enter")
 	}
-	if cmd == nil || y.mode != homeList || isQuit(cmd()) {
-		t.Fatalf("yes: mode %v err %q", y.mode, y.fr.err)
+	// the first run's yes starts the sandbox with the choice; VS Code does not
+	// run until the workspace has its policy (the server writes it on the start)
+	if cmd == nil || y.mode != homeStart {
+		t.Fatalf("yes: mode %v", y.mode)
 	}
-	if len(*ran) != 1 || (*ran)[0] != "vscode apps" {
-		t.Errorf("vscode ran %v", *ran)
+	if len(*ran) != 0 {
+		t.Errorf("vscode ran before the sandbox had its policy: %v", *ran)
 	}
 }
 
