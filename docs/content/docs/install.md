@@ -159,25 +159,6 @@ identity:
 
 Install refuses a key that is not 0600 and a file outside root's ownership. Other node attestors are not supported.
 
-## Upgrade from a team config with provider_keys
-
-Since #428 `provider_keys` is personal: a command that zero runs on your machine lives in your own file, `local.yaml`, never in the team `config.yaml`. zero refuses a team config that still has a `provider_keys` block. Commands that load the config then fail with that refusal. zero does not move the line for you, because a command run on your machine must not come from a team file (#430, #404).
-
-The refusal names both files. To move the block by hand:
-
-1. Copy the `provider_keys` block from `~/.config/zero/config.yaml` into `~/.local/state/zero/local.yaml` (create it if it is missing). Keep the entries as they are, for example `openai: pass show OPENAI_API_KEY`.
-2. Delete the `provider_keys` block from `~/.config/zero/config.yaml`. Do not delete the `endpoints:` list there; it stays in the team file.
-3. Run `zero config list --global`. It prints `provider_keys.<name>  set` for each key, without an error.
-
-A custom endpoint name (an entry of `endpoints:`) takes its key the same way: its command goes under `provider_keys` in `local.yaml`, under its name. `zero config set --global provider_keys.<name>` rejects an endpoint name ("unknown key"), so write the line by hand.
-
-While the config is refused, `zero config list --global`, `zero config get --global providers` and `zero ps` still run. `zero doctor` runs; it reports the refusal's effect in its own checks. `zero config edit --personal` does not work while the team file is refused: its check loads the whole config, which refuses, so the edit is rolled back ("config not changed"). Move the block by hand first.
-
-If you cannot move it at once, and only then:
-
-- `zero ps` lists your workspaces, so you can see what is running.
-- Once the config loads (step 3), `zero -w NAME down` and `zero -w NAME rm` work on that workspace as usual. `zero rm` takes no name.
-
 ## Uninstall
 
 To start from scratch, remove what `sudo zero install` set up:

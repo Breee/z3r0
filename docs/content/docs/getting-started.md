@@ -8,35 +8,10 @@ description: "Take one repository from a fresh install to an agent working on a 
 
 ## Prerequisites
 
-- Linux on x86_64 with systemd, and `sudo`
-- `go` 1.27 and `make`
-- `podman` (or Docker)
-- OpenShell 0.1.12 or newer; `openshell --version` and `openshell-gateway --version` print the same version. See [Install](../install/).
-- `glab`, signed in to your GitLab host: `zero auth login --hostname HOST`
-- `opencode`, signed in to GitHub Copilot: `opencode auth login`
+- Everything in [Install](../install/): zero, a container tool, OpenShell, and `glab` and `opencode` signed in.
 - A Git repository whose `origin` is on GitLab, with at least one commit (`zero up` refuses a repository with no commit)
 - A Git user identity (`git config --global user.name` and `user.email`); the first commit fails with "Author identity unknown" without one
 - For an HTTPS `origin`, git can push to your GitLab host: `git config --global credential.https://HOST.helper '!glab auth git-credential'`. `HOST` is your GitLab hostname, such as `gitlab.com`. Without it `git push` asks for a username
-
-## Install
-
-For the full setup (uniget, OpenShell, the container tool, optional `/etc/zero/setup.yaml`), follow [Setup](../setup/). The commands below are the short path once those are in place.
-
-```sh
-git clone https://github.com/Breee/z3r0 && cd z3r0
-make build
-sudo install -m 0755 bin/zero bin/zero-cp /usr/local/bin/
-sudo zero install --podman
-```
-
-Use `--docker-rootless` or `--docker` instead of `--podman` if that is your container tool. Add `--vm` only if your machine has KVM and you want MicroVM sandboxes.
-
-Check the binary:
-
-```sh
-zero version
-zero help
-```
 
 ## First workspace
 
