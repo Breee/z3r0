@@ -243,8 +243,24 @@ func TestFirstRunVSCodeEnv(t *testing.T) {
 	if cmd == nil || y.mode != homeStart {
 		t.Fatalf("yes: mode %v", y.mode)
 	}
+	// run what the yes returned, batched or not: VS Code must not be among it
+	runCmds(cmd)
 	if len(*ran) != 0 {
 		t.Errorf("vscode ran before the sandbox had its policy: %v", *ran)
+	}
+}
+
+// runCmds runs a returned command and every command in a batch, so a test sees
+// what the screen would start.
+func runCmds(cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	switch msg := cmd().(type) {
+	case tea.BatchMsg:
+		for _, c := range msg {
+			runCmds(c)
+		}
 	}
 }
 
@@ -297,5 +313,32 @@ func TestAgentStartFailureNoAttach(t *testing.T) {
 	n, _ := m.Update(startExit{gen: 1, err: errors.New("no")})
 	if y := n.(home); y.agentNext != "" || y.mode != homeStart {
 		t.Errorf("a failed start opened the agent: mode %v next %q", y.mode, y.agentNext)
+	}
+}
+
+// A workspace with a policy already has no first run: a status none workspace
+// whose config holds a policy goes straight on to its action (VS Code here).
+func TestExistingPolicyNoFirstRun(t *testing.T) {
+	startTestAPI(t)
+	m, _ := detailHome(t)
+	c, err := workspace.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Workspaces["apps"].Policy.Capabilities = []string{"git.read"}
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	m.ws = c.Workspaces
+	ran := fakeWork(t)
+	x, _ := keys(m, "k", "k", "o", "down")
+	y, cmd := keys(x, "enter")
+	if y.mode == homeFirst {
+		t.Fatal("a workspace with a policy asked the first run again")
+	}
+	runCmds(cmd)
+	if len(*ran) == 0 {
+		t.Logf("mode %v msg %q", y.mode, y.msg)
+		t.Errorf("the action did not run for a workspace with its policy")
 	}
 }

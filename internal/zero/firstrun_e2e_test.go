@@ -141,7 +141,7 @@ func TestFirstRunYesEndToEnd(t *testing.T) {
 	if out == "" {
 		t.Error("no outcome line")
 	}
-	if p := policyOf(t, name); len(p.Capabilities) == 0 {
+	if p := policyOf(t, name); len(p.Capabilities) == 0 || len(p.Network.Allow) == 0 {
 		t.Error("yes wrote no policy")
 	}
 }
