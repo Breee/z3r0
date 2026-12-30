@@ -243,7 +243,7 @@ func configCommand() *cobra.Command {
 	}
 	c := &cobra.Command{
 		Use: "config", Short: "the config keys of a workspace or --global; a change opens a merge request for the team config",
-		Long: "Keys: capabilities, network.allow, tools, instructions, skills (lists); model, sandbox_backend, image (values) of a workspace; providers, provider_keys.<provider>, parts.models with --global. A team change opens a merge request (ADR 0089) and is not live until it is merged; a machine-local workspace is changed at once.",
+		Long: "Keys: capabilities, network.allow, tools, instructions, skills (lists); model, sandbox_backend, image (values) of a workspace; providers, provider_keys.<provider>, litellm with --global. A team change opens a merge request (ADR 0089) and is not live until it is merged; a machine-local workspace is changed at once.",
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, a []string) error { return c.Help() },
 	}
@@ -267,7 +267,7 @@ func configCommand() *cobra.Command {
 				return zero.ConfigCommand(os.Stdout, ws, global, personal, verb, configArgs(c, a))
 			},
 		}
-		sub.Flags().Bool("global", false, "the global config: providers, provider_keys.<name>, parts.models")
+		sub.Flags().Bool("global", false, "the global config: providers, provider_keys.<name>, litellm")
 		sub.Flags().Bool("personal", false, "edit only: open your own file (local.yaml) instead of the workspace")
 		if verb == "list" {
 			outputFlag(sub)
@@ -743,11 +743,20 @@ func authCommand() *cobra.Command {
 		}}
 	for _, verb := range []string{"login", "status", "logout"} {
 		verb := verb
-		sub := &cobra.Command{Use: verb + " [gitlab]", Short: authShort[verb], Args: cobra.MaximumNArgs(1),
-			ValidArgs: []string{"gitlab"},
+		sub := &cobra.Command{Use: verb + " [gitlab|litellm]", Short: authShort[verb], Args: cobra.MaximumNArgs(1),
+			ValidArgs: []string{"gitlab", "litellm"},
 			RunE: func(c *cobra.Command, a []string) error {
+				if len(a) == 1 && a[0] == "litellm" {
+					endpoint, _ := c.Flags().GetString("endpoint")
+					insecure, _ := c.Flags().GetBool("insecure-storage")
+					tokenFile, _ := c.Flags().GetString("token-file")
+					if tokenFile != "" && verb != "login" {
+						return usageError("--token-file is for zero auth login litellm only")
+					}
+					return zero.LoginVerb(os.Stdout, verb, zero.LiteLLMLogin{Endpoint: endpoint, Insecure: insecure, TokenFile: tokenFile}, c.Flags().Lookup("output").Value.String())
+				}
 				if len(a) == 1 && a[0] != "gitlab" {
-					return usageError(fmt.Sprintf("zero auth %s: unknown provider %q; gitlab is the one forge", verb, a[0]))
+					return usageError(fmt.Sprintf("zero auth %s: unknown provider %q; gitlab and litellm are the forges and proxies zero signs in to", verb, a[0]))
 				}
 				host, _ := c.Flags().GetString("hostname")
 				format, _ := c.Flags().GetString("output")
@@ -760,6 +769,9 @@ func authCommand() *cobra.Command {
 				return zero.Auth(os.Stdout, verb, host, format)
 			}}
 		sub.Flags().String("hostname", "", "GitLab host (default gitlab.com)")
+		sub.Flags().String("endpoint", "", "LiteLLM endpoint, https://… (litellm only)")
+		sub.Flags().Bool("insecure-storage", false, "keep the LiteLLM token in a 0600 file, not the OS keyring (litellm only)")
+		sub.Flags().String("token-file", "", "read a LiteLLM token from this 0600 file you keep (litellm login only)")
 		sub.Flags().StringP("output", "o", "", "status as json or yaml")
 		sub.RegisterFlagCompletionFunc("output", func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
 			return []string{"json", "yaml"}, cobra.ShellCompDirectiveNoFileComp
@@ -770,7 +782,7 @@ func authCommand() *cobra.Command {
 }
 
 var authShort = map[string]string{
-	"login":  "sign in to GitLab (glab, token in the OS keyring)",
+	"login":  "sign in to GitLab (glab, token in the OS keyring) or LiteLLM (zero's PKCE, keyring)",
 	"status": "signed in to GitLab? -o json|yaml for scripts",
-	"logout": "remove the stored GitLab sign-in",
+	"logout": "remove the stored GitLab or LiteLLM sign-in",
 }

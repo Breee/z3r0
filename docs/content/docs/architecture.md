@@ -55,6 +55,8 @@ The supervisor applies the file system and network rules. Requests to GitLab car
 flowchart LR
   sb["sandbox"] -->|"host.openshell.internal:18095"| gate["push gate"]
   sb -->|"host.openshell.internal:18097, MCP paths only"| mcpl["MCP relay listener"]
+  sb -->|"host.openshell.internal:18098, model paths only"| llml["model relay listener"]
+  llml -->|"the personal LiteLLM endpoint, host trust store"| lite(["external LiteLLM"])
   gate -->|"zero/&lt;workspace&gt; only"| gl(["GitLab"])
   gate --> log["gate.log"]
   up["token renewal, every 10 min"] --> gl
@@ -68,11 +70,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  sb["sandbox"] -->|"workspace key, 127.0.0.1:18096"| proxy["model proxy (LiteLLM container)"]
+  sb["sandbox"] -->|"workspace key, the endpoint"| proxy["external LiteLLM (llm.example.com)"]
   proxy -->|"provider key"| prov(["model providers"])
 ```
 
-The proxy runs on the host at port 18096 (`internal/model/litellm/litellm.go`). The provider keys stay in the proxy; the sandbox only sees its own workspace key, limited to its models.
+zero runs no proxy. The LiteLLM is an external endpoint, signed in by `zero auth login litellm` (`internal/model/litellmauth`); the sandbox's rule names that endpoint's host and port. The provider keys stay in the proxy; the sandbox only sees its own workspace key, limited to its models.
 
 ## Identity part (optional)
 

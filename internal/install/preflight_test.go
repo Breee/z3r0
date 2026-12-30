@@ -3,6 +3,7 @@ package install
 import (
 	"errors"
 	"fmt"
+	"github.com/Breee/z3r0/internal/core"
 	"net"
 	"os"
 	"strconv"
@@ -66,17 +67,19 @@ func TestPortCurrentGatewayIsOwn(t *testing.T) {
 	oldListen, oldProcess, oldPID := listenPort, processAtPort, unitPID
 	defer func() { listenPort, processAtPort, unitPID = oldListen, oldProcess, oldPID }()
 	listenPort = func(port int) (net.Listener, error) {
-		if port == gatePort {
-			return net.Listen("tcp4", "127.0.0.1:0")
-		}
-		if port == 18097 { // the MCP relay's port (#468): free
-			return net.Listen("tcp4", "127.0.0.1:0")
+		// the zero-cp relay ports are free (#468, ADR 0105)
+		for _, p := range core.RelayPorts {
+			if port == p {
+				return net.Listen("tcp4", "127.0.0.1:0")
+			}
 		}
 		return nil, &net.OpError{Err: &os.SyscallError{Syscall: "bind", Err: syscall.EADDRINUSE}}
 	}
 	processAtPort = func(port int) (string, string) {
-		if port == gatePort || port == 18097 {
-			return "", ""
+		for _, p := range core.RelayPorts {
+			if port == p {
+				return "", ""
+			}
 		}
 		return "4321", "openshell-gateway"
 	}

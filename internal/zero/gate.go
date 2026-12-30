@@ -38,13 +38,15 @@ import (
 // profile that declares the endpoint is shared. A sandbox is identified by the
 // secret key in its push URL: /s/<key>/<group/project>.git
 const (
-	gatePort = 18095
+	gatePort = core.GatePort
 	gateHost = core.SandboxHost
 	// mcpPort is the MCP relay's own listener (#468). The forge rule binds its
 	// credential to gatePort; a second rule on that host:port with no binding
 	// is rejected by OpenShell, and sharing the port would hand the forge
 	// credential to the relay's paths. This port serves MCP paths only.
-	mcpPort = 18097
+	mcpPort = core.MCPPort
+	// llmPort is the model relay's listener (ADR 0105, core/relayports.go).
+	llmPort = core.LLMPort
 )
 
 const commandTimeout = 30 * time.Second
@@ -222,9 +224,6 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
-	case "/token":
-		tokenHandler(w, r, tokenSecret, "model proxy key")
-		return
 	case "/token/forge":
 		tokenHandler(w, r, forgeSecret, "forge token")
 		return
@@ -240,6 +239,11 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rest = "/" + rest
+	if strings.HasPrefix(rest, "/"+llmPrefix) {
+		// the model relay (ADR 0105): the sandbox's own key, the endpoint from the host
+		gateLLM(w, r, gs, rest)
+		return
+	}
 	if strings.HasPrefix(rest, "/"+mcpPrefix) {
 		// the MCP relay (ADR 0098): its own grants, no forge token or git path
 		gateMCP(w, r, gs, rest)

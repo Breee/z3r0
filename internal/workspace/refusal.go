@@ -32,3 +32,16 @@ zero does not move it for you. Move it by hand:
   3. Run: zero config list --global   (it prints mcp_tokens.<name> set, with no error).`,
 		team, local, local, team)
 }
+
+// teamLiteLLMRefusal is the error when the team config carries litellm. The
+// URL is where the user's sign-in goes (ADR 0105), so it is personal like
+// provider_keys and mcp_tokens: a repo cannot choose it.
+func teamLiteLLMRefusal(team, local string) error {
+	return fmt.Errorf(`%s: litellm names the LiteLLM your sign-in goes to, so it is kept in %s, never in the team config.
+zero does not move it for you. Move it by hand:
+  1. Put the litellm line into %s (create the file if it is missing; it is yours, not the team's), for example:
+       litellm: https://llm.example.com
+  2. Delete the litellm line from %s.
+  3. Run: zero config list --global   (it prints litellm set, with no error).`,
+		team, local, local, team)
+}

@@ -31,7 +31,7 @@ On a terminal the help, `zero ps` and the workspace picker are coloured: heading
 |---|---|---|
 | workspace | `capabilities`, `network.allow`, `tools`, `instructions`, `skills` | list |
 | workspace | `model`, `sandbox_backend`, `image` | value |
-| global | `providers`, `parts.models` | list, value |
+| global | `providers`, `litellm` | list, value |
 | global (`set --global` only; `--personal` is for `edit` only) | `provider_keys.<provider>` | a command that prints the key; personal (local.yaml), set only, never shown |
 
 Verbs: a `set KEY` with no value is an error; use `unset KEY` to clear. `list` (all keys, or `-o json|yaml`), `get KEY`, `set KEY VALUE...` (replaces a list or sets a value), `unset KEY`, `add KEY VALUE...` and `remove KEY VALUE...` (lists only), `edit` (opens the file in `$EDITOR`; the result is kept only when the config loads). `check` (no argument; loads the whole config as `zero up` does, prints `config ok` or the reason with exit 1).

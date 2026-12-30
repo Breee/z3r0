@@ -19,6 +19,7 @@ People use zero every day. Every change is checked against these (details: `DEVE
 ## Quick rules for changing code
 
 - Read `DEVELOPMENT.md` sections 2 (architecture) and 5 (principles and code rules) before editing `internal/`.
+- Adding a service (Jira, Grafana, Argo CD, a model provider, …): use the skill `.opencode/skills/add-integration/SKILL.md`; the model is in `docs/architecture/credentials-and-login.md`.
 - Build and test: `make test`; live checks per `DEVELOPMENT.md` section 4.3, output quoted in the issue.
 - **Prefer a disposable VM for development, installation and risky tests.** Do not mutate the host for a test that a VM can run. Use KubeVirt through `scripts/dev-vm` (guide: `docs/development-vm.md`); it creates an Ubuntu VM, copies the working tree over SSH, and deletes its disks and key on cleanup. VM tooling belongs to the stack repository, not zero's runtime or installer.
 - A PR that changes user-visible behaviour updates its EXAMPLES section with the real, unedited output of the new behaviour (CONTRIBUTING.md, PR rule 1).

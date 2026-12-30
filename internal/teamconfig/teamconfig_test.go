@@ -303,11 +303,11 @@ func TestBranchName(t *testing.T) {
 func TestSetListKeepsOtherKeysAndComments(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "config.yaml")
-	must(t, os.WriteFile(file, []byte("# team\nparts:\n  models: llm\nworkspaces:\n  dev:\n    directories: [/a]\n    policy:\n      capabilities: [git.read]\n"), 0o600))
+	must(t, os.WriteFile(file, []byte("# team\nlitellm: https://llm.example.com\nworkspaces:\n  dev:\n    directories: [/a]\n    policy:\n      capabilities: [git.read]\n"), 0o600))
 	must(t, SetList(file, []string{"workspaces", "dev", "policy", "capabilities"}, []string{"ci.run", "git.push"}))
 	b, _ := os.ReadFile(file)
 	s := string(b)
-	for _, want := range []string{"# team", "models: llm", "directories:", "- ci.run", "- git.push"} {
+	for _, want := range []string{"# team", "litellm:", "directories:", "- ci.run", "- git.push"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("result lacks %q:\n%s", want, s)
 		}

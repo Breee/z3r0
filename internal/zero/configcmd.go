@@ -118,7 +118,7 @@ func configList(out io.Writer, ws string, global bool, args []string) error {
 	}
 	m := map[string]any{}
 	for _, k := range settings {
-		if (k.level == levelGlobal) != global || isProviderKey(k.name) || isMCPToken(k.name) {
+		if (k.level == levelGlobal) != global || isPersonalKey(k.name) {
 			continue
 		}
 		if !global && ws == "" {
@@ -188,6 +188,13 @@ func mcpTokensInto(m map[string]any) error {
 // isProviderKey is a global key provider_keys.<provider>.
 func isProviderKey(name string) bool {
 	return strings.HasPrefix(name, providerKeyPrefix)
+}
+
+// isPersonalKey is a global key that is kept in the personal file (local.yaml)
+// even with --global: provider and MCP commands, and the LiteLLM endpoint (ADR
+// 0105). It is never written to the team config.
+func isPersonalKey(name string) bool {
+	return name == "litellm" || isProviderKey(name) || isMCPToken(name)
 }
 
 // isMCPToken is a global key mcp_tokens.<server>: a command, never printed.
@@ -394,7 +401,7 @@ func checkCopy(file string, content []byte) error {
 // config as a merge request (ADR 0089). Every write is validated first and
 // rolled back when the config no longer loads.
 func change(out io.Writer, ws string, k setting, global bool, title string, edit func(file string, at []string) error) error {
-	if k.name == "provider_keys" || isProviderKey(k.name) || isMCPToken(k.name) {
+	if k.name == "provider_keys" || isPersonalKey(k.name) {
 		return personalChange(out, k, title, edit)
 	}
 	file, at, local := keyFile(k, ws)

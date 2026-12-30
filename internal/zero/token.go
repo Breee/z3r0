@@ -28,7 +28,6 @@ import (
 // sandbox. The agent in the sandbox has no SVID and cannot reach this port.
 const (
 	tokenAudience = "zero-cp"
-	tokenSecret   = "models.secret"
 	forgeSecret   = "forge.secret"
 )
 

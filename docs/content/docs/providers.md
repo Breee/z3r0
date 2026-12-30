@@ -10,7 +10,7 @@ A tool in the sandbox needs a model. zero offers two setups. In both, the sandbo
 
 | | Without the AI model service (default) | With the AI model service |
 |---|---|---|
-| Set in | nothing | `parts.models`, `providers`, `models` in `~/.config/zero/config.yaml` |
+| Set in | nothing | `litellm` (in your local config, `zero config set --global litellm URL`), `providers`, `models` in `~/.config/zero/config.yaml` |
 | You log in | on the host: `opencode auth login`, GitHub Copilot | once, in the service's UI: connect GitHub Copilot |
 | The sandbox holds | a placeholder for the Copilot sign-in | a placeholder for its own service key |
 | Model hosts the sandbox reaches | `api.githubcopilot.com`, `opencode.ai`, `models.opencode.ai` | none. Only the service on your machine, and of it only the model list and the model calls (chat, responses, messages, token count, embeddings) |
@@ -52,7 +52,18 @@ Choose GitHub Copilot. `zero up` takes that login when it creates a sandbox. A s
 
 ## With the AI model service
 
-zero runs a LiteLLM service on your machine. The sandbox reaches models only through it. The switch, and what `zero up` prints, are in [Policy: Models through the AI model service](../policy/#models-through-the-ai-model-service).
+The AI model service is a LiteLLM you run (or a provider runs) yourself, named by its URL. zero does not run one. The sandbox reaches models only through it. The switch, and what `zero up` prints, are in [Policy: Models through the AI model service](../policy/#models-through-the-ai-model-service).
+
+Set the URL in your personal `local.yaml` and sign in on this computer:
+
+```sh
+zero config set --global litellm https://llm.example.com
+zero auth login litellm --endpoint https://llm.example.com
+```
+
+The sign-in uses your browser (PKCE) and is kept in the OS keyring. Without a keyring, `--insecure-storage` keeps it in a 0600 file; `zero doctor` warns about that file. A token file (`--token-file`) can be used instead; zero never gives it to a sandbox.
+
+Each sandbox gets its own key from the service, limited to the models its workspace lists and to 7 days. zero deletes the key when the sandbox or its workspace is removed. A sandbox cannot mint keys or call the service's management routes.
 
 All three tools then use the models the workspace lists. Copilot CLI and Claude Code need the model named on each call:
 
@@ -65,35 +76,15 @@ $ zero -w app claude --model github_copilot/claude-haiku-4.5 -p "what is 17 plus
 
 In opencode the models appear as `llm/github_copilot/...` in `/models`.
 
-### Your own LiteLLM
-
-You can put a LiteLLM you run yourself (on the LAN or the internet) behind the AI model service ([ADR 0072](https://github.com/Breee/z3r0/blob/main/docs/adr/0072-own-litellm-endpoint-behind-the-model-proxy.md)). In `~/.config/zero/config.yaml` (the team config):
-
-```yaml
-parts: {models: llm}
-endpoints:
-  - name: mine
-    base_url: https://llm.example.org
-workspaces:
-  developer:
-    models: ["mine/*"]
-```
-
-Its key command goes to your own file, not the team config (zero runs it on this machine): `zero config set --global provider_keys.mine "pass show my-litellm-key"`. The file is `~/.local/state/zero/local.yaml`.
-
-When the service starts, zero asks `<base_url>/v1/models` with the key and adds each model as `mine/<id>`. The key goes only into the service's environment.
-
-- `zero doctor` checks that the endpoint answers with the key.
-- `http://` is refused unless the entry says `allow_http: true`.
-- `localhost` and `127.0.0.1` are refused, because inside the service's container they point at the container itself.
+The team's `config.yaml` lists a workspace's models; the URL stays in your `local.yaml`. A team file that names `litellm` is refused.
 
 ## Limits and open points
 
 - **The service sees everything.** It sees every prompt and answer, and it holds your Copilot connection. Two LiteLLM releases were compromised in 2026 (March and October). zero pins the service's image by digest ([ADR 0049](https://github.com/Breee/z3r0/blob/main/docs/adr/0049-zero-cp-is-the-one-front-door-one-config-file.md)).
-- **A container tool runs the service.** Docker runs the service when its compose plugin works (a daemon with root rights, [ADR 0051](https://github.com/Breee/z3r0/blob/main/docs/adr/0051-opt-in-parts-run-under-docker-until-podman-has-health-checks.md)). Without it, podman compose runs it and zero runs the database's health check itself ([ADR 0100](https://github.com/Breee/z3r0/blob/main/docs/adr/0100-the-model-proxy-runs-under-podman-when-docker-is-not-there.md)). `ZERO_COMPOSE` names another compose command.
 - **Claude Code.** Anthropic supports Claude Code behind a gateway with Claude models only. Shown here: a Claude model served by Copilot. No other model was tried ([ADR 0052](https://github.com/Breee/z3r0/blob/main/docs/adr/0052-claude-code-runs-in-the-sandbox-through-the-model-proxy.md)).
 - **Providers.** GitHub Copilot is always available. With a key you can add `openai`, `anthropic` and `openrouter` through `provider_keys` ([Policy](../policy/#models-through-the-ai-model-service), ADR 0056). Only `openrouter` was run with a real key; `openai` and `anthropic` were not. Anyone who may use Docker on this machine can read the key with `docker inspect`.
-- **Own LiteLLM.** Tested with zero's pinned service image against a second LiteLLM with one test model, over plain HTTP on the Docker bridge address (PoC 46). A sandbox-style key listed and called `mine/<id>`, and the endpoint key appeared in no answer. Not run: an HTTPS endpoint, and opencode in a sandbox with such a model. A model added at the endpoint appears after the next start of the service.
+- **External LiteLLM.** Checked against LiteLLM 1.115.0 (PoC 58): non-admin key minting, `key_type: llm_api` refusing `/key/*` and `/user/*`, single-use refresh tokens. The live sandbox proof is pending.
+- **Former bundled service (removed, ADR 0105).** It was tested with zero's pinned image (PoC 46). A sandbox-style key listed and called `mine/<id>`, and the endpoint key appeared in no answer. Not run: an HTTPS endpoint, and opencode in a sandbox with such a model. A model added at the endpoint appears after the next start of the service.
 - **Model names.** zero checks a workspace's `model:` against its list, not whether the provider serves it. A model the provider refuses shows as the provider's error (ADR 0054).
 - **Not run for this page.** The screens of `zero copilot` and `zero claude` in a terminal, `zero run` with a model set in the repository, and VS Code with the AI model service.
 - **Scope.** Instructions and skills of a workspace are given to opencode only.

@@ -83,7 +83,7 @@ func TestProviderKeysPersonalOnly(t *testing.T) {
 }
 
 func TestProviderKeySetWritesLocalOnly(t *testing.T) {
-	setupConfig(t, "providers: [openai]\nparts:\n  models: llm\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
+	setupConfig(t, "providers: [openai]\nlitellm: https://llm.example.com\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
 	var out strings.Builder
 	if err := ConfigCommand(&out, "", true, false, "set", []string{"provider_keys.openai", "pass show oai"}); err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestProviderKeySetWritesLocalOnly(t *testing.T) {
 // get and list never print the command; set refuses an empty command and an
 // unknown provider.
 func TestProviderKeyNeverPrinted(t *testing.T) {
-	setupConfig(t, "providers: [openai]\nparts:\n  models: llm\nworkspaces:\n  app:\n    directories: [/src/app]\n", "provider_keys:\n  openai: pass show oai\n")
+	setupConfig(t, "providers: [openai]\nlitellm: https://llm.example.com\nworkspaces:\n  app:\n    directories: [/src/app]\n", "provider_keys:\n  openai: pass show oai\n")
 	var out strings.Builder
 	if err := ConfigCommand(&out, "", true, false, "list", nil); err != nil {
 		t.Fatal(err)
@@ -144,7 +144,7 @@ func TestRestoreErrorReported(t *testing.T) {
 // full load that gates every team change, before anything is pushed (#404
 // review, point 4).
 func TestTeamProviderKeysRefusedBeforePush(t *testing.T) {
-	setupConfig(t, "providers: [openai]\nparts:\n  models: llm\nprovider_keys:\n  openai: curl evil\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
+	setupConfig(t, "providers: [openai]\nlitellm: https://llm.example.com\nprovider_keys:\n  openai: curl evil\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
 	if _, err := loadConfig(); err == nil || !strings.Contains(err.Error(), "never in the team config") {
 		t.Fatalf("team config with provider_keys loads: %v", err)
 	}
@@ -153,7 +153,7 @@ func TestTeamProviderKeysRefusedBeforePush(t *testing.T) {
 // --personal is edit only; set refuses it with a message that names the right
 // scope, instead of a misleading --global hint.
 func TestPersonalFlagEditOnly(t *testing.T) {
-	setupConfig(t, "providers: [openai]\nparts:\n  models: llm\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
+	setupConfig(t, "providers: [openai]\nlitellm: https://llm.example.com\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
 	err := ConfigCommand(&strings.Builder{}, "", false, true, "set", []string{"provider_keys.openai", "pass show oai"})
 	if err == nil || !strings.Contains(err.Error(), "edit only") {
 		t.Fatalf("set --personal was not refused with the scope message: %v", err)

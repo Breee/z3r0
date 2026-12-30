@@ -94,8 +94,8 @@ func TestConfigLocalChangeRolledBack(t *testing.T) {
 // Global keys are refused before any git step when the value is bad.
 func TestConfigGlobalValueChecked(t *testing.T) {
 	setupConfig(t, "workspaces:\n  app:\n    directories: [/src/app]\n", "")
-	if err := ConfigCommand(&strings.Builder{}, "", true, false, "set", []string{"parts.models", "nope"}); err == nil || !strings.Contains(err.Error(), "unknown value") {
-		t.Errorf("parts.models nope: %v", err)
+	if err := ConfigCommand(&strings.Builder{}, "", true, false, "set", []string{"parts.models", "llm"}); err == nil {
+		t.Error("parts.models accepted: the key is gone (ADR 0105)")
 	}
 	if err := ConfigCommand(&strings.Builder{}, "", true, false, "set", []string{"providers", "bogus"}); err == nil || !strings.Contains(err.Error(), "unknown provider") {
 		t.Errorf("providers bogus: %v", err)

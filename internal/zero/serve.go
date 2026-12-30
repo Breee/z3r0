@@ -64,6 +64,26 @@ func Serve() error {
 		IdleTimeout:       time.Minute,
 		MaxHeaderBytes:    64 << 10,
 	}
+	llm := &http.Server{
+		Addr:              fmt.Sprintf("127.0.0.1:%d", llmPort),
+		Handler:           http.HandlerFunc(llmOnlyHandler),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       pushTimeout,
+		WriteTimeout:      pushTimeout,
+		IdleTimeout:       time.Minute,
+		MaxHeaderBytes:    64 << 10,
+	}
+	// Without the model relay's port a sandbox's model calls fail, so a failed
+	// bind stops zero-cp too.
+	ll, err := net.Listen("tcp", llm.Addr)
+	if err != nil {
+		return fmt.Errorf("model relay cannot listen on %s: %w", llm.Addr, err)
+	}
+	go func() {
+		if err := llm.Serve(ll); err != nil {
+			log.Printf("zero-cp: model relay on %s stopped: %v", llm.Addr, err)
+		}
+	}()
 	go func() {
 		if err := mcp.Serve(ml); err != nil {
 			log.Printf("zero-cp: MCP relay on %s stopped: %v", mcp.Addr, err)
@@ -78,7 +98,7 @@ func Serve() error {
 // credential (#468).
 func mcpOnlyHandler(w http.ResponseWriter, r *http.Request) {
 	// doctor probes the relay's port with /healthz: the same greeting as the
-	// gate proves the port is zero-cp's (doctor.go mcpRelayProblem).
+	// gate proves the port is zero-cp's (doctor.go relayProblem).
 	if r.URL.Path == "/healthz" {
 		fmt.Fprintln(w, serveGreeting)
 		return
@@ -86,6 +106,22 @@ func mcpOnlyHandler(w http.ResponseWriter, r *http.Request) {
 	rest, ok := strings.CutPrefix(r.URL.Path, "/s/")
 	_, rest, _ = strings.Cut(rest, "/")
 	if !ok || !strings.HasPrefix(rest, mcpPrefix) {
+		http.NotFound(w, r)
+		return
+	}
+	gateHandler(w, r)
+}
+
+// llmOnlyHandler serves the model relay's listener: only /s/<key>/llm/... paths
+// reach gateHandler (ADR 0105). Nothing else is reachable on this port.
+func llmOnlyHandler(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/healthz" {
+		fmt.Fprintln(w, serveGreeting)
+		return
+	}
+	rest, ok := strings.CutPrefix(r.URL.Path, "/s/")
+	_, rest, _ = strings.Cut(rest, "/")
+	if !ok || !strings.HasPrefix(rest, llmPrefix) {
 		http.NotFound(w, r)
 		return
 	}

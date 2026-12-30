@@ -103,13 +103,7 @@ type Policy struct {
 	MCPServers []core.MCPServer `yaml:"mcp_servers,omitempty"`
 }
 
-// Parts are the opt-in services next to the sandbox (ADR 0049).
-type Parts struct {
-	Models string `yaml:"models,omitempty"`
-}
-
 type Config struct {
-	Parts Parts `yaml:"parts,omitempty"`
 	// Providers are the model providers behind the model proxy.
 	Providers []string `yaml:"providers,omitempty"`
 	// ProviderKeys names, per provider that takes a key, the command that
@@ -120,7 +114,11 @@ type Config struct {
 	MCPTokens map[string]string `yaml:"mcp_tokens,omitempty"`
 	// Endpoints are the user's own LiteLLMs behind the model proxy; the key
 	// of each is the command in provider_keys.<name> (ADR 0072).
-	Endpoints  []core.Endpoint       `yaml:"endpoints,omitempty"`
+	Endpoints []core.Endpoint `yaml:"endpoints,omitempty"`
+	// LiteLLM is the URL of an external LiteLLM (ADR 0105). Set, the model
+	// path mints one narrow key per workspace there, after `zero auth login
+	// litellm`; the bundled proxy is not started. Personal only.
+	LiteLLM    string                `yaml:"litellm,omitempty"`
 	Workspaces map[string]*Workspace `yaml:"workspaces"`
 	// IDs maps each workspace name to its fixed ID (ADR 0077); zero keeps
 	// it in its state, not in this file.
@@ -162,14 +160,21 @@ func (c *Config) loadLocal() error {
 		Workspaces   map[string]*Workspace `yaml:"workspaces"`
 		ProviderKeys map[string]string     `yaml:"provider_keys"`
 		MCPTokens    map[string]string     `yaml:"mcp_tokens"`
+		LiteLLM      string                `yaml:"litellm"`
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
 	if err := dec.Decode(&doc); err != nil && err.Error() != "EOF" {
+		if strings.Contains(err.Error(), "field parts not found") {
+			return removedPartsError(LocalPath())
+		}
 		return fmt.Errorf("%s: %w", LocalPath(), err)
 	}
 	c.ProviderKeys = doc.ProviderKeys
 	c.MCPTokens = doc.MCPTokens
+	if doc.LiteLLM != "" {
+		c.LiteLLM = doc.LiteLLM
+	}
 	for name, w := range doc.Workspaces {
 		if err := ValidName(name); err != nil {
 			return fmt.Errorf("%s: %w", LocalPath(), err)
@@ -219,7 +224,7 @@ func (c *Config) saveLocal() error {
 		}
 	}
 	p := LocalPath()
-	if len(out) == 0 && len(c.ProviderKeys) == 0 && len(c.MCPTokens) == 0 {
+	if len(out) == 0 && len(c.ProviderKeys) == 0 && len(c.MCPTokens) == 0 && c.LiteLLM == "" {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -229,7 +234,8 @@ func (c *Config) saveLocal() error {
 		Workspaces   map[string]*Workspace `yaml:"workspaces,omitempty"`
 		ProviderKeys map[string]string     `yaml:"provider_keys,omitempty"`
 		MCPTokens    map[string]string     `yaml:"mcp_tokens,omitempty"`
-	}{out, c.ProviderKeys, c.MCPTokens})
+		LiteLLM      string                `yaml:"litellm,omitempty"`
+	}{out, c.ProviderKeys, c.MCPTokens, c.LiteLLM})
 	if err != nil {
 		return err
 	}
@@ -255,6 +261,9 @@ func Load() (*Config, error) {
 			if strings.Contains(err.Error(), "field folders not found") {
 				return nil, fmt.Errorf("%s: the key folders is now directories; rename it", Path())
 			}
+			if strings.Contains(err.Error(), "field parts not found") {
+				return nil, removedPartsError(Path())
+			}
 			return nil, fmt.Errorf("%s: %w", Path(), err)
 		}
 	}
@@ -266,6 +275,9 @@ func Load() (*Config, error) {
 	}
 	if len(c.MCPTokens) > 0 {
 		return nil, teamMCPTokensRefusal(Path(), LocalPath())
+	}
+	if c.LiteLLM != "" {
+		return nil, teamLiteLLMRefusal(Path(), LocalPath())
 	}
 	if err := c.loadDropins(); err != nil {
 		return nil, err
@@ -426,14 +438,14 @@ func (c *Config) encode() ([]byte, error) {
 	}
 	root := doc.Content[0]
 
-	fresh := &Config{Parts: c.Parts, Providers: c.Providers, Endpoints: c.Endpoints}
+	fresh := &Config{Providers: c.Providers, Endpoints: c.Endpoints}
 	ws := map[string]*Workspace{}
 	for name, w := range c.Workspaces {
 		if _, file := dropinOf(name); !file && !c.local[name] {
 			ws[name] = w
 		}
 	}
-	owned := map[string]any{"parts": fresh.Parts, "providers": fresh.Providers, "endpoints": fresh.Endpoints}
+	owned := map[string]any{"providers": fresh.Providers, "endpoints": fresh.Endpoints}
 	for key, v := range owned {
 		var val yaml.Node
 		if err := val.Encode(v); err != nil {
@@ -705,4 +717,10 @@ func checkDirectoryPaths(dirs []string) error {
 		}
 	}
 	return nil
+}
+
+// removedPartsError names the fix for a config that still has the parts key,
+// which ADR 0105 removed. The line is not read: the user deletes it.
+func removedPartsError(file string) error {
+	return fmt.Errorf("%s: the parts key was removed (ADR 0105): delete the parts line from this file, then set the external LiteLLM with: zero config set --global litellm https://YOUR-LITELLM", file)
 }

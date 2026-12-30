@@ -259,7 +259,7 @@ func (s *Sandbox) checkoutRepos(out io.Writer) error {
 // setupModels syncs models and instructions, and imports the Copilot login once.
 func (s *Sandbox) setupModels(out io.Writer) error {
 	done := s.step("setting up models and instructions")
-	models, err := s.syncModels(out, s.Providers)
+	models, err := s.syncModels(out)
 	lap("models")
 	if err == nil {
 		err = s.syncGuidance(out, models)
@@ -320,7 +320,14 @@ func (s *Sandbox) finish(out io.Writer, port int) {
 	if s.forge() == nil {
 		fmt.Fprintln(out, s.noForgeLine())
 	}
-	if s.read("copilot") == "" && len(s.Models) == 0 {
+	s.finishHints(out)
+}
+
+// finishHints prints the model notices of a sandbox at up. A sandbox with the
+// external LiteLLM (ADR 0105) has no use for the Copilot login: the Copilot
+// hint is for a sandbox that has neither.
+func (s *Sandbox) finishHints(out io.Writer) {
+	if s.LiteLLM == "" && s.read("copilot") == "" && len(s.Models) == 0 {
 		fmt.Fprintln(out, noModel)
 	}
 	if s.read("copilot") != "" && len(s.Models) > 0 {
@@ -691,7 +698,7 @@ func (s *Sandbox) Copilot(out io.Writer, args []string) error {
 	}
 	if proxy {
 		// The models rule of the sandbox names the binary (PoC 23).
-		ssh := []string{"-F", s.path("ssh.conf"), s.Host, s.modelKeyEnv() + copilot.ProxyScript(s.Dir, litellm.BaseURL(gateHost)+"/v1", litellm.KeyEnv, args)}
+		ssh := []string{"-F", s.path("ssh.conf"), s.Host, copilot.ProxyScript(s.Dir, strings.TrimRight(s.LiteLLM, "/")+"/v1", litellm.KeyEnv, args)}
 		if tty {
 			ssh = append([]string{"-t"}, ssh...)
 		}
@@ -739,7 +746,7 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 		return err
 	}
 	if len(s.Models) == 0 {
-		return fmt.Errorf("zero claude needs the AI model service: set parts.models, providers and models for this workspace in zero's config")
+		return fmt.Errorf("zero claude needs the AI model service: set litellm (zero config set --global litellm URL) and models for this workspace")
 	}
 	args = s.withModel(args)
 	if !core.HasModelArg(args) {
@@ -751,7 +758,7 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 	if _, err := s.ssh("test -x " + claude.Bin); err != nil {
 		return fmt.Errorf("the base system of %s has no Claude Code; recreate it: zero rm && zero up", s.Name)
 	}
-	ssh := []string{"-F", s.path("ssh.conf"), s.Host, s.modelKeyEnv() + claude.Script(s.Dir, litellm.BaseURL(gateHost), litellm.KeyEnv, args)}
+	ssh := []string{"-F", s.path("ssh.conf"), s.Host, claude.Script(s.Dir, strings.TrimRight(s.LiteLLM, "/"), litellm.KeyEnv, args)}
 	if core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stdout) {
 		ssh = append([]string{"-t"}, ssh...)
 	}
@@ -818,14 +825,7 @@ func (s *Sandbox) Status() []string {
 	if f := s.forge(); f != nil && s.read("forge.id") != "" {
 		add("%s access: %s; rules: %s", f.Name(), strings.Join(s.forgePaths(), ", "), strings.Join(strings.Fields(s.read("caps")), ", "))
 		if t := strings.Fields(s.read("tools")); len(t) > 0 {
-			via := ""
-			if s.read("mcp.id") != "" {
-				via = " through the AI model service (" + litellm.MCPName(s.Name) + ", its own access)"
-				if s.mcpAged() {
-					via += "; that access may have ended, zero up makes a new one"
-				}
-			}
-			add("%s tools: %s%s", f.Name(), strings.Join(t, ", "), via)
+			add("%s tools: %s", f.Name(), strings.Join(t, ", "))
 		}
 	} else if f != nil {
 		add("%s access: none; zero up makes a new one", f.Name())
@@ -972,8 +972,7 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 		return fmt.Errorf("%w (state kept for retry)", err)
 	}
 	if err := s.revokeModelKey(); err != nil {
-		fmt.Fprintf(out, "models: %v; its only copy is deleted, the AI model service drops the key when it ends (7 days)\n", err)
-		os.Remove(s.path("models.key"))
+		return fmt.Errorf("%w (state kept for retry)", err)
 	}
 	if err := os.RemoveAll(s.stage()); err != nil {
 		return fmt.Errorf("remove input copy: %w", err)

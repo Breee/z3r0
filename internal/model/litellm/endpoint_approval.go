@@ -12,11 +12,14 @@ import (
 // state. The team config names endpoints, but naming one grants nothing: the
 // key goes to base_url only after the user's yes (ADR 0096).
 
-func approvalFile() string { return filepath.Join(PartsDir(), "endpoints.approved") }
+// approvalDir is zero's state directory for the endpoint approvals (ADR 0072).
+func approvalDir() string { return filepath.Join(core.StateRoot(), "litellm") }
+
+func approvalFile() string { return filepath.Join(approvalDir(), "endpoints.approved") }
 
 // SaveEndpointApproval records the endpoints the user has approved.
 func SaveEndpointApproval(eps []core.Endpoint) error {
-	if err := os.MkdirAll(PartsDir(), 0o700); err != nil {
+	if err := os.MkdirAll(approvalDir(), 0o700); err != nil {
 		return err
 	}
 	b, err := json.Marshal(eps)

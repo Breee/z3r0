@@ -21,6 +21,12 @@ func setupConfig(t *testing.T, team, local string) {
 	if err := os.MkdirAll(filepath.Dir(workspace.LocalPath()), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// litellm is personal (ADR 0105): a team file that names it is refused, so
+	// the line moves to the machine-local file.
+	if line := "litellm: https://llm.example.com\n"; strings.Contains(team, line) {
+		team = strings.Replace(team, line, "", 1)
+		local = line + local
+	}
 	if team != "" {
 		if err := os.WriteFile(workspace.Path(), []byte(team), 0o600); err != nil {
 			t.Fatal(err)
