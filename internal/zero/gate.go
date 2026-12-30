@@ -415,6 +415,13 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		proxy.ServeHTTP(w, r)
 	default:
+		if !gs.fetch && r.Method == http.MethodGet && op == "info/refs" && r.URL.Query().Get("service") == "git-upload-pack" ||
+			!gs.fetch && r.Method == http.MethodPost && op == "git-upload-pack" {
+			// #422: without the identity part fetch does not go through the
+			// gate; say so and name the fix, not just what the gate serves.
+			gateRefuse(w, r, gs, key, rest, "fetch through the gate needs the identity part, which is off; turn it on: sudo zero install --identity")
+			return
+		}
 		what := "pushes"
 		if gs.fetch {
 			what = "fetch and push"
