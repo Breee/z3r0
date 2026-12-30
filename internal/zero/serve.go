@@ -3,6 +3,7 @@ package zero
 import (
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -57,8 +58,14 @@ func Serve() error {
 		IdleTimeout:       time.Minute,
 		MaxHeaderBytes:    64 << 10,
 	}
+	// The relay's port must bind: without it granted MCP calls fail silently,
+	// so a failed bind stops zero-cp (systemd restarts it) instead of logging.
+	ml, err := net.Listen("tcp", mcp.Addr)
+	if err != nil {
+		return fmt.Errorf("MCP relay cannot listen on %s: %w", mcp.Addr, err)
+	}
 	go func() {
-		if err := mcp.ListenAndServe(); err != nil {
+		if err := mcp.Serve(ml); err != nil {
 			log.Printf("zero-cp: MCP relay on %s stopped: %v", mcp.Addr, err)
 		}
 	}()

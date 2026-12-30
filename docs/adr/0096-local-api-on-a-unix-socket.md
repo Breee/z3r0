@@ -47,7 +47,7 @@ Chosen option: "HTTP on a Unix socket with a peer-uid check", because a socket o
 * A stale socket is removed only when it is a socket owned by the same uid **and** a dial to it fails. A socket that answers is another zero-cp: the new one refuses.
 * Each connection is checked with `SO_PEERCRED`; a different uid is closed before any request is read.
 * No TCP listener for the API. A request with any `Origin` header is refused (403), so browsers cannot send them.
-* The gate stays on TCP 127.0.0.1:18095: the sandbox needs it for egress (ADR 0030). It is not the API.
+* The gate stays on TCP 127.0.0.1:18095: the sandbox needs it for egress (ADR 0030). The MCP relay has its own TCP port 127.0.0.1:18097 (#468). Neither is the API.
 * If the API cannot start, the gate still runs and the reason is logged. A failed Accept is retried; the API does not stop the gate.
 * The API writes take the same per-workspace lock as the upkeep loop.
 
