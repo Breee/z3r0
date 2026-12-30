@@ -153,13 +153,22 @@ func Widened(old, p *Policy) []string {
 			}
 		}
 	}
-	if p.SandboxBackend != old.SandboxBackend {
-		w = append(w, "sandbox_backend "+old.SandboxBackend+" -> "+p.SandboxBackend)
+	if backend(p) != backend(old) {
+		w = append(w, "sandbox_backend "+backend(old)+" -> "+backend(p))
 	}
 	if p.Image != old.Image {
 		w = append(w, "image "+imageOrDev(old.Image)+" -> "+imageOrDev(p.Image))
 	}
 	return w
+}
+
+// backend is the sandbox backend of a policy. Empty is the default backend,
+// so a policy that does not name one and one that names the default are the same.
+func backend(p *Policy) string {
+	if p.SandboxBackend == "" {
+		return core.DefaultRuntime
+	}
+	return p.SandboxBackend
 }
 
 // imageOrDev names an image for the prompt: empty is the dev image.
