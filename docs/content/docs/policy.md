@@ -133,8 +133,52 @@ Limits:
 - Tool calls are not recorded one by one. Only opencode is told about the server.
 
 {{< callout type="warning" >}}
-Without the AI model service, the list only decides what the access may do. The sandbox cannot reach GitLab's MCP endpoint, so the agent has no GitLab MCP tools.
+Without the AI model service, the list above only decides what the access may do. The model-proxy path cannot serve the tools then. Servers granted under `mcp_servers` (below) work without the AI model service.
 {{< /callout >}}
+
+## MCP servers through the relay (ADR 0098, #419)
+
+A server outside the model proxy is granted in the workspace policy. The sandbox calls zero's relay on the host; the relay holds the upstream token, so the sandbox never sees it.
+
+```yaml
+policy:
+  mcp_servers:
+    - name: kube-readonly
+      url: https://kube-mcp.example.internal:18443/mcp   # https only
+      token_env: LIVE440_KUBE_TOKEN                     # env var on the host
+      tools:
+        - pods_list_in_namespace
+        - pods_get
+```
+
+- A new server, or a widened tool list, asks at `zero up`. Without a terminal the run stops with "the policy widening needs an answer" and changes nothing. `zero up --approve` accepts it.
+- Only the granted tools are listed to opencode and only they are called. An ungranted tool returns HTTP 403 "tool not granted to this workspace". An ungranted server or a wrong gate key returns 403.
+- The sandbox gets one `mcp.servers` entry with the relay URL. Its environment and files hold no upstream URL or token.
+- A sandbox with no GitLab folder (an MCP-only workspace) works too: zero writes a gate-only network rule for the relay while a server is granted.
+
+Checked live (kubernetes-mcp-server over TLS in a test VM; GitLab 19.7 test instance), from inside a real sandbox:
+
+```
+1 initialize via relay: HTTP/1.1 200 OK
+2 tools/list: "pods_get", "pods_list_in_namespace"          (granted only)
+3 granted pods_list_in_namespace: probe-pod found
+4 pods_delete:       HTTP 403  tool not granted to this workspace
+5 resources_get(Secret): HTTP 403  tool not granted to this workspace
+6 gitlab (not granted server): HTTP 403
+7 bad gate key: HTTP 403
+8 LIVE-SECRET value in any answer: 0
+9 token variables in sandbox environment: 0
+
+GitLab MCP (gitlab-readonly, get_project only):
+1 initialize via relay: HTTP/1.1 200 OK
+2 tools/list: "get_project"                                   (granted only)
+3 granted get_project: project found
+4 save_work_item: HTTP 403  tool not granted to this workspace
+5 delete_pipeline: HTTP 403  tool not granted to this workspace
+6 glpat in sandbox environment: 0; issues created by refused writes: 0
+```
+
+Product limits seen on GitLab 19.7 (free plan): the MCP endpoint needs a fine-grained PAT with `execute_mcp_tool` plus `read_code`, `read_merge_request`, `read_project`. A token without the project permission for a write (`save_work_item` needs "Work Item: Create") is refused by GitLab itself, not by zero. Impersonation tokens cannot be created for the test user here ("Not permitted to create"), so the read-only PAT was minted for the admin test identity.
 
 ## Instructions and skills
 
