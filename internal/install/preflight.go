@@ -61,6 +61,12 @@ func checkPorts(runtimes []string, user, login, identity string, legacy bool) er
 			return err
 		}
 	}
+	// zero-cp binds the push gate on a fixed port that every sandbox reaches
+	// (ADR 0030). A second login user cannot bind it: its zero-cp crash-loops.
+	// Refuse here, before install changes the host, unless it is this user's own.
+	if err := checkPort(gatePort, login, "zero-cp.service"); err != nil {
+		return err
+	}
 	if identity == "on" || identity == "" && fileExists("/var/lib/zero/identity/on") {
 		if err := checkPort(17680, login, "zero-identity.service"); err != nil {
 			return err
@@ -69,7 +75,11 @@ func checkPorts(runtimes []string, user, login, identity string, legacy bool) er
 	return nil
 }
 
-const coreUserFile = "/var/lib/zero/user"
+const (
+	coreUserFile = "/var/lib/zero/user"
+	// gatePort is zero-cp's push gate port (internal/zero gatePort, ADR 0030).
+	gatePort = 18095
+)
 
 func fileExists(path string) bool {
 	_, err := os.Stat(path)
