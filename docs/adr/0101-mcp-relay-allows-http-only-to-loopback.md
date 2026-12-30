@@ -13,7 +13,7 @@ Refers to #448, #419, #451, ADR 0098, ADR 0082, ADR 0087, ADR 0089.
 
 The relay (`internal/mcprelay`) forwards each granted MCP call to the upstream server and adds the server's token. Until now `core.CheckMCPServers` accepted only `https` URLs. That is right for a remote server. A read-only Kubernetes MCP server (kubernetes-mcp-server) runs on the same machine as zero, or behind the cluster's own gateway on loopback. Forcing it onto https needed three test-only workarounds (an SSH reverse tunnel, a TLS front, and `disable_localhost_protection`). None may ship (#448).
 
-The server's own check is a DNS-rebinding guard: it accepts only a loopback `Host`. The relay forwards the upstream URL's own host, so a loopback upstream passes the check with no rewrite, and a cluster-service name fails it (403). Proven on the test VM: `Host: 127.0.0.1:18093` returns 200 and `Host: kube-mcp.example.internal:18093` returns 403.
+The server's own check is a DNS-rebinding guard: it accepts only a loopback `Host`. The relay forwards the upstream URL's own host, so a loopback upstream passes the check with no rewrite, and a cluster-service name fails it (403). Proven on a test machine: a loopback `Host` returns 200 and a non-loopback `Host` returns 403.
 
 How established MCP clients treat plain http on loopback:
 
