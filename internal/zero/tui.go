@@ -84,6 +84,7 @@ type home struct {
 	want           string            // the workspace to stay on while the filter changes
 	loading, again bool              // one load at a time; again: one more after it
 	fr             *firstView        // the first run being asked (mode homeFirst)
+	firstPolicy    *PolicyOf         // the policy the first run chose, sent with its start
 	kv             *kindView         // the sandbox kind being asked (mode homeKind)
 	op             *openView         // the agent or IDE to open (mode homeOpen)
 	sv             *stopView         // the stop being asked (mode homeStop)

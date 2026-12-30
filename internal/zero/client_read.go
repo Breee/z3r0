@@ -268,3 +268,26 @@ func InspectOut(out io.Writer, name, format string) error {
 		Details Details `json:"details"`
 	}{name, id, st, d})
 }
+
+// firstRunRead is the first run of one workspace, from the API: the plan the
+// first-run screen draws (needed false when there is nothing to ask).
+func firstRunRead(name string) (FirstRun, error) {
+	id, err := workspaceID(name)
+	if err != nil {
+		return FirstRun{}, err
+	}
+	var fr FirstRun
+	_, err = apiDo("GET", "/v1/workspaces/"+id+"/first-run", nil, &fr)
+	return fr, err
+}
+
+// firstPreviewRead is the policy lines a choice would write, from the API.
+func firstPreviewRead(name string, c FirstChoice) ([]string, error) {
+	id, err := workspaceID(name)
+	if err != nil {
+		return nil, err
+	}
+	var p FirstPreview
+	_, err = apiDo("POST", "/v1/workspaces/"+id+"/first-run/preview", c, &p)
+	return p.Policy, err
+}

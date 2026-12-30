@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/Breee/z3r0/internal/core"
-	"github.com/Breee/z3r0/internal/policy"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -19,17 +18,21 @@ type firstItem struct {
 	on    bool
 }
 
-// firstView is the first run of a workspace, asked inside the screen.
+// firstView is the first run of a workspace, asked inside the screen. The plan
+// and the preview come from the API (ADR 0096): the screen only draws them and
+// sends the choice back.
 type firstView struct {
 	name, action string
-	repos        []string
-	found        map[string][]policy.Preset
 	items        []firstItem
 	cur          int
 	preview      bool
 	top          int
-	more         bool // the preview has lines below the window
-	shown        *policy.Policy
+	more         bool     // the preview has lines below the window
+	shown        []string // the policy lines of the choice (the preview)
+	chosenCaps   []string // the permissions ticked, sent with the start
+	chosenAllow  []string // the package sources ticked, as the hosts they allow
+	titles       FirstTitles
+	hosts        map[string][]string // the hosts each package source allows
 	err          string
 }
 
@@ -47,45 +50,40 @@ func (m home) firstSandbox(name string) *Sandbox {
 }
 
 // first opens the first run when the workspace has no sandbox yet and a
-// directory without a policy; nil means: go on with the action.
+// directory without a policy; nil means: go on with the action. The plan is the
+// server's (GET .../first-run); if it cannot be read, nothing is asked and the
+// action goes on, as the server would for a workspace with a policy.
 func (m home) first(r *wsRow, action string) *firstView {
 	if r.Status != "none" || m.ws[r.Name] == nil {
 		return nil
 	}
-	fs := m.firstSandbox(r.Name)
-	repos := fs.repos()
-	needed, found, names := policy.FirstRunPlan(repos, fs.workspacePolicy())
-	if !needed {
+	plan, err := firstRunRead(r.Name)
+	if err != nil || !plan.Needed {
 		return nil
 	}
-	f := &firstView{name: r.Name, action: action, repos: repos, found: found}
-	for _, p := range policy.Presets {
-		for _, n := range names {
-			if n == p.Name {
-				f.items = append(f.items, firstItem{true, p.Name, policy.PresetLabel(p), true})
-			}
-		}
+	f := &firstView{name: r.Name, action: action, titles: plan.Titles, hosts: map[string][]string{}}
+	for _, p := range plan.Presets {
+		f.items = append(f.items, firstItem{true, p.Name, p.Label, p.Default})
+		f.hosts[p.Name] = p.Hosts
 	}
-	for _, c := range policy.DefaultCaps {
-		f.items = append(f.items, firstItem{false, c, policy.CapLabel(c), true})
-	}
-	for _, c := range policy.OptionalCaps {
-		f.items = append(f.items, firstItem{false, c, policy.CapLabel(c), false})
+	for _, c := range plan.Caps {
+		f.items = append(f.items, firstItem{false, c.Key, c.Label, c.Default})
 	}
 	return f
 }
 
-func (f *firstView) chosen() (hosts, caps []string) {
+// chosen is what is ticked: the package sources and the permissions, by name.
+func (f *firstView) chosen() (presets, caps []string) {
 	for _, it := range f.items {
 		switch {
 		case !it.on:
 		case it.host:
-			hosts = append(hosts, it.key)
+			presets = append(presets, it.key)
 		default:
 			caps = append(caps, it.key)
 		}
 	}
-	return hosts, caps
+	return presets, caps
 }
 
 func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
@@ -105,11 +103,8 @@ func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
 				m.fr.top = f.top + 5
 				return m, nil
 			}
-			// what was shown must still be what gets written
-			if err := policy.WriteFirstRun(f.name, f.shown); err != nil {
-				m.fr.err = err.Error()
-				return m, nil
-			}
+			// the choice is sent with the start: the server writes exactly the
+			// policy that was shown (firstRunAsk), the client writes nothing
 			c, err := loadConfig()
 			if err == nil {
 				err = ensureID(c, f.name, false)
@@ -120,10 +115,11 @@ func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
 			}
 			m.mode, m.fr = m.base(), nil
 			(&m).selectName(f.name)
-			if f.action == "up" {
-				return m, (&m).beginStart(f.name, nil)
-			}
-			return m.open(f.name, f.action, nil)
+			// every first run starts the sandbox with the choice, whatever the action
+			// was: the server writes exactly the policy shown, and nothing runs on
+			// the workspace before that. The action itself is asked again once it is up.
+			m.firstPolicy = &PolicyOf{Capabilities: f.chosenCaps, Allow: f.chosenAllow}
+			return m, (&m).beginStart(f.name, nil)
 		}
 		return m, nil
 	}
@@ -139,13 +135,22 @@ func (m home) firstKey(k string) (tea.Model, tea.Cmd) {
 		items[f.cur].on = !items[f.cur].on
 		m.fr.items = items
 	case "enter":
-		hosts, caps := m.fr.chosen()
-		if err := policy.CheckChosenCaps(caps); err != nil {
+		presets, caps := m.fr.chosen()
+		if len(caps) == 0 {
+			m.fr.err = "choose at least one permission"
+			return m, nil
+		}
+		lines, err := firstPreviewRead(f.name, FirstChoice{Presets: presets, Capabilities: caps})
+		if err != nil {
 			m.fr.err = err.Error()
 			return m, nil
 		}
-		shown := policy.FirstRunPolicy(f.found, hosts, caps)
-		m.fr.shown, m.fr.preview, m.fr.top, m.fr.more = shown, true, 0, false
+		m.fr.shown, m.fr.preview, m.fr.top, m.fr.more = lines, true, 0, false
+		m.fr.chosenCaps = caps
+		m.fr.chosenAllow = nil
+		for _, name := range presets {
+			m.fr.chosenAllow = append(m.fr.chosenAllow, f.hosts[name]...)
+		}
 	}
 	return m, nil
 }
@@ -198,18 +203,18 @@ func (m home) firstLines(w, h int) []string {
 	if f.preview {
 		foot = "enter write and start · esc back"
 		lines = append(lines, " "+cTitle.Render("workspace "+f.name+", policy:"))
-		code(string(policy.Render(f.shown)))
+		code(strings.Join(f.shown, "\n"))
 	} else {
 		head := func(host bool) {
 			if len(lines) > 0 {
 				lines = append(lines, "")
 			}
 			if host {
-				lines = append(lines, " "+cTitle.Render(policy.HostsTitle))
-				text(policy.HostsText)
+				lines = append(lines, " "+cTitle.Render(f.titles.HostsTitle))
+				text(f.titles.HostsText)
 			} else {
-				lines = append(lines, " "+cTitle.Render(policy.CapsTitle))
-				text(policy.CapsText)
+				lines = append(lines, " "+cTitle.Render(f.titles.CapsTitle))
+				text(f.titles.CapsText)
 			}
 		}
 		for i, it := range f.items {

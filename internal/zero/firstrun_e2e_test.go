@@ -100,7 +100,9 @@ func policyOf(t *testing.T, name string) policy.Policy {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return policy.Policy{Capabilities: c.Workspaces[name].Policy.Capabilities}
+	p := policy.Policy{Capabilities: c.Workspaces[name].Policy.Capabilities}
+	p.Network.Allow = c.Workspaces[name].Policy.Network.Allow
+	return p
 }
 
 // drive runs the real client against the server: it asks with answer and
@@ -139,7 +141,7 @@ func TestFirstRunYesEndToEnd(t *testing.T) {
 	if out == "" {
 		t.Error("no outcome line")
 	}
-	if p := policyOf(t, name); len(p.Capabilities) == 0 {
+	if p := policyOf(t, name); len(p.Capabilities) == 0 || len(p.Network.Allow) == 0 {
 		t.Error("yes wrote no policy")
 	}
 }
