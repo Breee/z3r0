@@ -26,7 +26,7 @@ zero's settings live in one file, `~/.config/zero/config.yaml`, and in its drop-
 
 ## Decision Outcome
 
-Option 3. `zero config` has the verbs `list`, `get`, `set`, `unset`, `add`, `remove` and `edit`. A key is named as the user knows it: `network.allow`, `capabilities`, `tools`, `instructions`, `skills`, `model`, `sandbox_backend`, `image` for a workspace; `providers`, `provider_keys.<provider>`, `parts.models` with `--global`. Where a key sits in the file is the table's business, not the user's: `policy.` for the policy keys, the top of the file for `model`, `sandbox_backend` and `image`.
+Option 3. `zero config` has the verbs `list`, `get`, `set`, `unset`, `add`, `remove`, `edit` and `check`. `check` loads the whole config as `zero up` does and prints `config ok`, or the reason with exit 1. A key is named as the user knows it: `network.allow`, `capabilities`, `tools`, `instructions`, `skills`, `model`, `sandbox_backend`, `image` for a workspace; `providers`, `provider_keys.<provider>`, `parts.models` with `--global`. Where a key sits in the file is the table's business, not the user's: `policy.` for the policy keys, the top of the file for `model`, `sandbox_backend` and `image`.
 
 The table in `internal/zero/configkeys.go` is the only list of keys. Each entry has its level (workspace or global), whether it is a list (`add`, `remove`) or a single value (`set`, `unset`), and its path in the file. Every verb reads that table.
 

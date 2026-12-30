@@ -239,6 +239,7 @@ func configCommand() *cobra.Command {
 		{"add", "add VALUE... to a list key", "KEY VALUE..."},
 		{"remove", "take VALUE... out of a list key", "KEY VALUE..."},
 		{"edit", "open the config file in $EDITOR", ""},
+		{"check", "load the whole config as zero up does; exit 1 with the reason when it does not", ""},
 	}
 	c := &cobra.Command{
 		Use: "config", Short: "the config keys of a workspace or --global; a change opens a merge request for the team config",
@@ -255,7 +256,7 @@ func configCommand() *cobra.Command {
 				global, _ := c.Flags().GetBool("global")
 				personal, _ := c.Flags().GetBool("personal")
 				ws := workspaceName
-				if !global && !personal && ws == "" {
+				if !global && !personal && ws == "" && verb != "check" {
 					write := verb == "set" || verb == "unset" || verb == "add" || verb == "remove" || verb == "edit"
 					name, err := zero.ConfigWorkspace(write)
 					if err != nil {

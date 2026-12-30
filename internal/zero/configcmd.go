@@ -56,8 +56,17 @@ func ConfigCommand(out io.Writer, ws string, global, personal bool, verb string,
 		return configUnset(out, ws, global, args[0])
 	case "edit":
 		return configEdit(out, ws, global, personal)
+	case "check":
+		if len(args) != 0 {
+			return fmt.Errorf("usage: zero config check")
+		}
+		if _, err := loadConfig(); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "config ok")
+		return nil
 	}
-	return fmt.Errorf("zero config: unknown verb %q; one of: list, get, set, unset, add, remove, edit", verb)
+	return fmt.Errorf("zero config: unknown verb %q; one of: list, get, set, unset, add, remove, edit, check", verb)
 }
 
 // settingAt reads the value of k in the config file: its list or its single
