@@ -32,38 +32,36 @@ What exists today, checked on this branch and a local self-managed GitLab instan
 
 * **A. Reuse the stored glab login (keyring) on the host.** No new credential. Its scope is the user's whole account, not read-only. It is 401 on the local GitLab today.
 * **B. Reuse the per-sandbox `forge.secret`.** Already on the host. It can push, and it is one per sandbox, so the status would depend on a sandbox's life.
-* **C. A new host-only read token, minted by zero-cp for the MR read permissions only, per forge host, stored in the OS keyring, revoked on `zero auth logout`.** Least privilege, one token per host, never in the sandbox.
+* **C. A new host-only read token, minted by zero-cp for the MR read permissions only, per forge host, stored in the OS keyring, revoked on `zero auth logout`.** Least privilege, one token per host, never in the sandbox. A second credential to mint, rotate and revoke, next to the login zero already drives.
 * **D. The MR state from the gate's own record (`mr.log`) and a poll with a short-lived token per refresh.** No stored token. It mints on every refresh, which adds a GitLab write (token create and revoke) per poll.
 
 ## Decision Outcome
 
-Proposed: **option C.** zero-cp holds one read-only token per forge host, with the permissions `read_merge_request`, `read_pipeline`, `read_job` and `read_project` only, stored in the OS keyring on the host (never in the sandbox state dir). It is created at `zero auth login` time with the user's approval, and revoked by `zero auth logout`.
+**Option A, revised: the TUI reads MR status through the existing `glab` login session zero-cp already drives — no second token.** The user decided against a separate stored credential: one login is simpler, and zero-cp already holds and revokes it. `zero-cp` calls the GitLab API for the status read the same way it already does for `zero doctor` and for minting the per-sandbox forge token: through `glab`'s session for the signed-in host. When that session cannot read (401, as on the local instance today, or not signed in at all), the status read fails the same way any other `glab`-backed call fails today, and `zero ps`/`zero doctor` say so; the fix is `zero auth login`, nothing new.
 
 Rules:
 
-1. The token is host-only. It is never bound into a sandbox's credential provider, never written to a sandbox state dir, and never printed. Tests check that the sandbox state and logs do not contain it.
-2. The token cannot push, create or change anything. Its permissions list is fixed in code and checked by a test.
-3. Rotation: the token expires in 30 days; zero warns in `zero doctor` and `zero ps` when it is within 3 days of expiry.
-4. Revocation: `zero auth logout` revokes it on the forge and removes it from the keyring.
-5. The status is computed on the server (the `/v1` API, `docs/api/openapi.yaml`); the TUI only renders it (boundary test).
+1. No new token is minted and no new credential is stored for MR status. There is one GitLab sign-in per host (`zero auth login`/`zero auth logout`), as before this ADR.
+2. The MR-status read never reaches the sandbox: it runs on the host (`zero-cp`), with the host's `glab` session, exactly where `zero doctor` and the forge-token mint already run.
+3. The status is computed on the server (the `/v1` API, `docs/api/openapi.yaml`); the TUI only renders it (boundary test). The CLI and the TUI are both clients of that one API; neither prompts for a credential — the API never prompts.
+4. `zero auth logout` ends the session the status read used, same as it does today for everything else `glab` backs.
 
-Built in small form (this PR): zero auth login now also mints this host-only read token and stores it in the OS keyring; zero auth logout revokes it and removes it from the keyring. The `zero ps` display of MR status itself is a follow-up (ADR scope is the credential decision).
+Option C (a second, read-only token minted and kept in the OS keyring) was considered and specified in an earlier draft of this ADR; the user rejected it as one credential too many for what the existing login session already answers. Option B stays rejected: the per-sandbox token can push. Option D stays the fallback if a later need (e.g. a session that truly cannot read MR state) reopens the question.
 
 ## Threat row
 
 | Threat | Primary defense |
 |---|---|
-| Agent reads the MR status token | host-only token, never bound into a sandbox, tests check the sandbox state and logs |
-| Status token used to push | read permissions only (`read_merge_request`, `read_pipeline`, `read_job`, `read_project`); a test checks the list |
+| Agent reads the login session used for the MR status read | the session lives on the host only (`zero-cp`/`glab`), never bound into a sandbox, never written to sandbox state; tests check the sandbox state and logs |
+| Status read used to push | the status read only ever calls read endpoints; it mints no credential of its own, so there is no separate permission list to narrow — the session's own scope is whatever `zero auth login` granted, unchanged by this ADR |
 
 ## Consequences
 
-* (+) The status check cannot write to the forge; a leaked token reads MR state only.
-* (+) The sandbox never sees the token.
-* (-) The user signs in once more for the read token (`zero auth login` creates it).
-* (-) One more token to rotate and revoke.
-* (~) Option D is kept as the fallback if the user does not want a stored token.
+* (+) Nothing new to rotate, store or revoke: one login, as before.
+* (+) The sandbox never sees the session; it never did.
+* (-) The status read's privilege is whatever the user's `glab` login already carries (today: the whole-account scope `glab auth login` grants), not narrowed to read-only. Option C stays available if that is later judged not good enough.
+* (~) Option D is kept as the fallback if a narrower credential is needed later.
 
 ## Confirmation
 
-A test lists the permissions of the status token and fails if one is not a read permission (`TestStatusPermissionsAreReadOnly`, `internal/forge/gitlab/gitlab_test.go`). `zero auth login`/`logout` tests check the token reaches the OS keyring and nowhere else (`internal/forge/gitlab/auth_test.go`). Not yet run: a PoC against a live GitLab instance pasting real `zero auth login`/`logout` output; that stays open for a follow-up.
+A boundary test checks that the TUI only renders the status the `/v1` API answers, and never reads a forge credential itself. No new token-permission test is needed: no new token is minted. Not yet run: a PoC against a live GitLab instance pasting real `zero ps` output of the status read through the existing session; that stays open for a follow-up, together with the status read's own implementation.
