@@ -2,8 +2,11 @@ package zero
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/Breee/z3r0/internal/workspace"
 )
 
 // TestAPIFirstRunPlan: the server computes the first run of a workspace whose
@@ -78,4 +81,39 @@ func TestAPIFirstRunPreviewShowsTheChoice(t *testing.T) {
 	if strings.Contains(body, "pypi.org") {
 		t.Fatalf("preview has a host that was not ticked: %s", body)
 	}
+}
+
+// TestAPIFirstRunPreviewRefusesUnknownPreset: a package source the server does
+// not know is a 400, not dropped without a word.
+func TestAPIFirstRunPreviewRefusesUnknownPreset(t *testing.T) {
+	name, _ := startFirstRunServer(t)
+	id := idOf(name)
+	w := call(t, "POST", "/v1/workspaces/"+id+"/first-run/preview", strings.NewReader(`{"presets":["Cobol"],"capabilities":["git.read"]}`), nil)
+	if w.Code != 400 {
+		t.Fatalf("unknown preset: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// TestAPIFirstRunWritesNothing: the plan and the preview leave the workspace
+// policy on disk as it was; only the operation writes it.
+func TestAPIFirstRunWritesNothing(t *testing.T) {
+	name, _ := startFirstRunServer(t)
+	id := idOf(name)
+	before := policyFileState(t)
+	call(t, "GET", "/v1/workspaces/"+id+"/first-run", nil, nil)
+	call(t, "POST", "/v1/workspaces/"+id+"/first-run/preview", strings.NewReader(`{"presets":["Go modules"],"capabilities":["git.read"]}`), nil)
+	if after := policyFileState(t); after != before {
+		t.Fatalf("a read changed the config:\n before %s\n after  %s", before, after)
+	}
+}
+
+// policyFileState is the content of the config files, to compare before and after.
+func policyFileState(t *testing.T) string {
+	t.Helper()
+	var b strings.Builder
+	for _, p := range []string{workspace.Path(), workspace.LocalPath()} {
+		data, _ := os.ReadFile(p)
+		b.WriteString(p + "\n" + string(data))
+	}
+	return b.String()
 }

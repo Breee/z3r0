@@ -142,6 +142,12 @@ func servePreview(w http.ResponseWriter, r *http.Request, p []string) {
 			return
 		}
 	}
+	for _, name := range c.Presets {
+		if !slices.ContainsFunc(policy.Presets, func(p policy.Preset) bool { return p.Name == name }) {
+			apiError(w, http.StatusBadRequest, codeBadRequest, "unknown package source "+name)
+			return
+		}
+	}
 	s, err := apiSandbox(ws.Name)
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, codeFailed, err.Error())
