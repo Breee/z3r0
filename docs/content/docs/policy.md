@@ -256,7 +256,7 @@ models: 64 through the model proxy (github_copilot/*)
 
 **Behaviour.**
 
-- The service runs under Docker (`docker compose`). `zero doctor` checks that the compose command runs (`AI model service: container tool`) and that the provider is connected in the service (`AI model service: sign-in`). Another compose command can be named in `ZERO_COMPOSE`. Sandboxes keep their own container tool.
+- The service runs under `docker compose` when Docker's compose plugin works, else under `podman compose` (ADR 0100). `zero doctor` checks that the compose command runs (`AI model service: container tool`) and that the provider is connected in the service (`AI model service: sign-in`). Another compose command can be named in `ZERO_COMPOSE`. Sandboxes keep their own container tool.
 - The sandbox holds a placeholder for its service key, not the key. The placeholder is replaced with the key only on the way to the service.
 - From the sandbox, only the service is reachable for models. The model hosts are not, and neither are opencode's free models or Copilot inside VS Code.
 - Of the service, the sandbox reaches the model list and the model calls only. Its keys, users, credentials and settings are refused.

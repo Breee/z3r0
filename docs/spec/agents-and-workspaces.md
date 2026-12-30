@@ -87,7 +87,7 @@ Sources: `ai-docs/tool-eval-litellm.md`, `pocs/15-gitlab-mcp`, `pocs/17-litellm`
 
 One compose file shipped with zero, one profile per part (`models`, `tools`, `secrets`); images pinned by digest; every port bound to 127.0.0.1. `zero up` starts the profiles named under `parts` with `docker compose` (ADR 0051; `ZERO_COMPOSE` names another compose command) and renders their config from this file into zero's state directory. zero-cp itself stays the user unit it is today.
 
-Decided (ADR 0051): the parts run under Docker until the podman on the host runs container health checks (C58, #174); zero's sandboxes stay on rootless podman. `podman compose down` also fails on Ubuntu 26.04 (C57).
+Decided (ADR 0100, amends ADR 0051): the parts run under `docker compose` when it works, else under `podman compose`, where zero runs the database's health check itself (C58). Decided (ADR 0051): the parts run under Docker until the podman on the host runs container health checks (C58, #174); zero's sandboxes stay on rootless podman. `podman compose down` also fails on Ubuntu 26.04 (C57).
 
 ## 5. First UI (removed)
 

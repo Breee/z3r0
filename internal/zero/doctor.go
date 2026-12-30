@@ -75,6 +75,9 @@ func Doctor(out io.Writer) error {
 	if line := podmanCrunLine(); line != "" {
 		fmt.Fprintln(out, line)
 	}
+	if prob := podmanNetworkProblem(); prob != "" {
+		fmt.Fprintln(out, "FAIL  container tool podman network: "+prob)
+	}
 	check("sandbox service user", gatewayUser())
 	check("access key", clientKey())
 	if gateUp() {
@@ -366,6 +369,56 @@ func openshellSetup(out io.Writer, file, record string, runtimes []string) strin
 		fmt.Fprintf(out, "warn  openshell: %s\n", warn)
 	}
 	return ""
+}
+
+// podmanNetworkProblem says why podman's network helpers are missing or do
+// not run (doctor.AardvarkProblem). It prints nothing when podman is absent.
+func podmanNetworkProblem() string {
+	if _, err := core.Sh("podman", "--version"); err != nil {
+		return ""
+	}
+	return doctor.AardvarkProblem(helperDirs(), func(p string) (string, error) {
+		return core.Sh(p, "--version")
+	})
+}
+
+// helperDirs is podman's helper_binaries_dir: from containers.conf when it is
+// set there, else podman's defaults.
+func helperDirs() []string {
+	defaults := []string{"/usr/local/bin", "/usr/local/libexec/podman", "/usr/libexec/podman", "/usr/lib/podman"}
+	for _, f := range []string{os.ExpandEnv("$HOME/.config/containers/containers.conf"), "/etc/containers/containers.conf"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		if d := helperLine(string(b)); len(d) > 0 {
+			return d
+		}
+	}
+	return defaults
+}
+
+// helperLine parses helper_binaries_dir = ["a", "b"] from containers.conf text.
+func helperLine(conf string) []string {
+	for _, l := range strings.Split(conf, "\n") {
+		l = strings.TrimSpace(l)
+		if !strings.HasPrefix(l, "helper_binaries_dir") {
+			continue
+		}
+		_, v, ok := strings.Cut(l, "=")
+		if !ok {
+			continue
+		}
+		var out []string
+		for _, p := range strings.Split(strings.Trim(strings.TrimSpace(v), "[]"), ",") {
+			p = strings.Trim(strings.TrimSpace(p), `"'`)
+			if p != "" {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 // podmanCrunLine warns when the OCI runtime podman uses is a crun older than
