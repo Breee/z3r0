@@ -35,7 +35,7 @@ func overviewFrom(ov *Overview) (*overview, []string, []Part, error) {
 			Policy: r.Rules, Directories: r.Directories,
 			usage: Usage{Agent: r.Agent, CPU: r.CPU, Mem: r.Mem, Note: r.Usage},
 			info: wsInfo{kind: r.Tool, mrs: mrsFrom(r.MRs), host: r.GitLabHost, paths: r.Projects,
-				caps: r.Permissions, identity: r.Identity, grant: r.Grant}})
+				caps: r.Permissions, identity: r.Identity, grant: r.Grant, renamedFrom: r.RenamedFrom}})
 		w := &workspace.Workspace{Directories: r.Dirs, Policy: workspace.Policy{Capabilities: r.Policy.Capabilities}}
 		w.Policy.Network.Allow = r.Policy.Allow
 		o.c.Workspaces[r.Name] = w
