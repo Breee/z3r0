@@ -411,6 +411,10 @@ func pollStart(p *startProc, gen int, name string, req UpRequest) {
 				send(startExit{gen: gen, err: err})
 				return
 			}
+			// The server leaves needs_confirmation with the answer (Confirm), so
+			// the stop is over: a next stop of this operation (a widen after a
+			// first run) is a new question and must be asked.
+			answered = false
 			if !send(startAnswered{gen: gen}) {
 				return
 			}
