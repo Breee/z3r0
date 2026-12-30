@@ -1,9 +1,13 @@
 package zero
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Breee/z3r0/internal/workspace"
 )
 
 // TestFirstRunWritesWhatWasShown is the security property of the first run:
@@ -54,5 +58,43 @@ func TestFirstRunSecondRunStartsAtOnce(t *testing.T) {
 	}
 	if _, err, asked := drive(t, name, true); err != nil || len(asked) != 0 {
 		t.Fatalf("second run asked again: %v %v", err, asked)
+	}
+}
+
+// TestFirstRunPlanChangeKeepsWhatWasShown: the plan can change between the
+// preview and the up (a go.mod appears). The sent policy is still the one
+// shown and the one written: the server does not re-plan a sent policy. A plan
+// change never adds a permission the user did not see.
+func TestFirstRunPlanChangeKeepsWhatWasShown(t *testing.T) {
+	name, _ := startFirstRunServer(t)
+	sent := &PolicyOf{Capabilities: []string{"git.read"}, Allow: []string{"proxy.golang.org"}}
+
+	// the repo gains a Python project between preview and up: a different plan
+	c, err := workspace.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := c.Workspaces[name].Directories[0]
+	if err := os.WriteFile(filepath.Join(repo, "requirements.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var shown []string
+	if _, err := doAction("up", name, UpRequest{Policy: sent}, func(op Operation) bool {
+		if op.Result != nil {
+			shown = append(shown, op.Result.Lines...)
+		}
+		return true
+	}, func(string) {}); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	written := policyOf(t, name)
+	if !slices.Equal(written.Capabilities, sent.Capabilities) {
+		t.Fatalf("a plan change altered the written permissions: %v, sent %v", written.Capabilities, sent.Capabilities)
+	}
+	if strings.Contains(strings.Join(shown, "\n"), "pypi.org") {
+		t.Fatalf("the question showed a host the user did not choose: %v", shown)
+	}
+	if n := len(written.Capabilities); n != len(sent.Capabilities) {
+		t.Fatalf("written %d permissions, shown and sent %d", n, len(sent.Capabilities))
 	}
 }
