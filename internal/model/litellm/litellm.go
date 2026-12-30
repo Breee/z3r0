@@ -117,7 +117,8 @@ func waitDB(dir string) error {
 	for i := 0; i < 60 && id == ""; i++ {
 		out, err := core.Sh("podman", "ps", "-q", "-a", "--filter", "label=com.docker.compose.project="+Project, "--filter", "label=com.docker.compose.service=models-db")
 		if err == nil {
-			id = strings.TrimSpace(out)
+			// One container per service; the first line if podman lists more.
+			id, _, _ = strings.Cut(strings.TrimSpace(out), "\n")
 		}
 		if id == "" {
 			time.Sleep(2 * time.Second)
