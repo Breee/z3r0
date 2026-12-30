@@ -228,6 +228,11 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rest = "/" + rest
+	if strings.HasPrefix(rest, "/"+mcpPrefix) {
+		// the MCP relay (ADR 0098): its own grants, no forge token or git path
+		gateMCP(w, r, gs, rest)
+		return
+	}
 	// With the identity part the sandbox holds no forge token: the request
 	// carries the one zero-cp granted to its identity, and the gate hands it
 	// to the forge itself (ADR 0070).
@@ -538,8 +543,8 @@ var gateUp = func() bool {
 	return strings.TrimSpace(string(b)) == serveGreeting
 }
 
-// gateURL is the sandbox's push URL; the key is created on first use.
-func (s *Sandbox) gateURL(path string) (string, error) {
+// gateKey is the sandbox's gate key; it is created on first use.
+func (s *Sandbox) gateKey() (string, error) {
 	key := s.read("gate.key")
 	if key == "" {
 		b := make([]byte, 16)
@@ -550,6 +555,15 @@ func (s *Sandbox) gateURL(path string) (string, error) {
 		if err := s.write("gate.key", key, 0o600); err != nil {
 			return "", err
 		}
+	}
+	return key, nil
+}
+
+// gateURL is the sandbox's push URL; the key is created on first use.
+func (s *Sandbox) gateURL(path string) (string, error) {
+	key, err := s.gateKey()
+	if err != nil {
+		return "", err
 	}
 	return fmt.Sprintf("http://%s:%d/s/%s/%s.git", gateHost, gatePort, key, path), nil
 }
