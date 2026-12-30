@@ -368,7 +368,7 @@ func openshellSetup(out io.Writer, file, record string, runtimes []string) strin
 	fmt.Fprintf(out, "info  openshell drivers %s (%s)\n", p.DriverDir, p.DriverDirFrom)
 	for _, b := range []struct{ bin, v string }{{p.CLI, cv}, {p.Gateway, gv}} {
 		if b.v == "" {
-			return b.bin + " does not answer; install OpenShell again (e.g. uniget install openshell), then run: sudo zero install"
+			return b.bin + " does not answer; install OpenShell again (sudo uniget install openshell), then run: sudo zero install"
 		}
 		if err := trustedPath(b.bin); err != nil {
 			return err.Error() + "; install OpenShell owned by root, then run: sudo zero install"
