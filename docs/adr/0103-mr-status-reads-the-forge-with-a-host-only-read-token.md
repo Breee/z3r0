@@ -13,10 +13,10 @@ Refers to #395, #417, ADR 0020, 0038, 0098.
 
 `zero ps` should show, per workspace, the state of the merge requests the gate opened: only open ones, and only those that need the user (failed pipeline, unresolved comments, conflicts, ready to merge). Answering that needs a GitLab API read of MR state. The question is which credential does the read. It must stay on the host, never reach the sandbox, and not be able to push or change anything.
 
-What exists today, checked on this branch and the kind GitLab (`gitlab.example.com`, 2026-05-02):
+What exists today, checked on this branch and a local self-managed GitLab instance (`<host>`, 2026-05-02):
 
 - `zero auth login gitlab` drives `glab auth login`. The token stays in glab's keyring. zero does not copy it. `zero-cp` (the zero control plane on the host) reads it only to call `POST /user/personal_access_tokens` and to revoke tokens (`internal/forge/gitlab/gitlab.go`). The token of this login is used by zero-cp, not by the sandbox.
-- On the kind GitLab, the stored glab login for `gitlab.example.com` answers `401 Unauthorized` on `GET /api/v4/user`. It cannot be used as a read credential until the user signs in again.
+- On that local GitLab, the stored glab login for `<host>` answers `401 Unauthorized` on `GET /api/v4/user`. It cannot be used as a read credential until the user signs in again.
 - The per-sandbox forge token (`forge.secret`, `internal/zero/forge.go`) is minted for one project with `read_project`, `push_code` and the MR permissions as the workspace needs. It is in the sandbox's state dir, and its value is bound into the sandbox's credential provider. It can push. Reusing it would let the status code read a credential with write rights.
 - The merge request the gate opens uses a short-lived token minted for that one call and revoked after it (`internal/zero/mr.go`). It is not stored.
 
@@ -66,4 +66,4 @@ Until the user approves this ADR, no code reads a forge token for MR status. Opt
 
 ## Confirmation
 
-A test lists the permissions of the status token and fails if one is not a read permission. A test checks that the sandbox state dir and the logs do not contain the token value. A PoC `pocs/57-mr-status/` runs the status read against the kind GitLab with a test project, and its output is pasted into the PR.
+A test lists the permissions of the status token and fails if one is not a read permission. A test checks that the sandbox state dir and the logs do not contain the token value. A PoC `pocs/58-mr-status/` runs the status read against the kind GitLab with a test project, and its output is pasted into the PR.
