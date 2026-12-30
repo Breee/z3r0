@@ -29,6 +29,21 @@ const (
 // Serve runs the service; it is the whole of the zero-cp binary.
 func Serve() error {
 	log.SetFlags(log.LstdFlags | log.LUTC)
+	mcp := &http.Server{
+		Addr:              fmt.Sprintf("127.0.0.1:%d", mcpPort),
+		Handler:           http.HandlerFunc(mcpOnlyHandler),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       pushTimeout,
+		WriteTimeout:      pushTimeout,
+		IdleTimeout:       time.Minute,
+		MaxHeaderBytes:    64 << 10,
+	}
+	// The relay's port must bind: without it granted MCP calls fail silently,
+	// so a failed bind stops zero-cp (systemd restarts it) instead of logging.
+	ml, err := net.Listen("tcp", mcp.Addr)
+	if err != nil {
+		return fmt.Errorf("MCP relay cannot listen on %s: %w", mcp.Addr, err)
+	}
 	go func() {
 		for {
 			upkeep()
@@ -48,21 +63,6 @@ func Serve() error {
 		WriteTimeout:      pushTimeout,
 		IdleTimeout:       time.Minute,
 		MaxHeaderBytes:    64 << 10,
-	}
-	mcp := &http.Server{
-		Addr:              fmt.Sprintf("127.0.0.1:%d", mcpPort),
-		Handler:           http.HandlerFunc(mcpOnlyHandler),
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       pushTimeout,
-		WriteTimeout:      pushTimeout,
-		IdleTimeout:       time.Minute,
-		MaxHeaderBytes:    64 << 10,
-	}
-	// The relay's port must bind: without it granted MCP calls fail silently,
-	// so a failed bind stops zero-cp (systemd restarts it) instead of logging.
-	ml, err := net.Listen("tcp", mcp.Addr)
-	if err != nil {
-		return fmt.Errorf("MCP relay cannot listen on %s: %w", mcp.Addr, err)
 	}
 	go func() {
 		if err := mcp.Serve(ml); err != nil {

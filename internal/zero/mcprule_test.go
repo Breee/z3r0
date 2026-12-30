@@ -42,4 +42,13 @@ func TestMCPOnlyHandlerRefusesForgePaths(t *testing.T) {
 			t.Fatalf("%s on the MCP listener: got %d, want 404", p, w.Code)
 		}
 	}
+	// Traversal into the forge paths stays on the MCP branch: an unknown key
+	// is refused (403), and no forge token or git answer comes back.
+	for _, p := range []string{"/s/0123/mcp/../../token/forge", "/s/0123/mcp/..%2f..%2ftoken%2fforge", "/s/0123/mcp/../g/p.git/info/refs"} {
+		w := httptest.NewRecorder()
+		mcpOnlyHandler(w, httptest.NewRequest("POST", p, nil))
+		if w.Code == http.StatusOK || w.Code == http.StatusNotFound {
+			t.Fatalf("%s on the MCP listener: got %d, want a refusal", p, w.Code)
+		}
+	}
 }
