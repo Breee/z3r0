@@ -114,16 +114,26 @@ func TestRelayUnsetHostTokenRefused(t *testing.T) {
 	}
 }
 
-// The sandbox's agent config names each granted server by its relay URL and
-// holds neither the upstream URL nor any token.
+// The sandbox's agent config is built from relayServers: each granted server
+// is named by its relay URL, and the config holds neither the upstream URL nor
+// any token.
 func TestRelayConfigHoldsNoUpstreamOrToken(t *testing.T) {
 	key, _, _ := relayFixture(t, []string{"get_project"})
-	relay := []core.ToolServer{{Name: "gitlab", URL: "http://" + gateHost + ":" + "18095/s/" + key + "/mcp/gitlab"}}
+	s := &Sandbox{State: filepath.Join(core.StateRoot(), "zero-team")}
+	relay, err := s.relayServers()
+	if err != nil || len(relay) != 1 {
+		t.Fatalf("relayServers = %v, %v; want one granted server", relay, err)
+	}
+	if !strings.Contains(relay[0].URL, "/s/"+key+"/mcp/gitlab") {
+		t.Errorf("relay URL %q lacks the gate key route", relay[0].URL)
+	}
 	got := guidanceConfig(nil, nil, nil, "", false, relay)
 	if !strings.Contains(got, "/s/"+key+"/mcp/gitlab") {
 		t.Errorf("config lacks relay URL: %s", got)
 	}
-	if strings.Contains(got, "HOST-SECRET") || strings.Contains(got, "api.example") || strings.Contains(got, "Authorization") {
+	// The fixture's upstream is the only https URL besides the config's schema;
+	// it must not appear, and neither may the token or an auth header.
+	if strings.Contains(got, "HOST-SECRET") || strings.Contains(got, "127.0.0.1") || strings.Contains(got, "Authorization") {
 		t.Errorf("config leaks upstream or token: %s", got)
 	}
 }

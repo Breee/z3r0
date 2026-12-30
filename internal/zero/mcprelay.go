@@ -14,7 +14,7 @@ import (
 )
 
 // The MCP relay (ADR 0098, #419) is a route on the push gate's listener: a
-// sandbox calls /s/<gate key>/mcp/<server> through host.openshell.internal and
+// sandbox calls /s/<gate key>/mcp/<server> through the host proxy and
 // nothing else. The gate key names the sandbox, so the grants come from that
 // sandbox's approved policy (policy.approved), the same record the approval
 // gate writes. A removed sandbox, or a server the approved policy does not
@@ -44,6 +44,8 @@ func gateMCP(w http.ResponseWriter, r *http.Request, gs *gateSession, rest strin
 		http.NotFound(w, r)
 		return
 	}
+	// The name comes from the request path: it is logged only once it matches
+	// a granted server, so a request cannot write arbitrary text to the log.
 	var granted []mcprelay.Server
 	for _, m := range approvedMCPServers(gs.state) {
 		if m.Name != name {
@@ -51,15 +53,15 @@ func gateMCP(w http.ResponseWriter, r *http.Request, gs *gateSession, rest strin
 		}
 		tok := os.Getenv(m.TokenEnv)
 		if tok == "" {
-			gateRecord(gs, gate.Update{Ref: "mcp/" + name}, "deny", "host token not set")
-			http.Error(w, "zero: mcp server "+name+" has no token on the host", http.StatusForbidden)
+			gateRecord(gs, gate.Update{Ref: "mcp/" + m.Name}, "deny", "host token not set")
+			http.Error(w, "zero: mcp server "+m.Name+" has no token on the host", http.StatusForbidden)
 			return
 		}
 		granted = append(granted, mcprelay.Server{Name: m.Name, URL: m.URL, Tools: m.Tools, Token: tok})
 	}
 	if len(granted) == 0 {
-		gateRecord(gs, gate.Update{Ref: "mcp/" + name}, "deny", "not granted to this workspace")
-		http.Error(w, "zero: mcp server "+name+" is not granted to this workspace", http.StatusForbidden)
+		gateRecord(gs, gate.Update{Ref: "mcp/(not granted)"}, "deny", "mcp server not granted to this workspace")
+		http.Error(w, "zero: mcp server is not granted to this workspace", http.StatusForbidden)
 		return
 	}
 	// The relay sees the path as /mcp/<server>.
