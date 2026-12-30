@@ -203,7 +203,7 @@ These rules come from bugs we hit. Follow them.
 - **G7 — errors name the fix.** Every error and `doctor` FAIL line says the command that fixes it, e.g. `run: sudo zero install --identity`.
 - **G8 — the host decides the policy.** The workspace's `policy:` block is read from the host config, never from the sandbox or a repo (ADR 0082). A change to it needs approval (`zero up --approve`).
 - **G9 — no workarounds.** If something upstream (OpenShell, glab, gh, podman, GitLab) blocks you, stop and record it (section 7.4). Do not relax a check, add a retry that hides the error, or disable a policy to get through.
-- **G10 — no dead code, no TODO left in a merged change.** Track the open point in an issue and name it in a comment.
+- **G10 — no dead code, no TODO left in a merged change.** Track the open point in an issue and name it in the issue body.
 
 Style:
 
@@ -278,7 +278,7 @@ Quote command output only from a run of the current build.
 
 ### 7.1 Closing an issue
 
-1. Comment with the proof:
+1. Post one closing comment (the only comment an agent posts on the issue), short, with the proof and the review:
    ```
    PROOF
    commits: abc123, def456
@@ -289,7 +289,7 @@ Quote command output only from a run of the current build.
    ```
 2. Set Status Done, then `gh issue close <n>`.
 
-Review means a second person (or a fresh reading against the issue body, not the author's memory) checks each GOOD and DONE item against the code and the live result.
+Status, progress and findings go into the issue body or the PR, not into comments. Review means a second person (or a fresh reading against the issue body, not the author's memory) checks each GOOD and DONE item against the code and the live result.
 
 ### 7.2 Commits
 

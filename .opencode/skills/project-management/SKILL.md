@@ -31,25 +31,25 @@ Title: imperative, specific (`zero ps shows orphan tokens`), no ticket prefixes 
 | Sprint | iteration (2 weeks) | set when pulled into a sprint; unset = backlog |
 | Severity | high / med / low | required for security, caveat, bug |
 
-Blocked: label `status:blocked` + comment with blocker and link.
+Blocked: label `status:blocked` + the blocker and link written into the issue body. No comment.
 
 ## Workflow
 
 1. **Create** with `gh issue create -R Breee/z3r0 --template <type>` or body following the template; `gh project item-add 2 --owner Breee --url <issue>`; set Phase (+ Severity).
 2. **Start**: Sprint set, Status In Progress.
 3. **Commit**: `<what> (#N)`, small steps.
-4. **Review**: Status Review. Spawn a subagent with the issue body + diff/commits + proof; it checks every DONE item and GOOD. Fix findings.
-5. **Close**: comment with
+4. **Review**: Status Review. Spawn a subagent with the issue body + diff/commits + proof; it checks every DONE item and GOOD. Fix findings on the PR.
+5. **Close**: the one comment an agent posts on the issue, short, with
    ```
    PROOF
    commits: abc123, def456
    $ <command>
    <decisive output>
    REVIEW
-   subagent: <findings> → <resolution>
+   subagent: <findings> → <resolution>  (no other comments; pass the no-comment rule to subagents)
    ```
    then `gh issue close`, Status Done.
-6. **Change of plan** (postpone, not planned, moved phase): update field/label + comment with reason immediately. Decisions → ADR in `docs/adr/`.
+6. **Change of plan** (postpone, not planned, moved phase): update field/label + the reason in the issue body immediately. Decisions → ADR in `docs/adr/`.
 
 ## Useful commands
 
