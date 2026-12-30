@@ -1974,6 +1974,37 @@ func TestHomeKeys(t *testing.T) {
 	}
 }
 
+// recordStarts records the up requests the screen sends. The start still runs
+// (through the real API); the test only watches the request.
+func recordStarts(t *testing.T) *[]UpRequest {
+	t.Helper()
+	var mu sync.Mutex
+	var reqs []UpRequest
+	old := startFn
+	startFn = func(kind, name string, body any) (Operation, error) {
+		if r, ok := body.(UpRequest); ok {
+			mu.Lock()
+			reqs = append(reqs, r)
+			mu.Unlock()
+		}
+		return old(kind, name, body)
+	}
+	t.Cleanup(func() { startFn = old })
+	oldImg := prepareImageFn
+	prepareImageFn = func(string) (string, error) { return "test-image", nil }
+	t.Cleanup(func() { prepareImageFn = oldImg })
+	return &reqs
+}
+
+// waitStarts waits until the screen's start has sent its request (the start
+// runs in its own goroutine), or fails after a few seconds.
+func waitStarts(t *testing.T, reqs *[]UpRequest) {
+	t.Helper()
+	for i := 0; i < 500 && len(*reqs) == 0; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestHomeFirstRun(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -2061,15 +2092,20 @@ func TestHomeFirstRun(t *testing.T) {
 	if hasPolicy() {
 		t.Fatal("policy written before the yes")
 	}
+	sent := recordStarts(t)
 	d, ran := press(p, tea.KeyEnter)
-	if d.mode != homeList || !ran {
-		t.Fatalf("after yes: mode %v msg %q", d.mode, d.msg)
+	if d.mode != homeStart || !ran {
+		t.Fatalf("after yes: mode %v msg %q (the first run starts the sandbox with the choice)", d.mode, d.msg)
 	}
-	// the screen wrote nothing itself: the choice goes to the start with up,
-	// and the server writes it (TestFirstRunWritesWhatWasShown). The start
-	// consumes the choice, so the screen holds none after it.
-	if d.firstPolicy != nil {
-		t.Errorf("the screen kept the choice after the start: %+v", d.firstPolicy)
+	waitStarts(t, sent)
+	// the request that reaches the server carries the ticked permissions and
+	// hosts the preview showed: the server writes that and nothing else
+	if len(*sent) != 1 || (*sent)[0].Policy == nil {
+		t.Fatalf("the start sent %d requests, want one with a policy: %+v\nmode %v msg %q\n%s", len(*sent), *sent, d.mode, d.msg, plain(d))
+	}
+	got := (*sent)[0].Policy
+	if !slices.Equal(got.Capabilities, policy.DefaultCaps) || len(got.Allow) != 0 {
+		t.Errorf("the start sent %+v; the preview showed the defaults with the Go host unticked", got)
 	}
 	cfgNow, err := workspace.Load()
 	if err != nil {
@@ -2119,6 +2155,17 @@ func TestHomeFirstRun(t *testing.T) {
 	}
 	if hasPolicy() {
 		t.Fatal("paging wrote the policy")
+	}
+	// the yes at the end of the paged preview starts the sandbox with the same
+	// choice that was shown on its last page
+	paged := recordStarts(t)
+	yes, _ := press(q, tea.KeyEnter)
+	if yes.mode != homeStart {
+		t.Fatalf("yes at the end of the preview: mode %v", yes.mode)
+	}
+	waitStarts(t, paged)
+	if len(*paged) != 1 || (*paged)[0].Policy == nil || !slices.Equal((*paged)[0].Policy.Capabilities, policy.DefaultCaps) {
+		t.Fatalf("the paged yes sent %+v, want the defaults the preview showed", *paged)
 	}
 
 	// the second run (a policy already written) is TestFirstRunSecondRunStartsAtOnce

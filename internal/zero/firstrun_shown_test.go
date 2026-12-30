@@ -44,6 +44,9 @@ func TestFirstRunWritesWhatWasShown(t *testing.T) {
 	if !strings.Contains(text, "proxy.golang.org") {
 		t.Errorf("the question did not show the host that was sent: %s", text)
 	}
+	if !slices.Equal(written.Network.Allow, sent.Allow) {
+		t.Fatalf("written hosts %v, sent %v", written.Network.Allow, sent.Allow)
+	}
 }
 
 // TestFirstRunSecondRunStartsAtOnce: once the server has written the policy,
@@ -94,7 +97,7 @@ func TestFirstRunPlanChangeKeepsWhatWasShown(t *testing.T) {
 	if strings.Contains(strings.Join(shown, "\n"), "pypi.org") {
 		t.Fatalf("the question showed a host the user did not choose: %v", shown)
 	}
-	if n := len(written.Capabilities); n != len(sent.Capabilities) {
-		t.Fatalf("written %d permissions, shown and sent %d", n, len(sent.Capabilities))
+	if !slices.Equal(written.Network.Allow, sent.Allow) {
+		t.Fatalf("a plan change altered the written hosts: %v, sent %v", written.Network.Allow, sent.Allow)
 	}
 }

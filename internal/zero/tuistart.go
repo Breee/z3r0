@@ -336,6 +336,14 @@ func upRequestOf(kind []string, approve bool) UpRequest {
 	return req
 }
 
+// prepareImageFn makes the image before the start; a test replaces it when it
+// only checks the request.
+var prepareImageFn = PrepareImage
+
+// startFn starts an operation through the API; a test replaces it to see the
+// request the screen sent.
+var startFn = startOp
+
 // pollStart runs up through the API and sends its progress as start messages.
 // It ends with startExit; a question stops the poll until the screen answers
 // it (see startAnswer).
@@ -350,7 +358,7 @@ func pollStart(p *startProc, gen int, name string, req UpRequest) {
 	}
 	// the image is made here, as this user, off the screen's goroutine
 	if req.ImageRef == "" {
-		ref, err := PrepareImage(name)
+		ref, err := prepareImageFn(name)
 		if err != nil && !IsQuestion(err) {
 			send(startLine{gen: gen, text: err.Error()})
 			send(startExit{gen: gen, err: err})
@@ -364,7 +372,7 @@ func pollStart(p *startProc, gen int, name string, req UpRequest) {
 		close(p.ch)
 		close(p.done)
 	}()
-	op, err := startOp("up", name, req)
+	op, err := startFn("up", name, req)
 	if err != nil {
 		send(startLine{gen: gen, text: err.Error()})
 		send(startExit{gen: gen, err: err})
