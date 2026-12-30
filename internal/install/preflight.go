@@ -120,6 +120,10 @@ func checkPort(port int, user, unit string) error {
 	if pid != "" {
 		fix = "stop it: sudo kill " + pid
 	}
+	if unit == "zero-cp.service" && pid != "" && owner != "unknown user" {
+		// systemd restarts that user's zero-cp after a kill: stop the unit itself.
+		fix = "stop that user's zero-cp: sudo -u " + owner + " XDG_RUNTIME_DIR=/run/user/$(id -u " + owner + ") systemctl --user stop zero-cp, and sudo loginctl disable-linger " + owner
+	}
 	if owner == "openshell" {
 		where += ", an old install"
 		fix = "stop it: sudo systemctl stop user@$(id -u openshell).service && sudo loginctl disable-linger openshell && sudo userdel -r openshell"
