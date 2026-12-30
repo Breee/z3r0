@@ -92,10 +92,15 @@ func Doctor(out io.Writer) error {
 		fmt.Fprintln(out, "na    identity part: off; to turn it on: sudo zero install --identity")
 	}
 
-	c, _ := loadConfig()
-	if hostLoginNeeded(c) {
+	c, cerr := loadConfig()
+	switch {
+	case cerr != nil:
+		// The model sign-in depends on the config; without it, say so and do not
+		// guess (a config that does not load is not "no proxy", #449).
+		check("config", cerr.Error())
+	case hostLoginNeeded(c):
 		check("model sign-in", modelLogin())
-	} else {
+	default:
 		fmt.Fprintln(out, "na    model sign-in: every workspace uses the AI model service")
 	}
 	if c != nil && c.Parts.Models != "" {
