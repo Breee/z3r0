@@ -120,7 +120,7 @@ func TestMintedToolTokenReadsStateDir(t *testing.T) {
 	if got := mintedToolToken(dir); got != "" {
 		t.Errorf("no file: %q", got)
 	}
-	os.WriteFile(filepath.Join(dir, "relay.token"), []byte("glpat-x\n"), 0o600)
+	writeRec(t, &Sandbox{State: dir}, "1", "l", "t", "u", "glpat-x")
 	if got := mintedToolToken(dir); got != "glpat-x" {
 		t.Errorf("file: %q", got)
 	}

@@ -25,6 +25,13 @@ func (s *Sandbox) loadPolicy() (*policy.Policy, error) {
 	u.Tools, u.Image = s.Tools, s.imageRef()
 	u.MCPServers = s.MCPServers
 	if srv, ok := s.forgeToolServer(); ok {
+		// core.CheckMCPServers rejects a user entry named forge at config
+		// load; this refuses a duplicate that could only come from zero.
+		for _, m := range u.MCPServers {
+			if m.Name == srv.Name {
+				return nil, fmt.Errorf("mcp_servers: name %q is reserved for the workspace's forge tools (ADR 0104)", m.Name)
+			}
+		}
 		u.MCPServers = append(slices.Clone(u.MCPServers), srv)
 	}
 	u.SandboxBackend = s.Runtime

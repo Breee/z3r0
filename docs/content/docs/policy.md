@@ -128,8 +128,8 @@ With LiteLLM set ([models](#models-through-litellm-optional)), the agent reaches
 
 Limits:
 
-- A new or changed list restarts the model proxy at `zero up`. Every sandbox that uses it waits about 20 seconds.
-- The tool access lasts two days. zero renews it while `zero-cp` runs and the sandbox is up, and `zero up` renews it too.
+- A new or changed list restarts the AI model service at `zero up`. Every sandbox that uses it waits about 20 seconds.
+- The model-proxy tool access lasts two days and is renewed only at `zero up`. The forge tools of the relay (below) are renewed while the sandbox runs.
 - Tool calls are not recorded one by one. Only opencode is told about the server.
 
 {{< callout type="warning" >}}
@@ -169,6 +169,14 @@ mcp_tokens:
 - A new server, or a widened tool list, asks at `zero up`. Without a terminal the run stops with "the policy widening needs an answer" and changes nothing. `zero up --approve` accepts it.
 - Only the granted tools are listed to opencode and only they are called. An ungranted tool returns HTTP 403 "tool not granted to this workspace". An ungranted server or a wrong gate key returns 403.
 - The sandbox gets one `mcp.servers` entry with the relay URL. Its environment and files hold no upstream URL or token.
+### The forge tools through the relay (ADR 0104)
+
+The workspace's forge tools (`policy.tools`) also go through the relay, as one server named `forge`. You write no entry for it: zero adds it to the workspace policy from the tool list, and it goes through the same approval as any other server (a first grant or a new tool asks at `zero up`).
+
+- zero mints a short-lived token for the forge tools, scoped to the workspace's project paths and the permissions the tools need. It is kept on the host, in the sandbox's state directory, mode 0600. The sandbox never gets it.
+- The token is made at `zero up`. A running sandbox renews it before it ends (upkeep in `zero-cp`), with the tools it was made for. `zero pause` and `zero rm` revoke it on the forge.
+- The name `forge` is reserved. A `mcp_servers` entry named `forge` in your config, a team config or a repo is refused with "name is reserved for the workspace's forge tools". Pick another name for your own server.
+- The `forge` server never reads `token_env` or `mcp_tokens`: without the minted token it fails closed.
 - A sandbox with no GitLab folder (an MCP-only workspace) works too: zero writes a gate-only network rule for the relay while a server is granted.
 
 Checked live (kubernetes-mcp-server over TLS in a test environment; GitLab 19.7 test instance), from inside a real sandbox:

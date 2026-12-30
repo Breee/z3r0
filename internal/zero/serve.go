@@ -200,12 +200,32 @@ func upkeep() {
 		} else if id := s.read("forge.id"); id != old {
 			log.Printf("upkeep %s: %s token renewed %s -> %s", s.Name, f.Name(), old, id)
 		}
+		// The relay token (ADR 0104) expires on the same schedule: renew it
+		// here too, so forge tools keep working without another zero up.
+		s.renewRelay()
 		l.release()
 	}
 	for _, f := range used {
 		if err := revokeOrphans(f); err != nil {
 			log.Printf("upkeep: %v", err)
 		}
+	}
+}
+
+// renewRelay renews the sandbox's relay token from its record, when it has
+// one (ADR 0104). upkeep has no workspace config, so the tools are the ones
+// the token was minted for: renewal keeps exactly that grant.
+func (s *Sandbox) renewRelay() {
+	rec := s.relayState()
+	if rec.ID == "" {
+		return
+	}
+	old := rec.ID
+	s.Tools = strings.Fields(rec.Tools)
+	if err := s.syncRelayToken(); err != nil {
+		log.Printf("upkeep %s: relay token: %v", s.Name, err)
+	} else if id := s.relayState().ID; id != old {
+		log.Printf("upkeep %s: relay token renewed %s -> %s", s.Name, old, id)
 	}
 }
 

@@ -406,6 +406,10 @@ func (s *Sandbox) create() error {
 		return err
 	}
 	s.forgeSynced()
+	// The relay token is minted here too, so the first zero up works (ADR 0104).
+	if err := s.createRelay(); err != nil {
+		return err
+	}
 	if prov != "" {
 		creds = append(creds, prov)
 		env = s.forge().Env()

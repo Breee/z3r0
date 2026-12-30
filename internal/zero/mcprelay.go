@@ -30,10 +30,10 @@ const mcpPrefix = "mcp/"
 // mcpTokenTimeout bounds the command that prints an MCP token (ADR 0099).
 const mcpTokenTimeout = 30 * time.Second
 
-// forgeServer is the name of the relay server zero grants for a workspace's
-// forge tools. Its token is minted by zero for the workspace (ADR 0104) and
-// kept in the sandbox's state dir on the host; it is never in the sandbox.
-const forgeServer = "forge"
+// forgeServer is core.ForgeMCPServer: the relay server zero grants for a
+// workspace's forge tools. Its token is minted by zero (ADR 0104) and kept on
+// the host; it is never in the sandbox.
+const forgeServer = core.ForgeMCPServer
 
 // forgeTokenEnv is the token_env of the forge server. CheckMCPServers needs a
 // name there; the relay never reads it for forgeServer (mcpToken returns the
@@ -42,13 +42,13 @@ const forgeServer = "forge"
 const forgeTokenEnv = "ZERO_FORGE_MINTED_TOKEN"
 
 // mintedToolToken is the token zero minted for the workspace's forge tools,
-// read from the sandbox's state dir (relay.token, host only). Empty when none.
+// read from the sandbox's relay record (relay.json, host only). Empty when none.
 func mintedToolToken(state string) string {
-	b, err := os.ReadFile(filepath.Join(state, "relay.token"))
+	r, err := readRelayRecord(state)
 	if err != nil {
 		return ""
 	}
-	return strings.TrimSpace(string(b))
+	return r.Token
 }
 
 // approvedMCPServers reads the MCP servers of the sandbox's approved policy.

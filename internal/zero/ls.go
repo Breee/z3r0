@@ -428,7 +428,8 @@ func tokenLeftover(t core.Token, suffix string) (string, bool) {
 	s := &Sandbox{Name: sb, State: filepath.Join(core.StateRoot(), sb)}
 	switch {
 	case s.read("forge.id") == t.ID && s.label("forge") == t.Name,
-		s.read("mcp.id") == t.ID && s.label("mcp") == t.Name:
+		s.read("mcp.id") == t.ID && s.label("mcp") == t.Name,
+		s.relayState().ID == t.ID && s.relayLabelOf(s.relayState()) == t.Name:
 		return "no workspace); to remove it: zero workspace rm " + leftoverName(sb), true
 	case s.read("forge.minting") == t.Name:
 		return "stopped mint; the next zero up of " + leftoverName(sb) + " revokes it)", true

@@ -1,8 +1,10 @@
 package zero
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -10,16 +12,71 @@ import (
 )
 
 // The workspace's forge token for the relay (ADR 0104, ADR 0098 amendment).
-// It is minted for the workspace's tools, kept in the sandbox's state dir on
-// the host (relay.token, 0600), and read by mcpToken for the forge server only.
-// It is made at zero up when the tool list or the token changed or less than
-// renewBefore is left, and revoked at zero pause and zero rm. It is separate
-// from the model-proxy tool token (mcpProvider, ADR 0055), which goes with the
-// LiteLLM path.
+// It is minted for the workspace's tools and kept in ONE record on the host,
+// relay.json (mode 0600), which holds the token and the ID, label, tools and
+// URL it was minted for. The record is written whole by temp file and rename,
+// so a crash cannot pair a secret with another token's ID. mcpToken reads the
+// token for the forge server only.
+//
+// It is made by create and zero up when the tool list or URL changed or less
+// than renewBefore is left; upkeep in zero-cp renews it while the sandbox runs
+// (ADR 0070 rules); it is revoked at zero pause and zero rm, and swept as an
+// orphan like the other forge tokens. The model-proxy tool token (ADR 0055) is
+// separate and goes with the LiteLLM path.
 
-// relayState keys, in the state dir. mcp.* names are the proxy path's; these
-// are kept apart so the two paths can be removed independently.
-var relayStateKeys = []string{"relay.id", "relay.label", "relay.token", "relay.tools", "relay.url", "relay.minted"}
+// relayRecord is relay.json. Token is the secret; it is never printed.
+type relayRecord struct {
+	ID     string    `json:"id"`
+	Label  string    `json:"label"`
+	Tools  string    `json:"tools"`
+	URL    string    `json:"url"`
+	Minted time.Time `json:"minted"`
+	Token  string    `json:"token"`
+}
+
+const relayFile = "relay.json"
+
+// readRelayRecord reads the record of the sandbox in state. A missing record
+// is an error the caller treats as none.
+func readRelayRecord(state string) (relayRecord, error) {
+	var r relayRecord
+	b, err := os.ReadFile(filepath.Join(state, relayFile))
+	if err != nil {
+		return r, err
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		return r, fmt.Errorf("%s: %w", relayFile, err)
+	}
+	return r, nil
+}
+
+// writeRelayRecord replaces the record atomically: the new file is complete
+// before it takes the old one's name, and the directory is synced after.
+func (s *Sandbox) writeRelayRecord(r relayRecord) error {
+	b, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	tmp := s.path(relayFile + ".new")
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	if f, err := os.Open(tmp); err == nil {
+		f.Sync()
+		f.Close()
+	}
+	return os.Rename(tmp, s.path(relayFile))
+}
+
+// relayState is the record of the sandbox, or the zero value when none.
+func (s *Sandbox) relayState() relayRecord {
+	r, _ := readRelayRecord(s.State)
+	return r
+}
+
+// createRelay is the relay step of create: it mints the token when the
+// workspace has forge tools, so the first zero up works (ADR 0104).
+func (s *Sandbox) createRelay() error { return s.syncRelayToken() }
 
 // syncRelayToken makes the workspace's relay token match its forge tools:
 // minted when missing, changed or ending soon; revoked when the workspace has
@@ -29,14 +86,15 @@ func (s *Sandbox) syncRelayToken() error {
 	if f == nil || len(s.Tools) == 0 {
 		return s.revokeRelayToken()
 	}
-	want, id := joinTools(s.Tools), s.read("relay.id")
-	if id != "" && s.read("relay.tools") == want && s.read("relay.url") == f.ToolURL() && s.read("relay.token") != "" {
+	want := joinTools(s.Tools)
+	cur := s.relayState()
+	if cur.ID != "" && cur.Tools == want && cur.URL == f.ToolURL() && cur.Token != "" {
 		toks, err := f.Tokens()
 		if err != nil {
 			return err
 		}
 		for _, t := range toks {
-			if t.ID == id && time.Until(t.Expires) > renewBefore {
+			if t.ID == cur.ID && time.Until(t.Expires) > renewBefore {
 				return nil
 			}
 		}
@@ -45,7 +103,6 @@ func (s *Sandbox) syncRelayToken() error {
 	if err != nil {
 		return err
 	}
-	oldName := s.label("relay")
 	name, err := s.beginMint()
 	if err != nil {
 		return err
@@ -54,45 +111,42 @@ func (s *Sandbox) syncRelayToken() error {
 	if err != nil {
 		return fmt.Errorf("token for the workspace's tools: %w", err)
 	}
-	// The token file appears whole or not at all, and the ID comes last.
-	tmp := s.path("relay.token.new")
-	err = os.WriteFile(tmp, []byte(tok.Secret), 0o600)
-	if err == nil {
-		err = os.Rename(tmp, s.path("relay.token"))
-	}
-	for _, kv := range [][2]string{{"relay.tools", want}, {"relay.url", f.ToolURL()}, {"relay.minted", time.Now().UTC().Format(time.RFC3339)}, {"relay.label", tok.Name}, {"relay.id", tok.ID}} {
-		if err == nil {
-			err = s.write(kv[0], kv[1], 0o600)
-		}
-	}
-	if err != nil {
+	rec := relayRecord{ID: tok.ID, Label: tok.Name, Tools: want, URL: f.ToolURL(), Minted: time.Now().UTC(), Token: tok.Secret}
+	if err := s.writeRelayRecord(rec); err != nil {
 		f.Revoke(tok.ID, tok.Name)
 		return err
 	}
 	os.Remove(s.path("forge.minting"))
-	if id != "" {
-		return f.Revoke(id, oldName)
+	if cur.ID != "" {
+		return f.Revoke(cur.ID, s.relayLabelOf(cur))
 	}
 	return nil
+}
+
+// relayLabelOf is the name a recorded relay token was minted with.
+func (s *Sandbox) relayLabelOf(r relayRecord) string {
+	if r.Label != "" {
+		return r.Label
+	}
+	return legacyLabel(s.Name)
 }
 
 // revokeRelayToken revokes the workspace's relay token and forgets it. Without
 // a recorded forge it refuses: the token cannot be revoked and must be
 // revoked on the forge by hand.
 func (s *Sandbox) revokeRelayToken() error {
-	id := s.read("relay.id")
-	if id != "" {
+	cur := s.relayState()
+	if cur.ID != "" {
 		f := s.forge()
 		if f == nil {
-			return fmt.Errorf("relay token %s is not revoked, the forge is not recorded: revoke it on the forge", id)
+			return fmt.Errorf("relay token %s is not revoked, the forge is not recorded: revoke it on the forge", cur.ID)
 		}
-		if err := f.Revoke(id, s.label("relay")); err != nil {
+		if err := f.Revoke(cur.ID, s.relayLabelOf(cur)); err != nil {
 			return err
 		}
 	}
-	for _, n := range relayStateKeys {
-		os.Remove(s.path(n))
-	}
+	os.Remove(s.path(relayFile))
+	os.Remove(s.path(relayFile + ".new"))
 	return nil
 }
 
