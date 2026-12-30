@@ -62,6 +62,34 @@ func DetectPresets(dir string) []Preset {
 	return found
 }
 
+// CheckSentFirstRun refuses a first-run policy that the server did not offer:
+// every capability must be a known permission, and every host must be a host
+// of a package source (Presets). The server writes only what it offered; a
+// request from a client that is not the screen can name nothing else (#473).
+func CheckSentFirstRun(caps, hosts []string) error {
+	known := map[string]bool{}
+	for _, c := range append(append([]string{}, DefaultCaps...), OptionalCaps...) {
+		known[c] = true
+	}
+	for _, c := range caps {
+		if !known[c] {
+			return fmt.Errorf("unknown permission %q; the first run offers only the permissions zero knows", c)
+		}
+	}
+	offered := map[string]bool{}
+	for _, p := range Presets {
+		for _, h := range p.Hosts {
+			offered[h] = true
+		}
+	}
+	for _, h := range hosts {
+		if !offered[h] {
+			return fmt.Errorf("host %q is not a package source of the first run; refused", h)
+		}
+	}
+	return nil
+}
+
 func CheckChosenCaps(caps []string) error {
 	if len(caps) == 0 {
 		return errors.New("choose at least one permission")
