@@ -63,7 +63,10 @@ func find(name string) (setting, bool) {
 		}
 	}
 	if p, ok := strings.CutPrefix(name, providerKeyPrefix); ok && p != "" {
-		if _, known := core.KeyProviders[p]; !known {
+		// A built-in provider, or an endpoint's name (the team config's
+		// endpoints: entry, ADR 0072); the endpoint is checked there.
+		_, known := core.KeyProviders[p]
+		if !known && !core.EndpointNameRe.MatchString(p) {
 			return setting{}, false
 		}
 		return setting{name: name, level: levelGlobal, path: []string{"provider_keys", p}}, true

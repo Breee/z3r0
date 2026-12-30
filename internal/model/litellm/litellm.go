@@ -339,10 +339,18 @@ func Start(out io.Writer, providers []string, keyCmds map[string]string, endpoin
 		cmdEnv = append(cmdEnv, "ZERO_KEY_"+strings.ToUpper(p)+"="+v)
 	}
 	file := filepath.Join(dir, "compose.yaml")
+	// A compose run that does not finish (a pull that stalls, a wait on a
+	// health check that never reports) is stopped, not left to hang zero up.
 	run := func(args ...string) ([]byte, error) {
-		cmd := exec.Command(c[0], append(c[1:], append([]string{"-p", Project, "-f", file}, args...)...)...)
+		ctx, cancel := context.WithTimeout(context.Background(), ComposeTimeout)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, c[0], append(c[1:], append([]string{"-p", Project, "-f", file}, args...)...)...)
 		cmd.Env = cmdEnv
-		return cmd.CombinedOutput()
+		b, err := cmd.CombinedOutput()
+		if ctx.Err() != nil {
+			err = fmt.Errorf("stopped after %s (compose did not finish; check the pull and the network): %w", ComposeTimeout, ctx.Err())
+		}
+		return b, err
 	}
 	if podmanParts(c) {
 		// podman does not wait for the database's health check (ADR 0100):
@@ -357,6 +365,11 @@ func Start(out io.Writer, providers []string, keyCmds map[string]string, endpoin
 	upArgs := []string{"--profile", "models", "up", "-d"}
 	if !same {
 		upArgs = append(upArgs, "--force-recreate")
+	}
+	if podmanParts(c) {
+		// The database is already healthy (waitDB ran its check); podman
+		// does not report health to compose, so do not wait on it again.
+		upArgs = append(upArgs, "--no-deps")
 	}
 	if b, err := run(upArgs...); err != nil {
 		return fmt.Errorf("model proxy: %s failed: %v\n%s", strings.Join(c, " "), err, core.Clean(string(b)))
@@ -642,6 +655,10 @@ func NotConnected(list []byte) []string {
 // the compose command only; zero writes it to no file (ADR 0056).
 // KeyTimeout bounds a key command; it runs under the lock of the parts.
 const KeyTimeout = 30 * time.Second
+
+// ComposeTimeout bounds one compose run of the parts (a pull, the start of
+// the services). Podman's compose can wait forever on a health check.
+const ComposeTimeout = 10 * time.Minute
 
 func ProviderKeys(cmds map[string]string) (map[string]string, error) {
 	keys := map[string]string{}
