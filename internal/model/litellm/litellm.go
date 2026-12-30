@@ -329,11 +329,11 @@ func Start(out io.Writer, providers []string, keyCmds map[string]string, endpoin
 	// Written only once the proxy answers with these keys; until then a
 	// failed start is tried again at the next zero up.
 	os.Remove(filepath.Join(dir, "keys.sha"))
-	if err := checkFreeSpace(out, dir); err != nil {
+	c := Compose()
+	if err := checkFreeSpace(out, c); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "model proxy: starting (LiteLLM on 127.0.0.1:%d)\n", Port)
-	c := Compose()
 	cmdEnv := append(os.Environ(), "ZERO_MODELS_KEY="+key, "ZERO_MODELS_DB_PASSWORD="+pg)
 	if podmanParts(c) {
 		cmdEnv = append(cmdEnv, "CONTAINER_HOST="+podmanSocket())
@@ -668,10 +668,21 @@ func NotConnected(list []byte) []string {
 // KeyTimeout bounds a key command; it runs under the lock of the parts.
 const KeyTimeout = 30 * time.Second
 
-// ProxyFreeBytes is the free space the proxy's image layers need on the root
-// disk before compose pulls them (#445). An estimate: a LiteLLM image with its
-// extracted layers took about 2.4 GB on a small VM root, so zero asks for more.
-var ProxyFreeBytes uint64 = 4 << 30
+// proxyImage is one image of the parts with its unpacked size for linux/amd64,
+// measured by pulling each digest into a throwaway podman store and reading
+// the image size (#445). The LiteLLM image has 24 compressed layers of about
+// 0.41 GiB in total; the 2.4 GB in the issue was the whole VM root disk, not
+// the image. arm64 was checked only by its compressed size (about the same).
+type proxyImage struct {
+	Ref   string
+	Bytes uint64
+}
+
+// proxyImages must name the images of compose.yaml (a test checks it).
+var proxyImages = []proxyImage{
+	{"docker.io/library/postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73", 300391024},
+	{"ghcr.io/berriai/litellm@sha256:1050d2c9ca58399de9cd51df6eb503812af697717f54d2f08c1c30589c75e1f7", 1388033968},
+}
 
 // FreeSpace returns the bytes available to unprivileged users on the file
 // system of path.
@@ -683,17 +694,57 @@ func FreeSpace(path string) (uint64, error) {
 	return uint64(st.Bavail) * uint64(st.Bsize), nil
 }
 
-// checkFreeSpace says up front how much free space the proxy needs and
-// refuses to pull the image when the disk has less (#445). A failed check of
-// the disk itself is not a reason to stop.
-func checkFreeSpace(out io.Writer, dir string) error {
-	free, err := FreeSpace(dir)
+// imageRuntime runs the runtime's own image commands for compose command c:
+// podman through its API socket, docker through its CLI.
+func imageRuntime(c []string, args ...string) (string, error) {
+	if podmanParts(c) {
+		return podmanRemote(args...)
+	}
+	return core.Sh("docker", args...)
+}
+
+// missingImages returns the proxy images the runtime does not hold yet.
+func missingImages(c []string) []proxyImage {
+	var miss []proxyImage
+	for _, im := range proxyImages {
+		if _, err := imageRuntime(c, "image", "inspect", im.Ref); err != nil {
+			miss = append(miss, im)
+		}
+	}
+	return miss
+}
+
+// checkFreeSpace says up front how much free space the missing proxy images
+// need on the disk where the runtime keeps its images, and refuses before the
+// pull when the disk has less (#445). Images already present need nothing.
+// A runtime or disk that cannot be asked is not a reason to stop: compose
+// decides.
+func checkFreeSpace(out io.Writer, c []string) error {
+	miss := missingImages(c)
+	if len(miss) == 0 {
+		return nil
+	}
+	var need uint64
+	for _, im := range miss {
+		need += im.Bytes
+	}
+	name := c[0]
+	var root string
+	if podmanParts(c) {
+		root, _ = podmanRemote("info", "--format", "{{.Store.GraphRoot}}")
+	} else {
+		root, _ = core.Sh("docker", "info", "--format", "{{.DockerRootDir}}")
+	}
+	if root == "" {
+		return nil
+	}
+	free, err := FreeSpace(root)
 	if err != nil {
 		return nil
 	}
-	fmt.Fprintf(out, "model proxy: needs about %d GB free on %s, %d GB free now\n", ProxyFreeBytes>>30, dir, free>>30)
-	if free < ProxyFreeBytes {
-		return fmt.Errorf("model proxy: not enough free space on %s (%d GB free, about %d GB needed for the LiteLLM image); free space, then zero up", dir, free>>30, ProxyFreeBytes>>30)
+	fmt.Fprintf(out, "model proxy: %s needs about %.1f GB free for %d image(s) on %s, %.1f GB free now\n", name, float64(need)/1e9, len(miss), root, float64(free)/1e9)
+	if free < need {
+		return fmt.Errorf("model proxy: not enough free space for %s images on %s (%.1f GB free, about %.1f GB needed); free space, then zero up", name, root, float64(free)/1e9, float64(need)/1e9)
 	}
 	return nil
 }
