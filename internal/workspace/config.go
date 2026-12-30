@@ -165,6 +165,9 @@ func (c *Config) loadLocal() error {
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
 	if err := dec.Decode(&doc); err != nil && err.Error() != "EOF" {
+		if strings.Contains(err.Error(), "field parts not found") {
+			return removedPartsError(LocalPath())
+		}
 		return fmt.Errorf("%s: %w", LocalPath(), err)
 	}
 	c.ProviderKeys = doc.ProviderKeys
@@ -256,6 +259,9 @@ func Load() (*Config, error) {
 		if err := dec.Decode(c); err != nil {
 			if strings.Contains(err.Error(), "field folders not found") {
 				return nil, fmt.Errorf("%s: the key folders is now directories; rename it", Path())
+			}
+			if strings.Contains(err.Error(), "field parts not found") {
+				return nil, removedPartsError(Path())
 			}
 			return nil, fmt.Errorf("%s: %w", Path(), err)
 		}
@@ -724,4 +730,10 @@ func checkDirectoryPaths(dirs []string) error {
 		}
 	}
 	return nil
+}
+
+// removedPartsError names the fix for a config that still has the parts key,
+// which ADR 0105 removed. The line is not read: the user deletes it.
+func removedPartsError(file string) error {
+	return fmt.Errorf("%s: the parts key was removed (ADR 0105): delete the parts line from this file, then set the external LiteLLM with: zero config set --global litellm https://YOUR-LITELLM", file)
 }

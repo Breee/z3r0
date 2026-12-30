@@ -71,7 +71,7 @@ The flow:
 | Z-INV-3 (every request attributable) | **Weaker.** A shared key per sandbox is attributed to the workspace (`key_alias`), not to the person who sent the request. The proxy's decision log keeps the key id | PoC 58: a minted key's `user_id` is the signed-in user; calls show the key, not the person |
 | Z-INV-4 (no long-lived credential in agent-controlled places) | Holds. The real key is kept in zero's state (0600) and handed to the proxy path only; the sandbox holds a placeholder | ADR 0068/0105; PoC 58 keychain section for the store |
 | Z-INV-5 (runtime containment) | Unchanged by this ADR | not affected |
-| Z-INV-6 (revocation without the workstation's cooperation) | **Weaker.** `zero rm` deletes the key at the proxy. If the proxy cannot be reached, `zero rm` fails and keeps the key and its record (state kept for retry, like forge and MCP), so the key stays live only until the user retries or the 7-day cap ends it. The proxy does not revoke a refresh-token family on reuse (PoC 58). A remote revocation of the user's session is not in zero | PoC 58: reuse of an old refresh token does not revoke the newer one; key delete returns 200 |
+| Z-INV-6 (revocation without the workstation's cooperation) | **Weaker.** Keys the bundled proxy minted before this change are not known to the external proxy: they stay live until their own expiry, or until deleted by hand at the old proxy.  `zero rm` deletes the key at the proxy. If the proxy cannot be reached, `zero rm` fails and keeps the key and its record (state kept for retry, like forge and MCP), so the key stays live only until the user retries or the 7-day cap ends it. The proxy does not revoke a refresh-token family on reuse (PoC 58). A remote revocation of the user's session is not in zero | PoC 58: reuse of an old refresh token does not revoke the newer one; key delete returns 200 |
 
 ## Storage of the user's token: the keychain is preferred and works from a zero-cp-like unit
 
@@ -101,7 +101,8 @@ secret service needs `--insecure-storage`; that host was not measured.
   external proxy's key, not from a zero-written file; a workspace with no MCP
   server on the external proxy gets no tool access, and zero says so. This is a
   visible change: **tools through the bundled proxy stop when it is removed**
-  unless the external proxy has the same MCP servers. PR 3 states this in the
+  unless the external proxy has the same MCP servers. To restore tools, add the
+MCP servers on the external proxy and run `zero up` in each workspace. PR 3 states this in the
   output of `zero up` and in the docs.
 * **Endpoints** (own LiteLLMs, ADR 0072, 0101): zero keeps the per-endpoint
   approval gate, since the key still goes to a base URL. With an external proxy

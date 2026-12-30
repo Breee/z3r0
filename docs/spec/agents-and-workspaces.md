@@ -1,6 +1,6 @@
 # Spec: agents and workspaces in one config file
 
-Status: design (#157, ADR 0049). Built: `directories`, `tools` (#132), `instructions`, `skills` (#161), `parts.models`, `providers`, `models` per workspace (#162), `model` (#176), `provider_keys` (#177, ADR 0056), tools through the model proxy (#164, ADR 0055). Everything else on this page is not built. The built form of the providers differs from the example below: `providers` is a list of names (`[github_copilot, openrouter]`) and a key provider gets `provider_keys: NAME: COMMAND`, a command that prints its key (ADR 0056); `secret://` names are not built.
+Status: design (#157, ADR 0049). Built: `directories`, `tools` (#132), `instructions`, `skills` (#161), `litellm` (ADR 0105; replaces `parts.models`), `providers`, `models` per workspace (#162), `model` (#176), `provider_keys` (#177, ADR 0056), tools through the model proxy (#164, ADR 0055). Everything else on this page is not built. The built form of the providers differs from the example below: `providers` is a list of names (`[github_copilot, openrouter]`) and a key provider gets `provider_keys: NAME: COMMAND`, a command that prints its key (ADR 0056); `secret://` names are not built.
 
 ## 1. The file
 
@@ -8,6 +8,8 @@ Status: design (#157, ADR 0049). Built: `directories`, `tools` (#132), `instruct
 
 ```yaml
 
+# Removed (ADR 0105): the model service is the user's external LiteLLM (litellm in local.yaml).
+# Historical, for the record only:
 parts:                       # opt-in containers behind zero-cp; none is needed for the core
   models: llm            # model proxy and guardrails
   tools: agentgateway        # MCP gateway (ADR 0043)
@@ -85,7 +87,7 @@ Sources: `ai-docs/tool-eval-litellm.md`, `pocs/15-gitlab-mcp`, `pocs/17-litellm`
 
 ## 4. Packaging
 
-One compose file shipped with zero, one profile per part (`models`, `tools`, `secrets`); images pinned by digest; every port bound to 127.0.0.1. `zero up` starts the profiles named under `parts` with `docker compose` (ADR 0051; `ZERO_COMPOSE` names another compose command) and renders their config from this file into zero's state directory. zero-cp itself stays the user unit it is today.
+Removed by ADR 0105: zero ships no compose file and runs no model service. The former parts (ADR 0051) and their compose profiles are gone; the model service is the user's external LiteLLM. Historical text follows, for the record only: One compose file shipped with zero, one profile per part (`models`, `tools`, `secrets`); images pinned by digest; every port bound to 127.0.0.1. `zero up` starts the profiles named under `parts` with `docker compose` (ADR 0051; `ZERO_COMPOSE` names another compose command) and renders their config from this file into zero's state directory. zero-cp itself stays the user unit it is today.
 
 Decided (ADR 0100, amends ADR 0051): the parts run under `docker compose` when it works, else under `podman compose`, where zero runs the database's health check itself (C58). Decided (ADR 0051): the parts run under Docker until the podman on the host runs container health checks (C58, #174); zero's sandboxes stay on rootless podman. `podman compose down` also fails on Ubuntu 26.04 (C57).
 
