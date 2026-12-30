@@ -235,7 +235,7 @@ func (m home) newKey(k, text string) (tea.Model, tea.Cmd) {
 			}
 		case "enter":
 			v.name = strings.TrimSpace(v.name)
-			if err := newNameErr(m.ws, v.name); err != nil {
+			if err := newNameErrIn(m.wsNames(), v.name); err != nil {
 				v.err = err.Error()
 			} else {
 				v.tree = true

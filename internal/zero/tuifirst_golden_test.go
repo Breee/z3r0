@@ -21,8 +21,8 @@ func TestFirstRunScreenGolden(t *testing.T) {
 	startTestAPI(t)
 	m, _ := detailHome(t)
 	repo := m.ws["apps"].Directories[0]
-	m.ws["apps"].Policy.Capabilities = nil
-	m.ws["apps"].Policy.Network.Allow = nil
+	m.ws["apps"].Caps = nil
+	m.ws["apps"].Allow = nil
 	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}

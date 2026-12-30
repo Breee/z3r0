@@ -32,7 +32,8 @@ type wsRow struct {
 // overview is the live state behind `zero ps`.
 type overview struct {
 	c           *workspace.Config
-	vmAvailable bool // the MicroVM gateway answered (from the server, or from reachable)
+	views       map[string]*wsView // the screen's view of each workspace
+	vmAvailable bool               // the MicroVM gateway answered (from the server, or from reachable)
 	rows        []wsRow
 	tokens      map[string][]core.Token
 	liveTokens  map[string]bool
