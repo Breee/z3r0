@@ -9,7 +9,10 @@ import (
 
 func TestParseMCPServersRefusesBadEntries(t *testing.T) {
 	bad := []string{
-		"mcp_servers:\n  - name: gitlab\n    url: http://gitlab.example.com/api/v4/mcp\n    token_env: GL_TOKEN\n    tools: [get_project]\n",                                                                                                         // not https
+		"mcp_servers:\n  - name: gitlab\n    url: http://gitlab.example.com/api/v4/mcp\n    token_env: GL_TOKEN\n    tools: [get_project]\n",                                                                                                         // http, not loopback
+		"mcp_servers:\n  - name: gitlab\n    url: http://127.0.0.1.example.com:18093/mcp\n    token_env: GL_TOKEN\n    tools: [get_project]\n",                                                                                                       // http, loopback look-alike
+		"mcp_servers:\n  - name: gitlab\n    url: http://0.0.0.0:18093/mcp\n    token_env: GL_TOKEN\n    tools: [get_project]\n",                                                                                                                     // http, any-address
+		"mcp_servers:\n  - name: gitlab\n    url: ftp://127.0.0.1:18093/mcp\n    token_env: GL_TOKEN\n    tools: [get_project]\n",                                                                                                                    // not http(s)
 		"mcp_servers:\n  - name: gitlab\n    url: https://u:p@gitlab.example.com/mcp\n    token_env: GL_TOKEN\n    tools: [get_project]\n",                                                                                                           // userinfo
 		"mcp_servers:\n  - name: gitlab\n    url: https://gitlab.example.com/mcp?x=1\n    token_env: GL_TOKEN\n    tools: [get_project]\n",                                                                                                           // query
 		"mcp_servers:\n  - name: GitLab_1\n    url: https://gitlab.example.com/mcp\n    token_env: GL_TOKEN\n    tools: [get_project]\n",                                                                                                             // name
@@ -21,6 +24,13 @@ func TestParseMCPServersRefusesBadEntries(t *testing.T) {
 	for i, b := range bad {
 		if _, err := Parse([]byte(b)); err == nil {
 			t.Errorf("case %d: accepted", i)
+		}
+	}
+	// ADR 0101: plain http is allowed to a loopback name only.
+	for _, u := range []string{"http://127.0.0.1:18093/mcp", "http://localhost:18093/mcp", "https://127.0.0.1:18093/mcp"} {
+		ok := "mcp_servers:\n  - name: kube\n    url: " + u + "\n    token_env: KUBE_MCP_TOKEN\n    tools: [pods_list_in_namespace]\n"
+		if _, err := Parse([]byte(ok)); err != nil {
+			t.Errorf("%s refused: %v", u, err)
 		}
 	}
 	good := "mcp_servers:\n  - name: gitlab\n    url: https://gitlab.example.com/api/v4/mcp\n    token_env: GITLAB_MCP_TOKEN\n    tools: [get_project]\n"
