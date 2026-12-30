@@ -203,3 +203,24 @@ func TestRelayUnwrapsSSEAndPassesSession(t *testing.T) {
 		t.Errorf("session not passed both ways: upstream saw %q, sandbox got %q", sawSession, rec.Header().Get("Mcp-Session-Id"))
 	}
 }
+
+// The Host the upstream sees is the upstream's own host, never the
+// sandbox-facing relay host: a server that checks Host (DNS-rebinding
+// protection) must get the name it was configured for (#448).
+func TestUpstreamSeesItsOwnHost(t *testing.T) {
+	var host string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host = r.Host
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{}}`)
+	}))
+	defer srv.Close()
+	h := New([]Server{{Name: "kube", URL: srv.URL + "/mcp", Tools: []string{"get"}, Token: "tok"}})
+	rec := call(t, h, "/mcp/kube", `{"jsonrpc":"2.0","id":1,"method":"initialize"}`, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if want := strings.TrimPrefix(srv.URL, "http://"); host != want {
+		t.Fatalf("upstream Host = %q, want upstream %q", host, want)
+	}
+}
