@@ -129,7 +129,7 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, s Server, body
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+s.Token)
 	if v := r.Header.Get("MCP-Protocol-Version"); v != "" {
 		req.Header.Set("MCP-Protocol-Version", v)
