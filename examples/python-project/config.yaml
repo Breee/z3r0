@@ -1,0 +1,7 @@
+workspaces:
+  python-project:
+    directories: [~/src/python-app]
+    policy:
+      network:
+        allow: [pypi.org, files.pythonhosted.org]
+      capabilities: [git.read, git.commit, git.push, gitlab.issue.read, gitlab.mr.read, gitlab.pipeline.read]

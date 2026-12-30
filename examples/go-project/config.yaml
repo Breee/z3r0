@@ -1,0 +1,7 @@
+workspaces:
+  go-project:
+    directories: [~/src/go-app]
+    policy:
+      network:
+        allow: [proxy.golang.org, sum.golang.org]
+      capabilities: [git.read, git.commit, git.push, gitlab.issue.read, gitlab.mr.read, gitlab.pipeline.read]

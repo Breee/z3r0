@@ -1,0 +1,5 @@
+workspaces:
+  merge-requests:
+    directories: [~/src/app]
+    policy:
+      capabilities: [git.read, git.commit, git.push, gitlab.issue.read, gitlab.mr.read, gitlab.pipeline.read, ci.run, gitlab.mr.create]

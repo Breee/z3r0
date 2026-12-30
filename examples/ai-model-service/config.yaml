@@ -1,0 +1,8 @@
+parts:
+  models: llm
+providers: [github_copilot]
+workspaces:
+  app:
+    directories: [~/src/app]
+    models: [github_copilot/*]
+    model: github_copilot/claude-haiku-4.5
