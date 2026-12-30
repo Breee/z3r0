@@ -22,8 +22,8 @@ const llmPrefix = "llm/"
 
 // llmRelayURL is the sandbox's base path for the model relay, without the
 // host: the sandbox's model URL is http://<host>:<mcpPort>/s/<key>/llm/v1.
-func llmRelayURL(key string) string {
-	return "http://" + gateHost + ":" + strconv.Itoa(mcpPort) + "/s/" + key + "/" + llmPrefix + "v1"
+func llmRelayURL(prefix string) string {
+	return "http://" + gateHost + ":" + strconv.Itoa(mcpPort) + prefix + "/v1"
 }
 
 // gateLLM answers one model-relay request for the sandbox gs. rest is the path
@@ -63,4 +63,15 @@ func personalLiteLLM() string {
 		return ""
 	}
 	return c.LiteLLM
+}
+
+// modelPrefix is the path the sandbox calls the relay on, before the route:
+// /s/<gate key>/llm. The sandbox's URL and the egress rule both take it from
+// here, so the rule's exact paths match the calls the sandbox makes (ADR 0105).
+func modelPrefix(s *Sandbox) (string, error) {
+	key, err := s.gateKey()
+	if err != nil {
+		return "", err
+	}
+	return "/s/" + key + "/" + strings.TrimSuffix(llmPrefix, "/"), nil
 }

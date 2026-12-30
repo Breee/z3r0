@@ -101,12 +101,25 @@ func OpencodeProvider(ms []core.Model, baseURL string) map[string]any {
 	}
 }
 
-// Policy lets the sandbox's model clients reach the proxy and binds the
-// sandbox's key to it: the sandbox holds a placeholder, the real key is put
-// in on the way to the proxy and nowhere else (PoC 20).
-func Policy(host string, port int, provider string, binaries []string) map[string]any {
-	var rules []map[string]any
+// RoutePaths are the paths a sandbox calls on the relay for the model routes:
+// each entry of Routes with prefix in front (the sandbox's URL base, e.g.
+// /s/<key>/llm). The relay and the egress rule both take their paths from here,
+// so the two cannot drift apart. Each path is exact: no glob.
+func RoutePaths(prefix string) []core.EgressRule {
+	out := make([]core.EgressRule, 0, len(Routes))
 	for _, r := range Routes {
+		out = append(out, core.EgressRule{Method: r.Method, Path: prefix + r.Path, Query: r.Query})
+	}
+	return out
+}
+
+// Policy lets the sandbox's model clients reach the relay and binds the
+// sandbox's key to it: the sandbox holds a placeholder, the real key is put
+// in on the way to the relay and nowhere else (PoC 20). prefix is the path
+// the sandbox calls the relay on (RoutePaths).
+func Policy(host string, port int, prefix, provider string, binaries []string) map[string]any {
+	var rules []map[string]any
+	for _, r := range RoutePaths(prefix) {
 		rules = append(rules, map[string]any{"allow": r.Matcher()})
 	}
 	var bins []map[string]any

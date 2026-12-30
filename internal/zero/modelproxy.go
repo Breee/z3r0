@@ -161,7 +161,11 @@ func (s *Sandbox) bindModelKey(key string) error {
 	}
 	// The rule names the host relay, never the endpoint (ADR 0105): the sandbox
 	// has no route to a loopback endpoint, and holds no endpoint URL or CA.
-	if err := s.rt().SetRule(s.Name, litellm.Rule, litellm.Policy(gateHost, mcpPort, id, modelClients)); err != nil {
+	prefix, err := modelPrefix(s)
+	if err != nil {
+		return err
+	}
+	if err := s.rt().SetRule(s.Name, litellm.Rule, litellm.Policy(gateHost, mcpPort, prefix, id, modelClients)); err != nil {
 		return err
 	}
 	return s.rt().CredentialReady(s.Name, id)

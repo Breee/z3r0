@@ -166,9 +166,9 @@ func (s *Sandbox) modelBaseURL(models []core.Model) (string, error) {
 	if len(models) == 0 {
 		return "", nil
 	}
-	key, err := s.gateKey()
+	prefix, err := modelPrefix(s)
 	if err != nil {
 		return "", err
 	}
-	return llmRelayURL(key), nil
+	return llmRelayURL(prefix), nil
 }

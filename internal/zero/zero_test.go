@@ -1278,8 +1278,8 @@ type noSandbox struct{ core.Runtime }
 func (noSandbox) Exists(string) bool { return false }
 
 func TestModelRoutes(t *testing.T) {
-	p := fmt.Sprint(litellm.Policy("llm.example.com", 443, "zero-a-models", modelClients))
-	for _, want := range []string{"path:/v1/models", "path:/v1/chat/completions", "path:/v1/messages", "path:/v1/responses"} {
+	p := fmt.Sprint(litellm.Policy("host.openshell.internal", 18097, "/s/k/llm", "zero-a-models", modelClients))
+	for _, want := range []string{"path:/s/k/llm/v1/models", "path:/s/k/llm/v1/chat/completions", "path:/s/k/llm/v1/messages", "path:/s/k/llm/v1/responses"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("models rule lacks %s: %s", want, p)
 		}
@@ -1309,7 +1309,7 @@ func TestCopilotProxyScript(t *testing.T) {
 			t.Errorf("hasModelArg(%q) = %v", args, got)
 		}
 	}
-	pol := fmt.Sprint(litellm.Policy("llm.example.com", 443, "zero-a-models", modelClients))
+	pol := fmt.Sprint(litellm.Policy("host.openshell.internal", 18097, "/s/k/llm", "zero-a-models", modelClients))
 	if !strings.Contains(pol, copilot.Bin) {
 		t.Error("models rule does not name the Copilot CLI")
 	}
@@ -1331,7 +1331,7 @@ func TestClaudeScript(t *testing.T) {
 	if strings.Contains(got, "ANTHROPIC_API_KEY") || strings.Contains(got, "/v1") {
 		t.Errorf("script %q: x-api-key form or /v1 in the address", got)
 	}
-	if !strings.Contains(fmt.Sprint(litellm.Policy("llm.example.com", 443, "p", modelClients)), claude.Bin) {
+	if !strings.Contains(fmt.Sprint(litellm.Policy("host.openshell.internal", 18097, "/s/k/llm", "p", modelClients)), claude.Bin) {
 		t.Error("models rule does not name Claude Code")
 	}
 }
