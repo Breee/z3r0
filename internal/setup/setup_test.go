@@ -234,11 +234,11 @@ func TestResolveRefuses(t *testing.T) {
 		name, want string
 		prep       func(t *testing.T, h *host) *Setup
 	}{
-		{"no gateway", "openshell-gateway not found; install it: sudo uniget install openshell (install.md has the release-tarball route), or set openshell.gateway in", func(t *testing.T, h *host) *Setup {
+		{"no gateway", "openshell-gateway not found; install it: sudo uniget install openshell, or set openshell.gateway in", func(t *testing.T, h *host) *Setup {
 			h.file(t, "usr/local/bin/openshell", "", 0o755)
 			return &Setup{}
 		}},
-		{"no cli", "openshell not found; install it: sudo uniget install openshell (install.md has the release-tarball route)", func(t *testing.T, h *host) *Setup {
+		{"no cli", "openshell not found; install it: sudo uniget install openshell", func(t *testing.T, h *host) *Setup {
 			return &Setup{}
 		}},
 		{"gateway not executable", "is not an executable file; fix openshell.gateway in " + File + ", or remove it to use openshell-gateway from PATH", func(t *testing.T, h *host) *Setup {

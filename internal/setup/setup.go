@@ -326,11 +326,11 @@ func (s *Setup) Resolve(env func(string) string, look func(string) (string, erro
 	var p Paths
 	var err error
 	if p.CLI, p.CLIFrom, err = pick("openshell", "openshell.cli", "ZERO_OPENSHELL_BIN", env, s.OpenShell.CLI, look,
-		"install it: sudo uniget install openshell (install.md has the release-tarball route)"); err != nil {
+		"install it: sudo uniget install openshell"); err != nil {
 		return p, err
 	}
 	if p.Gateway, p.GatewayFrom, err = pick("openshell-gateway", "openshell.gateway", "ZERO_OPENSHELL_GATEWAY_BIN", env, s.OpenShell.Gateway, look,
-		"install it: sudo uniget install openshell (install.md has the release-tarball route)"); err != nil {
+		"install it: sudo uniget install openshell"); err != nil {
 		return p, err
 	}
 	if p.DriverDir, p.DriverDirFrom, err = driverDir(s.OpenShell.DriverDir, p.Gateway, runtimes); err != nil {
