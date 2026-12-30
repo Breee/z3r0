@@ -66,10 +66,18 @@ func TestPortOwnedByGatewayAllowed(t *testing.T) {
 func TestPortLegacyUserDoesNotOwnCurrentGateway(t *testing.T) {
 	oldListen, oldProcess, oldPID := listenPort, processAtPort, unitPID
 	defer func() { listenPort, processAtPort, unitPID = oldListen, oldProcess, oldPID }()
-	listenPort = func(int) (net.Listener, error) {
+	listenPort = func(port int) (net.Listener, error) {
+		if port == gatePort {
+			return net.Listen("tcp4", "127.0.0.1:0")
+		}
 		return nil, &net.OpError{Err: &os.SyscallError{Syscall: "bind", Err: syscall.EADDRINUSE}}
 	}
-	processAtPort = func(int) (string, string) { return "4321", "openshell-gateway" }
+	processAtPort = func(port int) (string, string) {
+		if port == gatePort {
+			return "", ""
+		}
+		return "4321", "openshell-gateway"
+	}
 	unitPID = func(user, _ string) string {
 		if user == "zero" {
 			return "4321"
