@@ -1,6 +1,9 @@
 package zero
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // A workspace without a sandbox is shown as off, never as none.
 func TestTUIStatusOnOff(t *testing.T) {
@@ -20,5 +23,17 @@ func TestRenameDoneClearsBusy(t *testing.T) {
 	n, _ := h.Update(bgDone{name: "new", key: "old", what: "rename old"})
 	if got := n.(home).busy; len(got) != 0 {
 		t.Fatalf("busy after rename: %v, want none", got)
+	}
+}
+
+// The remove question says what the remove does: the sandbox goes, the
+// workspace stays and the command to delete it is named (live: the screen
+// promised 'the workspace and its sandbox' but the workspace stayed).
+func TestRemoveQuestionSaysWorkspaceStays(t *testing.T) {
+	m := home{w: 100, h: 24}
+	m.rv = &rmView{name: "dev"}
+	out := strings.Join(m.removeLines(100, 20), "\n")
+	if strings.Contains(out, "Remove the workspace") || !strings.Contains(out, "The workspace stays") {
+		t.Fatalf("remove question misstates the op:\n%s", out)
 	}
 }

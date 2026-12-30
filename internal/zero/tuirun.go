@@ -250,7 +250,7 @@ func (m home) removeLines(w, h int) []string {
 		un = "reading ..."
 	}
 	var lines []string
-	for _, l := range wrap("Remove the workspace "+v.name+" and its sandbox. Its directories on the host stay.", tw) {
+	for _, l := range wrap("Remove the sandbox of "+v.name+". The workspace stays; its directories on the host stay. To delete the workspace too: zero -w "+v.name+" workspace rm", tw) {
 		lines = append(lines, " "+l)
 	}
 	lines = append(lines, "")
