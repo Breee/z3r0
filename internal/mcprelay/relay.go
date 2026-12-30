@@ -53,6 +53,12 @@ type Handler struct {
 // New returns a relay for servers. Redirects are not followed: a redirect would
 // send the token to a host the policy did not name.
 func New(servers []Server) *Handler {
+	for _, s := range servers {
+		if s.Token == "" {
+			// An empty token would make the redaction replace every byte.
+			panic("mcprelay: server " + s.Name + " has no token")
+		}
+	}
 	h := &Handler{servers: map[string]Server{}, client: &http.Client{
 		Timeout:       60 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
