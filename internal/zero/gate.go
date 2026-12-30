@@ -237,6 +237,11 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rest = "/" + rest
+	if strings.HasPrefix(rest, "/"+llmPrefix) {
+		// the model relay (ADR 0105): the sandbox's own key, the endpoint from the host
+		gateLLM(w, r, gs, rest)
+		return
+	}
 	if strings.HasPrefix(rest, "/"+mcpPrefix) {
 		// the MCP relay (ADR 0098): its own grants, no forge token or git path
 		gateMCP(w, r, gs, rest)

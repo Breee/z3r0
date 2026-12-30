@@ -128,7 +128,11 @@ func (s *Sandbox) syncGuidance(out io.Writer, models []core.Model) error {
 	if err != nil {
 		return err
 	}
-	want := guidanceConfig(s.Instructions, s.Skills, models, s.Model, strings.TrimRight(s.LiteLLM, "/")+"/v1", relay)
+	base, err := s.modelBaseURL(models)
+	if err != nil {
+		return err
+	}
+	want := guidanceConfig(s.Instructions, s.Skills, models, s.Model, base, relay)
 	mine := s.read("opencode.sha")
 	cur, err := s.ssh("f=" + opencode.ConfigPath + "; test -e \"$f\" && sha256sum \"$f\" | cut -d' ' -f1 || true")
 	if err != nil {
@@ -154,4 +158,17 @@ func (s *Sandbox) syncGuidance(out io.Writer, models []core.Model) error {
 		return err
 	}
 	return s.write("opencode.sha", sha, 0o600)
+}
+
+// modelBaseURL is the model URL the sandbox's opencode config names: the host
+// relay (ADR 0105), never the endpoint. No models, no URL.
+func (s *Sandbox) modelBaseURL(models []core.Model) (string, error) {
+	if len(models) == 0 {
+		return "", nil
+	}
+	key, err := s.gateKey()
+	if err != nil {
+		return "", err
+	}
+	return llmRelayURL(key), nil
 }

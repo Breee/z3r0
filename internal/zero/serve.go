@@ -85,7 +85,7 @@ func mcpOnlyHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	rest, ok := strings.CutPrefix(r.URL.Path, "/s/")
 	_, rest, _ = strings.Cut(rest, "/")
-	if !ok || !strings.HasPrefix(rest, mcpPrefix) {
+	if !ok || !(strings.HasPrefix(rest, mcpPrefix) || strings.HasPrefix(rest, llmPrefix)) {
 		http.NotFound(w, r)
 		return
 	}

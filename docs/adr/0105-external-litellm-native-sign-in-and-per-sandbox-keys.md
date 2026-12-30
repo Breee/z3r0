@@ -73,6 +73,49 @@ The flow:
 | Z-INV-5 (runtime containment) | Unchanged by this ADR | not affected |
 | Z-INV-6 (revocation without the workstation's cooperation) | **Weaker.** Keys the bundled proxy minted before this change are not known to the external proxy: they stay live until their own expiry, or until deleted by hand at the old proxy.  `zero rm` deletes the key at the proxy. If the proxy cannot be reached, `zero rm` fails and keeps the key and its record (state kept for retry, like forge and MCP), so the key stays live only until the user retries or the 7-day cap ends it. The proxy does not revoke a refresh-token family on reuse (PoC 58). A remote revocation of the user's session is not in zero | PoC 58: reuse of an old refresh token does not revoke the newer one; key delete returns 200 |
 
+## The model relay: the sandbox never reaches the endpoint (council decision)
+
+A sandbox cannot reach a LiteLLM bound to loopback, and a sandbox must not get
+the endpoint's URL or its CA. So the sandbox calls a zero-owned host relay, the
+same shape as the MCP relay (ADR 0098, `internal/mcprelay`):
+
+* The sandbox's opencode URL is `http://host.openshell.internal:18097/s/<gate
+  key>/llm/v1`, on the MCP listener. Its egress rule names that host and port
+  only (`litellm.Policy(gateHost, mcpPort, ...)`), never the endpoint.
+* The relay (`internal/llmrelay`, wired in `internal/zero/llmrelay.go`) forwards
+  only the routes in `litellm.Routes`, with the path matched exactly (encoded
+  slashes, backslashes, double slashes and dot segments are refused).
+* The sandbox's own key (`models.external-key`) is the only credential. It is
+  checked before any upstream call; an unknown or missing key gets 401 and the
+  endpoint sees nothing. Nothing else is attached: no sign-in token, no other
+  key.
+* The upstream is the configured endpoint (`local.yaml`, read on the host at each
+  request), with the host's trust store. No redirects are followed, no TLS
+  verification is skipped, streamed (SSE) answers are copied as they arrive, a
+  request or non-streamed answer is capped at 1 MiB, a call at 10 minutes.
+* An upstream error body is not relayed, and the key is replaced in any answer.
+  Works for remote endpoints the same way.
+* The host trust store must trust the endpoint. Checked on this laptop with a
+  read-only request: Go's `http.Get` to `https://litellm.localhost/health/liveliness`
+  returns 200 with the mkcert CA. `litellm.localhost` resolves to loopback.
+* zero-cp's unit keeps its hardening. It sets `RestrictAddressFamilies=AF_UNIX
+  AF_INET AF_INET6` and no IP deny or private network, so the relay reaches
+  loopback; nothing was weakened.
+
+**What the sandbox->host hop exposes.** That hop is plain `http` on the
+OpenShell gateway address, as the MCP relay's is today. A process on the host
+network path between the sandbox and zero-cp could read the sandbox's key and
+the prompts in that hop. The hop is not encrypted and not authenticated beyond
+the gate key in the URL (which names the sandbox) and the model key. The key is
+the sandbox's own, limited to its models and 7 days, and zero deletes it on
+removal. The endpoint hop (zero-cp to the LiteLLM) is https with the host's
+trust store.
+
+**What this decision does not prove.** The OpenShell rule for the relay port and
+the sandbox's use of the relay URL are not yet live-tested; a separate live proof
+runs it. The relay's unit tests fail on each revert (key check, route check,
+redirects, egress rule, model URL).
+
 ## Storage of the user's token: the keychain is preferred and works from a zero-cp-like unit
 
 Measured on a disposable VM with the user's bus and gnome-keyring as a transient
