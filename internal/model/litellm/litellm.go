@@ -341,16 +341,25 @@ func Start(out io.Writer, providers []string, keyCmds map[string]string, endpoin
 	file := filepath.Join(dir, "compose.yaml")
 	// A compose run that does not finish (a pull that stalls, a wait on a
 	// health check that never reports) is stopped, not left to hang zero up.
+	// The output is shown as it comes (a pull can take minutes) and kept for
+	// the error. The whole process group is killed at the deadline: a child
+	// that holds the pipe must not keep the run waiting past it.
 	run := func(args ...string) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), ComposeTimeout)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, c[0], append(c[1:], append([]string{"-p", Project, "-f", file}, args...)...)...)
 		cmd.Env = cmdEnv
-		b, err := cmd.CombinedOutput()
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		cmd.WaitDelay = 5 * time.Second
+		var buf bytes.Buffer
+		cmd.Stdout = io.MultiWriter(&buf, out)
+		cmd.Stderr = cmd.Stdout
+		err := cmd.Run()
 		if ctx.Err() != nil {
 			err = fmt.Errorf("stopped after %s (compose did not finish; check the pull and the network): %w", ComposeTimeout, ctx.Err())
 		}
-		return b, err
+		return buf.Bytes(), err
 	}
 	if podmanParts(c) {
 		// podman does not wait for the database's health check (ADR 0100):
