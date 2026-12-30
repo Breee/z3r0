@@ -178,9 +178,22 @@ components:
         result:
           type: object
           properties:
-            kind: {type: string, enum: [first_run, widen], description: "the question, when state is needs_confirmation"}
-            lines: {type: array, items: {type: string}, description: "the lines of the question: the proposed policy, or what a widened policy adds"}
+            kind: {type: string, enum: [first_run, widen, rm], description: "the question, when state is needs_confirmation"}
+            lines: {type: array, items: {type: string}, description: "the lines of the question: the proposed policy, what a widened policy adds, or what removal deletes"}
             text: {type: string, description: "the last line of the outcome, when the operation finished"}
+        approvals:
+          type: array
+          description: "the questions this operation asked, each with the answer and how it was decided; default No"
+          items: {$ref: "#/components/schemas/Approval"}
+    Approval:
+      type: object
+      required: [kind, shown, answer, by, at]
+      properties:
+        kind: {type: string, enum: [first_run, widen, rm]}
+        shown: {type: string, description: "sha256 of the lines the question showed; the text is not kept"}
+        answer: {type: string, enum: [yes, no]}
+        by: {type: string, enum: [answered, timeout], description: "answered by the client, or timeout (no answer in time: no)"}
+        at: {type: string, format: date-time}
     Overview:
       type: object
       required: [workspaces, leftovers, warnings, parts]
