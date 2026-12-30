@@ -58,6 +58,7 @@ type confCheck struct {
 	method, tmpl, concrete, body string
 	status                       int
 	schema                       string // success schema to check, or ""
+	origin                       string // a browser Origin to send (the 403 scenario), or ""
 }
 
 // checkAnswer asserts one live answer against the spec and records the
@@ -177,57 +178,64 @@ func TestConformanceClientAPI(t *testing.T) {
 		if c.body != "" {
 			r = strings.NewReader(c.body)
 		}
-		w := call(t, c.method, c.concrete, r, nil)
+		var hdr map[string]string
+		if c.origin != "" {
+			hdr = map[string]string{"Origin": c.origin}
+		}
+		w := call(t, c.method, c.concrete, r, hdr)
 		checkAnswer(t, s, c, w, covered)
 		return w
 	}
 	ws := "/v1/workspaces/" + id
 
-	// reads
-	ask(confCheck{"GET", "/v1/health", "/v1/health", "", 200, "Health"})
-	ask(confCheck{"GET", "/v1/workspaces", "/v1/workspaces", "", 200, "WorkspaceList"})
-	ask(confCheck{"GET", "/v1/overview", "/v1/overview", "", 200, "Overview"})
-	ask(confCheck{"GET", "/v1/workspaces/{id}", ws, "", 200, "Workspace"})
-	ask(confCheck{"GET", "/v1/workspaces/{id}", "/v1/workspaces/" + gone, "", 404, ""})
-	ask(confCheck{"GET", "/v1/workspaces/{id}/logs", ws + "/logs", "", 200, "LogPage"})
-	ask(confCheck{"GET", "/v1/workspaces/{id}/logs", "/v1/workspaces/" + gone + "/logs", "", 404, ""})
-	ask(confCheck{"GET", "/v1/workspaces/{id}/status", ws + "/status", "", 200, "Status"})
-	ask(confCheck{"GET", "/v1/workspaces/{id}/status", "/v1/workspaces/" + gone + "/status", "", 404, ""})
-	ask(confCheck{"GET", "/v1/workspaces/{id}/details", ws + "/details", "", 200, "Details"})
-	ask(confCheck{"GET", "/v1/workspaces/{id}/details", "/v1/workspaces/" + gone + "/details", "", 404, ""})
-	ask(confCheck{"GET", "/v1/workspaces/{id}/first-run", ws + "/first-run", "", 200, "FirstRun"})
-	ask(confCheck{"GET", "/v1/workspaces/{id}/first-run", "/v1/workspaces/" + gone + "/first-run", "", 404, ""})
-	ask(confCheck{"POST", "/v1/workspaces/{id}/first-run/preview", ws + "/first-run/preview", `{"presets":["Go modules"],"capabilities":["git.read"]}`, 200, "FirstPreview"})
-	ask(confCheck{"POST", "/v1/workspaces/{id}/first-run/preview", ws + "/first-run/preview", `{"presets":[],"capabilities":["root.everything"]}`, 400, ""})
-	ask(confCheck{"POST", "/v1/workspaces/{id}/first-run/preview", "/v1/workspaces/" + gone + "/first-run/preview", `{"presets":[],"capabilities":[]}`, 404, ""})
-	ask(confCheck{"GET", "/v1/workspaces/{id}/activity", ws + "/activity", "", 200, "LogPage"})
-	ask(confCheck{"GET", "/v1/workspaces/{id}/activity", "/v1/workspaces/" + gone + "/activity", "", 404, ""})
-	ask(confCheck{"GET", "/v1/operations/{id}", "/v1/operations/" + gone, "", 404, ""})
+	// reads; each GET also gets a browser Origin, which the router refuses with 403
+	ask(confCheck{"GET", "/v1/health", "/v1/health", "", 200, "Health", ""})
+	ask(confCheck{"GET", "/v1/health", "/v1/health", "", 403, "", "http://x.example"})
+	ask(confCheck{"GET", "/v1/workspaces", "/v1/workspaces", "", 200, "WorkspaceList", ""})
+	ask(confCheck{"GET", "/v1/workspaces", "/v1/workspaces", "", 403, "", "http://x.example"})
+	ask(confCheck{"GET", "/v1/overview", "/v1/overview", "", 200, "Overview", ""})
+	ask(confCheck{"GET", "/v1/overview", "/v1/overview", "", 403, "", "http://x.example"})
+	ask(confCheck{"GET", "/v1/workspaces/{id}", ws, "", 200, "Workspace", ""})
+	ask(confCheck{"GET", "/v1/workspaces/{id}", "/v1/workspaces/" + gone, "", 404, "", ""})
+	ask(confCheck{"GET", "/v1/workspaces/{id}/logs", ws + "/logs", "", 200, "LogPage", ""})
+	ask(confCheck{"GET", "/v1/workspaces/{id}/logs", "/v1/workspaces/" + gone + "/logs", "", 404, "", ""})
+	ask(confCheck{"GET", "/v1/workspaces/{id}/status", ws + "/status", "", 200, "Status", ""})
+	ask(confCheck{"GET", "/v1/workspaces/{id}/status", "/v1/workspaces/" + gone + "/status", "", 404, "", ""})
+	ask(confCheck{"GET", "/v1/workspaces/{id}/details", ws + "/details", "", 200, "Details", ""})
+	ask(confCheck{"GET", "/v1/workspaces/{id}/details", "/v1/workspaces/" + gone + "/details", "", 404, "", ""})
+	ask(confCheck{"GET", "/v1/workspaces/{id}/first-run", ws + "/first-run", "", 200, "FirstRun", ""})
+	ask(confCheck{"GET", "/v1/workspaces/{id}/first-run", "/v1/workspaces/" + gone + "/first-run", "", 404, "", ""})
+	ask(confCheck{"POST", "/v1/workspaces/{id}/first-run/preview", ws + "/first-run/preview", `{"presets":["Go modules"],"capabilities":["git.read"]}`, 200, "FirstPreview", ""})
+	ask(confCheck{"POST", "/v1/workspaces/{id}/first-run/preview", ws + "/first-run/preview", `{"presets":[],"capabilities":["root.everything"]}`, 400, "", ""})
+	ask(confCheck{"POST", "/v1/workspaces/{id}/first-run/preview", "/v1/workspaces/" + gone + "/first-run/preview", `{"presets":[],"capabilities":[]}`, 404, "", ""})
+	ask(confCheck{"GET", "/v1/workspaces/{id}/activity", ws + "/activity", "", 200, "LogPage", ""})
+	ask(confCheck{"GET", "/v1/workspaces/{id}/activity", "/v1/workspaces/" + gone + "/activity", "", 404, "", ""})
+	ask(confCheck{"GET", "/v1/operations/{id}", "/v1/operations/" + gone, "", 404, "", ""})
 
 	// up: 400 on a bad body, 404 on an unknown ID, 202 with an Operation that
 	// finishes and reads back as 200
-	ask(confCheck{"POST", "/v1/workspaces/{id}/up", ws + "/up", `{"bogus":1}`, 400, ""})
-	ask(confCheck{"POST", "/v1/workspaces/{id}/up", "/v1/workspaces/" + gone + "/up", `{}`, 404, ""})
+	ask(confCheck{"POST", "/v1/workspaces/{id}/up", ws + "/up", `{"bogus":1}`, 400, "", ""})
+	ask(confCheck{"POST", "/v1/workspaces/{id}/up", "/v1/workspaces/" + gone + "/up", `{}`, 404, "", ""})
 	// approve: the first run is answered by the request, so the operation
 	// does not wait for a question (the workspace lock would hold the next steps)
-	w := ask(confCheck{"POST", "/v1/workspaces/{id}/up", ws + "/up", `{"approve":true}`, 202, "Operation"})
+	w := ask(confCheck{"POST", "/v1/workspaces/{id}/up", ws + "/up", `{"approve":true}`, 202, "Operation", ""})
 	var op Operation
 	if err := json.Unmarshal(w.Body.Bytes(), &op); err != nil || op.ID == "" {
 		t.Fatalf("up: no operation id: %s", w.Body.String())
 	}
 	waitOp(t, op.ID, "running")
-	ask(confCheck{"GET", "/v1/operations/{id}", "/v1/operations/" + op.ID, "", 200, "Operation"})
+	ask(confCheck{"GET", "/v1/operations/{id}", "/v1/operations/" + op.ID, "", 200, "Operation", ""})
 
 	// rename: 400 on a bad body, 404 on an unknown ID, 409 on a name the
 	// workspace cannot take, 200 with the renamed workspace
-	ask(confCheck{"POST", "/v1/workspaces/{id}/rename", ws + "/rename", `{"bogus":1}`, 400, ""})
-	ask(confCheck{"POST", "/v1/workspaces/{id}/rename", "/v1/workspaces/" + gone + "/rename", `{"name":"x"}`, 404, ""})
-	ask(confCheck{"POST", "/v1/workspaces/{id}/rename", ws + "/rename", `{"name":"-bad"}`, 409, ""})
-	ask(confCheck{"POST", "/v1/workspaces/{id}/rename", ws + "/rename", `{"name":"renamed"}`, 200, "Workspace"})
+	ask(confCheck{"POST", "/v1/workspaces/{id}/rename", ws + "/rename", `{"bogus":1}`, 400, "", ""})
+	ask(confCheck{"POST", "/v1/workspaces/{id}/rename", "/v1/workspaces/" + gone + "/rename", `{"name":"x"}`, 404, "", ""})
+	ask(confCheck{"POST", "/v1/workspaces/{id}/rename", ws + "/rename", `{"name":"-bad"}`, 409, "", ""})
+	ask(confCheck{"POST", "/v1/workspaces/{id}/rename", ws + "/rename", `{"name":"renamed"}`, 200, "Workspace", ""})
 
 	// down: 404 on an unknown ID, 202 with an Operation
-	ask(confCheck{"POST", "/v1/workspaces/{id}/down", "/v1/workspaces/" + gone + "/down", "", 404, ""})
-	w = ask(confCheck{"POST", "/v1/workspaces/{id}/down", ws + "/down", "", 202, "Operation"})
+	ask(confCheck{"POST", "/v1/workspaces/{id}/down", "/v1/workspaces/" + gone + "/down", "", 404, "", ""})
+	w = ask(confCheck{"POST", "/v1/workspaces/{id}/down", ws + "/down", "", 202, "Operation", ""})
 	if err := json.Unmarshal(w.Body.Bytes(), &op); err != nil || op.ID == "" {
 		t.Fatalf("down: no operation id: %s", w.Body.String())
 	}
@@ -235,18 +243,18 @@ func TestConformanceClientAPI(t *testing.T) {
 
 	// rm: stops in needs_confirmation; a no answer ends it, and a second
 	// answer to the same stop is 409
-	ask(confCheck{"POST", "/v1/workspaces/{id}/rm", "/v1/workspaces/" + gone + "/rm", "", 404, ""})
-	w = ask(confCheck{"POST", "/v1/workspaces/{id}/rm", ws + "/rm", "", 202, "Operation"})
+	ask(confCheck{"POST", "/v1/workspaces/{id}/rm", "/v1/workspaces/" + gone + "/rm", "", 404, "", ""})
+	w = ask(confCheck{"POST", "/v1/workspaces/{id}/rm", ws + "/rm", "", 202, "Operation", ""})
 	if err := json.Unmarshal(w.Body.Bytes(), &op); err != nil || op.ID == "" {
 		t.Fatalf("rm: no operation id: %s", w.Body.String())
 	}
 	if got := waitOp(t, op.ID, "running"); got.State != "needs_confirmation" {
 		t.Fatalf("rm: state %s, want needs_confirmation", got.State)
 	}
-	ask(confCheck{"POST", "/v1/operations/{id}/confirm", "/v1/operations/" + gone + "/confirm", `{"answer":"no"}`, 404, ""})
-	ask(confCheck{"POST", "/v1/operations/{id}/confirm", "/v1/operations/" + gone + "/confirm", `{"answer":"maybe"}`, 400, ""})
-	ask(confCheck{"POST", "/v1/operations/{id}/confirm", "/v1/operations/" + op.ID + "/confirm", `{"answer":"no"}`, 202, "Operation"})
-	ask(confCheck{"POST", "/v1/operations/{id}/confirm", "/v1/operations/" + op.ID + "/confirm", `{"answer":"no"}`, 409, ""})
+	ask(confCheck{"POST", "/v1/operations/{id}/confirm", "/v1/operations/" + gone + "/confirm", `{"answer":"no"}`, 404, "", ""})
+	ask(confCheck{"POST", "/v1/operations/{id}/confirm", "/v1/operations/" + gone + "/confirm", `{"answer":"maybe"}`, 400, "", ""})
+	ask(confCheck{"POST", "/v1/operations/{id}/confirm", "/v1/operations/" + op.ID + "/confirm", `{"answer":"no"}`, 202, "Operation", ""})
+	ask(confCheck{"POST", "/v1/operations/{id}/confirm", "/v1/operations/" + op.ID + "/confirm", `{"answer":"no"}`, 409, "", ""})
 	waitOp(t, op.ID, "running", "needs_confirmation")
 
 	// every declared response of every operation must be reached
