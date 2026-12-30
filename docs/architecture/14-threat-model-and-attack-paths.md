@@ -282,8 +282,8 @@ flow policy
 | Credential laundering | operation/destination/resource-bound credential |
 | Cross-system data laundering | information-flow policy (future) |
 | Compromised workstation | no long-lived secrets + short-lived identity + remote revocation |
-| Agent reads the MR-status forge token | host-only read token (ADR 0103), never bound into a sandbox; tests check sandbox state and logs |
-| Status token used to push | read-only permission list (`read_merge_request`, `read_pipeline`, `read_job`, `read_project`), checked by a test (ADR 0103) |
+| Agent reads the glab session used for the MR status | the session stays on the host (`zero-cp`/`glab`), never bound into a sandbox; tests check sandbox state and logs (ADR 0103) |
+| Status read used to push | the status read only calls read endpoints and mints no credential; the session's scope is whatever `zero auth login` granted, not narrowed (ADR 0103) |
 
 ---
 

@@ -5,7 +5,7 @@ deciders: Julian Löffler
 requirements: [Z-INV-1, Z-INV-4]
 ---
 
-# 0103. The MR status list reads the forge with a host-only, read-only token
+# 0103. The MR status list reads the forge through the existing glab session
 
 Refers to #395, #417, ADR 0020, 0038, 0098.
 
