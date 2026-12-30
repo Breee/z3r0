@@ -192,7 +192,7 @@ components:
         kind: {type: string, enum: [first_run, widen, rm]}
         shown: {type: string, description: "sha256 of the lines the question showed; the text is not kept"}
         answer: {type: string, enum: [yes, no]}
-        by: {type: string, enum: [answered, timeout, none], description: "answered by the client, timeout (no answer in time: no), or none (never answered: no)"}
+        by: {type: string, enum: [answered, timeout], description: "answered by the client, or timeout (no answer in time: no)"}
         at: {type: string, format: date-time}
     Overview:
       type: object

@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -322,5 +323,19 @@ func TestApprovalRecordTimeoutIsNo(t *testing.T) {
 	a := op.Approvals[0]
 	if a.Answer != "no" || a.By != ByTimeout || a.Kind != Rm {
 		t.Fatalf("record %+v, want a no by timeout (default No)", a)
+	}
+}
+
+// TestNewOperationHasNoApprovalsArray: a new operation answers approvals as
+// [] (the schema is an array), not null.
+func TestNewOperationHasNoApprovalsArray(t *testing.T) {
+	s := New()
+	op := s.Start("ws-1", "up", func(ask func(string, []string) bool, out io.Writer) error { return nil })
+	b, err := json.Marshal(op)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"approvals":[]`) {
+		t.Fatalf("approvals is not an array: %s", b)
 	}
 }
