@@ -112,6 +112,8 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 
 Workspace keys: `capabilities`, `network.allow`, `tools`, `instructions`, `skills` (lists); `model`, `sandbox_backend`, `image` (values). A key at the wrong level is refused and the refusal names the right command. An unknown key names the nearest one.
 
+`build` and `endpoints` are nested blocks: change them with `zero -w NAME config edit`, not `config set` (ADR 0099).
+
 A team change opens a merge request for the team config (`~/.config/zero`) and is not live until it is merged. A machine-local workspace is changed at once and takes effect at the next `zero up`.
 
 ```

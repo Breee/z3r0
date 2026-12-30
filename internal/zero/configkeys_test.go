@@ -124,3 +124,14 @@ func TestConfigKeyPathInDropin(t *testing.T) {
 		t.Errorf("path %v", got)
 	}
 }
+
+// build and endpoints are nested blocks, not set keys: the refusal names edit (ADR 0099).
+func TestConfigSetBuildRefusedWithEditHint(t *testing.T) {
+	setupConfig(t, "workspaces:\n  app:\n    directories: [/src/app]\n", "")
+	for _, k := range []string{"build", "endpoints"} {
+		err := ConfigCommand(&strings.Builder{}, "app", false, false, "set", []string{k, "."})
+		if err == nil || !strings.Contains(err.Error(), "config edit") {
+			t.Fatalf("%s: want refusal naming config edit, got %v", k, err)
+		}
+	}
+}
