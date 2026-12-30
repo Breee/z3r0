@@ -44,6 +44,8 @@ The diagram and the table of parts are on the site: [Architecture](https://breee
 
 Rule of thumb: the sandbox runtime is reached through `internal/sandbox/openshell`, agents through `internal/agent/*`, GitLab through `internal/forge/gitlab` (rule G2, including its current exceptions).
 
+The screen (`tui*.go`) is a client of the API (ADR 0096): it imports none of `internal/policy`, `internal/workspace` or `internal/sandbox/openshell`, and reads what it shows from the answers of `/v1` (`WorkspaceRow`, `Overview`, the first-run plan). `TestTUIImportsNoInternalLogic` in `internal/zero/tuiboundary_test.go` enforces this with no allowlist; a planted import makes it fail. The CLI's own list of allowed imports is in `cmd/zero/boundary_test.go`.
+
 ### 2.3 Where state lives
 
 | What | Where | Who writes |
