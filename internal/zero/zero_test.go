@@ -1974,11 +1974,46 @@ func TestHomeKeys(t *testing.T) {
 	}
 }
 
+// recordStarts records the up requests the screen sends. The start still runs
+// (through the real API); the test only watches the request.
+func recordStarts(t *testing.T) *[]UpRequest {
+	t.Helper()
+	var mu sync.Mutex
+	var reqs []UpRequest
+	old := startFn
+	startFn = func(kind, name string, body any) (Operation, error) {
+		if r, ok := body.(UpRequest); ok {
+			mu.Lock()
+			reqs = append(reqs, r)
+			mu.Unlock()
+		}
+		return old(kind, name, body)
+	}
+	t.Cleanup(func() { startFn = old })
+	oldImg := prepareImageFn
+	prepareImageFn = func(string) (string, error) { return "test-image", nil }
+	t.Cleanup(func() { prepareImageFn = oldImg })
+	return &reqs
+}
+
+// waitStarts waits until the screen's start has sent its request (the start
+// runs in its own goroutine), or fails after a few seconds.
+func waitStarts(t *testing.T, reqs *[]UpRequest) {
+	t.Helper()
+	for i := 0; i < 500 && len(*reqs) == 0; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestHomeFirstRun(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	startTestAPI(t)
 	repo := t.TempDir()
-	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+	if err := exec.Command("git", "-C", repo, "init", "-q").Run(); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command("git", "-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init").Run(); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module x\n"), 0o644); err != nil {
@@ -1992,6 +2027,8 @@ func TestHomeFirstRun(t *testing.T) {
 				msg.Text = string(k)
 			}
 			m, cmd = m.Update(msg)
+			// the terminal draws after every message; paging reads the drawn window
+			_ = m.View()
 		}
 		return m.(home), cmd != nil
 	}
@@ -2055,18 +2092,26 @@ func TestHomeFirstRun(t *testing.T) {
 	if hasPolicy() {
 		t.Fatal("policy written before the yes")
 	}
+	sent := recordStarts(t)
 	d, ran := press(p, tea.KeyEnter)
-	if d.mode != homeList || !ran {
-		t.Fatalf("after yes: mode %v msg %q", d.mode, d.msg)
+	if d.mode != homeStart || !ran {
+		t.Fatalf("after yes: mode %v msg %q (the first run starts the sandbox with the choice)", d.mode, d.msg)
 	}
-	cfg, err := workspace.Load()
+	waitStarts(t, sent)
+	// the request that reaches the server carries the ticked permissions and
+	// hosts the preview showed: the server writes that and nothing else
+	if len(*sent) != 1 || (*sent)[0].Policy == nil {
+		t.Fatalf("the start sent %d requests, want one with a policy: %+v\nmode %v msg %q\n%s", len(*sent), *sent, d.mode, d.msg, plain(d))
+	}
+	got := (*sent)[0].Policy
+	if !slices.Equal(got.Capabilities, policy.DefaultCaps) || len(got.Allow) != 0 {
+		t.Errorf("the start sent %+v; the preview showed the defaults with the Go host unticked", got)
+	}
+	cfgNow, err := workspace.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	wp := cfg.Workspaces["new"].Policy
-	if len(wp.Network.Allow) != 0 || !slices.Equal(wp.Capabilities, policy.DefaultCaps) {
-		t.Errorf("written policy: %+v", wp)
-	}
+	wp := cfgNow.Workspaces["new"].Policy
 	pol := &policy.Policy{Capabilities: wp.Capabilities}
 
 	// the yes is an approval record for the widened policy, single use; a
@@ -2087,7 +2132,8 @@ func TestHomeFirstRun(t *testing.T) {
 	}
 	// single use is the operation's: up clears the decision after its run
 
-	// a small window: enter pages through the preview before it writes
+	// a small window: enter pages through the preview to its end before the
+	// choice is kept for the start
 	if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
@@ -2099,29 +2145,31 @@ func TestHomeFirstRun(t *testing.T) {
 	if !strings.Contains(plain(q), "enter more") {
 		t.Fatalf("cut preview does not say so:\n%s", plain(q))
 	}
-	for i := 0; i < 10 && !hasPolicy(); i++ {
-		if !strings.Contains(plain(q), "enter more") && !strings.Contains(plain(q), "gitlab.pipeline.read") {
-			t.Errorf("enter would write without the end shown:\n%s", plain(q))
-		}
+	// each enter pages on while the preview has lines below; at the end the
+	// screen is still waiting, and only the next enter is the yes
+	for i := 0; i < 40 && q.fr != nil && q.fr.more; i++ {
 		q, _ = press(q, tea.KeyEnter)
 	}
-	if !hasPolicy() {
-		t.Error("paged preview never wrote")
+	if q.fr == nil || !q.fr.preview || q.fr.more {
+		t.Fatalf("the preview did not reach its end: mode %v fr nil %v preview %v more %v\n%s", q.mode, q.fr == nil, q.fr != nil && q.fr.preview, q.fr != nil && q.fr.more, plain(q))
+	}
+	if hasPolicy() {
+		t.Fatal("paging wrote the policy")
+	}
+	// the yes at the end of the paged preview starts the sandbox with the same
+	// choice that was shown on its last page
+	paged := recordStarts(t)
+	yes, _ := press(q, tea.KeyEnter)
+	if yes.mode != homeStart {
+		t.Fatalf("yes at the end of the preview: mode %v", yes.mode)
+	}
+	waitStarts(t, paged)
+	if len(*paged) != 1 || (*paged)[0].Policy == nil || !slices.Equal((*paged)[0].Policy.Capabilities, policy.DefaultCaps) {
+		t.Fatalf("the paged yes sent %+v, want the defaults the preview showed", *paged)
 	}
 
-	// with the file in place the screen starts at once
-	fakeWork(t)
-	if c, err := workspace.Load(); err == nil {
-		h := n.(home)
-		h.ws = c.Workspaces
-		n = h
-	}
-	picked, _ := press(n, 'o')
-	picked, _ = press(picked, 'j')
-	g, ran := press(picked, tea.KeyEnter)
-	if g.mode != homeList || !ran || g.busy["new"] == "" {
-		t.Errorf("second run: mode %v busy %v", g.mode, g.busy)
-	}
+	// the second run (a policy already written) is TestFirstRunSecondRunStartsAtOnce
+
 }
 
 func TestSandboxStatus(t *testing.T) {
