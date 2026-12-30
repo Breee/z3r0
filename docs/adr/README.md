@@ -105,3 +105,4 @@ New ADRs start from [template.md](template.md) (MADR 4.0). Append-only: supersed
 | 0102 | Zero install sets up the login user's podman | accepted | [0102-zero-install-sets-up-the-login-users-podman.md](0102-zero-install-sets-up-the-login-users-podman.md) |
 | 0103 | The MR status list reads the forge through the existing glab session | accepted | [0103-mr-status-reads-the-forge-through-the-glab-session.md](0103-mr-status-reads-the-forge-through-the-glab-session.md) |
 | 0104 | Integrations: one login and one grant per service | accepted | [0104-integrations-one-login-and-one-grant-per-service.md](0104-integrations-one-login-and-one-grant-per-service.md) |
+| 0106 | Decide the fix for crun below 1.15 failing image builds | proposed | [0106-crun-below-1-15-fails-image-builds-decide-the-fix.md](0106-crun-below-1-15-fails-image-builds-decide-the-fix.md) |

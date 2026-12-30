@@ -1,0 +1,43 @@
+package zero
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func TestServiceCrunLine(t *testing.T) {
+	fake := func(name, ver string, err error) func(string) (string, error) {
+		return func(format string) (string, error) {
+			if strings.Contains(format, "Name") {
+				return name, err
+			}
+			return ver, nil
+		}
+	}
+	cases := []struct {
+		name string
+		info func(string) (string, error)
+		warn string
+	}{
+		{"old crun warns", fake("crun", "1.14.1", nil), "crun 1.14.1"},
+		{"crun 1.15 is fine", fake("crun", "1.15.0", nil), ""},
+		{"runc is fine", fake("runc", "1.1.12", nil), ""},
+		{"unreadable runtime is a warning", fake("", "", errors.New("sudo: a password is required")), "cannot read it"},
+	}
+	for _, c := range cases {
+		got := serviceCrunLine(c.info)
+		if c.warn == "" {
+			if got != "" {
+				t.Errorf("%s: want no line, got %q", c.name, got)
+			}
+			continue
+		}
+		if !strings.HasPrefix(got, "warn  ") || !strings.Contains(got, c.warn) {
+			t.Errorf("%s: got %q, want warn containing %q", c.name, got, c.warn)
+		}
+	}
+	if got := serviceCrunLine(fake("crun", "1.14.1", nil)); !strings.Contains(got, `runtime = "runc"`) {
+		t.Errorf("the fix is not named: %q", got)
+	}
+}
