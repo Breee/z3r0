@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -268,5 +269,73 @@ func TestResultIsLastLinePastCap(t *testing.T) {
 	op := waitState(t, s, id, Succeeded)
 	if op.Result == nil || op.Result.Text != "final result" {
 		t.Fatalf("result = %+v, want the last line %q", op.Result, "final result")
+	}
+}
+
+// waitApprovals waits until the operation has n approval records.
+func waitApprovals(t *testing.T, s Operations, id string, n int) Operation {
+	t.Helper()
+	for i := 0; i < 400; i++ {
+		if op, _ := s.Get(id); len(op.Approvals) >= n {
+			return op
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	op, _ := s.Get(id)
+	t.Fatalf("operation %s has %d approvals, want %d", id, len(op.Approvals), n)
+	return Operation{}
+}
+
+// TestApprovalRecordYes: a yes is recorded with the question, the answer, how
+// it was given, and a hash of the lines shown.
+func TestApprovalRecordYes(t *testing.T) {
+	s := New()
+	lines := []string{"network example.com"}
+	id := s.Start("ws-1", "up", func(ask func(string, []string) bool, out io.Writer) error {
+		ask(Widen, lines)
+		return nil
+	}).ID
+	waitState(t, s, id, NeedsConfirmation)
+	if err := s.Confirm(id, true); err != nil {
+		t.Fatal(err)
+	}
+	op := waitApprovals(t, s, id, 1)
+	a := op.Approvals[0]
+	if a.Kind != Widen || a.Answer != "yes" || a.By != ByAnswered || a.At.IsZero() {
+		t.Fatalf("record %+v, want a yes answered by the client", a)
+	}
+	if a.Shown != shownHash(lines) || a.Shown == "" {
+		t.Fatalf("shown hash %q, want the hash of the lines shown", a.Shown)
+	}
+}
+
+// TestApprovalRecordTimeoutIsNo: no answer in time is recorded as a no by timeout.
+func TestApprovalRecordTimeoutIsNo(t *testing.T) {
+	old := Timeout
+	Timeout = 20 * time.Millisecond
+	defer func() { Timeout = old }()
+	s := New()
+	id := s.Start("ws-1", "up", func(ask func(string, []string) bool, out io.Writer) error {
+		ask(Rm, []string{"unpushed work"})
+		return nil
+	}).ID
+	op := waitApprovals(t, s, id, 1)
+	a := op.Approvals[0]
+	if a.Answer != "no" || a.By != ByTimeout || a.Kind != Rm {
+		t.Fatalf("record %+v, want a no by timeout (default No)", a)
+	}
+}
+
+// TestNewOperationHasNoApprovalsArray: a new operation answers approvals as
+// [] (the schema is an array), not null.
+func TestNewOperationHasNoApprovalsArray(t *testing.T) {
+	s := New()
+	op := s.Start("ws-1", "up", func(ask func(string, []string) bool, out io.Writer) error { return nil })
+	b, err := json.Marshal(op)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"approvals":[]`) {
+		t.Fatalf("approvals is not an array: %s", b)
 	}
 }
