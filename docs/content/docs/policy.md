@@ -150,7 +150,7 @@ workspaces:
       mcp_servers:
         - name: kube-readonly
           url: http://127.0.0.1:18093/mcp   # https, or http to 127.0.0.1 or localhost only (ADR 0101)
-          token_env: LIVE440_KUBE_TOKEN     # env var on the host; required by validation
+          token_env: KUBE_TOKEN     # env var on the host; required by validation
           tools:
             - pods_list_in_namespace
             - pods_get
@@ -176,7 +176,7 @@ Checked live (kubernetes-mcp-server over TLS in a test environment; GitLab 19.7 
 ```
 1 initialize via relay: HTTP/1.1 200 OK
 2 tools/list: "pods_get", "pods_list_in_namespace"          (granted only)
-3 granted pods_list_in_namespace: probe-pod found
+3 granted pods_list_in_namespace: test pod found
 4 pods_delete:       HTTP 403  tool not granted to this workspace
 5 resources_get(Secret): HTTP 403  tool not granted to this workspace
 6 gitlab (not granted server): HTTP 403
