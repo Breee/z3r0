@@ -6,7 +6,21 @@ description: "Take one repository from a fresh install to an agent working on a 
 
 **Outcome:** after this page, one repository runs in its own sandbox, an agent works on it there, and its work lands on the branch `zero/app` for you to review.
 
-zero runs a coding agent in a sandbox on your computer. The agent works on a copy of your code inside the sandbox and cannot reach your files or the internet beyond the hosts you allow. Its work leaves the sandbox only as a `git push` to a branch, which you review. Only the steps below are needed for a first run; [Workspace files](../workspace-files/) and [Policy](../policy/) come after.
+zero runs a coding agent in a sandbox on your computer. The agent works on a copy of your code and reaches only the hosts you allow. Its work leaves the sandbox only as a `git push` to `zero/<workspace>`, which you review.
+
+```mermaid
+flowchart LR
+  you(["you: zero up, zero opencode"]) --> zero["zero"]
+  zero --> sb["sandbox (agent)"]
+  sb -->|"git push"| gate["push gate"]
+  gate -->|"zero/&lt;workspace&gt; only"| gl(["GitLab"])
+```
+
+- **Sandbox**: an isolated environment with a copy of your repository.
+- **Agent**: opencode, started by `zero opencode`. `zero up` only starts the sandbox.
+- **Branch**: the only way work leaves the sandbox.
+
+[Workspace files](../workspace-files/) and [Policy](../policy/) come after the first run.
 
 ## Prerequisites
 
