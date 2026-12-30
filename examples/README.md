@@ -17,3 +17,4 @@ Each folder is one use case. Copy the `policy:` block from its `policy.yaml` int
 | [`merge-requests`](merge-requests/policy.yaml) | Opening merge requests (`gitlab.mr.create` with `ci.run`) |
 | [`gitlab-tools`](gitlab-tools/) | Choosing the GitLab MCP tools of a workspace |
 | [`ai-model-service`](ai-model-service/) | Running the agent through the AI model service |
+| [`mcp-readonly`](mcp-readonly/README.md) | Read-only GitLab and Kubernetes MCP through the relay, with the token from `mcp_tokens` |
