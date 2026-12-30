@@ -24,12 +24,18 @@ func overviewRead() (*overview, []string, []Part, error) {
 	if _, err := apiDo("GET", "/v1/overview", nil, &ov); err != nil {
 		return nil, nil, nil, err
 	}
+	return overviewFrom(&ov)
+}
+
+// overviewFrom turns an overview answer into the screen's model.
+func overviewFrom(ov *Overview) (*overview, []string, []Part, error) {
 	o := &overview{c: &workspace.Config{Workspaces: map[string]*workspace.Workspace{}}, warn: ov.Warnings}
 	for _, r := range ov.Workspaces {
 		o.rows = append(o.rows, wsRow{ID: r.ID, Name: r.Name, Status: r.Status, Runtime: r.Tool, Token: r.Access,
 			Policy: r.Rules, Directories: r.Directories,
 			usage: Usage{Agent: r.Agent, CPU: r.CPU, Mem: r.Mem, Note: r.Usage},
-			info:  wsInfo{kind: r.Tool, mrs: mrsFrom(r.MRs)}})
+			info: wsInfo{kind: r.Tool, mrs: mrsFrom(r.MRs), host: r.GitLabHost, paths: r.Projects,
+				caps: r.Permissions, identity: r.Identity, grant: r.Grant}})
 		w := &workspace.Workspace{Directories: r.Dirs, Policy: workspace.Policy{Capabilities: r.Policy.Capabilities}}
 		w.Policy.Network.Allow = r.Policy.Allow
 		o.c.Workspaces[r.Name] = w
