@@ -30,6 +30,21 @@ const mcpPrefix = "mcp/"
 // mcpTokenTimeout bounds the command that prints an MCP token (ADR 0099).
 const mcpTokenTimeout = 30 * time.Second
 
+// forgeServer is the name of the relay server zero grants for a workspace's
+// forge tools. Its token is minted by zero for the workspace (ADR 0104) and
+// kept in the sandbox's state dir on the host; it is never in the sandbox.
+const forgeServer = "forge"
+
+// mintedToolToken is the token zero minted for the workspace's forge tools,
+// read from the sandbox's state dir (mcp.token, host only). Empty when none.
+func mintedToolToken(state string) string {
+	b, err := os.ReadFile(filepath.Join(state, "mcp.token"))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
 // approvedMCPServers reads the MCP servers of the sandbox's approved policy.
 // An unreadable record grants nothing (fail closed).
 func approvedMCPServers(dir string) []core.MCPServer {
@@ -44,11 +59,17 @@ func approvedMCPServers(dir string) []core.MCPServer {
 	return p.MCPServers
 }
 
-// mcpToken is the token of one granted server on this machine. A personal
-// mcp_tokens.<name> command wins (ADR 0099); otherwise the variable token_env
-// names. The command runs with no shell, under a timeout, at each request, so
-// a rotated token needs no restart. A command that fails grants nothing.
-func mcpToken(m core.MCPServer) (string, error) {
+// mcpToken is the token of one granted server on this machine. Sources, in
+// order (ADR 0104, ADR 0098 amendment): the token zero minted for the
+// workspace's tools (server forgeServer, read from the sandbox's state dir);
+// a personal mcp_tokens.<name> command (ADR 0099); otherwise the variable
+// token_env names. The command runs with no shell, under a timeout, at each
+// request, so a rotated token needs no restart. A command that fails grants
+// nothing.
+func mcpToken(m core.MCPServer, minted string) (string, error) {
+	if m.Name == forgeServer && minted != "" {
+		return minted, nil
+	}
 	cmds := personalMCPTokens()
 	c, ok := cmds[m.Name]
 	if !ok {
@@ -95,7 +116,7 @@ func gateMCP(w http.ResponseWriter, r *http.Request, gs *gateSession, rest strin
 		if m.Name != name {
 			continue
 		}
-		tok, err := mcpToken(m)
+		tok, err := mcpToken(m, mintedToolToken(gs.state))
 		if err != nil {
 			gateRecord(gs, gate.Update{Ref: "mcp/" + m.Name}, "deny", "host token not set")
 			http.Error(w, "zero: mcp server "+m.Name+" has no token on the host: "+err.Error(), http.StatusForbidden)

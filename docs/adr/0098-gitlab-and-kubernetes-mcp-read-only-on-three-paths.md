@@ -11,6 +11,8 @@ Refers to #297, #379, #178, #133, #419, ADR 0043, 0049, 0055, 0082, 0084, 0087, 
 
 > Amended by ADR 0104 (decision 7): the Kubernetes and GitLab paths are one grant per service (`Grant(ws, scope)`), and the GitLab tool path through the model proxy (ADR 0055) is removed. Kubernetes identity is a ServiceAccount by default.
 
+> Amended (ADR 0104, #491, #492): the relay takes a workspace's forge token from zero's host state. The relay's token resolver `mcpToken` has one more source, first in order: the token zero minted for the workspace's forge tools, for the server named `forge` only, read from the sandbox's state dir (`mcp.token`, mode 0600, never in the sandbox). The other sources are unchanged: `mcp_tokens.<name>` (ADR 0099), then `token_env`. No second config surface: the user writes no `forge` server; zero adds it to the approved policy. Mint, renew and revoke of the token follow ADR 0055's rules (made at `zero up`, revoked at `zero pause` and `zero rm`).
+
 ## Context and Problem Statement
 
 The first step is two MCP servers, read-only: GitLab and Kubernetes. The user wants them three ways: through the team LiteLLM (`litellm.localhost`), locally through zero, and through agentgateway. The sandbox is untrusted. No long-lived credential may sit in it. MCP servers never run in the sandbox (#379).

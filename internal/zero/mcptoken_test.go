@@ -30,7 +30,7 @@ func TestRelayTokenFromPersonalCommand(t *testing.T) {
 	relayFixture(t, []string{"get_project"})
 	t.Setenv("ZERO_TEST_MCP_TOKEN", "ENV-SHOULD-NOT-BE-USED")
 	writeMCPTokens(t, "mcp_tokens:\n  gitlab: echo CMD-TOKEN\n")
-	got, err := mcpToken(core.MCPServer{Name: "gitlab", TokenEnv: "ZERO_TEST_MCP_TOKEN", Tools: []string{"get_project"}})
+	got, err := mcpToken(core.MCPServer{Name: "gitlab", TokenEnv: "ZERO_TEST_MCP_TOKEN", Tools: []string{"get_project"}}, "")
 	if err != nil || got != "CMD-TOKEN" {
 		t.Errorf("mcpToken = %q, %v; want CMD-TOKEN", got, err)
 	}
@@ -40,7 +40,7 @@ func TestRelayTokenFromPersonalCommand(t *testing.T) {
 func TestRelayTokenFallsBackToEnv(t *testing.T) {
 	relayFixture(t, []string{"get_project"})
 	writeMCPTokens(t, "")
-	got, err := mcpToken(core.MCPServer{Name: "gitlab", TokenEnv: "ZERO_TEST_MCP_TOKEN"})
+	got, err := mcpToken(core.MCPServer{Name: "gitlab", TokenEnv: "ZERO_TEST_MCP_TOKEN"}, "")
 	if err != nil || got != "HOST-SECRET" {
 		t.Errorf("mcpToken = %q, %v; want the env token", got, err)
 	}
@@ -50,7 +50,7 @@ func TestRelayTokenFallsBackToEnv(t *testing.T) {
 func TestRelayTokenCommandFailsClosed(t *testing.T) {
 	key, hits, _ := relayFixture(t, []string{"get_project"})
 	writeMCPTokens(t, "mcp_tokens:\n  gitlab: \"false\"\n")
-	if _, err := mcpToken(core.MCPServer{Name: "gitlab", TokenEnv: "ZERO_TEST_MCP_TOKEN"}); err == nil {
+	if _, err := mcpToken(core.MCPServer{Name: "gitlab", TokenEnv: "ZERO_TEST_MCP_TOKEN"}, ""); err == nil {
 		t.Error("failing command returned a token")
 	}
 	w := relayCall(key, "/mcp/gitlab", toolCall)
@@ -84,5 +84,43 @@ func TestMCPTokenKeyIsPersonal(t *testing.T) {
 	}
 	if !isMCPToken("mcp_tokens.gitlab") {
 		t.Error("mcp_tokens key not classed as a personal command")
+	}
+}
+
+// The workspace's minted tool token is the token of the forge server, and of
+// no other: a user's server of any other name never gets it (ADR 0104).
+func TestRelayMintedTokenForForgeOnly(t *testing.T) {
+	relayFixture(t, []string{"get_project"})
+	writeMCPTokens(t, "")
+	got, err := mcpToken(core.MCPServer{Name: forgeServer, TokenEnv: "ZERO_TEST_MCP_TOKEN"}, "MINTED")
+	if err != nil || got != "MINTED" {
+		t.Errorf("forge: mcpToken = %q, %v; want the minted token", got, err)
+	}
+	got, err = mcpToken(core.MCPServer{Name: "gitlab", TokenEnv: "ZERO_TEST_MCP_TOKEN"}, "MINTED")
+	if err != nil || got != "HOST-SECRET" {
+		t.Errorf("gitlab: mcpToken = %q, %v; want the env token, not the minted one", got, err)
+	}
+}
+
+// A forge server with no minted token falls back to token_env as before.
+func TestRelayForgeWithoutMintedFallsBack(t *testing.T) {
+	relayFixture(t, []string{"get_project"})
+	writeMCPTokens(t, "")
+	got, err := mcpToken(core.MCPServer{Name: forgeServer, TokenEnv: "ZERO_TEST_MCP_TOKEN"}, "")
+	if err != nil || got != "HOST-SECRET" {
+		t.Errorf("mcpToken = %q, %v; want the env token", got, err)
+	}
+}
+
+// mintedToolToken reads the minted token from the state dir, trimmed; an
+// absent file is no token.
+func TestMintedToolTokenReadsStateDir(t *testing.T) {
+	dir := t.TempDir()
+	if got := mintedToolToken(dir); got != "" {
+		t.Errorf("no file: %q", got)
+	}
+	os.WriteFile(filepath.Join(dir, "mcp.token"), []byte("glpat-x\n"), 0o600)
+	if got := mintedToolToken(dir); got != "glpat-x" {
+		t.Errorf("file: %q", got)
 	}
 }
