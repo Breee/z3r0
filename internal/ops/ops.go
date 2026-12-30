@@ -218,7 +218,12 @@ func (s *Store) finish(st *op, err error) {
 	}
 	if err != nil {
 		st.o.State = Failed
-		st.o.Error = &Error{Code: "failed", Message: core.Clean(err.Error())}
+		code := "failed"
+		var coded interface{ ErrorCode() string }
+		if errors.As(err, &coded) {
+			code = coded.ErrorCode()
+		}
+		st.o.Error = &Error{Code: code, Message: core.Clean(err.Error())}
 		return
 	}
 	st.o.State = Succeeded
