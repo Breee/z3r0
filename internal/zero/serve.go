@@ -77,6 +77,12 @@ func Serve() error {
 // reachable here, so the relay's sandbox rule never leads to the forge
 // credential (#468).
 func mcpOnlyHandler(w http.ResponseWriter, r *http.Request) {
+	// doctor probes the relay's port with /healthz: the same greeting as the
+	// gate proves the port is zero-cp's (doctor.go mcpRelayProblem).
+	if r.URL.Path == "/healthz" {
+		fmt.Fprintln(w, serveGreeting)
+		return
+	}
 	rest, ok := strings.CutPrefix(r.URL.Path, "/s/")
 	_, rest, _ = strings.Cut(rest, "/")
 	if !ok || !strings.HasPrefix(rest, mcpPrefix) {
