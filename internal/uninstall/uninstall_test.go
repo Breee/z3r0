@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -226,5 +227,15 @@ func TestGatewayRegistrationsSecondRunIsClean(t *testing.T) {
 	out.Reset()
 	if err := e.gatewayRegistrations(); err != nil || out.Len() != 0 {
 		t.Fatalf("third run: err=%v out=%q", err, out.String())
+	}
+}
+
+// The purge removes each workspace with the form the CLI accepts: the name
+// goes with -w (live: "workspace rm -y NAME" stopped the purge halfway).
+func TestPurgeWorkspaceRmUsesDashW(t *testing.T) {
+	got := workspaceRmArgs("/usr/local/bin/zero", "z207proof")
+	want := []string{"/usr/local/bin/zero", "-w", "z207proof", "workspace", "rm", "-y"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("argv %v, want %v", got, want)
 	}
 }
