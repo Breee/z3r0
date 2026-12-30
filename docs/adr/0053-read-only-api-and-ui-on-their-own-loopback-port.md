@@ -9,7 +9,7 @@ requirements: [Z-INV-1, Z-INV-3, Z-INV-4]
 
 ## Context
 
-ADR 0049 wants one place to see every workspace and what its agent may reach. zero-cp's gate port (18095) is reachable from every sandbox, so nothing but the gate may answer there. PoC 25 showed LiteLLM's page works below a sub-path behind a front port; LiteLLM's docs give no open-source way to sign a browser in from such a front (C59). #163.
+ADR 0049 wants one place to see every workspace and what its agent may reach. zero-cp's gate port (18095) and MCP relay port (18097, #468) are reachable from every sandbox, so nothing but the gate and the relay may answer there. PoC 25 showed LiteLLM's page works below a sub-path behind a front port; LiteLLM's docs give no open-source way to sign a browser in from such a front (C59). #163.
 
 ## Decision
 

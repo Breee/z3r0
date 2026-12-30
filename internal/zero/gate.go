@@ -40,6 +40,11 @@ import (
 const (
 	gatePort = 18095
 	gateHost = core.SandboxHost
+	// mcpPort is the MCP relay's own listener (#468). The forge rule binds its
+	// credential to gatePort; a second rule on that host:port with no binding
+	// is rejected by OpenShell, and sharing the port would hand the forge
+	// credential to the relay's paths. This port serves MCP paths only.
+	mcpPort = 18097
 )
 
 const commandTimeout = 30 * time.Second

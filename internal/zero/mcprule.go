@@ -1,8 +1,10 @@
 package zero
 
 import (
-	"github.com/Breee/z3r0/internal/core"
 	"os"
+	"strconv"
+
+	"github.com/Breee/z3r0/internal/core"
 
 	"github.com/Breee/z3r0/internal/agent/opencode"
 )
@@ -18,7 +20,7 @@ func mcpRulePolicy() map[string]any {
 	return map[string]any{
 		"name": mcpRule,
 		"endpoints": []map[string]any{{
-			"host": gateHost, "port": gatePort, "protocol": "rest", "enforcement": "enforce",
+			"host": gateHost, "port": mcpPort, "protocol": "rest", "enforcement": "enforce",
 			"access": "read-write",
 		}},
 		"binaries": []map[string]any{{"path": "/usr/bin/curl"}, {"path": opencode.Bin}},
@@ -29,8 +31,11 @@ func mcpRulePolicy() map[string]any {
 // an MCP server, and removes it when none is granted.
 func (s *Sandbox) syncMCPRule() error {
 	want := len(approvedMCPServers(s.State)) > 0
+	// The marker records the port the rule was written for: a rule from before
+	// the relay had its own port (#468) is rewritten.
+	port := strconv.Itoa(mcpPort)
 	have := core.FileExists(s.path("mcp.rule"))
-	if want == have {
+	if want == have && (!want || s.read("mcp.rule") == port) {
 		return nil
 	}
 	var spec map[string]any
@@ -41,7 +46,7 @@ func (s *Sandbox) syncMCPRule() error {
 		return err
 	}
 	if want {
-		return s.write("mcp.rule", "1", 0o600)
+		return s.write("mcp.rule", port, 0o600)
 	}
 	return os.Remove(s.path("mcp.rule"))
 }
