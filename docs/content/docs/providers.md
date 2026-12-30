@@ -19,7 +19,7 @@ A tool in the sandbox needs a model. zero offers two setups. In both, the sandbo
 | Copilot inside `zero vscode` | yes | no: it has no login and no way out |
 | `zero copilot` | yes | yes, with `--model` or `model:` for the workspace |
 | `zero claude` | no | yes, with `--model` or `model:` for the workspace |
-| Needs | the host's opencode with a Copilot login | Docker for the AI model service |
+| Needs | the host's opencode with a Copilot login | Docker or podman (with compose) for the AI model service |
 
 `zero doctor` reports what is missing:
 
@@ -90,7 +90,7 @@ When the service starts, zero asks `<base_url>/v1/models` with the key and adds 
 ## Limits and open points
 
 - **The service sees everything.** It sees every prompt and answer, and it holds your Copilot connection. Two LiteLLM releases were compromised in 2026 (March and October). zero pins the service's image by digest ([ADR 0049](https://github.com/Breee/z3r0/blob/main/docs/adr/0049-zero-cp-is-the-one-front-door-one-config-file.md)).
-- **Docker runs the service.** The service runs under Docker, a daemon with root rights, until podman on the host can run health checks ([ADR 0051](https://github.com/Breee/z3r0/blob/main/docs/adr/0051-opt-in-parts-run-under-docker-until-podman-has-health-checks.md)).
+- **A container tool runs the service.** Docker runs the service when its compose plugin works (a daemon with root rights, [ADR 0051](https://github.com/Breee/z3r0/blob/main/docs/adr/0051-opt-in-parts-run-under-docker-until-podman-has-health-checks.md)). Without it, podman compose runs it and zero runs the database's health check itself ([ADR 0100](https://github.com/Breee/z3r0/blob/main/docs/adr/0100-the-model-proxy-runs-under-podman-when-docker-is-not-there.md)). `ZERO_COMPOSE` names another compose command.
 - **Claude Code.** Anthropic supports Claude Code behind a gateway with Claude models only. Shown here: a Claude model served by Copilot. No other model was tried ([ADR 0052](https://github.com/Breee/z3r0/blob/main/docs/adr/0052-claude-code-runs-in-the-sandbox-through-the-model-proxy.md)).
 - **Providers.** GitHub Copilot is always available. With a key you can add `openai`, `anthropic` and `openrouter` through `provider_keys` ([Policy](../policy/#models-through-the-ai-model-service), ADR 0056). Only `openrouter` was run with a real key; `openai` and `anthropic` were not. Anyone who may use Docker on this machine can read the key with `docker inspect`.
 - **Own LiteLLM.** Tested with zero's pinned service image against a second LiteLLM with one test model, over plain HTTP on the Docker bridge address (PoC 46). A sandbox-style key listed and called `mine/<id>`, and the endpoint key appeared in no answer. Not run: an HTTPS endpoint, and opencode in a sandbox with such a model. A model added at the endpoint appears after the next start of the service.

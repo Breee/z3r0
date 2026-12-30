@@ -85,20 +85,57 @@ const OpencodeID = "llm"
 // gate host for the tool endpoint, the sandbox host for model clients).
 func BaseURL(host string) string { return fmt.Sprintf("http://%s:%d", host, Port) }
 
-// Compose is the compose command for the opt-in parts: Docker, until the
-// podman here runs health checks (ADR 0051, C58); ZERO_COMPOSE overrides it.
+// Compose is the compose command for the opt-in parts (ADR 0051, 0100):
+// docker compose when it runs, else podman compose, else docker compose so
+// that the error names it. ZERO_COMPOSE overrides it.
 func Compose() []string {
 	if v := strings.Fields(os.Getenv("ZERO_COMPOSE")); len(v) > 0 {
 		return v
 	}
+	if _, err := core.Sh("docker", "compose", "version"); err == nil {
+		return []string{"docker", "compose"}
+	}
+	if _, err := core.Sh("podman", "compose", "version"); err == nil {
+		return []string{"podman", "compose"}
+	}
 	return []string{"docker", "compose"}
+}
+
+// podmanParts says whether the compose command is podman's: then zero runs
+// the health check of the database itself (ADR 0100, C58).
+func podmanParts(c []string) bool { return len(c) > 0 && c[0] == "podman" }
+
+// waitDB runs the database's health check until it passes (ADR 0100, C58):
+// podman does not run it by itself. The container is found by its compose
+// labels; the check is the one in compose.yaml.
+func waitDB(dir string) error {
+	var id string
+	for i := 0; i < 60 && id == ""; i++ {
+		out, err := core.Sh("podman", "ps", "-q", "-a", "--filter", "label=com.docker.compose.project="+Project, "--filter", "label=com.docker.compose.service=models-db")
+		if err == nil {
+			id = strings.TrimSpace(out)
+		}
+		if id == "" {
+			time.Sleep(2 * time.Second)
+		}
+	}
+	if id == "" {
+		return fmt.Errorf("model proxy: database container not created; check: podman compose -p %s logs models-db", Project)
+	}
+	for i := 0; i < 60; i++ {
+		if _, err := core.Sh("podman", "healthcheck", "run", id); err == nil {
+			return nil
+		}
+		time.Sleep(2 * time.Second)
+	}
+	return fmt.Errorf("model proxy: database not healthy after 2 minutes; check: podman compose -p %s logs models-db", Project)
 }
 
 // ComposeProblem says why the compose command of the parts does not run.
 func ComposeProblem() string {
 	c := Compose()
 	if _, err := core.Sh(c[0], append(c[1:], "version")...); err != nil {
-		return fmt.Sprintf("%s does not run (%s); the model proxy needs Docker with its compose plugin and a user who may use it, or another compose command in ZERO_COMPOSE", strings.Join(c, " "), core.Clean(strings.SplitN(err.Error(), "\n", 2)[0]))
+		return fmt.Sprintf("%s does not run (%s); the model proxy needs a compose command: Docker with its compose plugin (a user who may use it) or podman compose; or name one in ZERO_COMPOSE", strings.Join(c, " "), core.Clean(strings.SplitN(err.Error(), "\n", 2)[0]))
 	}
 	return ""
 }
@@ -227,16 +264,31 @@ func Start(out io.Writer, providers []string, keyCmds map[string]string, endpoin
 	os.Remove(filepath.Join(dir, "keys.sha"))
 	fmt.Fprintf(out, "model proxy: starting (LiteLLM on 127.0.0.1:%d)\n", Port)
 	c := Compose()
-	args := append(c[1:], "-p", Project, "-f", filepath.Join(dir, "compose.yaml"), "--profile", "models", "up", "-d")
-	if !same {
-		args = append(args, "--force-recreate")
-	}
-	cmd := exec.Command(c[0], args...)
-	cmd.Env = append(os.Environ(), "ZERO_MODELS_KEY="+key, "ZERO_MODELS_DB_PASSWORD="+pg)
+	cmdEnv := append(os.Environ(), "ZERO_MODELS_KEY="+key, "ZERO_MODELS_DB_PASSWORD="+pg)
 	for p, v := range keys {
-		cmd.Env = append(cmd.Env, "ZERO_KEY_"+strings.ToUpper(p)+"="+v)
+		cmdEnv = append(cmdEnv, "ZERO_KEY_"+strings.ToUpper(p)+"="+v)
 	}
-	if b, err := cmd.CombinedOutput(); err != nil {
+	file := filepath.Join(dir, "compose.yaml")
+	run := func(args ...string) ([]byte, error) {
+		cmd := exec.Command(c[0], append(c[1:], append([]string{"-p", Project, "-f", file}, args...)...)...)
+		cmd.Env = cmdEnv
+		return cmd.CombinedOutput()
+	}
+	if podmanParts(c) {
+		// podman does not wait for the database's health check (ADR 0100):
+		// start it, run its check, then the rest of the profile.
+		if b, err := run("--profile", "models", "up", "-d", "models-db"); err != nil {
+			return fmt.Errorf("model proxy: %s failed: %v\n%s", strings.Join(c, " "), err, core.Clean(string(b)))
+		}
+		if err := waitDB(dir); err != nil {
+			return err
+		}
+	}
+	upArgs := []string{"--profile", "models", "up", "-d"}
+	if !same {
+		upArgs = append(upArgs, "--force-recreate")
+	}
+	if b, err := run(upArgs...); err != nil {
 		return fmt.Errorf("model proxy: %s failed: %v\n%s", strings.Join(c, " "), err, core.Clean(string(b)))
 	}
 	for i := 0; i < 150; i++ {

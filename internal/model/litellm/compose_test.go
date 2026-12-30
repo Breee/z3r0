@@ -1,25 +1,55 @@
 package litellm
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
+// fakeTools puts a shell script per name in a temp PATH; exit 0 means it runs.
+func fakeTools(t *testing.T, ok map[string]bool) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range []string{"docker", "podman"} {
+		code := "exit 1"
+		if ok[name] {
+			code = "exit 0"
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+code+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+}
+
 func TestCompose(t *testing.T) {
 	t.Setenv("ZERO_COMPOSE", "")
+	fakeTools(t, map[string]bool{"docker": true, "podman": true})
 	if got := strings.Join(Compose(), " "); got != "docker compose" {
-		t.Errorf("default: %q", got)
+		t.Errorf("docker and podman: %q", got)
+	}
+	fakeTools(t, map[string]bool{"podman": true})
+	if got := strings.Join(Compose(), " "); got != "podman compose" {
+		t.Errorf("podman only: %q", got)
+	}
+	if !podmanParts(Compose()) {
+		t.Error("podman only: the parts are started by zero's health check")
+	}
+	fakeTools(t, map[string]bool{})
+	if got := strings.Join(Compose(), " "); got != "docker compose" {
+		t.Errorf("neither: %q", got)
 	}
 	t.Setenv("ZERO_COMPOSE", "podman compose")
 	if got := strings.Join(Compose(), " "); got != "podman compose" {
 		t.Errorf("override: %q", got)
 	}
-	t.Setenv("ZERO_COMPOSE", "true")
+	t.Setenv("ZERO_COMPOSE", "/bin/true")
 	if got := ComposeProblem(); got != "" {
 		t.Errorf("command that runs: %q", got)
 	}
-	t.Setenv("ZERO_COMPOSE", "false")
-	if got := ComposeProblem(); !strings.Contains(got, "false does not run") || !strings.Contains(got, "ZERO_COMPOSE") {
+	t.Setenv("ZERO_COMPOSE", "/bin/false")
+	if got := ComposeProblem(); !strings.Contains(got, "/bin/false does not run") || !strings.Contains(got, "ZERO_COMPOSE") {
 		t.Errorf("command that fails: %q", got)
 	}
 }
