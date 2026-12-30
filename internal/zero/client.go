@@ -233,7 +233,7 @@ func pollWithRetry(id string, progress func(string)) (Operation, error) {
 			return op, err
 		}
 		if try == pollRetries {
-			return op, fmt.Errorf("lost the connection to zero-cp; operation %s keeps running there and ends on its own; it is not started again", id)
+			return op, fmt.Errorf("%w; operation %s keeps running there and ends on its own, it is not started again; read the workspace with: zero -w NAME workspace inspect", errNoAnswer, id)
 		}
 		if try == 0 {
 			progress("connection to zero-cp lost; retrying")

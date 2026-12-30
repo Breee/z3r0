@@ -76,7 +76,7 @@ Team and remote executor are constraints only: no design yet. Every question is 
 ### lost connection to the service
 1. The client gets `zero-cp is not running (no answer on <socket>); start it: systemctl --user start zero-cp.service`.
 2. A poll that fails during an operation returns the error; the operation keeps running on the server.
-3. After a zero-cp restart the operation is gone: `operation <id> is gone ...; run: zero -w NAME status`.
+3. After a zero-cp restart the operation is gone: `operation <id> is gone ...; run: zero -w NAME workspace inspect`.
 4. Ctrl-C while a question is open answers no; the operation continues and ends with that answer.
 - Team and remote: a lost connection to a remote server has no local socket to check. Constraint only.
 
