@@ -171,7 +171,7 @@ mcp_tokens:
 - The sandbox gets one `mcp.servers` entry with the relay URL. Its environment and files hold no upstream URL or token.
 - A sandbox with no GitLab folder (an MCP-only workspace) works too: zero writes a gate-only network rule for the relay while a server is granted.
 
-Checked live (kubernetes-mcp-server over TLS in a test VM; GitLab 19.7 test instance), from inside a real sandbox:
+Checked live (kubernetes-mcp-server over TLS in a test environment; GitLab 19.7 test instance), from inside a real sandbox:
 
 ```
 1 initialize via relay: HTTP/1.1 200 OK
