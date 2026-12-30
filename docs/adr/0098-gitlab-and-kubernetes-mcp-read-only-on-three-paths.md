@@ -9,6 +9,8 @@ requirements: [Z-INV-1, Z-INV-4, Z-INV-6]
 
 Refers to #297, #379, #178, #133, #419, ADR 0043, 0049, 0055, 0082, 0084, 0087, 0090, 0093.
 
+> Amended by ADR 0104 (decision 7): the Kubernetes and GitLab paths are one grant per service (`Grant(ws, scope)`), and the GitLab tool path through the model proxy (ADR 0055) is removed. Kubernetes identity is a ServiceAccount by default.
+
 ## Context and Problem Statement
 
 The first step is two MCP servers, read-only: GitLab and Kubernetes. The user wants them three ways: through the team LiteLLM (`litellm.localhost`), locally through zero, and through agentgateway. The sandbox is untrusted. No long-lived credential may sit in it. MCP servers never run in the sandbox (#379).
