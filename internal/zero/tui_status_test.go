@@ -11,3 +11,14 @@ func TestTUIStatusOnOff(t *testing.T) {
 		}
 	}
 }
+
+// A finished rename clears its busy note: the note is kept under the old name
+// while the work runs, and the answer names the new one (live: the status line
+// kept "renaming X ..." after a rename had finished).
+func TestRenameDoneClearsBusy(t *testing.T) {
+	h := home{w: 100, h: 24, busy: map[string]string{"old": "renaming old ..."}}
+	n, _ := h.Update(bgDone{name: "new", key: "old", what: "rename old"})
+	if got := n.(home).busy; len(got) != 0 {
+		t.Fatalf("busy after rename: %v, want none", got)
+	}
+}
