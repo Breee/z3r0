@@ -23,13 +23,26 @@ var (
 	mcpHostRe = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]+)?$`)
 )
 
+// mcpSchemeOK: https always; http only to a loopback name (ADR 0101). The
+// upstream then runs on the same machine as zero, and its token never leaves it.
+func mcpSchemeOK(u *url.URL) bool {
+	switch u.Scheme {
+	case "https":
+		return true
+	case "http":
+		return u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost"
+	}
+	return false
+}
+
 // MCPServerNameOK reports whether s is a server name zero accepts (a path
 // segment, lowercase, unique in the policy).
 func MCPServerNameOK(s string) bool { return mcpNameRe.MatchString(s) }
 
 // CheckMCPServers refuses a server the relay could not serve safely: a name
-// that is not a path segment, a URL that is not plain https, an env name
-// that is not a variable name, or a tool name with other characters.
+// that is not a path segment, a URL that is not plain https (or plain http to
+// a loopback host, ADR 0101), an env name that is not a variable name, or a
+// tool name with other characters.
 func CheckMCPServers(servers []MCPServer) error {
 	seen := map[string]bool{}
 	for _, s := range servers {
@@ -38,8 +51,8 @@ func CheckMCPServers(servers []MCPServer) error {
 		}
 		seen[s.Name] = true
 		u, err := url.Parse(s.URL)
-		if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !mcpHostRe.MatchString(u.Host) {
-			return fmt.Errorf("mcp_servers %s: url %q must be a plain https URL", s.Name, s.URL)
+		if err != nil || !mcpSchemeOK(u) || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !mcpHostRe.MatchString(u.Host) {
+			return fmt.Errorf("mcp_servers %s: url %q must be https, or http to 127.0.0.1 or localhost (ADR 0101)", s.Name, s.URL)
 		}
 		if !mcpEnvRe.MatchString(s.TokenEnv) {
 			return fmt.Errorf("mcp_servers %s: token_env %q must name an environment variable", s.Name, s.TokenEnv)
