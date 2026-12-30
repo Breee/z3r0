@@ -4,7 +4,7 @@ What this shows, and what was run. Verified on 2026-12-30 in a test VM (z207, ze
 
 ## 1. GitLab: the token in your own file
 
-The token never goes in the team config. Put the command that prints it in your local file (`~/.local/state/zero/local.yaml`):
+The token never goes in the team config. Put the command that prints it in your local file (`~/.local/state/zero/local.yaml`). Run on z207 with merged main (ef66fd9), these commands printed the lines shown:
 
 ```sh
 zero config set --global mcp_tokens.gitlab "pass show GITLAB_MCP_TOKEN"
@@ -17,7 +17,7 @@ Expected output (the command is never shown):
 mcp_tokens.gitlab  set
 ```
 
-The token needs the `mcp` scope (GitLab answers `403 insufficient_scope` without it) and `read_api`. Mint it in GitLab under Settings > Access tokens, with a short expiry.
+The token needs the `mcp` scope (GitLab answers `403 insufficient_scope` without it) and `read_api`. Verified on z207: a token with `read_api read_user` alone got `403 insufficient_scope`; adding `mcp` fixed it. Mint it in GitLab under Settings > Access tokens, with a short expiry.
 
 ## 2. Grant the server and one read tool
 
@@ -35,7 +35,7 @@ workspaces:
             - get_project
 ```
 
-`token_env` is required by the config, but `mcp_tokens.gitlab` wins when it is set.
+`token_env` is still required by the config. The relay uses `mcp_tokens.gitlab` when it is set and falls back to the variable named by `token_env` otherwise (`internal/zero/mcprelay.go`, `mcpToken`). Verified on z207: the relay call succeeded with `mcp_tokens.gitlab` set.
 
 `zero up` asks before it grants a new server; `zero up --approve` answers yes.
 
