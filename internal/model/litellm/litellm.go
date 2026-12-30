@@ -329,6 +329,9 @@ func Start(out io.Writer, providers []string, keyCmds map[string]string, endpoin
 	// Written only once the proxy answers with these keys; until then a
 	// failed start is tried again at the next zero up.
 	os.Remove(filepath.Join(dir, "keys.sha"))
+	if err := checkFreeSpace(out, dir); err != nil {
+		return err
+	}
 	fmt.Fprintf(out, "model proxy: starting (LiteLLM on 127.0.0.1:%d)\n", Port)
 	c := Compose()
 	cmdEnv := append(os.Environ(), "ZERO_MODELS_KEY="+key, "ZERO_MODELS_DB_PASSWORD="+pg)
@@ -664,6 +667,36 @@ func NotConnected(list []byte) []string {
 // the compose command only; zero writes it to no file (ADR 0056).
 // KeyTimeout bounds a key command; it runs under the lock of the parts.
 const KeyTimeout = 30 * time.Second
+
+// ProxyFreeBytes is the free space the proxy's image layers need on the root
+// disk before compose pulls them (#445). An estimate: a LiteLLM image with its
+// extracted layers took about 2.4 GB on a small VM root, so zero asks for more.
+var ProxyFreeBytes uint64 = 4 << 30
+
+// FreeSpace returns the bytes available to unprivileged users on the file
+// system of path.
+func FreeSpace(path string) (uint64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(path, &st); err != nil {
+		return 0, err
+	}
+	return uint64(st.Bavail) * uint64(st.Bsize), nil
+}
+
+// checkFreeSpace says up front how much free space the proxy needs and
+// refuses to pull the image when the disk has less (#445). A failed check of
+// the disk itself is not a reason to stop.
+func checkFreeSpace(out io.Writer, dir string) error {
+	free, err := FreeSpace(dir)
+	if err != nil {
+		return nil
+	}
+	fmt.Fprintf(out, "model proxy: needs about %d GB free on %s, %d GB free now\n", ProxyFreeBytes>>30, dir, free>>30)
+	if free < ProxyFreeBytes {
+		return fmt.Errorf("model proxy: not enough free space on %s (%d GB free, about %d GB needed for the LiteLLM image); free space, then zero up", dir, free>>30, ProxyFreeBytes>>30)
+	}
+	return nil
+}
 
 // ComposeTimeout bounds one compose run of the parts (a pull, the start of
 // the services). Podman's compose can wait forever on a health check.
