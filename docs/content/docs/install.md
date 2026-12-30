@@ -25,13 +25,39 @@ first, then the tools with it. `make` is not preinstalled either:
 sudo apt-get update && sudo apt-get install -y make
 sudo uniget update
 sudo uniget install openshell
-sudo uniget install podman uidmap
-sudo uniget install glab
+sudo uniget install podman uidmap passt
+sudo uniget install glab opencode
 openshell --version && openshell-gateway --version
 podman --version
 ```
 
 Both OpenShell commands must print the same version.
+
+### aardvark-dns (not in uniget yet)
+
+Podman's rootless network needs `aardvark-dns`, and uniget has no package for it yet (see [#225](https://github.com/Breee/z3r0/issues/225)). Without it the first container with a network fails at its network step, and `zero doctor` reports `FAIL container tool podman network`. Use the release that matches uniget's netavark (2.1.0). Verify the checksum before you install it:
+
+```sh
+ver=2.1.0
+cd "$(mktemp -d)"
+gh release download "v$ver" --repo containers/aardvark-dns -p aardvark-dns.gz -p sha256sum
+sha256sum -c --ignore-missing sha256sum        # must print: aardvark-dns.gz: OK
+gunzip aardvark-dns.gz && chmod 0755 aardvark-dns
+./aardvark-dns --version                        # must print: aardvark-dns 2.1.0
+sudo install -m 0755 aardvark-dns /usr/local/libexec/podman/aardvark-dns
+```
+
+`gh` is GitHub's CLI; without it, download the two files from the [v2.1.0 release](https://github.com/containers/aardvark-dns/releases/tag/v2.1.0) and run the same checks. Then the login user's podman, which `zero install --podman` does not set up for you yet (see the follow-up issue on login-user podman setup):
+
+```sh
+mkdir -p ~/.config/containers
+printf '{"default":[{"type":"insecureAcceptAnything"}]}\n' > ~/.config/containers/policy.json
+printf '[engine]\nhelper_binaries_dir = ["/usr/local/bin", "/usr/local/libexec/podman", "/usr/libexec/podman", "/usr/lib/podman"]\n' > ~/.config/containers/containers.conf
+systemctl --user enable --now podman.socket
+sudo loginctl enable-linger "$USER"
+```
+
+`policy.json` above accepts images without a signature check (`insecureAcceptAnything`); it is the minimum that works here, and you should replace it with a signed-image policy if you have one. `passt` (installed above) gives rootless podman its network. Last, `podman run --rm docker.io/library/alpine true` must print nothing and exit 0; `zero doctor` checks the network step too.
 
 SPIRE is only needed for the identity part (see below). Install it with uniget, which puts `spire-server` and `spire-agent` in `/usr/local/bin`:
 

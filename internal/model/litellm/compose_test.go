@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Breee/z3r0/internal/core"
 )
 
 // fakeTools puts a shell script per name in a temp PATH; exit 0 means it runs.
@@ -81,6 +83,8 @@ func TestWaitDBStartsCreated(t *testing.T) {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
 	script := `#!/bin/sh
+# podman --remote --url <socket> <verb>...: the verb is what zero checks
+if [ "$1" = "--remote" ]; then shift; shift; shift; fi
 echo "$*" >> ` + log + `
 case "$1" in
 ps) echo abc123 ;;
@@ -99,5 +103,20 @@ esac
 	b, _ := os.ReadFile(log)
 	if !strings.Contains(string(b), "start abc123") || !strings.Contains(string(b), "healthcheck run abc123") {
 		t.Errorf("calls: %q", b)
+	}
+}
+
+// With an own endpoint the host's CA bundle reaches LiteLLM (a private CA
+// behind the endpoint); without one the compose file is the shipped one.
+func TestComposeForCABundle(t *testing.T) {
+	plain := ComposeFor(nil)
+	if strings.Contains(string(plain), "ca-bundle.crt") {
+		t.Errorf("no endpoint: CA mount must not be added")
+	}
+	withEp := ComposeFor([]core.Endpoint{{Name: "mine", BaseURL: "https://litellm.example.org"}})
+	for _, want := range []string{CABundle + ":/etc/zero/ca-bundle.crt:ro", "SSL_CERT_FILE: /etc/zero/ca-bundle.crt"} {
+		if !strings.Contains(string(withEp), want) {
+			t.Errorf("endpoint compose lacks %q", want)
+		}
 	}
 }
