@@ -640,7 +640,11 @@ RestartSec=5s
 # tokens) reads /etc/ssh/ssh_config.d as unowned and exits 255 ("Bad owner or
 # permissions"), so no sandbox upload or token renewal runs (#402).
 NoNewPrivileges=yes
-RestrictSUIDSGID=yes
+# No RestrictSUIDSGID: rootless podman unpacks image layers in zero-cp's
+# children, and a layer with a setgid file (/usr/bin/chage) fails under it
+# ("open /usr/bin/chage: operation not permitted", #403). Probe: a cold pull
+# and build of ghcr.io/breee/z3r0-dev with the unit's other directives passes
+# without it and fails with it.
 # No RestrictNamespaces: rootless podman (zero up's build:, image pull, zero
 # doctor's podman info) runs as a child of zero-cp and fails under any value,
 # even a list of all seven types ("cannot set user namespace"); the sandbox
