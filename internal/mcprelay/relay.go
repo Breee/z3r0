@@ -129,10 +129,13 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, s Server, body
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+s.Token)
 	if v := r.Header.Get("MCP-Protocol-Version"); v != "" {
 		req.Header.Set("MCP-Protocol-Version", v)
+	}
+	if v := r.Header.Get("Mcp-Session-Id"); v != "" {
+		req.Header.Set("Mcp-Session-Id", v)
 	}
 	resp, err := h.client.Do(req)
 	if err != nil {
@@ -151,14 +154,36 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, s Server, body
 		http.Error(w, fmt.Sprintf("upstream answered %d", resp.StatusCode), resp.StatusCode)
 		return
 	}
-	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") && resp.StatusCode != http.StatusAccepted && resp.StatusCode != http.StatusNoContent {
+	// A streamable-HTTP server may answer as one SSE event; the sandbox gets the
+	// JSON of that event, not the stream framing.
+	ctype := resp.Header.Get("Content-Type")
+	rbody := resp.Body
+	if strings.HasPrefix(ctype, "text/event-stream") {
+		raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+		if err != nil || len(raw) > maxBody {
+			http.Error(w, "upstream response too large", http.StatusBadGateway)
+			return
+		}
+		js, ok := sseJSON(raw)
+		if !ok {
+			http.Error(w, "upstream response type not relayed", http.StatusBadGateway)
+			return
+		}
+		ctype = "application/json"
+		rbody = io.NopCloser(bytes.NewReader(js))
+	}
+	if !strings.HasPrefix(ctype, "application/json") && resp.StatusCode != http.StatusAccepted && resp.StatusCode != http.StatusNoContent {
 		http.Error(w, "upstream response type not relayed", http.StatusBadGateway)
 		return
 	}
-	out, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	out, err := io.ReadAll(io.LimitReader(rbody, maxBody+1))
 	if err != nil || len(out) > maxBody {
 		http.Error(w, "upstream response too large", http.StatusBadGateway)
 		return
+	}
+	// The session id goes back so the sandbox can keep its MCP session.
+	if sid := resp.Header.Get("Mcp-Session-Id"); sid != "" {
+		w.Header().Set("Mcp-Session-Id", sid)
 	}
 	// The host token never goes back to the sandbox, even if the upstream echoes it.
 	out = bytes.ReplaceAll(out, []byte(s.Token), []byte("[redacted]"))
@@ -167,8 +192,8 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, s Server, body
 	if msg.Method == "tools/list" && len(out) > 0 {
 		out = filterTools(out, s.Tools)
 	}
-	if ct := resp.Header.Get("Content-Type"); ct != "" {
-		w.Header().Set("Content-Type", ct)
+	if ctype != "" {
+		w.Header().Set("Content-Type", ctype)
 	}
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(out)
@@ -200,4 +225,18 @@ func filterTools(raw []byte, granted []string) []byte {
 	env["result"] = res2
 	out, _ := json.Marshal(env)
 	return out
+}
+
+// sseJSON returns the JSON of the first `data:` event in an SSE body. Only
+// one JSON-RPC answer per request is relayed; any other framing is refused.
+func sseJSON(raw []byte) ([]byte, bool) {
+	for _, line := range strings.Split(string(raw), "\n") {
+		if d, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), "data:"); ok {
+			d = strings.TrimSpace(d)
+			if json.Valid([]byte(d)) {
+				return []byte(d), true
+			}
+		}
+	}
+	return nil, false
 }
