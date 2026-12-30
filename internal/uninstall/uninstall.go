@@ -169,6 +169,12 @@ func (e *env) removeUserData() error {
 	return e.remove(filepath.Join(e.home, ".local", "state", "zero"), "your zero state ("+filepath.Join(e.home, ".local", "state", "zero")+")")
 }
 
+// workspaceRmArgs is the command that removes workspace n: zero -w NAME
+// workspace rm -y (the name is chosen with -w; "workspace rm NAME" is refused).
+func workspaceRmArgs(exe, n string) []string {
+	return []string{exe, "-w", n, "workspace", "rm", "-y"}
+}
+
 // deleteWorkspaces runs zero -w NAME workspace rm -y for every workspace in the login
 // user's config and for every leftover sandbox state directory.
 func (e *env) deleteWorkspaces() error {
@@ -181,7 +187,7 @@ func (e *env) deleteWorkspaces() error {
 		return err
 	}
 	for _, n := range names {
-		if _, err := e.runAs(e.login, exe, "workspace", "rm", "-y", n); err != nil {
+		if _, err := e.runAs(e.login, workspaceRmArgs(exe, n)...); err != nil {
 			return fmt.Errorf("zero uninstall: deleting workspace %s: %w (fix it, then run: zero uninstall --purge again)", n, err)
 		}
 		fmt.Fprintf(e.out, "removed workspace %s and its sandbox\n", n)
