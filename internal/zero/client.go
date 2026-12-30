@@ -21,7 +21,8 @@ import (
 // The client side of the API (ADR 0096): the CLI and the TUI call zero-cp over
 // the socket. They never run zero as a child for these operations.
 
-// errNoAnswer is the error of a request zero-cp did not answer at all.
+// errNoAnswer is the error of a request zero-cp did not answer at all. The
+// error text is the reason only; apiDo adds the hint to start zero-cp.
 var errNoAnswer = errors.New("no answer from zero-cp")
 
 // apiDo sends one request and decodes the answer into out (nil = discard).
@@ -57,7 +58,7 @@ func apiDo(method, path string, body, out any) (int, error) {
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("%w: zero-cp is not running (no answer on %s); start it: systemctl --user start %s", errNoAnswer, sock, serveUnit)
+		return 0, fmt.Errorf("%w (zero-cp is not running on %s); start it: systemctl --user start %s", errNoAnswer, sock, serveUnit)
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -199,7 +200,7 @@ func pollWithRetry(id string, progress func(string)) (Operation, error) {
 			return op, err
 		}
 		if try == pollRetries {
-			return op, fmt.Errorf("lost the connection to zero-cp; operation %s keeps running there and ends on its own. It is not started again", id)
+			return op, fmt.Errorf("lost the connection to zero-cp; operation %s keeps running there and ends on its own; it is not started again", id)
 		}
 		if try == 0 {
 			progress("connection to zero-cp lost; retrying")
