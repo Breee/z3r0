@@ -369,6 +369,8 @@ func identityOrphans(dirs []string) ([]string, error) {
 		// it from the record (#406). A server that cannot answer keeps it.
 		if live, err := identityEntries(); err == nil {
 			prunePending(live)
+		} else {
+			log.Printf("identity: keep pending entries, the SPIRE server did not answer: %v", err)
 		}
 	}
 	pending, err := readPending()
