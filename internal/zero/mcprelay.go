@@ -35,10 +35,16 @@ const mcpTokenTimeout = 30 * time.Second
 // kept in the sandbox's state dir on the host; it is never in the sandbox.
 const forgeServer = "forge"
 
+// forgeTokenEnv is the token_env of the forge server. CheckMCPServers needs a
+// name there; the relay never reads it for forgeServer (mcpToken returns the
+// minted token first), and if the minted token is missing the server fails
+// closed rather than reading this variable.
+const forgeTokenEnv = "ZERO_FORGE_MINTED_TOKEN"
+
 // mintedToolToken is the token zero minted for the workspace's forge tools,
-// read from the sandbox's state dir (mcp.token, host only). Empty when none.
+// read from the sandbox's state dir (relay.token, host only). Empty when none.
 func mintedToolToken(state string) string {
-	b, err := os.ReadFile(filepath.Join(state, "mcp.token"))
+	b, err := os.ReadFile(filepath.Join(state, "relay.token"))
 	if err != nil {
 		return ""
 	}
@@ -67,7 +73,12 @@ func approvedMCPServers(dir string) []core.MCPServer {
 // request, so a rotated token needs no restart. A command that fails grants
 // nothing.
 func mcpToken(m core.MCPServer, minted string) (string, error) {
-	if m.Name == forgeServer && minted != "" {
+	if m.Name == forgeServer {
+		// The minted token or nothing: the forge server never reads token_env
+		// or a token command.
+		if minted == "" {
+			return "", fmt.Errorf("forge server: no token minted for this workspace; run: zero up")
+		}
 		return minted, nil
 	}
 	cmds := personalMCPTokens()

@@ -102,24 +102,25 @@ func TestRelayMintedTokenForForgeOnly(t *testing.T) {
 	}
 }
 
-// A forge server with no minted token falls back to token_env as before.
-func TestRelayForgeWithoutMintedFallsBack(t *testing.T) {
+// The forge server never falls back: without a minted token it fails closed,
+// even when token_env is set in the environment.
+func TestRelayForgeWithoutMintedFailsClosed(t *testing.T) {
 	relayFixture(t, []string{"get_project"})
 	writeMCPTokens(t, "")
 	got, err := mcpToken(core.MCPServer{Name: forgeServer, TokenEnv: "ZERO_TEST_MCP_TOKEN"}, "")
-	if err != nil || got != "HOST-SECRET" {
-		t.Errorf("mcpToken = %q, %v; want the env token", got, err)
+	if err == nil || got != "" {
+		t.Errorf("mcpToken = %q, %v; want a refusal", got, err)
 	}
 }
 
-// mintedToolToken reads the minted token from the state dir, trimmed; an
+// mintedToolToken reads the relay token from the state dir, trimmed; an
 // absent file is no token.
 func TestMintedToolTokenReadsStateDir(t *testing.T) {
 	dir := t.TempDir()
 	if got := mintedToolToken(dir); got != "" {
 		t.Errorf("no file: %q", got)
 	}
-	os.WriteFile(filepath.Join(dir, "mcp.token"), []byte("glpat-x\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "relay.token"), []byte("glpat-x\n"), 0o600)
 	if got := mintedToolToken(dir); got != "glpat-x" {
 		t.Errorf("file: %q", got)
 	}

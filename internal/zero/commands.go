@@ -213,6 +213,9 @@ func (s *Sandbox) syncPolicy(out io.Writer) error {
 	if err := s.saveApproved(pol); err != nil {
 		return err
 	}
+	if err := s.syncRelayToken(); err != nil {
+		return err
+	}
 	return s.recordPolicy()
 }
 
@@ -947,6 +950,12 @@ func (s *Sandbox) Pause(out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	done = s.step("revoking the relay token")
+	err = s.revokeRelayToken()
+	done(err)
+	if err != nil {
+		return err
+	}
 	done = s.step("revoking the model key")
 	err = s.revokeModelKey()
 	done(err)
@@ -1026,6 +1035,9 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 		return fmt.Errorf("%w (state kept for retry)", err)
 	}
 	if err := s.revokeMCP(); err != nil {
+		return fmt.Errorf("%w (state kept for retry)", err)
+	}
+	if err := s.revokeRelayToken(); err != nil {
 		return fmt.Errorf("%w (state kept for retry)", err)
 	}
 	if err := s.revokeForge(); err != nil {
