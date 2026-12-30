@@ -19,8 +19,11 @@ import (
 type (
 	bgDone struct {
 		name, what, out string
-		err             error
-		pick            bool
+		// key is the busy-map key the work was started under when it is not
+		// name (a rename is busy under the old name, shown as the new one).
+		key  string
+		err  error
+		pick bool
 	}
 	agentDone struct {
 		name, last string
@@ -110,7 +113,7 @@ func (m home) bgRename(from, to string) (home, tea.Cmd) {
 	pick := m.pick == from
 	return m, func() tea.Msg {
 		err := renameAPI(from, to)
-		return bgDone{name: to, what: "rename " + from, err: err, pick: pick}
+		return bgDone{name: to, key: from, what: "rename " + from, err: err, pick: pick}
 	}
 }
 
@@ -137,7 +140,11 @@ func (m home) bgAPI(name, note, what, op string) (home, tea.Cmd) {
 
 func (m home) bgEnded(msg bgDone) (home, tea.Cmd) {
 	m.busy = maps.Clone(m.busy)
-	delete(m.busy, msg.name)
+	key := msg.name
+	if msg.key != "" {
+		key = msg.key
+	}
+	delete(m.busy, key)
 	last := lastLine(msg.out)
 	switch {
 	case msg.err != nil && last == "":
