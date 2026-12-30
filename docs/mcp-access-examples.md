@@ -180,3 +180,34 @@ Each step is one PR. A step's zero code starts only after its PoC prints PASS.
 6. **zero code, small PRs:** (a) `mcp:` block in workspace policy (name, URL, `token_env`, tool list), `zero config check` fails on a clash (P43); (b) the front-door listener and `via: direct`; (c) `via: litellm`, reusing `mcpProvider`; (d) kube server start/stop with the workspace (ToolProvider, ADR 0084).
 7. **agentgateway (`via: agentgateway`)**, opt-in, after PoC 15 or 37 passes against the front door and SPIRE or the tool key is decided (ADR 0090, 0093).
 8. **Warden comparison PoC** for GitLab and Kubernetes (separate issue; ADR before any switch).
+
+## 4. A personal token command (`mcp_tokens`, #442, ADR 0099)
+
+The relay can take a server's token from a command you own, not from an environment variable. The command runs on this machine at each request, so a rotated token needs no restart. Copy-paste setup (run on the machine, as your login user):
+
+```bash
+# 1. Store the command in your own file. It never goes to the team config.
+zero config set --global mcp_tokens.gitlab-ro 'glab config get token --host <gitlab host>'
+
+# 2. Check that zero sees it. The command is never printed.
+zero config list --global          # prints: mcp_tokens.gitlab-ro set
+zero config get --global mcp_tokens.gitlab-ro   # refused: zero does not print it
+
+# 3. Grant the server in the workspace policy (the name must match step 1).
+#    The grant is a policy block; see docs/content/docs/policy.md ("mcp_servers").
+#    Use the token command instead of token_env, and no env var is needed:
+#      policy:
+#        mcp_servers:
+#          - name: gitlab-ro
+#            url: https://<gitlab host>/api/v4/mcp
+#            tools: [get_project]
+```
+
+What to expect:
+
+- The command has no shell (no pipes or `$VAR` expansion): write a plain command, or a script path.
+- A command that fails or prints nothing grants nothing. The relay refuses the request and says to run the command by hand.
+- A `mcp_tokens` block in the team config is refused at load (`zero config list` and `zero doctor` name the file).
+- With no command set, the relay uses `token_env` (the environment variable) as before.
+
+Live check on the dev VM (REAL, 2026-12-30): `zero config set --global mcp_tokens.gitlab-ro COMMAND` wrote `local.yaml` only; `config list --global` printed `mcp_tokens.gitlab-ro set`; `config get` refused to print the command; the command itself exited 0 and printed one token line. The relay's per-request, fallback and fail-closed behavior is covered by `TestRelayTokenFromPersonalCommand`, `TestRelayTokenFallsBackToEnv`, and `TestRelayTokenCommandFailsClosed`. A granted MCP call through a running sandbox was not run (the VM has no GitLab route; see #422).
