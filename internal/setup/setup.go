@@ -326,11 +326,11 @@ func (s *Setup) Resolve(env func(string) string, look func(string) (string, erro
 	var p Paths
 	var err error
 	if p.CLI, p.CLIFrom, err = pick("openshell", "openshell.cli", "ZERO_OPENSHELL_BIN", env, s.OpenShell.CLI, look,
-		"install it: uniget install openshell"); err != nil {
+		"install it: sudo uniget install openshell (install.md has the release-tarball route)"); err != nil {
 		return p, err
 	}
 	if p.Gateway, p.GatewayFrom, err = pick("openshell-gateway", "openshell.gateway", "ZERO_OPENSHELL_GATEWAY_BIN", env, s.OpenShell.Gateway, look,
-		"install it: uniget install openshell"); err != nil {
+		"install it: sudo uniget install openshell (install.md has the release-tarball route)"); err != nil {
 		return p, err
 	}
 	if p.DriverDir, p.DriverDirFrom, err = driverDir(s.OpenShell.DriverDir, p.Gateway, runtimes); err != nil {
@@ -430,7 +430,7 @@ func holds(dir string, names []string) bool {
 // MinVersion; a version newer than TestedVersion is a warning.
 func CheckVersions(cli, gateway string) (warning string, err error) {
 	if cli == "" || gateway == "" {
-		return "", fmt.Errorf("openshell or openshell-gateway does not report its version; install OpenShell again (e.g. uniget install openshell)")
+		return "", fmt.Errorf("openshell or openshell-gateway does not report its version; install OpenShell again: sudo uniget install openshell")
 	}
 	if cli != gateway {
 		return "", fmt.Errorf("openshell %s and openshell-gateway %s differ; install both from the same OpenShell release", cli, gateway)
@@ -440,7 +440,7 @@ func CheckVersions(cli, gateway string) (warning string, err error) {
 		return "", fmt.Errorf("openshell version %q: %w", cli, err)
 	}
 	if c < 0 {
-		return "", fmt.Errorf("OpenShell %s is older than %s, the oldest zero runs with; update it: uniget install openshell", cli, MinVersion)
+		return "", fmt.Errorf("OpenShell %s is older than %s, the oldest zero runs with; update it: sudo uniget install openshell", cli, MinVersion)
 	}
 	if c, _ := compare(cli, TestedVersion); c > 0 {
 		return fmt.Sprintf("OpenShell %s is newer than %s, the newest zero was tested with", cli, TestedVersion), nil

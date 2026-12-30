@@ -45,7 +45,7 @@ while [ $# -gt 0 ]; do
 done
 
 # 1. uniget: installs OpenShell, podman and the rest (https://docs.uniget.dev).
-have uniget || die "uniget not found; install it first: https://docs.uniget.dev"
+have uniget || die "uniget not found; install it first: https://docs.uniget.dev (or see docs/content/docs/install.md for the release tarballs)"
 
 # uniget tools this run installs are recorded in /var/lib/zero/uniget, so
 # `sudo zero uninstall` removes exactly those (and no tool that was there before).

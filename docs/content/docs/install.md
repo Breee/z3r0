@@ -33,6 +33,27 @@ podman --version
 
 Both OpenShell commands must print the same version.
 
+Without uniget, OpenShell comes from its release tarballs (v0.1.12, x86_64; checksums in `openshell-checksums-sha256.txt`). The CLI tarball holds only `openshell`, so the gateway and the podman driver come from their own tarballs:
+
+```sh
+v=0.1.12; base=https://github.com/NVIDIA/OpenShell/releases/download/v$v
+cd "$(mktemp -d)"
+for a in openshell-x86_64-unknown-linux-musl openshell-gateway-x86_64-unknown-linux-gnu openshell-driver-podman-x86_64-unknown-linux-gnu; do
+  curl -sLfO "$base/$a.tar.gz"
+done
+curl -sLfO "$base/openshell-checksums-sha256.txt"
+sha256sum -c --ignore-missing openshell-checksums-sha256.txt   # every line you downloaded must say OK
+tar -xzf openshell-x86_64-unknown-linux-musl.tar.gz openshell
+tar -xzf openshell-gateway-x86_64-unknown-linux-gnu.tar.gz openshell-gateway
+tar -xzf openshell-driver-podman-x86_64-unknown-linux-gnu.tar.gz openshell-driver-podman
+sudo install -m 0755 openshell openshell-gateway /usr/local/bin/
+sudo install -d -m 0755 /usr/local/libexec/openshell
+sudo install -m 0755 openshell-driver-podman /usr/local/libexec/openshell/
+openshell --version && openshell-gateway --version   # must print the same version
+```
+
+zero looks for the driver in `/usr/local/libexec/openshell` next to the gateway. Podman and its helpers come from apt in this route: `sudo apt-get install -y podman uidmap passt`.
+
 ### aardvark-dns (not in uniget yet)
 
 Podman's rootless network needs `aardvark-dns`, and uniget has no package for it yet (see [#225](https://github.com/Breee/z3r0/issues/225)). Without it the first container with a network fails at its network step, and `zero doctor` reports `FAIL container tool podman network`. Use the release that matches uniget's netavark (2.1.0). Verify the checksum before you install it:

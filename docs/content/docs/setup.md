@@ -30,7 +30,7 @@ cd /tmp && zero doctor
 # 2. OpenShell (CLI, gateway and drivers)
 sudo uniget install openshell
 # 3. container tool
-sudo uniget install podman uidmap
+sudo uniget install podman uidmap passt
 # 4. zero, then wire the host (zero-cp must sit next to zero)
 make build && sudo install -m 0755 bin/zero bin/zero-cp /usr/local/bin/
 sudo zero install --podman

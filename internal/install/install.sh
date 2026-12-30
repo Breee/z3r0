@@ -139,7 +139,7 @@ ensure_uidmap_setuid() {
 # uidmap-setuid-end
 [ "$(uname -m)" = x86_64 ] || { echo "zero install: only x86_64 is pinned" >&2; exit 1; }
 for b in newuidmap newgidmap systemctl curl; do
-  command -v "$b" >/dev/null || { echo "zero install: missing $b (Debian/Ubuntu: apt install uidmap curl)" >&2; exit 1; }
+  command -v "$b" >/dev/null || { echo "zero install: missing $b (Debian/Ubuntu: sudo apt-get install -y uidmap podman passt curl)" >&2; exit 1; }
 done
 case " $RTS " in *" podman "*) ensure_uidmap_setuid;; esac
 for rt in $RTS; do
