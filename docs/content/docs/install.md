@@ -11,7 +11,7 @@ Install zero and one sandbox provider: podman, rootless Docker, or the system Do
 | Tool | Why |
 |---|---|
 | Linux on x86_64 with systemd | runs the sandboxes |
-| `go` 1.27 and `make` | builds zero. Not in a fresh Ubuntu: install Go 1.27 from [go.dev/dl](https://go.dev/dl/) (the distro packages are older) |
+| `go` 1.27 and `make` | builds zero. Not in a fresh Ubuntu: install Go from [go.dev/dl](https://go.dev/dl/) (the distro packages are older). The tarball is named by the full version, e.g. `go1.27.5.linux-amd64.tar.gz`; `go1.27.linux-amd64.tar.gz` does not exist |
 | `podman`, with `uidmap` | runs the sandbox containers; `uidmap` provides `newuidmap` and `newgidmap` |
 | `uniget` | installs OpenShell, podman and uidmap below. Not in a fresh Ubuntu: see [uniget](https://github.com/uniget-org/cli) |
 | OpenShell 0.1.12 or newer | runs the sandboxes |
@@ -86,7 +86,7 @@ Sign in to GitLab. zero uses this login to create the agent's access. It does no
 zero auth login --hostname HOST
 ```
 
-Replace `HOST` with your GitLab host. `--use-keyring` keeps the token out of plain text.
+Replace `HOST` with your GitLab host. zero keeps the token in the OS keyring (`zero auth login --help`); `glab auth login --help` lists `--insecure-storage` if you want it in plain text instead. There is no `--use-keyring` flag on `zero auth login`: it fails with `unknown flag`.
 
 For each sandbox, zero uses this login to mint a short-lived fine-grained project token. The token expires after 2 days, and zero revokes it when the sandbox is removed. The agent only gets that token.
 
