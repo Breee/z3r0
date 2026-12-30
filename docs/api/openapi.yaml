@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: zero API
-  version: "1"  # v1, frozen by ADR 0104
+  version: "1"
   license:
     name: MIT
     url: https://github.com/Breee/z3r0/blob/main/LICENSE
@@ -13,7 +13,7 @@ info:
     needs_confirmation; POST /v1/operations/{id}/confirm answers it. No answer
     or a timeout is no. A widening made with zero config (capabilities,
     network.allow, tools, image, providers) is asked at the next up. Errors are {code, message}. No secret is returned.
-    Status: v1, frozen by ADR 0104. Breaking changes go to /v2; v1 takes additive changes only.
+    Path /v1. Breaking changes are made in place until zero is released (ADR 0104).
     Clients check GET /v1/health and refuse another apiVersion.
 servers:
   - url: /
