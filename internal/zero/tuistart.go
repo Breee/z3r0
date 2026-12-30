@@ -771,6 +771,9 @@ func (m home) startKey(k string) (tea.Model, tea.Cmd) {
 			return m, m.load()
 		}
 		m.stopStart()
+		// a cancelled start opens nothing: drop the pending o or v so a
+		// success that is still queued, or a later start, does not run it
+		m.openNext, m.openAction = "", ""
 		m.mode = m.base()
 		return m, m.nextStartMsg() // keep draining the poll until it ends
 	case "y", "n":
@@ -794,12 +797,8 @@ func (m home) startKey(k string) (tea.Model, tea.Cmd) {
 				action = "vscode"
 			}
 			m.mode, m.st = m.base(), nil
-			if action == "opencode" {
-				// the start just came up: the row may not show it yet
-				return m.runAgent(s.name, nil)
-			}
-			mm, cmd := m.open(s.name, action, nil)
-			return mm, cmd
+			// the start just came up: the row may not show it yet, so no second start
+			return m.openNow(s.name, action, nil)
 		}
 	}
 	return m, nil
