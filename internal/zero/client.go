@@ -21,6 +21,9 @@ import (
 // The client side of the API (ADR 0096): the CLI and the TUI call zero-cp over
 // the socket. They never run zero as a child for these operations.
 
+// apiTimeout bounds one request to zero-cp; a variable so a test can shorten it.
+var apiTimeout = 30 * time.Second
+
 // errNoAnswer is the error of a request zero-cp did not answer at all. The
 // error text is the reason only; apiDo adds the hint to start zero-cp.
 var errNoAnswer = errors.New("no answer from zero-cp")
@@ -33,11 +36,16 @@ func apiDo(method, path string, body, out any) (int, error) {
 		return 0, err
 	}
 	hc := &http.Client{
-		Timeout: 30 * time.Second,
+		Timeout: apiTimeout,
 		Transport: &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				var d net.Dialer
-				return d.DialContext(ctx, "unix", sock)
+				c, err := d.DialContext(ctx, "unix", sock)
+				if err != nil {
+					// no socket, or nothing listening: zero-cp is not up
+					return nil, fmt.Errorf("%w: %v", errNoAnswer, err)
+				}
+				return c, nil
 			},
 		},
 	}
@@ -58,7 +66,12 @@ func apiDo(method, path string, body, out any) (int, error) {
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("%w (zero-cp is not running on %s); start it: systemctl --user start %s", errNoAnswer, sock, serveUnit)
+		if errors.Is(err, errNoAnswer) {
+			return 0, fmt.Errorf("%w: zero-cp is not running on %s; start it: systemctl --user start %s", errNoAnswer, sock, serveUnit)
+		}
+		// zero-cp answered late or not at all after the connection: not a
+		// dead socket, so it is not retried
+		return 0, fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
