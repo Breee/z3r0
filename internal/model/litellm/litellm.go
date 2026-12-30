@@ -123,7 +123,11 @@ func newestID(out string) string {
 // so a local rootless podman fails there ("cannot set user namespace"); the
 // socket is served by the user's podman service and is not affected.
 func podmanRemote(args ...string) (string, error) {
-	return core.Sh("podman", append([]string{"--remote", "--url", podmanSocket()}, args...)...)
+	out, err := core.Sh("podman", append([]string{"--remote", "--url", podmanSocket()}, args...)...)
+	if err != nil && !core.FileExists(strings.TrimPrefix(podmanSocket(), "unix://")) {
+		return out, fmt.Errorf("podman's socket is not running; start it: systemctl --user enable --now podman.socket")
+	}
+	return out, err
 }
 
 // podmanSocket is the user's podman API socket: $XDG_RUNTIME_DIR/podman/podman.sock.
