@@ -49,3 +49,22 @@ func TestWidenedToolsAndImage(t *testing.T) {
 		t.Errorf("image change between two images = %v", w)
 	}
 }
+
+// TestWidenedBackendUnsetIsDefault: a sandbox approved before sandbox_backend
+// was recorded (empty) is the default backend, so naming it is no widening.
+// A real change of backend still is.
+func TestWidenedBackendUnsetIsDefault(t *testing.T) {
+	base := func(backend string) *Policy {
+		return &Policy{Capabilities: []string{"git.read"}, SandboxBackend: backend}
+	}
+	if w := Widened(base(""), base("podman")); len(w) != 0 {
+		t.Errorf("unset backend -> podman reported as widening: %v", w)
+	}
+	if w := Widened(base("podman"), base("")); len(w) != 0 {
+		t.Errorf("podman -> unset reported as widening: %v", w)
+	}
+	w := Widened(base("podman"), base("docker"))
+	if fmt.Sprint(w) != "[sandbox_backend podman -> docker]" {
+		t.Errorf("backend change = %v", w)
+	}
+}
