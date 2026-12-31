@@ -50,6 +50,7 @@ Blocked: label `status:blocked` + the blocker and link written into the issue bo
    ```
    then `gh issue close`, Status Done.
 6. **Change of plan** (postpone, not planned, moved phase): update field/label + the reason in the issue body immediately. Decisions → ADR in `docs/adr/`.
+7. **Editing a body** with `gh issue edit --body-file`: read it back (`gh issue view --json body`). A body was once blanked by an edit.
 
 ## Useful commands
 
