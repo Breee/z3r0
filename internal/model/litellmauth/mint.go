@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -67,7 +66,10 @@ func (c *Client) authJSON(ctx context.Context, access, path string, body any, ou
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Base+path, io.NopCloser(bytes.NewReader(b)))
+	// bytes.Reader, not io.NopCloser: Go sends a length only for a known
+	// reader type. A wrapped body goes out chunked, and proxies that read
+	// Content-Length (the stand-in did) see an empty body.
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Base+path, bytes.NewReader(b))
 	if err != nil {
 		return err
 	}
