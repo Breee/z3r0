@@ -22,7 +22,8 @@ glab_host=${GLAB_HOST:-gitlab.com}
 keep=${KEEP_VM:-0}
 ssh_cmd=("$dev_vm" ssh "$name")
 local_gitlab=0
-[[ -n ${GLAB_HOST:-} ]] && local_gitlab=1
+# Root token only for the stack GitLab. Any other GLAB_HOST takes the remote path (#581).
+[[ ${GLAB_HOST:-} == gitlab.localhost ]] && local_gitlab=1
 kube=(kubectl --context kind-stack)
 gl_user_id=''
 gl_root_pat=''
