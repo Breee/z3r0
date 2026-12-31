@@ -1,7 +1,7 @@
 ---
 title: Model providers
 weight: 70
-description: Where the model login lives for opencode, Copilot CLI and Claude Code: with the GitHub Copilot login (default) or with an optional LiteLLM.
+description: "Where the model login lives for opencode, Copilot CLI and Claude Code: with the GitHub Copilot login (default) or with an optional LiteLLM."
 ---
 
 A tool in the sandbox needs a model. zero offers two setups, and LiteLLM is optional: you do not need it. Without it, the sandbox uses the GitHub Copilot login on your computer. With it, the sandbox uses the models of a LiteLLM you name. In both, the sandbox never holds a readable provider credential. It holds a placeholder, and the real value is added outside the sandbox, on the way to the one host it belongs to.
