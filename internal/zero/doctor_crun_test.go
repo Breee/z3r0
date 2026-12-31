@@ -3,8 +3,11 @@ package zero
 import (
 	"errors"
 	"os/user"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Breee/z3r0/internal/core"
 )
 
 func TestServiceCrunLine(t *testing.T) {
@@ -41,5 +44,27 @@ func TestServiceCrunLine(t *testing.T) {
 	}
 	if got := serviceCrunLine(fake("crun", "1.14.1", nil)); !strings.Contains(got, `runtime = "runc"`) {
 		t.Errorf("the fix is not named: %q", got)
+	}
+}
+
+// An unreadable runtime names the lingering fix for the service user (P4).
+func TestServiceCrunLineNamesLingerFix(t *testing.T) {
+	info := func(string) (string, error) { return "", errors.New("sudo: a password is required") }
+	got := serviceCrunLine(info)
+	if !strings.Contains(got, "sudo loginctl enable-linger "+core.SystemUser()) {
+		t.Errorf("warning does not name the linger fix: %q", got)
+	}
+}
+
+// Doctor's sudo call must not prompt (-n); image pulls keep their argv.
+func TestGatewaySudoArgv(t *testing.T) {
+	u := &user.User{Username: "zero-gw", Uid: "1001", HomeDir: "/var/lib/zero-gw"}
+	want := []string{"-u", "zero-gw", "env", "HOME=/var/lib/zero-gw", "XDG_RUNTIME_DIR=/run/user/1001", "podman", "info"}
+	if got := gatewayCommand(u, "info").Args[1:]; !reflect.DeepEqual(got, want) {
+		t.Errorf("image path argv = %q, want %q", got, want)
+	}
+	want = append([]string{"-n"}, want...)
+	if got := gatewaySudo(u, []string{"-n"}, "info").Args[1:]; !reflect.DeepEqual(got, want) {
+		t.Errorf("doctor argv = %q, want %q", got, want)
 	}
 }

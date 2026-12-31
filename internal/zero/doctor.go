@@ -465,7 +465,8 @@ func gatewayPodmanInfo(format string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cmd := gatewayCommand(u, "info", "--format", format)
+	// -n: a password prompt would hang doctor or read from the terminal.
+	cmd := gatewaySudo(u, []string{"-n"}, "info", "--format", format)
 	var out, errBuf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errBuf
 	if err := cmd.Run(); err != nil {
@@ -488,7 +489,9 @@ func serviceCrunLine(info func(format string) (string, error)) string {
 		if errors.As(err, &unknown) {
 			return ""
 		}
-		return "warn  service podman OCI runtime: cannot read it: " + err.Error()
+		return "warn  service podman OCI runtime: cannot read it: " + err.Error() +
+			"; the service user needs a session for podman's runtime dir, or lingering; fix: " +
+			strings.Replace(doctor.LoginLingerFix, "USER", core.SystemUser(), 1)
 	}
 	ver, _ := info("{{.Host.OCIRuntime.Version}}")
 	if problem := doctor.CrunProblem(name, ver); problem != "" {
