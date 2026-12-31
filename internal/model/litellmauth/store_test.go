@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -238,5 +239,21 @@ func TestProvidedTokenFileMustBe0600(t *testing.T) {
 	tok, err := ProvidedFrom(p)
 	if err != nil || tok != "sk-user-token" {
 		t.Fatalf("0600 file: %q %v", tok, err)
+	}
+}
+
+// A keyring that refuses to clear is an error: Logout must not report success
+// while the refresh token is still in the keyring.
+func TestKeyringDeleteErrorSurfaces(t *testing.T) {
+	old := secretTool
+	t.Cleanup(func() { secretTool = old })
+	secretTool = func(stdin string, args ...string) (string, error) {
+		if args[0] == "clear" {
+			return "", fmt.Errorf("%w: secret service: locked", ErrNoKeyring)
+		}
+		return "", nil
+	}
+	if err := Delete(Keyring, t.TempDir(), "https://llm.example.com"); err == nil {
+		t.Fatal("a keyring clear that fails was reported as deleted")
 	}
 }

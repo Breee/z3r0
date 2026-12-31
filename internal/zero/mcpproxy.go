@@ -3,7 +3,6 @@ package zero
 import (
 	"fmt"
 	"os"
-	"time"
 
 	"github.com/Breee/z3r0/internal/core"
 )
@@ -24,7 +23,7 @@ func (m mcpProvider) Name() string { return "mcp" }
 
 // Grant revokes any tool token zero minted earlier and returns no servers.
 func (m mcpProvider) Grant(ws string) (core.ToolAccess, error) {
-	if err := m.s.syncMCP(); err != nil {
+	if err := m.s.revokeMCP(); err != nil {
 		return core.ToolAccess{}, err
 	}
 	return core.ToolAccess{}, nil
@@ -32,17 +31,6 @@ func (m mcpProvider) Grant(ws string) (core.ToolAccess, error) {
 
 // Revoke removes the workspace's tool token.
 func (m mcpProvider) Revoke(ws string) error { return m.s.revokeMCP() }
-
-// syncMCP revokes a tool token that zero minted before ADR 0105. None is made.
-func (s *Sandbox) syncMCP() error {
-	return s.revokeMCP()
-}
-
-// toolURLChanged reports a recorded tool URL from another forge. An empty
-// record means no URL was written yet.
-func toolURLChanged(recorded, current string) bool {
-	return recorded != "" && recorded != current
-}
 
 // revokeMCP revokes the workspace's tool token and forgets it.
 func (s *Sandbox) revokeMCP() error {
@@ -60,11 +48,4 @@ func (s *Sandbox) revokeMCP() error {
 		os.Remove(s.path(n))
 	}
 	return nil
-}
-
-// mcpAged says whether the tool token may have ended: the forge ends it one
-// to two days after it was made, and only zero up makes a new one.
-func (s *Sandbox) mcpAged() bool {
-	t, err := time.Parse(time.RFC3339, s.read("mcp.minted"))
-	return err != nil || time.Since(t) > 24*time.Hour
 }

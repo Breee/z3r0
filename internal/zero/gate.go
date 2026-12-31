@@ -190,12 +190,10 @@ func gateRecord(gs *gateSession, u gate.Update, decision, reason string) {
 }
 
 // gateRefuse answers 403 and records the request: in the journal, and in the
-// sandbox's gate.log if the key was valid. The key itself is not logged.
-func gateRefuse(w http.ResponseWriter, r *http.Request, gs *gateSession, key, path, reason string) {
+// sandbox's gate.log if the key was valid. The key itself is never logged.
+func gateRefuse(w http.ResponseWriter, r *http.Request, gs *gateSession, path, reason string) {
+	// Nothing of a rejected key is logged: not even a prefix of it.
 	who := "unknown key"
-	if len(key) > 4 {
-		who = "key " + key[:4] + "..."
-	}
 	if gs != nil {
 		who = gs.name
 	}
@@ -233,9 +231,9 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 	gs := gateLookup(key)
 	if !ok || gs == nil {
 		if !ok {
-			key, rest = "", r.URL.Path
+			rest = r.URL.Path
 		}
-		gateRefuse(w, r, nil, key, rest, "unknown sandbox")
+		gateRefuse(w, r, nil, rest, "unknown sandbox")
 		return
 	}
 	rest = "/" + rest
@@ -251,7 +249,7 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if gs.upstream == "" {
 		// an MCP-only sandbox has no forge: nothing to push to
-		gateRefuse(w, r, gs, key, rest, "this workspace has no git forge")
+		gateRefuse(w, r, gs, rest, "this workspace has no git forge")
 		return
 	}
 	// With the identity part the sandbox holds no forge token: the request
@@ -260,7 +258,7 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 	if tok := readState(gs.state, forgeSecret); tok != "" {
 		got, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if subtle.ConstantTimeCompare([]byte(got), []byte(tok)) != 1 {
-			gateRefuse(w, r, gs, key, rest, "the request does not carry the identity of the sandbox")
+			gateRefuse(w, r, gs, rest, "the request does not carry the identity of the sandbox")
 			return
 		}
 		r.SetBasicAuth("oauth2", tok)
@@ -423,14 +421,14 @@ func gateHandler(w http.ResponseWriter, r *http.Request) {
 			!gs.fetch && r.Method == http.MethodPost && op == "git-upload-pack" {
 			// #422: without the identity part fetch does not go through the
 			// gate; say so and name the fix, not just what the gate serves.
-			gateRefuse(w, r, gs, key, rest, "fetch through the gate needs the identity part, which is off; turn it on: sudo zero install --identity")
+			gateRefuse(w, r, gs, rest, "fetch through the gate needs the identity part, which is off; turn it on: sudo zero install --identity")
 			return
 		}
 		what := "pushes"
 		if gs.fetch {
 			what = "fetch and push"
 		}
-		gateRefuse(w, r, gs, key, rest, "the gate only serves "+what+" of "+strings.Join(gs.repos, ", "))
+		gateRefuse(w, r, gs, rest, "the gate only serves "+what+" of "+strings.Join(gs.repos, ", "))
 	}
 }
 

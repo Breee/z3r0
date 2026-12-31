@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"time"
 
 	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/model/litellmauth"
@@ -114,6 +113,3 @@ func (p Proxy) storage() litellmauth.Storage {
 
 // DefaultDir is the file-storage directory under zero's state.
 func DefaultDir(stateRoot string) string { return filepath.Join(stateRoot, "litellm") }
-
-// MintTTL is the lifetime zero asks for; the proxy's cap applies on top.
-const MintTTL = 7 * 24 * time.Hour

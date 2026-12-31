@@ -23,6 +23,15 @@ import (
 func startFirstRunServer(t *testing.T) (name string, ups *int) {
 	t.Helper()
 	isolateHome(t)
+	// The API socket lives under XDG_RUNTIME_DIR, and a unix socket path is
+	// limited to about 108 bytes. t.TempDir embeds the test name, so a long
+	// TMPDIR or test name overflows it: use a short runtime dir instead.
+	rtDir, err := os.MkdirTemp("/tmp", "zr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(rtDir) })
+	t.Setenv("XDG_RUNTIME_DIR", rtDir)
 	repo := t.TempDir()
 	if err := exec.Command("git", "-C", repo, "init", "-q").Run(); err != nil {
 		t.Fatal(err)

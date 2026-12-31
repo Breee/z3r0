@@ -89,13 +89,13 @@ func Load(st Storage, dir, endpoint string) (Session, error) {
 	return s, nil
 }
 
-// Delete removes the session for endpoint. Nothing stored is not an error.
+// Delete removes the session for endpoint. Nothing stored is not an error; a
+// keyring that fails to clear is one, because the refresh token would remain.
 func Delete(st Storage, dir, endpoint string) error {
 	switch st {
 	case Keyring:
-		_, err := secretTool("", "clear", "service", service, "account", endpoint)
-		if err != nil && !errors.Is(err, ErrNoKeyring) {
-			return err
+		if _, err := secretTool("", "clear", "service", service, "account", endpoint); err != nil {
+			return fmt.Errorf("the keyring did not clear the sign-in for %s: %w", endpoint, err)
 		}
 		return nil
 	case File:
