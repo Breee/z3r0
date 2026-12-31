@@ -2,7 +2,9 @@ package zero
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -32,6 +34,12 @@ func (s *Sandbox) fetchLiteLLMSkills() error {
 	r := &litellmauth.Refresher{C: c, Storage: l.storage(), Dir: litellmDir()}
 	dir := s.path(litellmSkillsDir)
 	names, err := litellmskills.Pull(context.Background(), r, dir)
+	if errors.Is(err, litellmskills.ErrNoSkillHub) {
+		// Skills are extra, not required: an older LiteLLM has none. Stale
+		// copies go, so nothing from an earlier up stays in the sandbox.
+		fmt.Fprintf(os.Stderr, "warning: %s; zero up continues without LiteLLM skills (upgrade LiteLLM to get them)\n", err)
+		return os.RemoveAll(dir)
+	}
 	if err != nil {
 		return fmt.Errorf("LiteLLM skills of %s were not fetched, so the sandbox is unchanged: %w; fix: sign in again (zero auth login litellm --endpoint %s), or ask the admin to check the skill", c.Base, err, c.Base)
 	}

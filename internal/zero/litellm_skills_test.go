@@ -184,3 +184,44 @@ func TestLiteLLMHostileArchiveRefusesAndKeepsSandbox(t *testing.T) {
 		t.Errorf("stage changed: %q", b)
 	}
 }
+
+// An older LiteLLM answers 404 on the skill list: up warns and goes on with no
+// LiteLLM skills, and a stale copy from an earlier up is removed.
+func TestLiteLLMNoSkillHubContinuesWithoutSkills(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	good := hub(t, []string{"pong-skill"}, func(string) []byte { return skillZip(t, "PONG") })
+	signIn(t, good.URL)
+	s := litellmSandbox(t, good.URL)
+	if err := s.fetchLiteLLMSkills(); err != nil {
+		t.Fatal(err)
+	}
+	old := http.NewServeMux()
+	old.HandleFunc("/skill-hub/skills", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
+	srv := httptest.NewServer(old)
+	defer srv.Close()
+	signIn(t, srv.URL)
+	s.LiteLLM = srv.URL
+	if err := s.fetchLiteLLMSkills(); err != nil {
+		t.Fatalf("404 must not stop up: %v", err)
+	}
+	if len(s.allSkills()) != 0 {
+		t.Fatalf("skills on an older LiteLLM: %v", s.allSkills())
+	}
+	if core.FileExists(filepath.Join(s.State, "litellm-skills")) {
+		t.Error("stale LiteLLM skills kept")
+	}
+}
+
+// Any other fetch error still stops up (G6), e.g. a 500 on the list.
+func TestLiteLLMListErrorStillRefuses(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	mux := http.NewServeMux()
+	mux.HandleFunc("/skill-hub/skills", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "boom", 500) })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	signIn(t, srv.URL)
+	s := litellmSandbox(t, srv.URL)
+	if err := s.fetchLiteLLMSkills(); err == nil || !strings.Contains(err.Error(), "zero auth login litellm") {
+		t.Fatalf("500 must refuse: %v", err)
+	}
+}
