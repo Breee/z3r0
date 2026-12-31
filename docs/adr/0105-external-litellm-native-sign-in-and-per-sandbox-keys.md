@@ -235,41 +235,33 @@ MCP servers on the external proxy and run `zero up` in each workspace. PR 3 stat
   reachability check of the endpoint are added. The disk check of the bundled
   containers goes.
 
-## Skills from the LiteLLM Skills Hub (built)
+## Skills from the LiteLLM Skills Hub (built, 2026-12, #565)
 
-The smallest source, no new interface and no plugin:
+No command and no config. `zero up` (`internal/zero/litellm_skills.go`) reads
+the skills the user's sign-in may see (`GET /skill-hub/skills`, paged) and
+downloads each archive with the existing host-side download and safe unzip
+(`internal/guidance/litellmskills`, refusal rules unchanged). The folders go to
+the sandbox's own state folder and then through the existing skill copy
+(`.zero/skills/<name>/`, read-only, the same size limit). The sandbox gets files
+only, never the sign-in, a key or the URL.
 
-* `zero skills pull litellm --endpoint URL` uses the sign-in that
-  `zero auth login litellm --endpoint URL` stored (keyring, or `--insecure-storage`),
-  through the same `LiteLLMLogin` lookup as `zero auth status` and `logout`. It lists
-  the skills the user may see (`GET /skill-hub/skills`, paged by `next_offset`).
-* It downloads each archive (`GET /skill-hub/skills/{name}/archive`), unpacks it
-  and replaces `~/.local/state/zero/skills/litellm/` only after every skill has
-  passed the checks. The folders are `<name>/SKILL.md`.
-* Open, not working today: naming the pulled folder under `skills:` is refused.
-  `skills:` accepts only paths inside a workspace's `directories:` (ADR 0049,
-  `checkGuidancePaths`), and `~/.local/state/zero/skills/litellm/` is outside them.
-  The live run in #566 shows this refusal. Choosing a fix (for example a
-  pull-target inside a directory, or relaxing the rule) is a design call; tracked in #565.
-* The skill content is remote input. Unpacking refuses, before it writes
-  anything it cannot undo: an absolute name, `..`, a backslash, a drive letter,
-  a NUL or control character, a symlink, device or hard link, a duplicate name,
-  a file over 2 MiB, more than 16 MiB unpacked, more than 200 entries, an archive
-  over 8 MiB, and an archive without `SKILL.md` at its root. Files are 0644 and
-  folders 0755 whatever the archive says. A skill name must match
-  `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`.
-* The sign-in is a user's credential and is never passed to the sandbox. The
-  key path is not used: `llm_api` keys are refused by the hub (403, checked on
-  v1.115.0). A non-admin user's sign-in is enough: the hub lists only what the
-  user may see.
-* Not in this change: a scheduled refresh, a second source, skills written by
-  the user (upload), and a skill's own scripts. A skill is text the agent reads.
+* **All granted skills, no config.** Any published skill on that LiteLLM reaches
+  the sandbox: public skills are listed to every member, granted skills to their
+  key or team (LiteLLM Skills Hub docs, `/docs/skills_gateway/api` and `/access`).
+* **Refuse on error (G6).** A list or download error, a refused archive or an
+  expired sign-in stops `zero up` before anything is copied; the error names the
+  fix. The previous copy is kept by the atomic replace in the download.
+* **Gone upstream means gone here.** The folder is rebuilt at each up, so a
+  removed or unpublished skill leaves the sandbox at the next `zero up`.
+* **Name clash is an error.** A LiteLLM skill with the same name as a local
+  `skills:` entry stops up and names both; no silent override.
+* **No sign-in, no change.** A workspace without `litellm`, or without a sign-in
+  for it, gets no LiteLLM skills.
+* `zero skills pull` is removed (no alias, no compatibility, ADR 0049 unchanged).
 
-Test: `internal/guidance/litellmskills` (the hostile-archive table, the caps,
-the atomic replace, the 403 path) and `TestPulledSkillIsAWorkspaceSkill`.
-Live: a non-admin sign-in on a throwaway LiteLLM v1.115.0 (see the PR EXAMPLES).
-Still open: the skill read inside a sandbox (opencode) and the sandbox-side
-read-only check; both need a VM, which this session does not have.
+Test: `TestLiteLLMSkills*` in `internal/zero`, `internal/guidance/litellmskills`.
+Still open, needs a VM: the skill read by opencode inside the sandbox and the
+read-only check there.
 
 ## Unchecked (must be done before this is accepted)
 

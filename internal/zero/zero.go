@@ -46,6 +46,9 @@ type Sandbox struct {
 	Allow        []string         // policy.network.allow of the workspace
 	Instructions []string         // instruction files on the host, absolute
 	Skills       []string         // skill directories on the host, absolute
+	// litellmSkills are the skill folders fetched from the LiteLLM sign-in at
+	// this up (litellm_skills.go); set by up, never read from config.
+	litellmSkills []string
 	// Models the agents may use through the model proxy (exact names, ADR
 	// 0105). ModelsAll: the workspace has no models key and litellm is set, so
 	// the models are every model the user's sign-in lists at the proxy.

@@ -150,7 +150,6 @@ func newRoot() *cobra.Command {
 				c.Flags().Bool("plain", false, "as plain text")
 			}),
 		authCommand(),
-		skillsCommand(),
 		&cobra.Command{Use: "doctor", Short: "check the setup and, inside a repository, its GitLab project settings", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return execute("doctor", given(c, a...)) }},
 		&cobra.Command{Use: "version", Short: "version of this build", Args: cobra.NoArgs,
@@ -780,31 +779,6 @@ func outputOf(args []string) string {
 		}
 	}
 	return ""
-}
-
-// skillsCommand is zero skills: skill folders pulled to the host (ADR 0105).
-//
-//	zero skills pull litellm --endpoint URL [--insecure-storage]
-func skillsCommand() *cobra.Command {
-	skills := &cobra.Command{Use: "skills", Short: "pull skills from a LiteLLM Skills Hub to the host", Args: cobra.NoArgs,
-		RunE: func(c *cobra.Command, _ []string) error {
-			c.Help()
-			return usageError("usage: zero skills pull litellm --endpoint URL")
-		}}
-	pull := &cobra.Command{Use: "pull litellm", Short: "download the skills your LiteLLM sign-in may see", Args: cobra.ExactArgs(1),
-		ValidArgs: []string{"litellm"},
-		RunE: func(c *cobra.Command, a []string) error {
-			if a[0] != "litellm" {
-				return usageError(fmt.Sprintf("zero skills pull: unknown %q; litellm is the skill hub zero pulls from", a[0]))
-			}
-			endpoint, _ := c.Flags().GetString("endpoint")
-			insecure, _ := c.Flags().GetBool("insecure-storage")
-			return zero.PullLiteLLMSkills(os.Stdout, zero.LiteLLMLogin{Endpoint: endpoint, Insecure: insecure})
-		}}
-	pull.Flags().String("endpoint", "", "LiteLLM endpoint, https://… (the one you signed in to)")
-	pull.Flags().Bool("insecure-storage", false, "read the LiteLLM sign-in from the 0600 file, not the OS keyring")
-	skills.AddCommand(pull)
-	return skills
 }
 
 // authCommand is zero auth: the sign-in to a forge host (ADR 0097). The

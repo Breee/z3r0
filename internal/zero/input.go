@@ -240,7 +240,7 @@ func (s *Sandbox) syncInputs(out io.Writer) error {
 	what := ""
 	if len(inputs) > 0 {
 		what = inputs[0] + " is an input directory (no git repo); input directories"
-	} else if len(s.Instructions)+len(s.Skills) > 0 {
+	} else if len(s.Instructions)+len(s.allSkills()) > 0 {
 		what = "the workspace has instructions or skills; they"
 	}
 	if !core.FileExists(inputRoot) {
@@ -269,7 +269,7 @@ func (s *Sandbox) syncInputs(out io.Writer) error {
 	}
 	var scans, skills []scan
 	var total int64
-	for i, top := range append(slices.Clone(inputs), s.Skills...) {
+	for i, top := range append(slices.Clone(inputs), s.allSkills()...) {
 		files, skip, err := scanInput(top)
 		if err != nil {
 			return fmt.Errorf("input %s: %w", top, err)

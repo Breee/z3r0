@@ -89,7 +89,6 @@ A change to the team config (`~/.config/zero`) opens a merge request for it and 
 | `zero uninstall --purge` | also delete your workspaces, `~/.config/zero` and `~/.local/state/zero` |
 | `zero auth login [gitlab\|litellm]` | sign in. GitLab uses `--hostname HOST`; LiteLLM uses `--endpoint URL` |
 | `zero auth status` / `zero auth logout` | show or remove the GitLab sign-in. `status` exits 1 when not signed in |
-| `zero skills pull litellm --endpoint URL [--insecure-storage]` | download the skills your LiteLLM sign-in may see into `~/.local/state/zero/skills/litellm/`, one folder per skill. Needs the LiteLLM sign-in for that endpoint (`zero auth login litellm --endpoint URL`). Naming the pulled folder under `skills:` does NOT work today: `skills:` refuses any path outside the workspace's `directories:` (ADR 0049), and the pulled folder is outside them. Open, see #565. Replaces the folder only when every skill passes the checks |
 | `zero doctor` | checks the sandbox services, host setup, identity and sign-ins. Each failure names the fix |
 | `zero tutorial` | a guided first start in the screen. `--plain` prints the text |
 | `zero completion bash\|zsh\|fish` | the completion script for one shell |

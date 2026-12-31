@@ -46,7 +46,7 @@ zero auth login litellm --endpoint https://llm.example.com
 
 The sign-in uses your browser and is kept in the OS keyring. Without a secret service, add `--insecure-storage` to keep it in a 0600 file. `zero doctor` warns about that file.
 
-Skills from the same LiteLLM are pulled with `zero skills pull litellm --endpoint https://llm.example.com` (see [Policy](../policy/#instructions-and-skills)). The sign-in is the one above; no key is used.
+The same sign-in gives the sandbox the LiteLLM skills on every `zero up` (see [Policy](../policy/#instructions-and-skills)). No key is used.
 
 The models per workspace are in [Policy](../policy/#models-through-litellm-optional). Copilot CLI and Claude Code need the model named on each call:
 
