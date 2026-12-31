@@ -26,6 +26,10 @@ const (
 	File      = "/etc/zero/setup.yaml"
 	PathsFile = "/var/lib/zero/paths"
 
+	// NoOpencode is what install says when opencode is not found: zero then
+	// has no GitHub Copilot sign-in to hand to sandboxes (ADR 0107).
+	NoOpencode = "opencode is not found, so sandboxes get no GitHub Copilot sign-in; install opencode, or set opencode in " + File + ", then run: sudo zero install"
+
 	// MinVersion is the oldest OpenShell zero runs with: separate driver
 	// binaries and `gateway add` after the certificates (PoC 47).
 	MinVersion = "0.1.12"
@@ -88,6 +92,9 @@ const DefaultTrustDomain = "openshell.local"
 type Setup struct {
 	OpenShell OpenShell `yaml:"openshell,omitempty"`
 	Identity  Identity  `yaml:"identity,omitempty"`
+	// Opencode is the opencode binary zero-cp runs for the GitHub Copilot
+	// sign-in (ADR 0107). Empty means found on PATH at install, else none.
+	Opencode string `yaml:"opencode,omitempty"`
 }
 
 // Paths is what install resolved and checked, and where each came from.
@@ -95,6 +102,8 @@ type Paths struct {
 	CLI, CLIFrom             string
 	Gateway, GatewayFrom     string
 	DriverDir, DriverDirFrom string
+	// Opencode is empty when install found none (ADR 0107): no sign-in is read.
+	Opencode, OpencodeFrom string
 	// Identity part; empty when not resolved (identity off).
 	SpireServer, SpireServerFrom string
 	SpireAgent, SpireAgentFrom   string
@@ -131,6 +140,7 @@ func Load(file string) (*Setup, error) {
 		{"openshell.cli", s.OpenShell.CLI},
 		{"openshell.gateway", s.OpenShell.Gateway},
 		{"openshell.driver_dir", s.OpenShell.DriverDir},
+		{"opencode", s.Opencode},
 	} {
 		if p.val != "" && !filepath.IsAbs(p.val) {
 			return nil, fmt.Errorf("%s: %s must be an absolute path, got %q", file, p.key, p.val)
@@ -336,7 +346,23 @@ func (s *Setup) Resolve(env func(string) string, look func(string) (string, erro
 	if p.DriverDir, p.DriverDirFrom, err = driverDir(s.OpenShell.DriverDir, p.Gateway, runtimes); err != nil {
 		return p, err
 	}
+	if p.Opencode, p.OpencodeFrom, err = optionalPick("opencode", "opencode", "ZERO_OPENCODE_BIN", env, s.Opencode, look,
+		"install opencode"); err != nil {
+		return p, err
+	}
 	return p, nil
+}
+
+// optionalPick is pick for a binary zero can run without: when none is
+// configured and PATH has none, it returns "" and no error. Install says so
+// (NoOpencode); it is never silent at use.
+func optionalPick(name, key, envKey string, env func(string) string, configured string, look func(string) (string, error), install string) (string, string, error) {
+	if env(envKey) == "" && configured == "" {
+		if _, err := look(name); err != nil {
+			return "", "", nil
+		}
+	}
+	return pick(name, key, envKey, env, configured, look, install)
 }
 
 // pick returns the path and where it came from: the override variable, the
@@ -477,8 +503,10 @@ func compare(a, b string) (int, error) {
 // WritePaths records what install resolved; it replaces the file at once.
 func WritePaths(file string, p Paths) error {
 	body := fmt.Sprintf("cli=%s\ncli_from=%s\ngateway=%s\ngateway_from=%s\ndriver_dir=%s\ndriver_dir_from=%s\n"+
+		"opencode=%s\nopencode_from=%s\n"+
 		"spire_server=%s\nspire_server_from=%s\nspire_agent=%s\nspire_agent_from=%s\ntrust_domain=%s\nspire_external=%t\n",
 		p.CLI, p.CLIFrom, p.Gateway, p.GatewayFrom, p.DriverDir, p.DriverDirFrom,
+		p.Opencode, p.OpencodeFrom,
 		p.SpireServer, p.SpireServerFrom, p.SpireAgent, p.SpireAgentFrom, p.TrustDomain, p.External)
 	f, err := os.CreateTemp(filepath.Dir(file), ".paths-*")
 	if err != nil {
@@ -527,6 +555,10 @@ func ReadPaths(file string) (Paths, error) {
 			p.DriverDir = v
 		case "driver_dir_from":
 			p.DriverDirFrom = v
+		case "opencode":
+			p.Opencode = v
+		case "opencode_from":
+			p.OpencodeFrom = v
 		case "spire_server":
 			p.SpireServer = v
 		case "spire_server_from":

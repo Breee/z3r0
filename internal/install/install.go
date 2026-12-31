@@ -177,6 +177,9 @@ func Install(runtimes []string, user, identity string, plain bool) error {
 	if warn != "" {
 		fmt.Fprintf(os.Stderr, "zero install: warning: %s\n", warn)
 	}
+	if paths.Opencode == "" {
+		fmt.Fprintf(os.Stderr, "zero install: warning: %s\n", setup.NoOpencode)
+	}
 	if err := checkPorts(runtimes, user, lu, identity); err != nil {
 		return err
 	}

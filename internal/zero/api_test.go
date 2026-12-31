@@ -32,6 +32,10 @@ func isolateHome(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	// The install record is the host's: a test reads its own, or none (#559).
+	old := opencodePathsFile
+	opencodePathsFile = filepath.Join(t.TempDir(), "paths")
+	t.Cleanup(func() { opencodePathsFile = old })
 }
 
 // call sends one request through the handler.

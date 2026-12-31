@@ -365,7 +365,7 @@ func (s *Sandbox) finish(out io.Writer, port int) {
 // hint is for a sandbox that has neither.
 func (s *Sandbox) finishHints(out io.Writer) {
 	if s.LiteLLM == "" && s.read("copilot") == "" && !s.usesProxy() {
-		fmt.Fprintln(out, noModel)
+		fmt.Fprintln(out, noModelLine())
 	}
 }
 
@@ -727,7 +727,7 @@ func (s *Sandbox) Copilot(out io.Writer, args []string) error {
 		return err
 	}
 	if !proxy && s.read("copilot") == "" {
-		return fmt.Errorf("%s", noModel)
+		return fmt.Errorf("%s", noModelLine())
 	}
 	if _, err := s.ssh("test -x " + copilot.Bin); err != nil {
 		return fmt.Errorf("the base system of %s has no Copilot CLI; recreate it: zero rm && zero up", s.Name)

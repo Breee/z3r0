@@ -550,3 +550,70 @@ func TestLoadRefusesGateways(t *testing.T) {
 		})
 	}
 }
+
+// opencode is optional (ADR 0107): found on PATH it is recorded with its
+// origin; absent it resolves to none and no error; a configured or overridden
+// one that is not executable is refused.
+func TestResolveOpencode(t *testing.T) {
+	h := newHost(t)
+	cli, gw := h.install(t, "usr/local")
+	bin := h.path("usr/local/bin")
+	oc := h.file(t, "usr/local/bin/opencode", "", 0o755)
+	base := func(s *Setup, env func(string) string, look func(string) (string, error)) Paths {
+		t.Helper()
+		p, err := s.Resolve(env, look, []string{"podman"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := base(&Setup{}, noEnv, lookIn(bin))
+	if p.Opencode != oc || p.OpencodeFrom != "PATH" || p.CLI != cli || p.Gateway != gw {
+		t.Fatalf("PATH: got %+v", p)
+	}
+	onlyCLI := func(name string) (string, error) {
+		if name == "opencode" {
+			return "", errors.New("not found")
+		}
+		return lookIn(bin)(name)
+	}
+	p = base(&Setup{}, noEnv, onlyCLI)
+	if p.Opencode != "" || p.OpencodeFrom != "" {
+		t.Fatalf("absent: got %+v, want none", p)
+	}
+	alt := h.file(t, "opt/oc/opencode", "", 0o755)
+	p = base(&Setup{Opencode: alt}, noEnv, lookIn(bin))
+	if p.Opencode != alt || p.OpencodeFrom != File {
+		t.Fatalf("configured: got %+v", p)
+	}
+	env := func(k string) string {
+		if k == "ZERO_OPENCODE_BIN" {
+			return alt
+		}
+		return ""
+	}
+	p = base(&Setup{}, env, lookIn(bin))
+	if p.Opencode != alt || p.OpencodeFrom != "ZERO_OPENCODE_BIN" {
+		t.Fatalf("override: got %+v", p)
+	}
+	h.file(t, "opt/oc/notexec", "", 0o644)
+	if _, err := (&Setup{Opencode: h.path("opt/oc/notexec")}).Resolve(noEnv, lookIn(bin), []string{"podman"}); err == nil {
+		t.Fatal("a configured opencode that is not executable must be refused")
+	}
+	writable := h.file(t, "opt/oc2/opencode", "", 0o755)
+	h.writable[h.path("opt/oc2")] = true
+	if _, err := (&Setup{Opencode: writable}).Resolve(noEnv, lookIn(bin), []string{"podman"}); err == nil {
+		t.Fatal("an opencode in a directory others can write must be refused")
+	}
+}
+
+func TestPathsRecordOpencode(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "paths")
+	want := Paths{CLI: "/usr/bin/openshell", CLIFrom: "PATH", Opencode: "/usr/bin/opencode", OpencodeFrom: "PATH"}
+	if err := WritePaths(f, want); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadPaths(f); err != nil || got.Opencode != want.Opencode || got.OpencodeFrom != want.OpencodeFrom {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}

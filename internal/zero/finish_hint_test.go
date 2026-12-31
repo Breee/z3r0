@@ -1,6 +1,8 @@
 package zero
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -18,6 +20,12 @@ func TestFinishHintFollowsLiteLLM(t *testing.T) {
 		t.Errorf("Copilot hint printed with litellm set: %q", b.String())
 	}
 	s.LiteLLM = ""
+	// install recorded opencode: the sign-in hint, not the install hint (#559).
+	rec := filepath.Join(t.TempDir(), "paths")
+	if err := os.WriteFile(rec, []byte("cli=/usr/bin/openshell\nopencode=/usr/bin/opencode\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opencodePathsFile = rec
 	b.Reset()
 	s.finishHints(&b)
 	if !strings.Contains(b.String(), "opencode auth login") {
