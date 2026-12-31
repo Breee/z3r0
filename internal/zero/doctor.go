@@ -98,6 +98,9 @@ func Doctor(out io.Writer) error {
 		// The gate answers on a fixed port, so another login user's zero-cp
 		// can answer for this one. Pass only when this user's unit is running.
 		check("zero-cp", zeroCPOwnProblem(unitState(serveUnit)))
+		// the build zero-cp runs: a mismatch is a FAIL with the fix, not a refusal,
+		// so doctor still runs (every other command refuses it, see apiDo)
+		check("zero-cp build", zeroCPBuildProblem())
 		// the MCP relay's listener (#468) is zero-cp's too: it must answer
 		check("zero-cp MCP relay", relayProblem(mcpPort, "MCP relay"))
 		check("zero-cp model relay", relayProblem(llmPort, "model relay"))
@@ -563,6 +566,19 @@ func relayProblem(port int, what string) string {
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64))
 	if strings.TrimSpace(string(b)) != serveGreeting {
 		return fmt.Sprintf("%s: port %d answers, but not zero-cp: another process holds it; see: journalctl --user -u zero-cp", what, port)
+	}
+	return ""
+}
+
+// zeroCPBuildProblem is the build check for doctor: it asks zero-cp for its
+// build with the raw request (apiDo would refuse a mismatch) and names the fix.
+func zeroCPBuildProblem() string {
+	var h Health
+	if _, err := apiDoRaw("GET", "/v1/health", nil, &h); err != nil {
+		return "no answer on the API socket: " + err.Error()
+	}
+	if h.ZeroVersion != Version() || h.APIVersion != APIVersion {
+		return fmt.Sprintf("zero-cp runs build %q (API %s), this zero is %q (API %s): %s", h.ZeroVersion, h.APIVersion, Version(), APIVersion, replaceCommand())
 	}
 	return ""
 }

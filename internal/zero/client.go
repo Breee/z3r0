@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
@@ -40,8 +41,31 @@ var apiTimeout = 30 * time.Second
 var errNoAnswer = errors.New("no answer from zero-cp")
 
 // apiDo sends one request and decodes the answer into out (nil = discard).
-// A failed answer is returned as *Error.
+// A failed answer is returned as *Error. Every request except the health probe
+// first checks that zero-cp runs this build (see checkHealth): reads and
+// writes alike, so no CLI or TUI call reaches a zero-cp of another build.
 func apiDo(method, path string, body, out any) (int, error) {
+	if path != "/v1/health" {
+		if err := buildCheck(); err != nil {
+			return 0, err
+		}
+	}
+	return apiDoRaw(method, path, body, out)
+}
+
+// buildCheck asks zero-cp for its build before each request and refuses a
+// different one. Nothing is cached: a restarted zero-cp is accepted at once,
+// and each call costs one extra local socket request.
+func buildCheck() error {
+	var h Health
+	if _, err := apiDoRaw("GET", "/v1/health", nil, &h); err != nil {
+		return err
+	}
+	return checkHealth(h)
+}
+
+// apiDoRaw is apiDo without the build check: the health probe and doctor use it.
+func apiDoRaw(method, path string, body, out any) (int, error) {
 	sock, err := SocketPath()
 	if err != nil {
 		return 0, err
@@ -104,7 +128,7 @@ func apiDo(method, path string, body, out any) (int, error) {
 	}
 	if out != nil {
 		if err := json.Unmarshal(b, out); err != nil {
-			return resp.StatusCode, fmt.Errorf("zero-cp answered with what this zero does not read: restart zero-cp")
+			return resp.StatusCode, fmt.Errorf("zero-cp answered with what this zero does not read: %s", replaceCommand())
 		}
 	}
 	return resp.StatusCode, nil
@@ -113,17 +137,32 @@ func apiDo(method, path string, body, out any) (int, error) {
 // Error is an error answer of the API.
 func (e *Error) Error() string { return e.Message }
 
-// apiHealth checks that the server speaks this client's API version. A
-// different version is refused: the server must be restarted.
-func apiHealth() error {
-	var h Health
-	if _, err := apiDo("GET", "/v1/health", nil, &h); err != nil {
-		return err
-	}
+// checkHealth refuses a zero-cp of another API version or build. The CLI never
+// restarts zero-cp: a restart kills the operations it runs, and a second build
+// on the same socket would restart it on every call. The error names the
+// command the user runs. Dev builds without git information all report the
+// same version, so a changed dev build is not detected (see the install docs).
+func checkHealth(h Health) error {
 	if h.APIVersion != APIVersion {
-		return fmt.Errorf("zero-cp speaks API %s, this zero speaks %s: restart zero-cp (systemctl --user restart zero-cp)", h.APIVersion, APIVersion)
+		return fmt.Errorf("zero-cp speaks API %s, this zero speaks %s: %s", h.APIVersion, APIVersion, replaceCommand())
+	}
+	if h.ZeroVersion != Version() {
+		return fmt.Errorf("zero-cp runs build %q, this zero is %q: %s", h.ZeroVersion, Version(), replaceCommand())
 	}
 	return nil
+}
+
+// replaceCommand is the fix for a zero-cp that is not this build, as the
+// user reads it. `sudo zero install` restarts the login user's zero-cp when it
+// has a user session bus (install.sh), and then starts it if it is not
+// running. Without a bus, install only prints the command to run as the user.
+// A detached zero-cp (no unit) is stopped by hand, then sudo zero install
+// installs the unit and starts it, with a bus.
+func replaceCommand() string {
+	if _, err := core.Sh("systemctl", "--user", "cat", serveUnit); err == nil {
+		return "run: sudo zero install (it restarts zero-cp; without a user session bus, run as your user: systemctl --user restart zero-cp)"
+	}
+	return "run: pkill -x zero-cp, then sudo zero install (it installs zero-cp as a user unit and starts it; without a user session bus, run as your user: systemctl --user start zero-cp)"
 }
 
 // workspaceID finds the ID of a workspace by its name, through the list.
@@ -274,9 +313,6 @@ func Action(kind, name string, body any, ask func(Operation) bool, progress func
 }
 
 func doAction(kind, name string, body any, ask func(Operation) bool, progress func(string)) (string, error) {
-	if err := apiHealth(); err != nil {
-		return "", err
-	}
 	op, err := startOp(kind, name, body)
 	if err != nil {
 		return "", err
@@ -367,9 +403,6 @@ func ResolveWorkspace(flag string, create bool) (string, error) {
 // renameAPI renames workspace name to to through the API (ADR 0096); the ID,
 // the state and the sandbox stay.
 func renameAPI(name, to string) error {
-	if err := apiHealth(); err != nil {
-		return err
-	}
 	// the ID comes from the ID map (ADR 0077), not the list: a workspace
 	// renamed by hand is only in the map under its old name
 	id := workspace.Lookup(mustIDs(), name)

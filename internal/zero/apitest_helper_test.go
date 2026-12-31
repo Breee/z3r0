@@ -1,6 +1,8 @@
 package zero
 
 import (
+	"encoding/json"
+	"net/http"
 	"os"
 	"testing"
 )
@@ -26,4 +28,12 @@ func startTestAPI(t *testing.T) {
 	}
 	go apiServer(l)
 	t.Cleanup(func() { l.Close() })
+}
+
+// healthOK answers the build probe as this build, so a fake zero-cp passes the
+// build check that every request makes (apiDo).
+func healthOK(mux *http.ServeMux) {
+	mux.HandleFunc("/v1/health", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(Health{APIVersion: APIVersion, ZeroVersion: Version()})
+	})
 }

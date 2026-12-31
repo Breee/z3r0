@@ -38,6 +38,7 @@ func TestStartReadsWorkspaceAgainAfterLostConnection(t *testing.T) {
 		srv    *http.Server
 	)
 	mux := http.NewServeMux()
+	healthOK(mux)
 	mux.HandleFunc("/v1/workspaces", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"items": []WorkspaceInfo{{Name: "wr", ID: "ws-1"}}})
 	})
@@ -122,6 +123,7 @@ func TestStartReadsWorkspaceAfterOperationGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
+	healthOK(mux)
 	mux.HandleFunc("/v1/workspaces", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"items": []WorkspaceInfo{{Name: "wr", ID: "ws-1"}}})
 	})
