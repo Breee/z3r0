@@ -128,7 +128,7 @@ Loop: edit → `go test` → commit → push branch → CI → read failures →
 | VS Code Remote-SSH (+ Copilot inside) | `zero vscode` | done (not re-verified after Go rewrite, C31) |
 | opencode TUI attach | `zero opencode` | blocked (opencode #47665, C38) |
 | Logs | `zero logs [-f]` | done |
-| State | `zero -w NAME workspace inspect` | done |
+| State | `zero workspace inspect NAME` | done |
 
 ## 10. End: `zero rm`
 

@@ -86,4 +86,4 @@ zero doctor
 
 [Your own dev image](../custom-image/): build the sandbox image yourself and point zero at it.
 
-[Getting started](../getting-started/): your first workspace (`zero -w NAME workspace create`, then `zero -w NAME up`).
+[Getting started](../getting-started/): your first workspace (`zero workspace create NAME`, then `zero -w NAME up`).

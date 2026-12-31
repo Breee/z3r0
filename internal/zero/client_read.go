@@ -251,7 +251,7 @@ func WorkspaceList(out io.Writer, format string) error {
 		return err
 	}
 	if format == "" {
-		return Workspace(out, "", []string{"ls"})
+		return Workspace(out, []string{"ls"})
 	}
 	type item struct {
 		Name        string   `json:"name"`

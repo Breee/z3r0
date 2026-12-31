@@ -199,7 +199,7 @@ func TestTokenLeftover(t *testing.T) {
 	for _, c := range []struct {
 		id, name, want string
 	}{
-		{"1", n("z-0123456789ae", "a"), "no workspace); to remove it: zero -w z-0123456789ae workspace rm"},
+		{"1", n("z-0123456789ae", "a"), "no workspace); to remove it: zero workspace rm z-0123456789ae"},
 		{"2", n("z-0123456789ae", "b"), "stopped mint; the next zero up of z-0123456789ae revokes it)"},
 		{"3", n("z-0123456789ae", "c"), "recorded nowhere on this machine; zero does not touch it, it expires on 2026-12-18)"},
 		{"4", "z-0123456789ae@otherhost/0123456789abcdef/" + strings.Repeat("d", 32), ""},
@@ -228,7 +228,7 @@ func TestWorkspaceIDAndRename(t *testing.T) {
 	}
 	var out strings.Builder
 	long := "argocd cluster apps (prod)"
-	if err := Workspace(&out, long, []string{"create", dir}); err != nil {
+	if err := Workspace(&out, []string{"create", long, dir}); err != nil {
 		t.Fatal(err)
 	}
 	c, err := loadConfig()
@@ -253,7 +253,7 @@ func TestWorkspaceIDAndRename(t *testing.T) {
 	}
 	go apiServer(l)
 	t.Cleanup(func() { l.Close() })
-	if err := Workspace(&out, long, []string{"rename", "apps"}); err != nil {
+	if err := Workspace(&out, []string{"rename", long, "apps"}); err != nil {
 		t.Fatal(err)
 	}
 	c, _ = loadConfig()
@@ -268,10 +268,10 @@ func TestWorkspaceIDAndRename(t *testing.T) {
 	b, _ := os.ReadFile(workspace.Path())
 	os.WriteFile(workspace.Path(), []byte(strings.Replace(string(b), "apps:", "by hand:", 1)), 0o600)
 	c, _ = loadConfig()
-	if err := ensureID(c, "by hand", false); err == nil || !strings.Contains(err.Error(), `zero -w OLD workspace rename NEW "by hand"`) {
+	if err := ensureID(c, "by hand", false); err == nil || !strings.Contains(err.Error(), `zero workspace rename OLD NEW "by hand"`) {
 		t.Fatalf("hand rename: %v", err)
 	}
-	if err := Workspace(&out, "apps", []string{"rename", "by hand"}); err != nil {
+	if err := Workspace(&out, []string{"rename", "apps", "by hand"}); err != nil {
 		t.Fatalf("answer the hand rename: %v", err)
 	}
 	c, err = loadConfig()

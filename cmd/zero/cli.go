@@ -49,6 +49,9 @@ func newRoot() *cobra.Command {
 			if f := c.Root().PersistentFlags().Lookup("workspace"); f.Changed && (workspaceName == "" || strings.HasPrefix(workspaceName, "-")) {
 				return usageError(fmt.Sprintf("zero: -w needs a workspace name, got %q", workspaceName))
 			}
+			if p := c.Parent(); p != nil && p.Name() == "workspace" && c.Root().PersistentFlags().Changed("workspace") {
+				return usageError(fmt.Sprintf("%s: the workspace is named, not -w; use: %s", c.CommandPath(), strings.TrimSpace(c.CommandPath()+" "+strings.TrimPrefix(c.Use, c.Name()))))
+			}
 			return nil
 		},
 	}
@@ -175,6 +178,9 @@ func newRoot() *cobra.Command {
 func wrapArgs(c *cobra.Command) {
 	if check := c.Args; check != nil {
 		c.Args = func(cmd *cobra.Command, a []string) error {
+			if p := cmd.Parent(); p != nil && p.Name() == "workspace" && cmd.Root().PersistentFlags().Changed("workspace") {
+				return usageError(fmt.Sprintf("%s: the workspace is named, not -w; use: %s", cmd.CommandPath(), strings.Join(strings.Fields(cmd.CommandPath()+" "+strings.TrimPrefix(cmd.Use, cmd.Name())), " ")))
+			}
 			err := check(cmd, a)
 			var u usageError
 			if err == nil || errors.As(err, &u) {
@@ -218,14 +224,17 @@ func workspaceCommand() *cobra.Command {
 		withFlags(&cobra.Command{Use: "ls", Short: "all workspaces and their directories; -o json|yaml for scripts", Args: cobra.NoArgs,
 			RunE: func(c *cobra.Command, a []string) error { return executeOutput(c, "workspace", []string{"ls"}) }},
 			outputFlag),
-		workspaceSub("create", "create [PATH...]", "new workspace -w NAME with the directories PATH (default: here)", cobra.ArbitraryArgs, nil),
-		withFlags(&cobra.Command{Use: "inspect", Short: "one workspace: sandbox, access, rules and port forward; -o json|yaml for scripts", Args: cobra.NoArgs,
-			RunE: func(c *cobra.Command, a []string) error { return executeOutput(c, "workspace", []string{"inspect"}) }},
+		workspaceSub("create", "create NAME [PATH...]", "new workspace NAME with the directories PATH (default: here)", cobra.MinimumNArgs(1), nil),
+		withFlags(&cobra.Command{Use: "inspect NAME", Short: "one workspace: sandbox, access, rules and port forward; -o json|yaml for scripts", Args: cobra.ExactArgs(1),
+			ValidArgsFunction: firstWorkspaceName,
+			RunE: func(c *cobra.Command, a []string) error {
+				return executeOutput(c, "workspace", []string{"inspect", a[0]})
+			}},
 			outputFlag),
-		workspaceSub("add", "add [PATH...]", "add directories to the workspace (default: here)", cobra.ArbitraryArgs, nil),
-		workspaceSub("drop", "drop [PATH...]", "take directories out of the workspace (default: here)", cobra.ArbitraryArgs, nil),
-		workspaceSub("rename", "rename NEW", "rename the workspace (-w OLD); its sandbox and access stay", cobra.ExactArgs(1), nil),
-		withFlags(workspaceSub("rm", "rm", "delete the workspace and its sandbox (-w NAME)", cobra.NoArgs, nil),
+		workspaceSub("add", "add NAME [PATH...]", "add directories to the workspace NAME (default: here)", cobra.MinimumNArgs(1), firstWorkspaceName),
+		workspaceSub("drop", "drop NAME [PATH...]", "take directories out of the workspace NAME (default: here)", cobra.MinimumNArgs(1), firstWorkspaceName),
+		workspaceSub("rename", "rename OLD NEW", "rename the workspace OLD to NEW; its sandbox and access stay", cobra.ExactArgs(2), firstWorkspaceName),
+		withFlags(workspaceSub("rm", "rm NAME", "delete the workspace NAME and its sandbox", cobra.ExactArgs(1), firstWorkspaceName),
 			func(c *cobra.Command) { c.Flags().BoolP("y", "y", false, "do not ask") }),
 	)
 	return c
@@ -286,14 +295,21 @@ func configArgs(c *cobra.Command, a []string) []string {
 	return a
 }
 
-// workspaceSub is one verb of `zero workspace`: it runs in workspace with -w.
+// workspaceSub is one verb of `zero workspace`: it runs in workspace with the name as its first argument.
 func workspaceSub(name, use, short string, args cobra.PositionalArgs, complete func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective)) *cobra.Command {
 	return &cobra.Command{
 		Use: use, Short: short, Args: args, ValidArgsFunction: complete,
 		RunE: func(c *cobra.Command, a []string) error {
-			return execute("workspace", append([]string{name}, given(c, a...)...))
+			return execute("workspace", append([]string{name, a[0]}, given(c, a[1:]...)...))
 		},
 	}
+}
+
+func firstWorkspaceName(c *cobra.Command, a []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	if len(a) > 0 {
+		return nil, cobra.ShellCompDirectiveDefault
+	}
+	return workspaceNames(c, a, toComplete)
 }
 
 // outputFlag is -o: the list or the inspect answer as json or yaml.
@@ -526,7 +542,7 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 	case "rm":
 		if err = z.Rm(os.Stdout, slices.Contains(args, "-y")); err == nil {
 			ws := z.Workspace
-			fmt.Printf("workspace %s is kept; to delete it: zero -w %s workspace rm\n", ws, ws)
+			fmt.Printf("workspace %s is kept; to delete it: zero workspace rm %s\n", ws, ws)
 		}
 	}
 	return err
@@ -621,7 +637,7 @@ func apiDispatch(cmd string, args []string, runtime string) error {
 	case "up":
 		fmt.Println("next: zero " + upNext(name))
 	case "rm":
-		fmt.Printf("workspace %s is kept; to delete it: zero -w %s workspace rm\n", name, name)
+		fmt.Printf("workspace %s is kept; to delete it: zero workspace rm %s\n", name, name)
 	}
 	if out != "" && cmd != "up" {
 		fmt.Println(out)
@@ -736,8 +752,8 @@ func readDispatch(cmd string, args []string) error {
 	return zero.Logs(os.Stdout, name, slices.Contains(args, "-f"))
 }
 
-// workspaceDispatch is `zero workspace SUB ...`: the workspace is -w, and the
-// -o flag is taken out of the arguments the verb reads.
+// workspaceDispatch is `zero workspace SUB ...`: the workspace is the verb's first argument,
+// and the -o flag is taken out of the arguments the verb reads.
 func workspaceDispatch(args []string) error {
 	if len(args) == 0 {
 		return usageError("zero workspace: name a verb: ls, create, inspect, add, drop, rename, rm; see: zero workspace --help")
@@ -747,12 +763,9 @@ func workspaceDispatch(args []string) error {
 	case "ls":
 		return zero.WorkspaceList(os.Stdout, outputOf(rest))
 	case "inspect":
-		if workspaceName == "" {
-			return usageError("zero workspace inspect: name the workspace: zero -w NAME workspace inspect")
-		}
-		return zero.InspectOut(os.Stdout, workspaceName, outputOf(rest))
+		return zero.InspectOut(os.Stdout, rest[0], outputOf(rest[1:]))
 	}
-	return zero.Workspace(os.Stdout, workspaceName, args)
+	return zero.Workspace(os.Stdout, args)
 }
 
 // outputOf is the value of -o or --output in args ("" when not given); the

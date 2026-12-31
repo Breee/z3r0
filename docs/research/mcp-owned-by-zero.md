@@ -76,7 +76,7 @@ policy:
 
 ## 5. Role visibility
 
-- Role lists appear in `zero -w NAME workspace inspect` and in the policy file only.
+- Role lists appear in `zero workspace inspect NAME` and in the policy file only.
 - A role with no MCP entry sees no MCP tools (fail closed).
 - Unverified: whether LiteLLM enforces `mcp_servers` per key in the pinned version (PoC 27 covers this).
 

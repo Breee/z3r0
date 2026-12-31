@@ -221,8 +221,8 @@ step "glab signed in to $glab_host" "glab auth status --hostname $glab_host" || 
 step "clone $PHASE1_REPO as app" "
 	git clone -q '$PHASE1_REPO' /home/ubuntu/app && cd /home/ubuntu/app && git remote -v" || finish
 
-step "zero -w app workspace create" '
-	cd /home/ubuntu/app && zero -w app workspace create' || finish
+step "zero workspace create app" '
+	cd /home/ubuntu/app && zero workspace create app' || finish
 
 # getting-started.md: zero -w app up. --approve accepts the policy defaults without asking.
 step "zero -w app up --approve" '
