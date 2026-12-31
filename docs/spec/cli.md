@@ -9,7 +9,7 @@ Status: draft (#185). PoC 31. ADR 0058. Runtime per workspace: #180. Styled outp
 | `zero` | On a terminal: the workspace screen (section 3). Not a terminal: help, exit 2. |
 | `zero opencode`, `zero vscode`, `zero claude`, `zero copilot` | Sandbox up, agent open. The everyday command. |
 | `zero up` | Prepares the sandbox, opens nothing. For scripts and warm-up. |
-| `zero ps`, `zero down`, `zero rm`, `zero doctor`, ... | Unchanged. |
+| `zero ps`, `zero down`, `zero rm`, `zero doctor`, ... | Unchanged, except `zero ps` lists the open merge requests that need you (ADR 0103): read on the host through the existing `glab` sign-in, no new credential, never in the sandbox. |
 | `zero config list\|get\|set\|unset\|add\|remove\|edit\|check` | The keys of a workspace (`-w NAME`) or `--global`; a team change opens a merge request (ADR 0089, ADR 0099). |
 
 Rules:

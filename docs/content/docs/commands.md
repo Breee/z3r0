@@ -79,7 +79,7 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 
 | Command | What it does |
 |---|---|
-| `zero ps` | all workspaces with status, access and rules; leftovers. `-o json\|yaml` for scripts |
+| `zero ps` | all workspaces with status, access and rules; leftovers; the open merge requests that need you (failed pipeline, unresolved comments, conflicts, ready to merge), read through your `glab` sign-in on the host. `-o json\|yaml` for scripts |
 | `zero workspace ls` | the workspaces and their directories. `-o json\|yaml` for scripts |
 | `zero workspace create [PATH...]` | `-w NAME`: new workspace with these directories (default: here) |
 | `zero workspace inspect` | `-w NAME`: sandbox, access, rules and port forward. `-o json\|yaml` for scripts |
@@ -170,3 +170,22 @@ Run `zero` with no command in a terminal to open the workspace screen. Piped, it
 | 0 | done |
 | 1 | failed; the message names the next command |
 | 2 | wrong command, option or argument; nothing ran |
+
+## zero ps and merge requests
+
+`zero ps` lists, under the table, each open merge request the gate opened that
+needs you. A merge request that is merged, closed or only running its pipeline is
+not shown. The read goes through your `glab` sign-in on the host (ADR 0103). If
+that sign-in cannot read a merge request, `zero ps` prints a warning and the
+request is left out. Fix it with `zero auth login --hostname <host>`.
+
+Example output (placeholder names; output from a live GitLab is still to be
+pasted in the PR, see its PROOF section):
+
+```
+  WORKSPACE  STATUS   TOOL    DIRS  ACCESS      RULES
+  developer  running  podman  2     gitlab 5d   ok
+
+Merge requests that need you:
+  developer  pipeline failed  Add the feature  https://gitlab.example.com/group/developer/-/merge_requests/24
+```

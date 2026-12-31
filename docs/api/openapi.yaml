@@ -276,7 +276,7 @@ components:
         rules: {type: string, enum: [ok, changed, "-"]}
         dirs: {type: array, items: {type: string}, description: the host directories of the workspace}
         policy: {$ref: "#/components/schemas/Policy"}
-        mrs: {type: array, items: {$ref: "#/components/schemas/MR"}, description: "merge requests the gate saved, oldest first"}
+        mrs: {type: array, items: {$ref: "#/components/schemas/MR"}, description: "open merge requests the gate opened that need the user, oldest first; merged, closed and running ones are left out (ADR 0103)"}
         gitlab_host: {type: string, description: "the GitLab host the workspace uses; empty when it has no GitLab access"}
         projects: {type: array, items: {type: string}, description: "the GitLab projects the workspace uses"}
         sandbox_permissions: {type: array, items: {type: string}, description: "the permissions the sandbox runs with"}
@@ -295,12 +295,13 @@ components:
         allow: {type: array, items: {type: string}, description: egress hosts besides GitLab}
     MR:
       type: object
-      required: [url, title, project, time]
+      required: [url, title, project, time, need]
       properties:
         url: {type: string}
         title: {type: string}
         project: {type: string}
         time: {type: string, description: RFC 3339}
+        need: {type: string, description: "why the open merge request needs the user: conflicts, pipeline failed, unresolved comments or ready to merge"}
     Status:
       type: object
       required: [sandbox, forward, access, lines]

@@ -61,7 +61,7 @@ func mrsFrom(in []MR) []mrRecord {
 	var out []mrRecord
 	for _, m := range in {
 		t, _ := time.Parse(time.RFC3339, m.Time)
-		out = append(out, mrRecord{Time: t, Project: m.Project, URL: m.URL, Title: m.Title})
+		out = append(out, mrRecord{Time: t, Project: m.Project, URL: m.URL, Title: m.Title, Need: m.Need})
 	}
 	return out
 }
@@ -165,11 +165,30 @@ func Ls(out io.Writer) error {
 	for _, l := range leftovers {
 		fmt.Fprintln(out, l)
 	}
+	// the open merge requests that need the user, from the API (ADR 0103)
+	if n := mrsNeedingYou(o.rows); len(n) > 0 {
+		fmt.Fprintln(out, "\nMerge requests that need you:")
+		for _, l := range n {
+			fmt.Fprintln(out, "  "+l)
+		}
+	}
 	for _, w := range o.warn {
 		fmt.Fprintf(out, "warning: %s\n", w)
 	}
 	fmt.Fprintln(os.Stderr, lsLegend)
 	return nil
+}
+
+// mrsNeedingYou are the lines zero ps prints under the table: the workspace,
+// the reason, the title and the web URL of each open merge request.
+func mrsNeedingYou(rows []wsRow) []string {
+	var out []string
+	for _, r := range rows {
+		for _, m := range r.info.mrs {
+			out = append(out, fmt.Sprintf("%s  %s  %s  %s", r.Name, m.Need, m.Title, m.URL))
+		}
+	}
+	return out
 }
 
 // StatusCmd prints zero workspace inspect of a workspace: the lines zero-cp answers.

@@ -158,8 +158,15 @@ func loadOverview() (*overview, error) {
 		if core.FileExists(filepath.Join(dir, "policy.sha")) {
 			policy = sandboxOf(c, n).policyState()
 		}
+		info := rowInfo(dir, runtime, gw)
+		if dir != "" && len(info.mrs) > 0 {
+			// only the open ones that need the user (ADR 0103); the read is on the host
+			var w []string
+			info.mrs, w = needsYou(dir, info.mrs)
+			warn = append(warn, w...)
+		}
 		rows = append(rows, wsRow{ID: workspace.Lookup(c.IDs, n), Name: n, Status: status, Runtime: runtime, Token: token, Policy: policy,
-			Directories: len(c.Workspaces[n].Directories), gateway: gw, info: rowInfo(dir, runtime, gw)})
+			Directories: len(c.Workspaces[n].Directories), gateway: gw, info: info})
 	}
 	return &overview{c: c, rows: rows, tokens: tokens, liveTokens: liveTokens, sandboxes: sandboxes, reachable: reachable, dirs: dirs, warn: warn, forges: forges}, nil
 }

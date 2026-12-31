@@ -274,18 +274,18 @@ func (m home) overviewLines(r *wsRow) []string {
 	return listLines(out, "Models", w.Models)
 }
 
-// mrLines lists the merge requests the gate opened for the workspace, newest
-// first, each with its title and its web URL. Their state is not known yet
-// (#395): the screen says what was saved, not that it is open.
+// mrLines lists the open merge requests that need the user, newest first, each
+// with its reason, title and web URL. The server decides which ones (ADR 0103);
+// the screen only draws them.
 func (m home) mrLines(name string) []string {
 	mrs := m.info[name].mrs
 	if len(mrs) == 0 {
 		return nil
 	}
-	out := []string{"", " " + cLabel.Render("Merge requests the agent opened (saved, state not checked):")}
+	out := []string{"", " " + cLabel.Render("Merge requests that need you (open):")}
 	for i := len(mrs) - 1; i >= 0; i-- {
 		r := mrs[i]
-		out = append(out, "   "+mrLink(r)+" "+r.Title+" "+cFaint.Render(r.Project))
+		out = append(out, "   "+mrLink(r)+" "+r.Need+" "+r.Title+" "+cFaint.Render(r.Project))
 	}
 	return out
 }

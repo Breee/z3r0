@@ -837,9 +837,8 @@ func (m home) sandboxCell(r wsRow) string {
 	return "-"
 }
 
-// mrCell is the newest saved merge request of a workspace, as a link; "-"
-// when the gate has opened none. Whether it is still open is not known yet
-// (#395), so the cell says only what was saved.
+// mrCell is the newest merge request of a workspace that needs the user, as a
+// link; "-" when none does. The server decides which ones (ADR 0103).
 func (m home) mrCell(name string) string {
 	mrs := m.info[name].mrs
 	if len(mrs) == 0 {
