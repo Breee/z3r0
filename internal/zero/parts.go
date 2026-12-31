@@ -111,11 +111,18 @@ func modelsEnabled(c *workspace.Config) bool {
 		return false
 	}
 	for _, w := range c.Workspaces {
-		if w != nil && (len(w.Models) > 0 || !w.ModelsSet) {
+		if usesModelProxy(w) {
 			return true
 		}
 	}
 	return false
+}
+
+// usesModelProxy reports whether a workspace takes its models through zero's
+// AI model service: it names models, or it does not set them (the default).
+// Both modelsEnabled and hostLoginNeeded decide from this one rule.
+func usesModelProxy(w *workspace.Workspace) bool {
+	return w != nil && (len(w.Models) > 0 || !w.ModelsSet)
 }
 
 // cheapParts are the checks of every overview load: sandbox service per

@@ -501,7 +501,9 @@ func TestTUIRemoveAnswersYes(t *testing.T) {
 func TestDetailHomeKeepsUserConfig(t *testing.T) {
 	detailHome(t)
 	p := workspace.Path()
-	if !strings.HasPrefix(p, os.TempDir()) {
-		t.Fatalf("workspace config path %s is outside the test temp dir", p)
+	// detailHome points XDG_CONFIG_HOME at a t.TempDir(); t.TempDir follows
+	// GOTMPDIR, not TMPDIR, so compare against the dir the test set.
+	if !strings.HasPrefix(p, os.Getenv("XDG_CONFIG_HOME")+string(os.PathSeparator)) {
+		t.Fatalf("workspace config path %s is outside the test config dir", p)
 	}
 }
