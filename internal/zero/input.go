@@ -270,6 +270,18 @@ func (s *Sandbox) syncInputs(out io.Writer) error {
 	var scans, skills []scan
 	var total int64
 	for i, top := range append(slices.Clone(inputs), s.Skills...) {
+		if i >= len(inputs) {
+			// The config was read earlier: a skill may have been swapped for a
+			// symlink since. Check it again here, and copy the resolved folder.
+			if err := checkSkillPaths([]string{top}, s.Directories); err != nil {
+				return err
+			}
+			real, err := core.RealPath(top)
+			if err != nil {
+				return fmt.Errorf("skill %s: %w", top, err)
+			}
+			top = real
+		}
 		files, skip, err := scanInput(top)
 		if err != nil {
 			return fmt.Errorf("input %s: %w", top, err)
