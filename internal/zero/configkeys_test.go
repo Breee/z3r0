@@ -174,7 +174,7 @@ func TestGateLLMRefusesBadURLAtUse(t *testing.T) {
 	gs := &gateSession{state: t.TempDir()}
 	os.WriteFile(filepath.Join(gs.state, extKeyFile), []byte("k"), 0o600)
 	gateLLM(w, httptest.NewRequest("POST", "/llm/v1/x", nil), gs, "/"+llmPrefix+"v1/x")
-	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "plain") && !strings.Contains(w.Body.String(), "loopback") {
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "loopback") {
 		t.Fatalf("code %d body %q; want refusal at use", w.Code, w.Body.String())
 	}
 }
