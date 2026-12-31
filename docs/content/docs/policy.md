@@ -129,7 +129,7 @@ With LiteLLM set ([models](#models-through-litellm-optional)), the agent reaches
 Limits:
 
 - A new or changed list restarts the model proxy at `zero up`. Every sandbox that uses it waits about 20 seconds.
-- The tool access lasts two days and is renewed only at `zero up`.
+- The tool access lasts two days. zero renews it while `zero-cp` runs and the sandbox is up, and `zero up` renews it too.
 - Tool calls are not recorded one by one. Only opencode is told about the server.
 
 {{< callout type="warning" >}}
