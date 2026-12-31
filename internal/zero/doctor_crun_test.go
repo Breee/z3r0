@@ -2,6 +2,7 @@ package zero
 
 import (
 	"errors"
+	"os/user"
 	"strings"
 	"testing"
 )
@@ -23,6 +24,7 @@ func TestServiceCrunLine(t *testing.T) {
 		{"old crun warns", fake("crun", "1.14.1", nil), "crun 1.14.1"},
 		{"crun 1.15 is fine", fake("crun", "1.15.0", nil), ""},
 		{"runc is fine", fake("runc", "1.1.12", nil), ""},
+		{"missing gateway user prints nothing", fake("", "", user.UnknownUserError("zero-gw")), ""},
 		{"unreadable runtime is a warning", fake("", "", errors.New("sudo: a password is required")), "cannot read it"},
 	}
 	for _, c := range cases {

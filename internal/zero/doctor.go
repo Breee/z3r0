@@ -2,6 +2,7 @@ package zero
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -483,6 +484,10 @@ func gatewayPodmanInfo(format string) (string, error) {
 func serviceCrunLine(info func(format string) (string, error)) string {
 	name, err := info("{{.Host.OCIRuntime.Name}}")
 	if err != nil {
+		var unknown user.UnknownUserError
+		if errors.As(err, &unknown) {
+			return ""
+		}
 		return "warn  service podman OCI runtime: cannot read it: " + err.Error()
 	}
 	ver, _ := info("{{.Host.OCIRuntime.Version}}")
