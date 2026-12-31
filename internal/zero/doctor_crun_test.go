@@ -68,3 +68,13 @@ func TestGatewaySudoArgv(t *testing.T) {
 		t.Errorf("doctor argv = %q, want %q", got, want)
 	}
 }
+
+// podman's multi-line stderr shows only its final error in the warning.
+func TestServiceCrunLineKeepsLastStderrLine(t *testing.T) {
+	stderr := "time=\"x\" level=warning msg=\"Falling back\"\nError: could not create pause process pid file directory: mkdir libpod: permission denied"
+	info := func(string) (string, error) { return "", errors.New(stderr) }
+	got := serviceCrunLine(info)
+	if strings.Contains(got, "\n") || !strings.Contains(got, "mkdir libpod: permission denied") || strings.Contains(got, "Falling back") {
+		t.Errorf("want only the last stderr line, got %q", got)
+	}
+}

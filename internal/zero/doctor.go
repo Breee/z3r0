@@ -489,7 +489,7 @@ func serviceCrunLine(info func(format string) (string, error)) string {
 		if errors.As(err, &unknown) {
 			return ""
 		}
-		return "warn  service podman OCI runtime: cannot read it: " + err.Error() +
+		return "warn  service podman OCI runtime: cannot read it: " + stderrLastLine(err.Error()) +
 			"; the service user needs a session for podman's runtime dir, or lingering; fix: " +
 			strings.Replace(doctor.LoginLingerFix, "USER", core.SystemUser(), 1)
 	}
@@ -498,6 +498,13 @@ func serviceCrunLine(info func(format string) (string, error)) string {
 		return "warn  service podman: " + problem
 	}
 	return ""
+}
+
+// lastLine keeps the final line of podman's stderr: its warnings come first
+// and the error that says what failed comes last.
+func stderrLastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
 }
 
 // loginPodmanChecks checks the login user's podman (ADR 0102): the config and
