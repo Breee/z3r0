@@ -64,4 +64,5 @@ The URL lives in your local file and never in the team config.
 - **The service sees everything.** It sees every prompt and answer, and it holds your Copilot connection. Run it yourself or trust its operator.
 - **Claude Code** works with Claude models through a gateway. Only a Claude model served by Copilot was tested.
 - **Model names** are checked against the workspace's `models:` list, not against the LiteLLM. A name the LiteLLM refuses shows as the LiteLLM's error.
+- **Plain http.** A LiteLLM URL must be https. `http://` needs `allow_http: true` in the endpoint's config, and the key then crosses the network readable.
 - **Host configuration.** Your personal opencode setup (plugins, MCP servers, other providers) is not copied into the sandbox.

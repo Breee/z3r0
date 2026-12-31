@@ -13,7 +13,7 @@ zero -w app opencode            # the agent, in this terminal
 
 `zero help` lists every command. `zero COMMAND --help` shows its options.
 
-**Status:** pre-release, Linux only.
+**Status:** pre-release, Linux only. Not yet: the GitLab merge-request gate (#230, #189), MCP policy (#297, #178), identity (#179), Kubernetes API (#133).
 
 **Documentation:** https://breee.github.io/z3r0/
 

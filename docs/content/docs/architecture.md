@@ -32,5 +32,5 @@ The sandbox's supervisor applies the file-system and network rules. A request to
 ## Further reading
 
 - [Security](../security/): what the agent has and cannot do
-- [Attack paths](../attack-paths/): every path found for an agent to do damage, with its status
+- [Attack paths](https://github.com/Breee/z3r0/blob/main/docs/attack-paths.md): every path found for an agent to do damage, with its status
 - [Decisions (ADR)](https://github.com/Breee/z3r0/blob/main/docs/adr/README.md): why it is built this way

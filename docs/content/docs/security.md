@@ -30,7 +30,7 @@ Every decision of the push gate goes to `~/.local/state/zero/<ID>/gate.log`, and
 
 Limits on a push: 2 GiB at most, 2 minutes of pause at most, 30 minutes in total. A sandbox runs at most two pushes at a time.
 
-Output that zero prints from a sandbox (unpushed work, `zero logs`, error messages) has its control characters removed. The screens of `zero opencode` and `zero run` come from opencode inside the sandbox and are not filtered.
+Output that zero prints from a sandbox (unpushed work, `zero logs`, error messages) has its control characters removed, so the agent cannot repaint your terminal through it. The screens of `zero opencode` and `zero run` come from opencode inside the sandbox, the same way an ssh session does, and are not filtered. While such a command runs, a program in the sandbox can write to your terminal.
 
 ## What you must do
 
@@ -59,5 +59,5 @@ With the identity part on (`sudo zero install --identity`), no GitLab access for
 
 ## Further reading
 
-- [Attack paths](../attack-paths/): every path found for an agent to do damage, with its status
+- [Attack paths](https://github.com/Breee/z3r0/blob/main/docs/attack-paths.md): every path found for an agent to do damage, with its status
 - [Architecture](../architecture/): the parts and how they connect

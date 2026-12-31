@@ -10,7 +10,7 @@ zero COMMAND --help
 zero help
 ```
 
-Run `zero` with no command in a terminal to open the workspace screen.
+Run `zero` with no command in a terminal to open the workspace screen. Piped, `zero` prints help and exits 2.
 
 ## Which workspace
 
@@ -20,6 +20,8 @@ Run `zero` with no command in a terminal to open the workspace screen.
 - Without a terminal (scripts, agents), zero uses the current workspace if there is one. Otherwise it stops and names `-w NAME`.
 
 `zero workspace ls` lists the workspaces and their directories.
+
+`zero ps` also lists the open merge requests that need you (failed pipeline, unresolved comments, conflicts, ready to merge), read through your `glab` sign-in on the host. A merge request that is merged, closed or only running its pipeline is left out. If that sign-in cannot read a merge request, `zero ps` prints a warning and leaves it out; fix it with `zero auth login --hostname HOST`.
 
 ## Sandbox
 

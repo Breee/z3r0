@@ -21,7 +21,7 @@ zero runs a coding agent in a sandbox on your machine. The agent gets a copy of 
   {{< card link="custom-image" title="Custom image" subtitle="Use your own Containerfile or image." >}}
   {{< card link="security" title="Security" subtitle="What the agent can and cannot do." >}}
   {{< card link="architecture" title="Architecture" subtitle="The parts of zero and how they connect." >}}
-  {{< card link="attack-paths" title="Attack paths" subtitle="Every path to damage, with its status." >}}
+  {{< card link="https://github.com/Breee/z3r0/blob/main/docs/attack-paths.md" title="Attack paths" subtitle="Every path to damage, with its status." >}}
 {{< /cards >}}
 
 ## Limits of this version

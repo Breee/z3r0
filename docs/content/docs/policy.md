@@ -4,7 +4,7 @@ weight: 50
 description: "What a workspace may reach and do: hosts, capabilities, GitLab tools, instructions, skills and models."
 ---
 
-A workspace's policy decides which hosts the sandbox reaches and what the agent may do with GitLab. You set it in your config, on your machine. The sandbox cannot read or change it.
+A workspace's policy decides which hosts the sandbox reaches and what the agent may do with GitLab. You set it in your config, on your machine. The sandbox cannot read or change it. A repository's own `.zero/policy.yaml` is not read: `zero up` refuses to start while one is present and names the setting to move.
 
 A change applies at the next `zero up`, also on a running sandbox.
 
