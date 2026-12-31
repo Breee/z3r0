@@ -32,7 +32,7 @@ Chosen: **B.** zero passes opencode's `providers` block through unchanged. OpenS
 ### Configuration
 
 * zero passes opencode's `providers` block through unchanged. It holds only opencode fields. zero adds no `kind` and no nesting.
-* zero's own setting, separate from that block, maps each provider ID to the OpenShell provider that backs it: `providers.<id>.backend: litellm | copilot`. The mapping is the smallest that works: one backend name per provider ID. The workspace lists the provider IDs it uses. The user never names an OpenShell provider.
+* zero's own setting, separate from that block, maps each provider ID to the OpenShell provider that backs it: `providers.<id>.backend: litellm | copilot`. The mapping is the smallest that works: one backend name per provider ID. The workspace lists the provider IDs it uses. A workspace that lists nothing gets all providers connected to zero and all their models; listing providers or models narrows it. The user never names an OpenShell provider.
 * Model names are `provider/model`, as opencode does. The workspace's `models` is the allow list per provider; `provider/*` allows all of that provider's models.
 * Breaking change to `zero config`, no compatibility (AGENTS.md).
 
@@ -58,7 +58,7 @@ The owner accepted this exception for workspaces that use Copilot:
 * The host's GitHub OAuth token (from `opencode auth`, no expiry) is held by the OpenShell gateway as the `copilot` provider credential (`expires: 0`, placeholder in the sandbox, swapped on requests to `api.githubcopilot.com`).
 * Any process running as the opencode binary in the sandbox can use it (binary match, not identity). The token is not narrowed to the workspace.
 * Revoke = unbind from the workspace. It does not revoke the token at GitHub; that needs `opencode auth logout` on the host.
-* This is the one exception to Z-INV-4 in this ADR. It is the same as ADR 0029. `zero doctor` lists it for every workspace that uses Copilot.
+* This is the one exception to Z-INV-4 in this ADR. It is the same as ADR 0029. By default every workspace gets the Copilot host token once Copilot is signed in, because every workspace has all connected providers by default. `zero doctor` lists it.
 
 ### Revoke
 
@@ -70,7 +70,7 @@ The owner accepted this exception for workspaces that use Copilot:
 | Invariant | Design | Check |
 |---|---|---|
 | Z-INV-1 agent not trusted | Relay checks gate key, route, path and model; direct path reaches only endpoints in the provider profile | Relay tests: unknown key, ungranted model, unlisted path → refused |
-| Z-INV-2 capabilities, not ambient authority | Sandbox egress = the workspace's direct endpoints + relay address; per-provider allowlist | Egress test per provider |
+| Z-INV-2 capabilities, not ambient authority | Egress goes to the providers the workspace has (by default all connected) + relay address; per-provider allowlist | Egress test per provider |
 | Z-INV-3 authenticated, attributable | Gate key identifies the workspace; logs carry workspace, provider, model, status | Log test: no key value |
 | Z-INV-4 no long-lived credential in reach | Real keys on the host or in the gateway; sandbox holds placeholders and the gate key. **Exception:** Copilot host token (above) | Test: sandbox env, config, policy and files contain no real key |
 | Z-INV-5 runtime containment | Unchanged | Existing sandbox conformance tests |
