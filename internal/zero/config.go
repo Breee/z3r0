@@ -122,10 +122,10 @@ func Open(flag string, create bool) (*Sandbox, error) {
 	seen := map[string]string{}
 	for _, f := range s.Directories {
 		if _, err := os.Stat(f); err != nil {
-			return nil, fmt.Errorf("directory %s is missing; restore it, or take it out of the workspace: zero -w %s workspace drop %s", f, name, f)
+			return nil, fmt.Errorf("directory %s is missing; restore it, or take it out of the workspace: zero workspace drop %s %s", f, name, f)
 		}
 		if other, ok := seen[filepath.Base(f)]; ok {
-			return nil, fmt.Errorf("directories %s and %s have the same name; a workspace needs distinct directory names: rename one or put it in its own workspace (zero -w NAME workspace create PATH)", other, f)
+			return nil, fmt.Errorf("directories %s and %s have the same name; a workspace needs distinct directory names: rename one or put it in its own workspace (zero workspace create NAME PATH)", other, f)
 		}
 		seen[filepath.Base(f)] = f
 	}
@@ -246,7 +246,7 @@ func newNameErr(ws map[string]*workspace.Workspace, name string) error {
 // no config of its own): the same checks, from the names only.
 func newNameErrIn(exists map[string]bool, name string) error {
 	if name == "" {
-		return fmt.Errorf("usage: zero -w NAME workspace create [PATH...]")
+		return fmt.Errorf("usage: zero workspace create NAME [PATH...]")
 	}
 	if err := workspace.ValidName(name); err != nil {
 		return err
@@ -258,7 +258,7 @@ func newNameErrIn(exists map[string]bool, name string) error {
 }
 
 // Workspace implements `zero workspace ...`.
-func Workspace(out io.Writer, flag string, args []string) error {
+func Workspace(out io.Writer, args []string) error {
 	c, err := loadConfig()
 	if err != nil {
 		return err
@@ -266,6 +266,13 @@ func Workspace(out io.Writer, flag string, args []string) error {
 	sub := ""
 	if len(args) > 0 {
 		sub, args = args[0], args[1:]
+	}
+	name := ""
+	if sub != "ls" && sub != "" {
+		if len(args) == 0 {
+			return fmt.Errorf("zero workspace %s: name the workspace: zero workspace %s NAME", sub, sub)
+		}
+		name, args = args[0], args[1:]
 	}
 	switch sub {
 	case "":
@@ -281,25 +288,21 @@ func Workspace(out io.Writer, flag string, args []string) error {
 		}
 		return nil
 	case "create":
-		if err := newNameErr(c.Workspaces, flag); err != nil {
+		if err := newNameErr(c.Workspaces, name); err != nil {
 			return err
 		}
 		ps, err := paths(args)
 		if err != nil {
 			return err
 		}
-		c.Workspaces[flag] = &workspace.Workspace{Directories: ps}
-		if err := ensureID(c, flag, true); err != nil {
+		c.Workspaces[name] = &workspace.Workspace{Directories: ps}
+		if err := ensureID(c, name, true); err != nil {
 			return err
 		}
 	case "add", "drop":
-		name := flag
-		if name == "" {
-			return fmt.Errorf("no workspace selected; name one: zero -w NAME workspace %s [PATH...] (zero workspace ls lists them)", sub)
-		}
 		w := c.Workspaces[name]
 		if w == nil {
-			return fmt.Errorf("no workspace %s; create it: zero -w %s workspace create PATH [PATH...] (zero workspace ls lists them)", name, name)
+			return fmt.Errorf("no workspace %s; create it: zero workspace create %s PATH [PATH...] (zero workspace ls lists them)", name, name)
 		}
 		ps, err := paths(args)
 		if sub == "drop" {
@@ -314,7 +317,7 @@ func Workspace(out io.Writer, flag string, args []string) error {
 			case sub == "add" && i < 0:
 				w.Directories = append(w.Directories, p)
 			case sub == "drop" && i < 0:
-				return fmt.Errorf("%s is not in workspace %s (directories: %s); name one of them: zero -w %s workspace drop PATH", p, name, strings.Join(w.Directories, " "), name)
+				return fmt.Errorf("%s is not in workspace %s (directories: %s); name one of them: zero workspace drop %s PATH", p, name, strings.Join(w.Directories, " "), name)
 			case sub == "drop":
 				if !isInput(p) || !core.FileExists(p) {
 					if s := sandboxOf(c, name); s.exists() {
@@ -325,19 +328,15 @@ func Workspace(out io.Writer, flag string, args []string) error {
 			}
 		}
 		if len(w.Directories) == 0 {
-			return fmt.Errorf("a workspace needs at least one directory; to delete the workspace: zero -w %s workspace rm", name)
+			return fmt.Errorf("a workspace needs at least one directory; to delete the workspace: zero workspace rm %s", name)
 		}
 		fmt.Fprintf(out, "%s: %s\n", name, strings.Join(w.Directories, " "))
 	case "rm":
 		yes := slices.Contains(args, "-y")
 		args = slices.DeleteFunc(args, func(a string) bool { return a == "-y" })
 		if len(args) != 0 {
-			return fmt.Errorf("zero -w NAME workspace rm takes no name; the workspace is chosen with -w: zero -w %s workspace rm", args[0])
+			return fmt.Errorf("zero workspace rm takes one name: zero workspace rm NAME [-y]; got %q", args[0])
 		}
-		if flag == "" {
-			return fmt.Errorf("no workspace selected; name one: zero -w NAME workspace rm [-y] (zero workspace ls lists them)")
-		}
-		name := flag
 		if c.Workspaces[name] == nil {
 			return rmLeftover(out, c, name, yes)
 		}
@@ -375,21 +374,18 @@ func Workspace(out io.Writer, flag string, args []string) error {
 		return nil
 	case "rename":
 		if len(args) != 1 {
-			return fmt.Errorf("usage: zero -w OLD workspace rename NEW")
+			return fmt.Errorf("usage: zero workspace rename OLD NEW")
 		}
 		// a rename of a workspace the server owns goes through the API (ADR 0096).
 		// It returns here: this c is loaded before the rename, and saving it
 		// would undo the rename.
-		if flag == "" {
-			return fmt.Errorf("no workspace selected; name one: zero -w OLD workspace rename NEW")
-		}
-		if err := RenameWorkspace(flag, args[0]); err != nil {
+		if err := RenameWorkspace(name, args[0]); err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "renamed workspace %s to %s; its sandbox and access stay\n", flag, args[0])
+		fmt.Fprintf(out, "renamed workspace %s to %s; its sandbox and access stay\n", name, args[0])
 		return nil
 	default:
-		return fmt.Errorf("usage: zero workspace [ls | create [PATH...] | inspect | add [PATH...] | drop [PATH...] | rename NEW | rm [-y]] (the workspace is -w NAME, except for ls)")
+		return fmt.Errorf("usage: zero workspace [ls | create NAME [PATH...] | inspect NAME | add NAME [PATH...] | drop NAME [PATH...] | rename OLD NEW | rm NAME [-y]]")
 	}
 	return c.Save()
 }
@@ -403,7 +399,7 @@ func rmLeftover(out io.Writer, c *workspace.Config, name string, yes bool) error
 	}
 	for n, id := range c.IDs {
 		if id == sb && c.Workspaces[n] != nil {
-			return fmt.Errorf("%s is the ID of workspace %q; to remove it: zero -w %q workspace rm", sb, n, n)
+			return fmt.Errorf("%s is the ID of workspace %q; to remove it: zero workspace rm %q", sb, n, n)
 		}
 	}
 	s := &Sandbox{Name: sb, Workspace: name, State: filepath.Join(core.StateRoot(), sb)}

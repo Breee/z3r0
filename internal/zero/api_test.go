@@ -277,7 +277,7 @@ func TestOpGoneAfterRestartSaysWhatToDo(t *testing.T) {
 	go apiServer(l)
 	t.Cleanup(func() { l.Close() })
 	_, err = pollOp("op-0000000000000000")
-	if err == nil || !strings.Contains(err.Error(), "restarted") || !strings.Contains(err.Error(), "zero -w NAME workspace inspect") {
+	if err == nil || !strings.Contains(err.Error(), "restarted") || !strings.Contains(err.Error(), "zero workspace inspect NAME") {
 		t.Fatalf("an operation gone after a restart: %v", err)
 	}
 }

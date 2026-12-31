@@ -30,7 +30,7 @@ Work in the workspace
 
 Workspaces
   ps          all workspaces with status, access and rules; leftovers; -o json|yaml
-  workspace   ls, create, inspect, add, drop, rename, rm: the workspace is -w NAME
+  workspace   ls, create, inspect, add, drop, rename, rm: the workspace is named NAME
   config      list, get, set, unset, add, remove, edit, check: the keys of a workspace or --global
 
 This machine
@@ -45,7 +45,7 @@ This machine
 
 Examples
   cd ~/repos/app && zero opencode
-  zero -w app workspace inspect
+  zero workspace inspect app
   zero -w app rm
 
 Workspace: -w NAME. Without it, a directory in workspaces asks; outside them zero says to use -w NAME (zero workspace ls lists them).

@@ -56,9 +56,9 @@ var workFn = func(what string, args []string, w io.Writer) error {
 		}
 		return s.Code(w)
 	case "new":
-		return Workspace(w, name, append([]string{"create"}, args...))
+		return Workspace(w, append([]string{"create", name}, args...))
 	}
-	return Workspace(w, name, append([]string{verb}, args...))
+	return Workspace(w, append([]string{verb, name}, args...))
 }
 
 // doctorFn is zero doctor, in-process. Tests replace it.
@@ -250,7 +250,7 @@ func (m home) removeLines(w, h int) []string {
 		un = "reading ..."
 	}
 	var lines []string
-	for _, l := range wrap("Remove the sandbox of "+v.name+". The workspace stays; its directories on the host stay. To delete the workspace too: zero -w "+v.name+" workspace rm", tw) {
+	for _, l := range wrap("Remove the sandbox of "+v.name+". The workspace stays; its directories on the host stay. To delete the workspace too: zero workspace rm "+v.name, tw) {
 		lines = append(lines, " "+l)
 	}
 	lines = append(lines, "")

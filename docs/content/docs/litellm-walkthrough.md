@@ -114,7 +114,7 @@ zero -w app rm -y
 
 ```text
 removed sandbox z-ddf26fca75de
-workspace app is kept; to delete it: zero -w app workspace rm
+workspace app is kept; to delete it: zero workspace rm app
 ```
 
 zero deletes the sandbox's model key at LiteLLM. Calling LiteLLM with that key afterwards returns `401`.

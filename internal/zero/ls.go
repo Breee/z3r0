@@ -256,7 +256,7 @@ func (o *overview) report() (leftovers, warnings []string) {
 		return false
 	}
 	adopt := func(sb string) string {
-		return "; to remove it: zero -w " + leftoverName(sb) + " workspace rm"
+		return "; to remove it: zero workspace rm " + leftoverName(sb)
 	}
 	var orphans []string
 	// Without the machine id no name can be shown as this machine's; the
@@ -397,7 +397,7 @@ func confirmRemove(name string) error {
 	fmt.Fprintf(os.Stderr, "remove workspace %s and its sandbox? [y/N] ", name)
 	ans, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 	if a := strings.ToLower(strings.TrimSpace(ans)); a != "y" && a != "yes" {
-		return fmt.Errorf("not removed: nothing changed (zero -w NAME workspace rm -y skips the question)")
+		return fmt.Errorf("not removed: nothing changed (zero workspace rm NAME -y skips the question)")
 	}
 	return nil
 }
@@ -429,7 +429,7 @@ func tokenLeftover(t core.Token, suffix string) (string, bool) {
 	switch {
 	case s.read("forge.id") == t.ID && s.label("forge") == t.Name,
 		s.read("mcp.id") == t.ID && s.label("mcp") == t.Name:
-		return "no workspace); to remove it: zero -w " + leftoverName(sb) + " workspace rm", true
+		return "no workspace); to remove it: zero workspace rm " + leftoverName(sb), true
 	case s.read("forge.minting") == t.Name:
 		return "stopped mint; the next zero up of " + leftoverName(sb) + " revokes it)", true
 	case suffix != "" && strings.HasPrefix(t.Name, sb+suffix+"/"):

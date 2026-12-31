@@ -107,7 +107,7 @@ func (s *Sandbox) dirForge() (core.ForgeHost, map[string]string, error) {
 			continue
 		}
 		if forge != nil && f.Host() != forge.Host() {
-			return nil, nil, fmt.Errorf("directories are on %s and %s; a workspace has one forge host: move one directory to its own workspace (zero -w NAME workspace drop PATH, zero -w NAME workspace create PATH)", forge.Host(), f.Host())
+			return nil, nil, fmt.Errorf("directories are on %s and %s; a workspace has one forge host: move one directory to its own workspace (zero workspace drop NAME PATH, zero workspace create NAME PATH)", forge.Host(), f.Host())
 		}
 		forge, paths[top] = f, path
 	}

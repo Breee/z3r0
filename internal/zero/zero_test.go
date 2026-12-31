@@ -1012,26 +1012,26 @@ func TestCtxRemoveMissingDirectory(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	if err := Workspace(&out, "w", []string{"create", a, b}); err != nil {
+	if err := Workspace(&out, []string{"create", "w", a, b}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(b); err != nil {
 		t.Fatal(err)
 	}
-	if err := Workspace(&out, "w", []string{"drop", b}); err != nil {
+	if err := Workspace(&out, []string{"drop", "w", b}); err != nil {
 		t.Fatalf("remove of a directory that is gone: %v", err)
 	}
 	c, err := loadConfig()
 	if err != nil || !slices.Equal(c.Workspaces["w"].Directories, []string{a}) {
 		t.Fatalf("directories = %v, %v", c.Workspaces["w"], err)
 	}
-	err = Workspace(&out, "w", []string{"drop", filepath.Join(root, "c")})
-	if err == nil || !strings.Contains(err.Error(), "zero -w w workspace drop PATH") {
+	err = Workspace(&out, []string{"drop", "w", filepath.Join(root, "c")})
+	if err == nil || !strings.Contains(err.Error(), "zero workspace drop w PATH") {
 		t.Errorf("unknown directory: %v", err)
 	}
 	// A directory that was replaced by a link to another directory of the
 	// workspace is taken out itself, not the directory it links to.
-	if err := Workspace(&out, "w", []string{"add", b2(t, root)}); err != nil {
+	if err := Workspace(&out, []string{"add", "w", b2(t, root)}); err != nil {
 		t.Fatal(err)
 	}
 	d := filepath.Join(root, "d")
@@ -1041,7 +1041,7 @@ func TestCtxRemoveMissingDirectory(t *testing.T) {
 	if err := os.Symlink(a, d); err != nil {
 		t.Fatal(err)
 	}
-	if err := Workspace(&out, "w", []string{"drop", d}); err != nil {
+	if err := Workspace(&out, []string{"drop", "w", d}); err != nil {
 		t.Fatal(err)
 	}
 	if c, _ := loadConfig(); !slices.Equal(c.Workspaces["w"].Directories, []string{a}) {
@@ -1182,15 +1182,15 @@ func TestRmLeftover(t *testing.T) {
 	os.WriteFile(filepath.Join(bin, "openshell"), []byte("#!/bin/sh\necho \"Error: provider not found\" >&2\nexit 1\n"), 0o755)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	var out strings.Builder
-	if err := Workspace(&out, "gone", []string{"rm", "-y"}); err == nil || !strings.Contains(err.Error(), "no workspace") {
+	if err := Workspace(&out, []string{"rm", "gone", "-y"}); err == nil || !strings.Contains(err.Error(), "no workspace") {
 		t.Errorf("nothing there: %v", err)
 	}
-	if err := Workspace(&out, "../x", []string{"rm", "-y"}); err == nil {
+	if err := Workspace(&out, []string{"rm", "../x", "-y"}); err == nil {
 		t.Error("name with a path accepted")
 	}
 	state := filepath.Join(core.StateRoot(), "z-0123456789ab")
 	os.MkdirAll(state, 0o700)
-	if err := Workspace(&out, "z-0123456789ab", []string{"rm", "-y"}); err != nil {
+	if err := Workspace(&out, []string{"rm", "z-0123456789ab", "-y"}); err != nil {
 		t.Fatal(err)
 	}
 	if core.FileExists(state) || !strings.Contains(out.String(), "removed sandbox z-0123456789ab") {
@@ -2253,7 +2253,7 @@ func TestWorkspaceAddDropUnknownWorkspace(t *testing.T) {
 	}
 	var out bytes.Buffer
 	for _, sub := range []string{"add", "drop"} {
-		err := Workspace(&out, "nosuch", []string{sub, dir})
+		err := Workspace(&out, []string{sub, "nosuch", dir})
 		if err == nil || !strings.Contains(err.Error(), "no workspace nosuch") {
 			t.Errorf("%s on an unknown workspace: %v", sub, err)
 		}

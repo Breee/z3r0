@@ -79,7 +79,7 @@ kubernetes:
 2. The token is bound to the Secret: deleting the Secret ends this session's token at once 🟡, without touching other sessions (K5). `zero down`, `zero rm` and the orphan sweep delete it.
 3. The sandbox gets a kubeconfig with server URL and CA, no credential of the human. The token is injected at the gateway like the GitLab token if the gateway can do that for the API server (KF1); else it lies in the sandbox kubeconfig.
 4. Egress: only the API server host and port of the listed contexts.
-5. zero-cp renews before expiry. If the human's login has expired, renewal fails; zero-cp does not open a browser, `zero -w NAME workspace inspect` says `k8s dev: login expired, run: kubectl --context dev get ns`.
+5. zero-cp renews before expiry. If the human's login has expired, renewal fails; zero-cp does not open a browser, `zero workspace inspect NAME` says `k8s dev: login expired, run: kubectl --context dev get ns`.
 
 ### Audit chain (K8)
 

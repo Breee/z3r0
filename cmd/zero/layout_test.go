@@ -37,11 +37,11 @@ func TestCommandLayout(t *testing.T) {
 		t.Errorf("workspace verbs = %v, want %v", sub, want)
 	}
 	for _, c := range ws.Commands() {
-		if c.Name() == "rename" && c.Args(c, []string{"a", "b"}) == nil {
-			t.Error("rename takes one name: the workspace is -w")
+		if c.Name() == "rename" && c.Args(c, []string{"a"}) == nil {
+			t.Error("rename takes OLD and NEW")
 		}
-		if c.Name() == "rm" && c.Args(c, []string{"x"}) == nil {
-			t.Error("rm takes no name: the workspace is -w")
+		if c.Name() == "rm" && c.Args(c, []string{}) == nil {
+			t.Error("rm takes the workspace name")
 		}
 	}
 }

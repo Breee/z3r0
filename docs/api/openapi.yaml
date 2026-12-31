@@ -309,7 +309,7 @@ components:
         sandbox: {type: string, enum: [up, paused, none]}
         forward: {type: string, description: "the local agent URL, or off"}
         access: {type: string}
-        lines: {type: array, items: {type: string}, description: "the rest of zero -w NAME workspace inspect, one line each"}
+        lines: {type: array, items: {type: string}, description: "the rest of zero workspace inspect NAME, one line each"}
     FirstRun:
       type: object
       required: [needed, presets, caps, titles, policy]

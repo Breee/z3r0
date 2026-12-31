@@ -7,6 +7,8 @@ requirements: [P4, P5, G7]
 
 # 0097. The command layout: daily verbs at the top, workspace management under `workspace`, the workspace named with -w
 
+Partly superseded by ADR 0109: the `workspace` verbs take the workspace name as an argument, not `-w`.
+
 ## Context and Problem Statement
 
 The command line grew by addition. `zero ls` lists sandboxes, `zero status` shows one workspace, `zero workspace list|new` manages workspaces with positional names, `zero web` duplicates `zero opencode --web`, and `attach`, `code` and `pause` are aliases of other commands. A user cannot guess a name without reading the help (#404). Tab completion did not exist beyond bash's `completion bash`, and nothing installed it.

@@ -46,7 +46,7 @@ func TestAssignIDs(t *testing.T) {
 	names = []string{"argocd-cluster-apps", "renamed"}
 	_, err = Assign("renamed", names, false)
 	var r *Renamed
-	if !errors.As(err, &r) || r.New[0] != "renamed" || r.Gone[0] != "new one" || !strings.Contains(err.Error(), "zero -w OLD workspace rename NEW") {
+	if !errors.As(err, &r) || r.New[0] != "renamed" || r.Gone[0] != "new one" || !strings.Contains(err.Error(), "zero workspace rename OLD NEW") {
 		t.Fatalf("renamed by hand: %v", err)
 	}
 	if ids, _ := IDs(); ids["renamed"] != "" {

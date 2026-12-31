@@ -6,7 +6,7 @@ zero runs a coding agent in a sandbox on your machine. The agent works on a copy
 
 ```sh
 cd ~/repos/app
-zero -w app workspace create    # workspace "app" with this directory
+zero workspace create app    # workspace "app" with this directory
 zero -w app up                  # start the sandbox
 zero -w app opencode            # the agent, in this terminal
 ```

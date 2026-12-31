@@ -179,3 +179,36 @@ func TestRmWithNameNamesDashW(t *testing.T) {
 		t.Errorf("message does not name the fix: %v", err)
 	}
 }
+
+func TestWorkspaceVerbsRefuseDashW(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		hint string
+	}{
+		{[]string{"-w", "app", "workspace", "rename", "new"}, "zero workspace rename"},
+		{[]string{"-w", "app", "workspace", "rm"}, "zero workspace rm"},
+		{[]string{"-w", "app", "workspace", "inspect"}, "zero workspace inspect"},
+		{[]string{"-w", "app", "workspace", "create", "app", "/tmp"}, "zero workspace create"},
+		{[]string{"-w", "app", "workspace", "ls"}, "zero workspace ls"},
+	} {
+		_, err := cli(t, tc.args...)
+		var u usageError
+		if !errors.As(err, &u) || !strings.Contains(err.Error(), "the workspace is named, not -w") || !strings.Contains(err.Error(), tc.hint) {
+			t.Errorf("%v: want the -w refusal naming %q, got %v", tc.args, tc.hint, err)
+		}
+	}
+}
+
+func TestWorkspaceVerbsNeedTheirArguments(t *testing.T) {
+	for _, args := range [][]string{
+		{"workspace", "rename", "old"}, {"workspace", "rename", "a", "b", "c"}, {"workspace", "rm"},
+		{"workspace", "rm", "a", "b"}, {"workspace", "inspect"}, {"workspace", "create"},
+		{"workspace", "add"}, {"workspace", "drop"}, {"workspace", "ls", "extra"},
+	} {
+		_, err := cli(t, args...)
+		var u usageError
+		if !errors.As(err, &u) {
+			t.Errorf("%v: want a usage error, got %v", args, err)
+		}
+	}
+}

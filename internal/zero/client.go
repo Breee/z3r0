@@ -204,7 +204,7 @@ func pollOp(id string) (Operation, error) {
 	var op Operation
 	code, err := apiDo("GET", "/v1/operations/"+id, nil, &op)
 	if code == http.StatusNotFound {
-		return op, fmt.Errorf("%w %s: zero-cp restarted, or it ended long ago; run: zero -w NAME workspace inspect", errOpGone, id)
+		return op, fmt.Errorf("%w %s: zero-cp restarted, or it ended long ago; run: zero workspace inspect NAME", errOpGone, id)
 	}
 	return op, err
 }
@@ -275,7 +275,7 @@ func pollWithRetry(id string, progress func(string)) (Operation, error) {
 			return op, err
 		}
 		if try == pollRetries {
-			return op, fmt.Errorf("%w; operation %s keeps running there and ends on its own, it is not started again; read the workspace with: zero -w NAME workspace inspect", errNoAnswer, id)
+			return op, fmt.Errorf("%w; operation %s keeps running there and ends on its own, it is not started again; read the workspace with: zero workspace inspect NAME", errNoAnswer, id)
 		}
 		if try == 0 {
 			progress("connection to zero-cp lost; retrying")
@@ -375,7 +375,7 @@ func ResolveWorkspace(flag string, create bool) (string, error) {
 		}
 		name := workspace.Name(filepath.Base(top))
 		if name == "" || c.Workspaces[name] != nil {
-			return "", fmt.Errorf("cannot make a workspace for %s; use zero -w NAME workspace create PATH", top)
+			return "", fmt.Errorf("cannot make a workspace for %s; use zero workspace create NAME PATH", top)
 		}
 		c.AddLocal(name, &workspace.Workspace{Directories: []string{top}})
 		flag, changed, created = name, true, true
@@ -423,7 +423,7 @@ func mustIDs() map[string]string {
 	return ids
 }
 
-// RenameWorkspace is zero -w OLD workspace rename NEW for the CLI and the TUI.
+// RenameWorkspace is zero workspace rename OLD NEW for the CLI and the TUI.
 var RenameWorkspace = renameAPI
 
 // InWorkspaceDir reports whether the current directory is one of the

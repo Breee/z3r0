@@ -19,23 +19,23 @@ Without `-w`:
 - without a terminal (scripts, agents) zero uses the current workspace if there is one, as before; otherwise it stops and names `-w NAME`.
 - outside any workspace directory zero stops and names `-w NAME`.
 
-`zero workspace ls` shows the workspaces and their directories. Every workspace command takes its workspace from `-w`; no command takes a workspace name as a plain argument (ADR 0097).
+`zero workspace ls` shows the workspaces and their directories. The `workspace` verbs take the workspace name as their first argument, not `-w` (ADR 0109); the daily commands take `-w` (ADR 0097).
 
 ## Examples
 
 Output of `zero` built from `main`, with a fresh HOME and runtime dir and no zero-cp running:
 
 ```
-$ zero -w demo workspace create ~/src/app
+$ zero workspace create demo ~/src/app
 $ zero workspace ls
 demo                 /tmp/zh/home/src/app
 $ zero workspace inspect
-zero workspace inspect: name the workspace: zero -w NAME workspace inspect
-$ zero -w demo workspace inspect
+zero workspace inspect: accepts 1 arg(s), received 0; see: zero workspace inspect --help
+$ zero workspace inspect demo
 zero: no answer from zero-cp: zero-cp is not running on /tmp/zh/run/zero/zero-cp.sock; start it: systemctl --user start zero-cp.service
 ```
 
-`zero workspace inspect` without `-w` exits 2 and names the flag. `zero -w NAME workspace inspect` talks to zero-cp over its socket; zero-cp starts with `zero up`. Without it the command fails with `zero-cp is not running` and exit 1.
+`zero workspace inspect` without NAME exits 2 and shows the usage. `zero workspace inspect NAME` talks to zero-cp over its socket; zero-cp starts with `zero up`. Without it the command fails with `zero-cp is not running` and exit 1.
 
 ## Sandbox
 
@@ -81,12 +81,12 @@ The model is set by the workspace's `model:` entry. Without one: with LiteLLM se
 |---|---|
 | `zero ps` | all workspaces with status, access and rules; leftovers; the open merge requests that need you (failed pipeline, unresolved comments, conflicts, ready to merge), read through your `glab` sign-in on the host. `-o json\|yaml` for scripts |
 | `zero workspace ls` | the workspaces and their directories. `-o json\|yaml` for scripts |
-| `zero workspace create [PATH...]` | `-w NAME`: new workspace with these directories (default: here) |
-| `zero workspace inspect` | `-w NAME`: sandbox, access, rules and port forward. `-o json\|yaml` for scripts |
-| `zero workspace add [PATH...]` | `-w NAME`: add directories |
-| `zero workspace drop [PATH...]` | `-w NAME`: take directories out of the workspace |
-| `zero -w OLD workspace rename NEW` | rename; the sandbox and access stay. Also answers a rename made by hand in the config |
-| `zero workspace rm [-y]` | `-w NAME`: delete the workspace and its sandbox; asks y or n (default n); `-y` does not ask |
+| `zero workspace create NAME [PATH...]` | new workspace NAME with these directories (default: here) |
+| `zero workspace inspect NAME` | sandbox, access, rules and port forward. `-o json\|yaml` for scripts |
+| `zero workspace add NAME [PATH...]` | add directories |
+| `zero workspace drop NAME [PATH...]` | take directories out of the workspace |
+| `zero workspace rename OLD NEW` | rename; the sandbox and access stay. Also answers a rename made by hand in the config |
+| `zero workspace rm NAME [-y]` | delete the workspace and its sandbox; asks y or n (default n); `-y` does not ask |
 
 ## Config
 
@@ -124,7 +124,7 @@ network.allow      example.test
 |---|---|
 | `sudo zero install` | set up this computer: service user, sandbox services, zero helper, shell completion (bash, zsh, fish). Options: `--podman`, `--docker-rootless`, `--docker` (container tool of new sandboxes), `--vm`, `--user NAME`, `--plain`, `--identity`, `--no-identity` |
 | `sudo zero uninstall` | remove what `sudo zero install` set up: sandbox services and their service user, identity services, zero's OpenShell registrations, the uniget tools `scripts/setup.sh` installed, `/usr/local/bin/zero{,-cp}`, `/etc/zero`, zero's setup files, the shell completion scripts. Lists every sandbox on every gateway (with its workspace) and deletes them after one `yes`; unpushed work in them is lost. Your workspaces stay. Prints each removal; safe to run twice |
-| `zero uninstall --purge` | also delete your workspaces (sandboxes and GitLab access, via `zero -w NAME workspace rm`), `~/.config/zero`, `~/.local/state/zero` and the input copies. Asks once. Runs without sudo for your own data; with sudo it also does the host part |
+| `zero uninstall --purge` | also delete your workspaces (sandboxes and GitLab access, via `zero workspace rm NAME`), `~/.config/zero`, `~/.local/state/zero` and the input copies. Asks once. Runs without sudo for your own data; with sudo it also does the host part |
 | `zero auth login [gitlab] [--hostname HOST]` | sign in to GitLab through glab; the token goes to the OS keyring. Host defaults to gitlab.com |
 | `zero auth status [gitlab] [--hostname HOST]` | signed in? Prints the reason when not. Exit 1 when not signed in. `-o json\\|yaml` for scripts |
 | `zero auth logout [gitlab] [--hostname HOST]` | remove the stored GitLab sign-in |

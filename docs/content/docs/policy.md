@@ -124,7 +124,7 @@ With LiteLLM set ([models](#models-through-litellm-optional)), the agent reaches
 - zero makes a second GitLab access for the workspace's projects, limited to what the listed tools need. It stays on the host; the sandbox never holds it.
 - The sandbox's own access gets no tool permissions.
 - opencode in the sandbox sees one MCP server, `gitlab`, with the listed tools and no others. Tool names start with `gitlab_<workspace>-`.
-- `zero -w NAME workspace inspect` shows the list. `zero down` and `zero rm` revoke the access.
+- `zero workspace inspect NAME` shows the list. `zero down` and `zero rm` revoke the access.
 
 Limits:
 
@@ -222,7 +222,7 @@ instructions: review.md, read-only
 skills: go-review, read-only
 ```
 
-The agent can read them and cannot change them. A changed or removed entry applies at the next `zero up`. `zero -w NAME workspace inspect` shows both lists. A missing path, a skill directory without `SKILL.md`, or two entries with the same name stop every zero command until you correct it.
+The agent can read them and cannot change them. A changed or removed entry applies at the next `zero up`. `zero workspace inspect NAME` shows both lists. A missing path, a skill directory without `SKILL.md`, or two entries with the same name stop every zero command until you correct it.
 
 Limits:
 
