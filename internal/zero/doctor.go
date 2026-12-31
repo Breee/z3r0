@@ -351,7 +351,7 @@ func hostLoginNeeded(c *workspace.Config) bool {
 		return true
 	}
 	for _, w := range c.Workspaces {
-		if w == nil || len(w.Models) == 0 && w.ModelsSet {
+		if !usesModelProxy(w) {
 			return true
 		}
 	}
@@ -502,7 +502,12 @@ func serviceCrunLine(info func(format string) (string, error)) string {
 			"; the service user needs a session for podman's runtime dir, or lingering; fix: " +
 			strings.Replace(doctor.LoginLingerFix, "USER", core.SystemUser(), 1)
 	}
-	ver, _ := info("{{.Host.OCIRuntime.Version}}")
+	ver, verr := info("{{.Host.OCIRuntime.Version}}")
+	if verr != nil {
+		return "warn  service podman OCI runtime version: cannot read it: " + stderrLastLine(verr.Error()) +
+			"; the service user needs a session for podman's runtime dir, or lingering; fix: " +
+			strings.Replace(doctor.LoginLingerFix, "USER", core.SystemUser(), 1)
+	}
 	if problem := doctor.CrunProblem(name, ver); problem != "" {
 		return "warn  service podman: " + problem
 	}

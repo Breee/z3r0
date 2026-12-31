@@ -78,3 +78,17 @@ func TestServiceCrunLineKeepsLastStderrLine(t *testing.T) {
 		t.Errorf("want only the last stderr line, got %q", got)
 	}
 }
+
+// A failed version read is a warning too, not silence (#552 item 9).
+func TestServiceCrunLineVersionErrorWarns(t *testing.T) {
+	info := func(format string) (string, error) {
+		if strings.Contains(format, "Version") {
+			return "", errors.New("sudo: a password is required")
+		}
+		return "runc", nil
+	}
+	got := serviceCrunLine(info)
+	if !strings.HasPrefix(got, "warn  ") || !strings.Contains(got, "cannot read it") {
+		t.Errorf("version error not reported: %q", got)
+	}
+}
