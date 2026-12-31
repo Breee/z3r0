@@ -105,7 +105,7 @@ func (s *Sandbox) syncExternalModels(out io.Writer) ([]core.Model, error) {
 // models is refused with the command that sets it.
 func (s *Sandbox) syncModels(out io.Writer) ([]core.Model, error) {
 	var tools core.ToolProvider = mcpProvider{s}
-	if len(s.Models) == 0 && !s.ModelsAll {
+	if !s.usesProxy() {
 		if err := tools.Revoke(s.Name); err != nil {
 			return nil, err
 		}

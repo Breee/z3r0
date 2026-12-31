@@ -1376,7 +1376,8 @@ func TestHostLoginNeeded(t *testing.T) {
 		{"no config", nil, true},
 		{"no proxy", &workspace.Config{Workspaces: map[string]*workspace.Workspace{"a": plain}}, true},
 		{"proxy, no workspace", &workspace.Config{LiteLLM: "https://llm.example.com"}, true},
-		{"proxy, one workspace without models", &workspace.Config{LiteLLM: "https://llm.example.com", Workspaces: map[string]*workspace.Workspace{"a": proxy, "b": plain}}, true},
+		{"proxy, one workspace without models: key", &workspace.Config{LiteLLM: "https://llm.example.com", Workspaces: map[string]*workspace.Workspace{"a": proxy, "b": plain}}, false},
+		{"proxy, one workspace with models: []", &workspace.Config{LiteLLM: "https://llm.example.com", Workspaces: map[string]*workspace.Workspace{"a": proxy, "b": {ModelsSet: true}}}, true},
 		{"proxy, every workspace with models", &workspace.Config{LiteLLM: "https://llm.example.com", Workspaces: map[string]*workspace.Workspace{"a": proxy}}, false},
 	} {
 		if got := hostLoginNeeded(tc.c); got != tc.want {

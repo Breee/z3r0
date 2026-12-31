@@ -214,7 +214,7 @@ func (s *Sandbox) syncPolicy(out io.Writer) error {
 // syncModelHosts leaves only the model proxy open when models are configured,
 // otherwise applies the zen policy once.
 func (s *Sandbox) syncModelHosts() error {
-	if len(s.Models) > 0 {
+	if s.usesProxy() {
 		// Models come through the proxy only: no other model host stays open.
 		if core.FileExists(s.path("zen.done")) || core.FileExists(s.path("copilot.done")) {
 			if err := s.rt().SetRule(s.Name, "zen", nil); err != nil {
@@ -327,10 +327,10 @@ func (s *Sandbox) finish(out io.Writer, port int) {
 // external LiteLLM (ADR 0105) has no use for the Copilot login: the Copilot
 // hint is for a sandbox that has neither.
 func (s *Sandbox) finishHints(out io.Writer) {
-	if s.LiteLLM == "" && s.read("copilot") == "" && len(s.Models) == 0 {
+	if s.LiteLLM == "" && s.read("copilot") == "" && !s.usesProxy() {
 		fmt.Fprintln(out, noModel)
 	}
-	if s.read("copilot") != "" && len(s.Models) > 0 {
+	if s.read("copilot") != "" && s.usesProxy() {
 		fmt.Fprintln(out, "models: this sandbox still holds its own Copilot login from before; to drop it: zero rm && zero up")
 	}
 }
@@ -682,7 +682,7 @@ func (s *Sandbox) Copilot(out io.Writer, args []string) error {
 	if err := CopilotNeedsTerminal(args); err != nil {
 		return err
 	}
-	proxy := len(s.Models) > 0
+	proxy := s.usesProxy()
 	if proxy {
 		args = s.withModel(args)
 	}
@@ -747,7 +747,7 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 	if err := ClaudeNeedsTerminal(args); err != nil {
 		return err
 	}
-	if len(s.Models) == 0 {
+	if !s.usesProxy() {
 		return fmt.Errorf("zero claude needs the AI model service: set litellm (zero config set --global litellm URL) and models for this workspace")
 	}
 	args = s.withModel(args)
@@ -840,7 +840,7 @@ func (s *Sandbox) Status() []string {
 	if len(s.Skills) > 0 {
 		add("skills: %s", hostfiles.BaseNames(s.Skills))
 	}
-	if len(s.Models) > 0 {
+	if s.usesProxy() {
 		if s.Model != "" {
 			add("model: %s (default; --model wins, and for opencode a repository's opencode.json)", s.Model)
 		}
@@ -991,7 +991,7 @@ func (s *Sandbox) Code(out io.Writer) error {
 	if _, err := s.agentUp(); err != nil {
 		return err
 	}
-	if len(s.Models) > 0 {
+	if s.usesProxy() {
 		fmt.Fprintln(out, "models: this workspace uses the AI model service; Copilot inside VS Code has no sign-in and no way out here")
 	} else if !core.FileExists(s.path("copilot.done")) {
 		if err := s.rt().AllowEgress(s.Name, "copilot", "/go/.vscode-server/**", "read-write", copilotEndpoints); err != nil {

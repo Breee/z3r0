@@ -815,7 +815,7 @@ func (s *Sandbox) configureRemote(top, path string) error {
 // carries: none when the tools go through the model proxy, which holds a
 // token of its own for them (ADR 0055).
 func (s *Sandbox) tokenTools() []string {
-	if len(s.Models) > 0 {
+	if s.usesProxy() {
 		return nil
 	}
 	return strings.Fields(s.read("tools"))

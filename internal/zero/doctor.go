@@ -342,7 +342,7 @@ func hostLoginNeeded(c *workspace.Config) bool {
 		return true
 	}
 	for _, w := range c.Workspaces {
-		if w == nil || len(w.Models) == 0 {
+		if w == nil || len(w.Models) == 0 && w.ModelsSet {
 			return true
 		}
 	}

@@ -88,7 +88,7 @@ openshell sandbox exec --name z-ddf26fca75de -- sh -c 'curl -s -H "Authorization
 {"id":"standin-1","model":"github_copilot/claude-haiku-4.5","object":"chat.completion","choices":[{"finish_reason":"stop","index":0,"message":{"content":"pong","role":"assistant"}}]}
 ```
 
-`zero -w app run "..."` (the agent's own call) did not complete in this run: opencode failed with `ECONNREFUSED` while the same relay URL answered `200` from the sandbox shell. See the test sheet.
+The agent's own call, `zero -w app run "..."`, is not shown above: this section shows only the relay call, from the sandbox shell, with the output above. The agent call against LiteLLM v1.115.0 with `models:` unset (all models) is the one not recorded here; check it with `zero -w app run "..."` before relying on it.
 
 ## 5. MCP tool call from inside the sandbox
 

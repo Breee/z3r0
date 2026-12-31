@@ -25,3 +25,22 @@ func TestCopilotPathOnlyWithoutLiteLLM(t *testing.T) {
 		}
 	}
 }
+
+// A workspace with litellm and no models: key takes the proxy path (every model
+// the sign-in lists), so no gate may read it as a workspace without models: the
+// Copilot and zen egress and the direct tools would open (ADR 0105).
+func TestDefaultAllWorkspaceUsesProxy(t *testing.T) {
+	s := &Sandbox{LiteLLM: "https://llm.example.com", ModelsAll: true}
+	if !s.usesProxy() {
+		t.Fatal("litellm with no models key must use the proxy")
+	}
+	if s.copilotAllowed() {
+		t.Fatal("litellm with no models key must not get the host Copilot token")
+	}
+	if got := s.tokenTools(); got != nil {
+		t.Fatalf("tokenTools = %v, want none through the proxy", got)
+	}
+	if none := (&Sandbox{ModelsNone: true, LiteLLM: "https://llm.example.com"}); none.usesProxy() {
+		t.Fatal("models: [] must not use the proxy")
+	}
+}
