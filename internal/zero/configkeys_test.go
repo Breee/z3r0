@@ -1,6 +1,9 @@
 package zero
 
 import (
+	"github.com/Breee/z3r0/internal/core"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -148,5 +151,30 @@ func TestConfigLiteLLMURLChecked(t *testing.T) {
 		if err := ConfigCommand(&strings.Builder{}, "", true, false, "set", []string{"litellm", good}); err != nil {
 			t.Errorf("litellm %q refused: %v", good, err)
 		}
+	}
+}
+
+// The URL rule holds at set time and at use time (a hand-edited local.yaml).
+func TestLiteLLMURLRuleEdges(t *testing.T) {
+	for _, bad := range []string{`http://127.0.0.1\@evil`, "http://127.0.0.1@evil", `https://evil\x`, "http://10.0.0.5:4000"} {
+		if core.CheckLiteLLMURL(bad) == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	for _, good := range []string{"http://[::1]:4000", "http://[::1]", "https://llm.example.com/x"} {
+		if err := core.CheckLiteLLMURL(good); err != nil {
+			t.Errorf("%q refused: %v", good, err)
+		}
+	}
+}
+
+func TestGateLLMRefusesBadURLAtUse(t *testing.T) {
+	setupConfig(t, "", "litellm: \"http://10.0.0.5:4000\"\n")
+	w := httptest.NewRecorder()
+	gs := &gateSession{state: t.TempDir()}
+	os.WriteFile(filepath.Join(gs.state, extKeyFile), []byte("k"), 0o600)
+	gateLLM(w, httptest.NewRequest("POST", "/llm/v1/x", nil), gs, "/"+llmPrefix+"v1/x")
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "plain") && !strings.Contains(w.Body.String(), "loopback") {
+		t.Fatalf("code %d body %q; want refusal at use", w.Code, w.Body.String())
 	}
 }

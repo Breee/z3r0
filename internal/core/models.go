@@ -52,3 +52,18 @@ func (e Endpoint) Problem() string {
 	}
 	return ""
 }
+
+// CheckLiteLLMURL says why v cannot be the external LiteLLM URL, or nil. The
+// sandbox key crosses to it, so it is https, or http to a loopback host, with
+// no userinfo, query or fragment. Set time and use time both call it.
+func CheckLiteLLMURL(v string) error {
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("litellm %q: want https://HOST[:PORT][/PATH]", v)
+	}
+	h := u.Hostname()
+	if ip := net.ParseIP(h); u.Scheme == "https" || u.Scheme == "http" && (h == "localhost" || ip != nil && ip.IsLoopback()) {
+		return nil
+	}
+	return fmt.Errorf("litellm %q: want https://, or http:// to a loopback host", v)
+}
