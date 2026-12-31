@@ -112,3 +112,7 @@ func (s *Sandbox) importCopilotAuth() error {
 	}
 	return nil
 }
+
+// copilotAllowed is whether the host's Copilot token may be bound into this
+// sandbox: only without litellm (ADR 0105). Models do not change it.
+func (s *Sandbox) copilotAllowed() bool { return s.LiteLLM == "" }

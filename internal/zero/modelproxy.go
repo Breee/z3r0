@@ -1,6 +1,7 @@
 package zero
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/url"
@@ -58,7 +59,24 @@ func (s *Sandbox) syncExternalModels(out io.Writer) ([]core.Model, error) {
 			return nil, fmt.Errorf("old model key of %s not revoked at %s: %w", s.Name, s.LiteLLM, err)
 		}
 	}
-	a, err := mp.Grant(s.Name, s.Models)
+	models := s.Models
+	if s.ModelsAll {
+		// the default: every model the user's sign-in lists, in the proxy's
+		// order, resolved now into the exact names the key gets (ADR 0105)
+		ids, err := mp.ListAll(context.Background())
+		if err != nil {
+			return nil, fmt.Errorf("models of %s: %w; check: zero auth status litellm", s.Name, err)
+		}
+		models = ids
+		fmt.Fprintf(out, "models: all %d models the proxy lists for your sign-in (no models: in the workspace)\n", len(ids))
+		if s.Model == "" {
+			// opencode's own default is one of its free models, not one of this
+			// proxy's, so zero names the first model the proxy lists (ADR 0105).
+			s.Model = ids[0]
+			fmt.Fprintf(out, "model: %s (the first the proxy lists; set model: in the workspace to choose)\n", ids[0])
+		}
+	}
+	a, err := mp.Grant(s.Name, models)
 	if err != nil {
 		return nil, fmt.Errorf("model key of %s not minted at %s: %w; check: zero auth status litellm", s.Name, s.LiteLLM, err)
 	}
@@ -87,7 +105,7 @@ func (s *Sandbox) syncExternalModels(out io.Writer) ([]core.Model, error) {
 // models is refused with the command that sets it.
 func (s *Sandbox) syncModels(out io.Writer) ([]core.Model, error) {
 	var tools core.ToolProvider = mcpProvider{s}
-	if len(s.Models) == 0 {
+	if len(s.Models) == 0 && !s.ModelsAll {
 		if err := tools.Revoke(s.Name); err != nil {
 			return nil, err
 		}

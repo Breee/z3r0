@@ -20,6 +20,28 @@ import (
 // Workspaces (docs/spec/workspaces.md): a workspace is one sandbox with its
 // directories. The config holds names and directory paths only, never secrets.
 
+// Decoding a workspace records whether the models key is in the file: the
+// default is every model of the user, an explicit list (even empty) is exact.
+func (w *Workspace) UnmarshalYAML(n *yaml.Node) error {
+	type plain Workspace
+	var p plain
+	// strict here too: an unknown key (folders) is an error, not ignored
+	if err := n.Decode(&p); err != nil {
+		return err
+	}
+	if err := strictKeys(n, Workspace{}); err != nil {
+		return err
+	}
+	*w = Workspace(p)
+	w.ModelsSet = false
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == "models" {
+			w.ModelsSet = true
+		}
+	}
+	return nil
+}
+
 type Workspace struct {
 	Directories []string `yaml:"directories"`
 	// Policy is everything the workspace may do: capabilities, egress hosts
@@ -32,9 +54,14 @@ type Workspace struct {
 	// are copied read-only into the sandbox (ADR 0049).
 	Instructions []string `yaml:"instructions,omitempty"`
 	Skills       []string `yaml:"skills,omitempty"`
-	// Models are the models the workspace's agents may use through the
-	// model proxy: "provider/model" or "provider/*" (ADR 0049).
+	// Models are the exact model names, as the external LiteLLM lists them,
+	// the workspace's agents may use (ADR 0105). Without the key, with litellm
+	// set, the workspace gets every model the user can use (ModelsSet false).
+	// An explicit empty list means no models.
 	Models []string `yaml:"models,omitempty"`
+	// ModelsSet records that the models key is in the file, so that an empty
+	// list is told apart from no key. Set by the decoder only.
+	ModelsSet bool `yaml:"-"`
 	// Model is the default model of the workspace: one of Models (ADR 0054).
 	Model string `yaml:"model,omitempty"`
 	// SandboxBackend is the sandbox backend chosen at the first up; empty means
@@ -104,16 +131,11 @@ type Policy struct {
 }
 
 type Config struct {
-	// Providers are the model providers behind the model proxy.
-	Providers []string `yaml:"providers,omitempty"`
-	// ProviderKeys names, per provider that takes a key, the command that
-	// prints it. The key itself is in no file of zero (ADR 0056).
-	ProviderKeys map[string]string `yaml:"provider_keys,omitempty"`
 	// MCPTokens names, per MCP server, the command that prints its token on
 	// this machine (ADR 0099). Personal only: refused in the team config.
 	MCPTokens map[string]string `yaml:"mcp_tokens,omitempty"`
-	// Endpoints are the user's own LiteLLMs behind the model proxy; the key
-	// of each is the command in provider_keys.<name> (ADR 0072).
+	// Endpoints are the user's own LiteLLMs behind the model proxy; the key of
+	// each comes from its sign-in (ADR 0072, ADR 0105).
 	Endpoints []core.Endpoint `yaml:"endpoints,omitempty"`
 	// LiteLLM is the URL of an external LiteLLM (ADR 0105). Set, the model
 	// path mints one narrow key per workspace there, after `zero auth login
@@ -157,10 +179,9 @@ func (c *Config) loadLocal() error {
 		return err
 	}
 	var doc struct {
-		Workspaces   map[string]*Workspace `yaml:"workspaces"`
-		ProviderKeys map[string]string     `yaml:"provider_keys"`
-		MCPTokens    map[string]string     `yaml:"mcp_tokens"`
-		LiteLLM      string                `yaml:"litellm"`
+		Workspaces map[string]*Workspace `yaml:"workspaces"`
+		MCPTokens  map[string]string     `yaml:"mcp_tokens"`
+		LiteLLM    string                `yaml:"litellm"`
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
@@ -170,7 +191,6 @@ func (c *Config) loadLocal() error {
 		}
 		return fmt.Errorf("%s: %w", LocalPath(), err)
 	}
-	c.ProviderKeys = doc.ProviderKeys
 	c.MCPTokens = doc.MCPTokens
 	if doc.LiteLLM != "" {
 		c.LiteLLM = doc.LiteLLM
@@ -224,18 +244,17 @@ func (c *Config) saveLocal() error {
 		}
 	}
 	p := LocalPath()
-	if len(out) == 0 && len(c.ProviderKeys) == 0 && len(c.MCPTokens) == 0 && c.LiteLLM == "" {
+	if len(out) == 0 && len(c.MCPTokens) == 0 && c.LiteLLM == "" {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 		return nil
 	}
 	b, err := yaml.Marshal(struct {
-		Workspaces   map[string]*Workspace `yaml:"workspaces,omitempty"`
-		ProviderKeys map[string]string     `yaml:"provider_keys,omitempty"`
-		MCPTokens    map[string]string     `yaml:"mcp_tokens,omitempty"`
-		LiteLLM      string                `yaml:"litellm,omitempty"`
-	}{out, c.ProviderKeys, c.MCPTokens, c.LiteLLM})
+		Workspaces map[string]*Workspace `yaml:"workspaces,omitempty"`
+		MCPTokens  map[string]string     `yaml:"mcp_tokens,omitempty"`
+		LiteLLM    string                `yaml:"litellm,omitempty"`
+	}{out, c.MCPTokens, c.LiteLLM})
 	if err != nil {
 		return err
 	}
@@ -269,9 +288,6 @@ func Load() (*Config, error) {
 	}
 	if c.Workspaces == nil {
 		c.Workspaces = map[string]*Workspace{}
-	}
-	if len(c.ProviderKeys) > 0 {
-		return nil, teamProviderKeysRefusal(Path(), LocalPath())
 	}
 	if len(c.MCPTokens) > 0 {
 		return nil, teamMCPTokensRefusal(Path(), LocalPath())
@@ -438,14 +454,14 @@ func (c *Config) encode() ([]byte, error) {
 	}
 	root := doc.Content[0]
 
-	fresh := &Config{Providers: c.Providers, Endpoints: c.Endpoints}
+	fresh := &Config{Endpoints: c.Endpoints}
 	ws := map[string]*Workspace{}
 	for name, w := range c.Workspaces {
 		if _, file := dropinOf(name); !file && !c.local[name] {
 			ws[name] = w
 		}
 	}
-	owned := map[string]any{"providers": fresh.Providers, "endpoints": fresh.Endpoints}
+	owned := map[string]any{"endpoints": fresh.Endpoints}
 	for key, v := range owned {
 		var val yaml.Node
 		if err := val.Encode(v); err != nil {
@@ -723,4 +739,26 @@ func checkDirectoryPaths(dirs []string) error {
 // which ADR 0105 removed. The line is not read: the user deletes it.
 func removedPartsError(file string) error {
 	return fmt.Errorf("%s: the parts key was removed (ADR 0105): delete the parts line from this file, then set the external LiteLLM with: zero config set --global litellm https://YOUR-LITELLM", file)
+}
+
+// strictKeys refuses a key of the mapping n that the struct v does not have.
+func strictKeys(n *yaml.Node, v any) error {
+	known := map[string]bool{}
+	t := reflect.TypeOf(v)
+	for i := 0; i < t.NumField(); i++ {
+		tag := t.Field(i).Tag.Get("yaml")
+		name := strings.Split(tag, ",")[0]
+		if name == "" {
+			name = strings.ToLower(t.Field(i).Name)
+		}
+		if name != "-" {
+			known[name] = true
+		}
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if k := n.Content[i].Value; !known[k] {
+			return fmt.Errorf("line %d: field %s not found in type workspace.Workspace", n.Content[i].Line, k)
+		}
+	}
+	return nil
 }

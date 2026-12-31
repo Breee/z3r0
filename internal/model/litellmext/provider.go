@@ -63,29 +63,21 @@ func (p Proxy) Ensure(out io.Writer) error {
 }
 
 // Grant mints a new key for the workspace with its models, on every call. The
-// key is the credential's secret. The external LiteLLM's keep rule is not carried
-// over: a key is not reused, so its models and lifetime are always the ones zero
-// asks for now.
+// models are exact names as the proxy lists them, passed unchanged (ADR 0105).
+// The key is the credential's secret. A key is not reused, so its models and
+// lifetime are always the ones zero asks for now.
 func (p Proxy) Grant(ws string, models []string) (core.ModelAccess, error) {
 	a := core.ModelAccess{
 		Credential: core.Credential{Env: "LLM_API_KEY"},
 		BaseURL:    p.Endpoint,
 		API:        "openai",
 	}
-	if len(models) == 0 {
-		return a, errors.New("litellm: a workspace key needs at least one model")
-	}
 	c, err := p.client()
 	if err != nil {
 		return a, err
 	}
 	r := &litellmauth.Refresher{C: c, Storage: p.storage(), Dir: p.Dir}
-	// The configured patterns (provider/*) become the concrete ids the sign-in
-	// can use. Nothing is minted for a pattern that matches none (fail closed).
-	ids, err := litellmauth.ExpandModels(context.Background(), r, models)
-	if err != nil {
-		return a, err
-	}
+	ids := models
 	key, err := litellmauth.Mint(context.Background(), r, p.Alias, ids, litellmauth.MaxDuration)
 	if err != nil {
 		return a, err
@@ -95,6 +87,17 @@ func (p Proxy) Grant(ws string, models []string) (core.ModelAccess, error) {
 		a.Models = append(a.Models, core.Model{ID: m, Name: m})
 	}
 	return a, nil
+}
+
+// ListAll is every model the user's sign-in lists at the proxy, in the proxy's
+// order: the default grant of a workspace with no models key (ADR 0105).
+func (p Proxy) ListAll(ctx context.Context) ([]string, error) {
+	c, err := p.client()
+	if err != nil {
+		return nil, err
+	}
+	r := &litellmauth.Refresher{C: c, Storage: p.storage(), Dir: p.Dir}
+	return litellmauth.ListModels(ctx, r)
 }
 
 // Revoke deletes the workspace's key at the proxy. A key that is not known

@@ -25,7 +25,7 @@ import (
 // local.yaml at once for a machine-local workspace (ADR 0089).
 func ConfigCommand(out io.Writer, ws string, global, personal bool, verb string, args []string) error {
 	if personal && verb != "edit" {
-		return fmt.Errorf("--personal is for edit only; provider_keys is set with zero config set --global provider_keys.<name> COMMAND (kept in your local file)")
+		return fmt.Errorf("--personal is for edit only; mcp_tokens is set with zero config set --global mcp_tokens.<server> COMMAND (kept in your local file)")
 	}
 	switch verb {
 	case "list":
@@ -78,7 +78,7 @@ func settingAt(k setting, ws string) (*yaml.Node, error) {
 
 // configGet prints one key's value: one line per list item, or the value.
 func configGet(out io.Writer, ws string, k setting) error {
-	if isProviderKey(k.name) || isMCPToken(k.name) {
+	if isMCPToken(k.name) {
 		return fmt.Errorf("%s holds a command that runs on this machine; zero does not print it. Set it with zero config set --global %s COMMAND", k.name, k.name)
 	}
 	n, err := settingAt(k, ws)
@@ -138,9 +138,6 @@ func configList(out io.Writer, ws string, global bool, args []string) error {
 		m[k.name] = v
 	}
 	if global {
-		if err := providerKeysInto(m); err != nil {
-			return err
-		}
 		if err := mcpTokensInto(m); err != nil {
 			return err
 		}
@@ -159,19 +156,6 @@ func configList(out io.Writer, ws string, global bool, args []string) error {
 	return nil
 }
 
-// providerKeysInto lists which providers have a key command, never the command:
-// the value is "set" (ADR 0056).
-func providerKeysInto(m map[string]any) error {
-	n, err := teamconfig.Value(workspace.LocalPath(), []string{"provider_keys"})
-	if err != nil || n == nil || n.Kind != yaml.MappingNode {
-		return err
-	}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		m[providerKeyPrefix+n.Content[i].Value] = "set"
-	}
-	return nil
-}
-
 // mcpTokensInto lists which MCP servers have a token command, never the
 // command: the value is "set" (ADR 0099).
 func mcpTokensInto(m map[string]any) error {
@@ -185,16 +169,11 @@ func mcpTokensInto(m map[string]any) error {
 	return nil
 }
 
-// isProviderKey is a global key provider_keys.<provider>.
-func isProviderKey(name string) bool {
-	return strings.HasPrefix(name, providerKeyPrefix)
-}
-
 // isPersonalKey is a global key that is kept in the personal file (local.yaml)
 // even with --global: provider and MCP commands, and the LiteLLM endpoint (ADR
 // 0105). It is never written to the team config.
 func isPersonalKey(name string) bool {
-	return name == "litellm" || isProviderKey(name) || isMCPToken(name)
+	return name == "litellm" || isMCPToken(name)
 }
 
 // isMCPToken is a global key mcp_tokens.<server>: a command, never printed.
@@ -235,7 +214,7 @@ func configSet(out io.Writer, ws string, global bool, verb, name string, values 
 	if err := checkValue(k, values); err != nil {
 		return err
 	}
-	if isProviderKey(k.name) || isMCPToken(k.name) {
+	if isMCPToken(k.name) {
 		if verb != "set" {
 			return fmt.Errorf("%s is a single value: use zero config set %s COMMAND", k.name, k.name)
 		}
@@ -277,9 +256,6 @@ func configUnset(out io.Writer, ws string, global bool, name string) error {
 	if err != nil {
 		return err
 	}
-	if k.name == "provider_keys" {
-		return fmt.Errorf("provider_keys: unset one provider, for example zero config unset --global provider_keys.openai")
-	}
 	edit := func(file string, at []string) error {
 		return teamconfig.Unset(file, keyPath(k, at))
 	}
@@ -290,7 +266,7 @@ func configUnset(out io.Writer, ws string, global bool, name string) error {
 // scope, never by the caller's guess: a workspace's file (its own drop-in, its
 // machine-local file, or the team config); --global is the team config, where
 // the global settings are; --personal is local.yaml, the file for personal
-// settings such as provider_keys. The edited copy replaces the file only when
+// settings such as mcp_tokens. The edited copy replaces the file only when
 // the config loads; a team file goes to the team config as a merge request.
 func configEdit(out io.Writer, ws string, global, personal bool) error {
 	if personal && (global || ws != "") {
@@ -396,12 +372,12 @@ func checkCopy(file string, content []byte) error {
 }
 
 // change applies one edit: edit(file, at) changes the key's file. A global
-// key is personal (local.yaml) for provider_keys and team config otherwise; a
+// key is personal (local.yaml) for mcp_tokens and team config otherwise; a
 // machine-local workspace is written at once; a team change goes to the team
 // config as a merge request (ADR 0089). Every write is validated first and
 // rolled back when the config no longer loads.
 func change(out io.Writer, ws string, k setting, global bool, title string, edit func(file string, at []string) error) error {
-	if k.name == "provider_keys" || isPersonalKey(k.name) {
+	if isPersonalKey(k.name) {
 		return personalChange(out, k, title, edit)
 	}
 	file, at, local := keyFile(k, ws)
@@ -437,7 +413,7 @@ func writeLocal(out io.Writer, ws, file string, at []string, edit func(file stri
 	return nil
 }
 
-// personalChange writes provider_keys to local.yaml, never to the team repo,
+// personalChange writes a personal key to local.yaml, never to the team repo,
 // so no team change can add a command that runs on this machine (#404).
 func personalChange(out io.Writer, k setting, title string, edit func(file string, at []string) error) error {
 	file := workspace.LocalPath()

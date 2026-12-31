@@ -19,7 +19,7 @@ func TestEndpointProblem(t *testing.T) {
 		{core.Endpoint{Name: "mine", BaseURL: "http://localhost:4000", AllowHTTP: true}, false},
 		{core.Endpoint{Name: "mine", BaseURL: "https://u:p@llm.example.org"}, false},
 		{core.Endpoint{Name: "mine", BaseURL: "ftp://llm.example.org"}, false},
-		{core.Endpoint{Name: "openai", BaseURL: "https://llm.example.org"}, false},
+		{core.Endpoint{Name: "openai", BaseURL: "https://llm.example.org"}, true},
 		{core.Endpoint{Name: "My-LLM", BaseURL: "https://llm.example.org"}, false},
 	} {
 		if got := c.e.Problem() == ""; got != c.ok {

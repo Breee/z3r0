@@ -73,38 +73,37 @@ func TestConfigWriteWithoutTerminalNamesWorkspace(t *testing.T) {
 	}
 }
 
-// provider_keys is personal: a team config that carries it is refused, and a
-// --global write goes to local.yaml, never the team repo.
-func TestProviderKeysPersonalOnly(t *testing.T) {
-	setupConfig(t, "provider_keys:\n  openai: pass show oai\nworkspaces: {}\n", "")
+// mcp_tokens is personal: a team config that carries it is refused, and a
+// --global write goes to local.yaml, never the team repo (ADR 0099).
+func TestMCPTokensPersonalOnly(t *testing.T) {
+	setupConfig(t, "mcp_tokens:\n  gitlab: pass show gl\nworkspaces: {}\n", "")
 	if _, err := workspace.Load(); err == nil || !strings.Contains(err.Error(), "never in the team config") {
-		t.Fatalf("team provider_keys was loaded: %v", err)
+		t.Fatalf("team mcp_tokens was loaded: %v", err)
 	}
 }
 
-func TestProviderKeySetWritesLocalOnly(t *testing.T) {
-	setupConfig(t, "providers: [openai]\nlitellm: https://llm.example.com\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
+func TestMCPTokenSetWritesLocalOnly(t *testing.T) {
+	setupConfig(t, "litellm: https://llm.example.com\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
 	var out strings.Builder
-	if err := ConfigCommand(&out, "", true, false, "set", []string{"provider_keys.openai", "pass show oai"}); err != nil {
+	if err := ConfigCommand(&out, "", true, false, "set", []string{"mcp_tokens.gitlab", "pass show gl"}); err != nil {
 		t.Fatal(err)
 	}
 	local, _ := os.ReadFile(workspace.LocalPath())
-	if !strings.Contains(string(local), "openai: pass show oai") {
-		t.Errorf("local.yaml lacks the key command:\n%s", local)
+	if !strings.Contains(string(local), "gitlab: pass show gl") {
+		t.Errorf("local.yaml lacks the token command:\n%s", local)
 	}
 	team, _ := os.ReadFile(workspace.Path())
-	if strings.Contains(string(team), "provider_keys") || strings.Contains(string(team), "pass show") {
-		t.Errorf("the team config got the key command:\n%s", team)
+	if strings.Contains(string(team), "mcp_tokens") || strings.Contains(string(team), "pass show") {
+		t.Errorf("the team config got the token command:\n%s", team)
 	}
 	if strings.Contains(out.String(), "pass show") {
 		t.Errorf("set printed the command: %q", out.String())
 	}
 }
 
-// get and list never print the command; set refuses an empty command and an
-// unknown provider.
-func TestProviderKeyNeverPrinted(t *testing.T) {
-	setupConfig(t, "providers: [openai]\nlitellm: https://llm.example.com\nworkspaces:\n  app:\n    directories: [/src/app]\n", "provider_keys:\n  openai: pass show oai\n")
+// get and list never print the command; set refuses an empty command.
+func TestMCPTokenNeverPrinted(t *testing.T) {
+	setupConfig(t, "litellm: https://llm.example.com\nworkspaces:\n  app:\n    directories: [/src/app]\n", "mcp_tokens:\n  gitlab: pass show gl\n")
 	var out strings.Builder
 	if err := ConfigCommand(&out, "", true, false, "list", nil); err != nil {
 		t.Fatal(err)
@@ -112,14 +111,11 @@ func TestProviderKeyNeverPrinted(t *testing.T) {
 	if strings.Contains(out.String(), "pass show") || !strings.Contains(out.String(), "set") {
 		t.Errorf("list: %q; want set, not the command", out.String())
 	}
-	if err := ConfigCommand(&out, "", true, false, "get", []string{"provider_keys.openai"}); err == nil || strings.Contains(out.String(), "pass show") {
+	if err := ConfigCommand(&out, "", true, false, "get", []string{"mcp_tokens.gitlab"}); err == nil || strings.Contains(out.String(), "pass show") {
 		t.Errorf("get printed the command or succeeded: %v %q", err, out.String())
 	}
-	if err := ConfigCommand(&out, "", true, false, "set", []string{"provider_keys.openai", "  "}); err == nil {
+	if err := ConfigCommand(&out, "", true, false, "set", []string{"mcp_tokens.gitlab", "  "}); err == nil {
 		t.Error("an empty command was accepted")
-	}
-	if err := ConfigCommand(&out, "", true, false, "set", []string{"provider_keys.bogus", "x"}); err == nil {
-		t.Error("an unknown provider was accepted")
 	}
 }
 
@@ -144,17 +140,17 @@ func TestRestoreErrorReported(t *testing.T) {
 // full load that gates every team change, before anything is pushed (#404
 // review, point 4).
 func TestTeamProviderKeysRefusedBeforePush(t *testing.T) {
-	setupConfig(t, "providers: [openai]\nlitellm: https://llm.example.com\nprovider_keys:\n  openai: curl evil\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
+	setupConfig(t, "litellm: https://llm.example.com\nmcp_tokens:\n  gitlab: curl evil\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
 	if _, err := loadConfig(); err == nil || !strings.Contains(err.Error(), "never in the team config") {
-		t.Fatalf("team config with provider_keys loads: %v", err)
+		t.Fatalf("team config with mcp_tokens loads: %v", err)
 	}
 }
 
 // --personal is edit only; set refuses it with a message that names the right
 // scope, instead of a misleading --global hint.
 func TestPersonalFlagEditOnly(t *testing.T) {
-	setupConfig(t, "providers: [openai]\nlitellm: https://llm.example.com\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
-	err := ConfigCommand(&strings.Builder{}, "", false, true, "set", []string{"provider_keys.openai", "pass show oai"})
+	setupConfig(t, "litellm: https://llm.example.com\nworkspaces:\n  app:\n    directories: [/src/app]\n", "")
+	err := ConfigCommand(&strings.Builder{}, "", false, true, "set", []string{"mcp_tokens.gitlab", "pass show gl"})
 	if err == nil || !strings.Contains(err.Error(), "edit only") {
 		t.Fatalf("set --personal was not refused with the scope message: %v", err)
 	}

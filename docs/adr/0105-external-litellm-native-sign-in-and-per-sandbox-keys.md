@@ -73,6 +73,50 @@ The flow:
 | Z-INV-5 (runtime containment) | Unchanged by this ADR | not affected |
 | Z-INV-6 (revocation without the workstation's cooperation) | **Weaker.** Keys the bundled proxy minted before this change are not known to the external proxy: they stay live until their own expiry, or until deleted by hand at the old proxy.  `zero rm` deletes the key at the proxy. If the proxy cannot be reached, `zero rm` fails and keeps the key and its record (state kept for retry, like forge and MCP), so the key stays live only until the user retries or the 7-day cap ends it. The proxy does not revoke a refresh-token family on reuse (PoC 58). A remote revocation of the user's session is not in zero | PoC 58: reuse of an old refresh token does not revoke the newer one; key delete returns 200 |
 
+## Models: exact names, the proxy decides (2026-05 revision, PR 543)
+
+The owner's rules for models, which replace the earlier provider-prefix rules:
+
+* A model id is a LiteLLM model name, opaque to zero: `economy`,
+  `ollama/llama3.2:3b`. zero reads no provider out of it, and keeps no list of
+  providers. The proxy decides which names exist.
+* `models:` is a list of exact names. zero passes them unchanged to the key
+  (`/key/generate`); LiteLLM enforces the grant (checked on v1.115.0: a key for
+  `economy` is refused for `ollama/llama3.2:3b`). No wildcards.
+* zero refuses, at config check and again at mint, what would widen a key:
+  an empty list (`models: []` at mint), `*`, and the three values LiteLLM reads
+  as a grant rather than a name: `all-proxy-models`, `all-team-models`,
+  `no-default-models` (`SpecialModelNames` in LiteLLM's proxy types).
+* Without a `models:` key and with `litellm` set, the workspace gets every model
+  the signed-in user lists at `/v1/models` (chat-mode ids, in the proxy's order),
+  resolved at `zero up` into the exact list the key is minted with. The up output
+  says how many models and that it is all of them. If the proxy lists none, up
+  fails with a message; no key is minted.
+* `models: []` is an explicit no-model setup. It is told apart from no key by the
+  decoder (`Workspace.ModelsSet`).
+* Without a `model:` key, opencode's own default is not used here (its offline
+  list is opencode's own free models, not this proxy's). zero names the first chat
+  model the proxy lists, and up prints which one.
+
+The removed: `providers:` (the proxy is external; the list gated nothing at
+runtime), `provider_keys` (nothing read the key; the endpoint key comes from the
+sign-in, ADR 0105 above), the provider-prefix and wildcard expansion
+(`expand.go`), and the endpoint name check against a provider list.
+
+## Copilot without LiteLLM (unchanged path, explicit gate)
+
+Setups without `litellm` keep the direct GitHub Copilot path (ADR 0029): the
+host's Copilot token is bound into the sandbox when the host has a Copilot login.
+Its gate is now explicit: `Sandbox.copilotAllowed()`, true only when `litellm` is
+unset. Before this change the gate was "no models"; `providers:` never gated the
+token. Nobody who did not get the token before gets it now, and a workspace with
+`litellm` never gets it, whatever its models.
+
+## Owner's rule: LiteLLM stays optional
+
+zero works without LiteLLM. The external LiteLLM is one way to reach models; the
+direct Copilot path is another. Docs must not say that LiteLLM is required.
+
 ## The model relay: the sandbox never reaches the endpoint (council decision)
 
 A sandbox cannot reach a LiteLLM bound to loopback, and a sandbox must not get
@@ -192,6 +236,12 @@ MCP servers on the external proxy and run `zero up` in each workspace. PR 3 stat
   containers goes.
 
 ## Unchecked (must be done before this is accepted)
+
+* **Live proof (PR 543):** `zero run` and `zero up` on a VM with the external
+  proxy (ollama/llama3.2:3b and the alias `economy`, explicit and default model
+  lists, a no-models run), results in the PR description. A setup without
+  `litellm` was started on the VM; a real Copilot token was not used, so that part
+  is unproven here.
 
 * **Licence of the SSO path:** no premium gate found in the CLI/SSO login or key
   code read (PoC 58). That is not a licence review; the owner must check the

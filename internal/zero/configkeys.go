@@ -42,13 +42,8 @@ var settings = []setting{
 	{name: "model", level: levelWorkspace, path: []string{"model"}},
 	{name: "sandbox_backend", level: levelWorkspace, path: []string{"sandbox_backend"}},
 	{name: "image", level: levelWorkspace, path: []string{"image"}},
-	{name: "providers", level: levelGlobal, list: true, path: []string{"providers"}},
 	{name: "litellm", level: levelGlobal, path: []string{"litellm"}},
 }
-
-// providerKeyPrefix names the global keys provider_keys.<provider>: the command
-// that prints a provider's key. One per provider, so find builds them.
-const providerKeyPrefix = "provider_keys."
 
 // mcpTokenPrefix names the global keys mcp_tokens.<server>: the command that
 // prints an MCP server's token on this machine (ADR 0099). Personal only.
@@ -61,15 +56,6 @@ func find(name string) (setting, bool) {
 		if k.name == name {
 			return k, true
 		}
-	}
-	if p, ok := strings.CutPrefix(name, providerKeyPrefix); ok && p != "" {
-		// A built-in provider, or an endpoint's name (the team config's
-		// endpoints: entry, ADR 0072); the endpoint is checked there.
-		_, known := core.KeyProviders[p]
-		if !known && !core.EndpointNameRe.MatchString(p) {
-			return setting{}, false
-		}
-		return setting{name: name, level: levelGlobal, path: []string{"provider_keys", p}}, true
 	}
 	if s, ok := strings.CutPrefix(name, mcpTokenPrefix); ok && core.MCPServerNameOK(s) {
 		return setting{name: name, level: levelGlobal, path: []string{"mcp_tokens", s}}, true
@@ -115,7 +101,7 @@ func keyNames() string {
 	for _, k := range settings {
 		names = append(names, k.name)
 	}
-	names = append(names, providerKeyPrefix+"<"+strings.Join(providerNames(), "|")+">", mcpTokenPrefix+"<server>")
+	names = append(names, mcpTokenPrefix+"<server>")
 	return strings.Join(names, ", ")
 }
 
@@ -164,12 +150,6 @@ func checkValue(k setting, values []string) error {
 				return fmt.Errorf("sandbox_backend %q is not allowed; use %s", v, strings.Join(backends(), ", "))
 			}
 		}
-	case "providers":
-		for _, v := range values {
-			if !slices.Contains(core.ModelProviders, v) {
-				return fmt.Errorf("unknown provider %q (one of: %s)", v, strings.Join(core.ModelProviders, ", "))
-			}
-		}
 	}
 	return nil
 }
@@ -207,16 +187,6 @@ func capNames() []string {
 	names := make([]string, 0, len(policy.CapText))
 	for n := range policy.CapText {
 		names = append(names, n)
-	}
-	slices.Sort(names)
-	return names
-}
-
-// providerNames are the providers that take a key (core.KeyProviders), sorted.
-func providerNames() []string {
-	names := make([]string, 0, len(core.KeyProviders))
-	for p := range core.KeyProviders {
-		names = append(names, p)
 	}
 	slices.Sort(names)
 	return names

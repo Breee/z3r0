@@ -15,11 +15,11 @@ import (
 )
 
 // (1) `config edit --global` edits the team config: the team file gets the
-// edited team content and no personal content (the provider_keys of local.yaml
+// edited team content and no personal content (the mcp_tokens of local.yaml
 // never reach config.yaml, and the editor's copy is the team file).
 func TestEditGlobalWritesOnlyTeamContent(t *testing.T) {
-	team := "providers: [openai]\nworkspaces:\n  app:\n    directories: [/src/app]\n"
-	setupConfig(t, team, "provider_keys:\n  openai: pass show SECRET-PERSONAL\n")
+	team := "workspaces:\n  app:\n    directories: [/src/app]\n"
+	setupConfig(t, team, "mcp_tokens:\n  gitlab: pass show SECRET-PERSONAL\n")
 	// the editor adds a team change to whatever file it is given
 	t.Setenv("EDITOR", "sh -c 'printf \"\\nparts_note: none\\n\" >> \"$0\"' ")
 	var out strings.Builder
@@ -28,22 +28,22 @@ func TestEditGlobalWritesOnlyTeamContent(t *testing.T) {
 	if string(b) != team {
 		t.Errorf("team config changed without a merge request:\n%s", b)
 	}
-	if strings.Contains(string(b), "SECRET-PERSONAL") || strings.Contains(string(b), "provider_keys") {
+	if strings.Contains(string(b), "SECRET-PERSONAL") || strings.Contains(string(b), "mcp_tokens") {
 		t.Errorf("personal content reached the team config:\n%s", b)
 	}
 }
 
 // (1b) the personal file is edited with --personal, and only it changes.
 func TestEditPersonalLeavesTeamAlone(t *testing.T) {
-	team := "providers: [openai]\nworkspaces:\n  app:\n    directories: [/src/app]\n"
+	team := "workspaces:\n  app:\n    directories: [/src/app]\n"
 	setupConfig(t, team, "")
-	t.Setenv("EDITOR", "sh -c 'printf \"provider_keys:\\n  openai: pass show oai\\n\" > \"$0\"' ")
+	t.Setenv("EDITOR", "sh -c 'printf \"mcp_tokens:\\n  gitlab: pass show oai\\n\" > \"$0\"' ")
 	var out strings.Builder
 	if err := configEdit(&out, "", false, true); err != nil {
 		t.Fatal(err)
 	}
 	local, _ := os.ReadFile(workspace.LocalPath())
-	if !strings.Contains(string(local), "openai: pass show oai") {
+	if !strings.Contains(string(local), "gitlab: pass show oai") {
 		t.Errorf("local.yaml lacks the personal key:\n%s", local)
 	}
 	if b, _ := os.ReadFile(workspace.Path()); string(b) != team {
@@ -51,20 +51,7 @@ func TestEditPersonalLeavesTeamAlone(t *testing.T) {
 	}
 }
 
-// (2) a local.yaml with provider_keys loads alongside the team check: the
-// personal key is accepted when the team lists its provider.
-func TestLocalProviderKeysLoadWithTeamCheck(t *testing.T) {
-	setupConfig(t, "providers: [openai]\nworkspaces:\n  app:\n    directories: [/src/app]\n",
-		"provider_keys:\n  openai: pass show oai\n")
-	c, err := loadConfig()
-	if err != nil {
-		t.Fatalf("local provider_keys refused by the load: %v", err)
-	}
-	if c.ProviderKeys["openai"] != "pass show oai" {
-		t.Errorf("personal key not loaded: %v", c.ProviderKeys)
-	}
-}
-
+// (2) a local.yaml with mcp_tokens loads alongside the team check: the
 // (3) a local widening of capabilities/network.allow stops the next up in
 // needs_confirmation: it goes through the same gate up uses (loadPolicy and
 // approvePolicy on the config loaded from disk), against the approved policy.
@@ -100,7 +87,7 @@ func TestLocalWideningStopsAtNextUp(t *testing.T) {
 
 // (1, real) `config edit --global` with a team origin: the merge request
 // branch carries the team content the editor wrote, and none of the personal
-// content (provider_keys from local.yaml) reaches config.yaml on that branch.
+// content (mcp_tokens from local.yaml) reaches config.yaml on that branch.
 func TestEditGlobalMergeRequestHasNoPersonalContent(t *testing.T) {
 	root := t.TempDir()
 	origin := filepath.Join(root, "origin.git")
@@ -130,8 +117,7 @@ func TestEditGlobalMergeRequestHasNoPersonalContent(t *testing.T) {
 	git(cfg, "init", "-q", "-b", teamconfig.Main, ".")
 	git(cfg, "config", "user.email", "t@example.com")
 	git(cfg, "config", "user.name", "t")
-	team := "providers: [openai]\nworkspaces:\n  app:\n    directories: [/src/app]\n"
-	team = "providers: [openai]\nworkspaces:\n  app:\n    directories: [/src/app]\n"
+	team := "workspaces:\n  app:\n    directories: [/src/app]\n"
 	must(os.WriteFile(filepath.Join(cfg, "config.yaml"), []byte(team), 0o600))
 	git(cfg, "add", "-A")
 	git(cfg, "commit", "-q", "-m", "init")
@@ -143,9 +129,9 @@ func TestEditGlobalMergeRequestHasNoPersonalContent(t *testing.T) {
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	// the personal key lives in local.yaml and must stay there
 	must(os.MkdirAll(filepath.Dir(workspace.LocalPath()), 0o700))
-	must(os.WriteFile(workspace.LocalPath(), []byte("provider_keys:\n  openai: pass show SECRET-PERSONAL\n"), 0o600))
+	must(os.WriteFile(workspace.LocalPath(), []byte("mcp_tokens:\n  gitlab: pass show SECRET-PERSONAL\n"), 0o600))
 	// the editor adds one team line to the team file it is given
-	t.Setenv("EDITOR", "sh -c 'printf \"providers: [openai]\\nworkspaces:\\n  app:\\n    directories: [/src/app]\\n  other:\\n    directories: [/src/other]\\n\" > \"$0\"'")
+	t.Setenv("EDITOR", "sh -c 'printf \"workspaces:\\n  app:\\n    directories: [/src/app]\\n  other:\\n    directories: [/src/other]\\n\" > \"$0\"'")
 	var out strings.Builder
 	if err := configEdit(&out, "", true, false); err != nil {
 		t.Fatalf("edit: %v", err)
@@ -162,7 +148,7 @@ func TestEditGlobalMergeRequestHasNoPersonalContent(t *testing.T) {
 	}
 	got, err := exec.Command("git", "-C", origin, "show", zb+":config.yaml").Output()
 	must(err)
-	if strings.Contains(string(got), "SECRET-PERSONAL") || strings.Contains(string(got), "provider_keys") {
+	if strings.Contains(string(got), "SECRET-PERSONAL") || strings.Contains(string(got), "mcp_tokens") {
 		t.Errorf("the merge request carries personal content:\n%s", got)
 	}
 }

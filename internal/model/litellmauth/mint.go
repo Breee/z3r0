@@ -7,8 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/Breee/z3r0/internal/core"
 )
 
 // MaxDuration caps a minted key. The proxy accepted a 900-day key (PoC 58), so
@@ -19,8 +22,15 @@ const MaxDuration = 7 * 24 * time.Hour
 // and the duration; the proxy does not check either (PoC 58). The key is
 // returned to the caller only; it is never logged.
 func Mint(ctx context.Context, r *Refresher, alias string, models []string, ttl time.Duration) (string, error) {
+	// An empty list is read by LiteLLM as every model of the user (ADR 0105):
+	// refused here, whatever the caller passed.
 	if len(models) == 0 {
-		return "", errors.New("litellm: a key needs at least one model")
+		return "", errors.New("litellm: a key needs at least one model; an empty list would grant every model")
+	}
+	for _, m := range models {
+		if err := checkMintName(m); err != nil {
+			return "", err
+		}
 	}
 	if ttl <= 0 || ttl > MaxDuration {
 		ttl = MaxDuration
@@ -89,4 +99,16 @@ func mintBody(models []string, ttl time.Duration, alias string) map[string]any {
 		"key_alias": alias,
 		"key_type":  "llm_api",
 	}
+}
+
+// checkMintName refuses what would widen the key: a LiteLLM special value, a
+// wildcard, or an empty or odd name. The names are otherwise passed unchanged.
+func checkMintName(m string) error {
+	if m == "" || strings.Contains(m, "*") {
+		return fmt.Errorf("litellm: model %q is not a model name", m)
+	}
+	if slices.Contains(core.LiteLLMSpecialModels, m) {
+		return fmt.Errorf("litellm: model %q is a LiteLLM grant to all or no models; name the models one by one", m)
+	}
+	return nil
 }

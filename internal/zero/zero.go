@@ -46,9 +46,14 @@ type Sandbox struct {
 	Allow        []string         // policy.network.allow of the workspace
 	Instructions []string         // instruction files on the host, absolute
 	Skills       []string         // skill directories on the host, absolute
-	// Models the agents may use through the model proxy; empty: no proxy.
-	Models []string
-	Model  string
+	// Models the agents may use through the model proxy (exact names, ADR
+	// 0105). ModelsAll: the workspace has no models key and litellm is set, so
+	// the models are every model the user's sign-in lists at the proxy.
+	// ModelsNone: an explicit models: [] (no models).
+	Models     []string
+	ModelsAll  bool
+	ModelsNone bool
+	Model      string
 	// Image is the workspace's image: key, any reference; empty: devImage.
 	Image string
 	// preImage is the reference prepared by the CLI for this up (PrepareImage);
@@ -57,9 +62,6 @@ type Sandbox struct {
 	// Build is the workspace's build: key; BuildApproved the hash the user approved.
 	Build         *workspace.Build
 	BuildApproved string
-	Providers     []string
-	// ProviderKeys: per key provider the command that prints its key.
-	ProviderKeys map[string]string
 	// LiteLLM is the external LiteLLM's URL (config litellm, ADR 0105), or "".
 	LiteLLM string
 	Repo    string        // basename of the first directory

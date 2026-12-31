@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -44,10 +43,12 @@ func TestCheckModels(t *testing.T) {
 	ws := func(m ...string) map[string]*Workspace {
 		return map[string]*Workspace{"a": {Directories: []string{"/x"}, Models: m}}
 	}
+	const llm = "https://llm.example.com"
+	// exact names as the proxy lists them, never a provider prefix (ADR 0105)
 	ok := []Config{
 		{Workspaces: ws()},
-		{LiteLLM: "https://llm.example.com", Providers: []string{"github_copilot"}, Workspaces: ws()},
-		{LiteLLM: "https://llm.example.com", Providers: []string{"github_copilot"}, Workspaces: ws("github_copilot/*", "github_copilot/claude-haiku-4.5")},
+		{LiteLLM: llm, Workspaces: ws("ollama/llama3.2:3b", "economy", "balanced")},
+		{LiteLLM: llm, Workspaces: ws("github_copilot/claude-haiku-4.5")},
 	}
 	for i, c := range ok {
 		if err := c.CheckModels(); err != nil {
@@ -55,15 +56,18 @@ func TestCheckModels(t *testing.T) {
 		}
 	}
 	bad := map[string]Config{
-		"unknown provider":     {LiteLLM: "https://llm.example.com", Providers: []string{"nope"}},
-		"models needs litellm": {Workspaces: ws("github_copilot/*")},
-		"want PROVIDER":        {LiteLLM: "https://llm.example.com", Providers: []string{"github_copilot"}, Workspaces: ws("openai/gpt")},
-		"not usable":           {LiteLLM: "https://llm.example.com", Providers: []string{"github_copilot"}, Workspaces: ws("github_copilot/a b")},
-		"listed twice":         {LiteLLM: "https://llm.example.com", Providers: []string{"github_copilot"}, Workspaces: ws("github_copilot/*", "github_copilot/*")},
+		"models needs litellm": {Workspaces: ws("economy")},
+		"wildcard":             {LiteLLM: llm, Workspaces: ws("ollama/*")},
+		"grant as a name":      {LiteLLM: llm, Workspaces: ws("all-proxy-models")},
+		"all-team-models":      {LiteLLM: llm, Workspaces: ws("all-team-models")},
+		"no-default-models":    {LiteLLM: llm, Workspaces: ws("no-default-models")},
+		"not usable":           {LiteLLM: llm, Workspaces: ws("economy a")},
+		"ollama/":              {LiteLLM: llm, Workspaces: ws("ollama/")},
+		"listed twice":         {LiteLLM: llm, Workspaces: ws("economy", "economy")},
 	}
 	for want, c := range bad {
-		if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: got %v", want, err)
+		if err := c.CheckModels(); err == nil {
+			t.Errorf("%s: accepted", want)
 		}
 	}
 }

@@ -19,20 +19,24 @@ func TestConfigSetGlobalWithoutOriginWritesLocally(t *testing.T) {
 		t.Fatalf("git init: %v\n%s", err, out)
 	}
 	var out strings.Builder
-	if err := ConfigCommand(&out, "", true, false, "set", []string{"providers", "github_copilot"}); err != nil {
-		t.Fatalf("config set --global providers without origin: %v", err)
+	if err := ConfigCommand(&out, "", true, false, "set", []string{"litellm", "https://llm.example.com"}); err != nil {
+		t.Fatalf("config set --global litellm without origin: %v", err)
 	}
 	b, err := os.ReadFile(workspace.Path())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "github_copilot") {
-		t.Errorf("team file not changed:\n%s", b)
+	if strings.Contains(string(b), "llm.example.com") {
+		t.Errorf("litellm is personal, yet the team file got it:\n%s", b)
+	}
+	local, _ := os.ReadFile(workspace.LocalPath())
+	if !strings.Contains(string(local), "llm.example.com") {
+		t.Errorf("litellm not written to local.yaml:\n%s", local)
 	}
 	if strings.Contains(out.String(), "merge request") {
 		t.Errorf("no origin, yet a merge request was announced: %s", out.String())
 	}
-	if !strings.Contains(out.String(), "local only") {
-		t.Errorf("message must say the change is local only: %s", out.String())
+	if !strings.Contains(out.String(), "personal") {
+		t.Errorf("message must say the litellm change is personal: %s", out.String())
 	}
 }

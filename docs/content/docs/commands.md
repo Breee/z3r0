@@ -59,7 +59,7 @@ zero: no answer from zero-cp: zero-cp is not running on /tmp/zh/run/zero/zero-cp
 | `zero run PROMPT` | `up`, then one prompt, without the UI |
 | `zero vscode` | `up`, then VS Code with Remote-SSH into the sandbox. Runtime flags below |
 | `zero copilot [ARG...]` | `up`, then the Copilot CLI in the first repository |
-| `zero claude [ARG...]` | `up`, then Claude Code in the first repository. Needs a workspace with the AI model service |
+| `zero claude [ARG...]` | `up`, then Claude Code in the first repository. Needs a workspace with LiteLLM (models set) |
 
 Runtime flags for a new sandbox, accepted by `up`, `opencode` and `vscode`:
 
@@ -73,7 +73,7 @@ They only apply when the workspace is new. They cannot be combined with each oth
 
 Arguments after `copilot` and `claude` go to the tool, so put the workspace first: `zero -w app copilot -p "fix the test"`.
 
-The model is set by the workspace's `model:` entry. Without one, opencode uses its own default.
+The model is set by the workspace's `model:` entry. Without one: with LiteLLM set, zero names the first model the proxy lists (printed at `zero up`); without LiteLLM, opencode uses its own default.
 
 ## Workspaces
 
@@ -100,8 +100,8 @@ The model is set by the workspace's `model:` entry. Without one, opencode uses i
 | `zero -w NAME config unset KEY` | remove a key |
 | `zero -w NAME config edit` | open the workspace's config file in `$EDITOR`; kept only when it loads |
 | `zero config edit --personal` | opens your own file (`local.yaml`) in `$EDITOR`; never a team change. `--personal` is for `edit` only |
-| `zero config set --global KEY VALUE...` | the same verbs for the global keys (`providers`, `litellm`). `provider_keys.<provider>` is personal: a command kept in your local file, shown as `set`, never printed |
-| `zero config set --global mcp_tokens.<server> COMMAND` | the token command of one MCP server (ADR 0099). Personal like `provider_keys`: kept in your local file, shown as `set`, never printed |
+| `zero config set --global KEY VALUE...` | the same verbs for the global keys (`litellm`). `litellm` is personal: kept in your local file, never in the team config |
+| `zero config set --global mcp_tokens.<server> COMMAND` | the token command of one MCP server (ADR 0099). Personal: kept in your local file, shown as `set`, never printed |
 | `zero config check` | load the whole config the way `zero up` does; prints `config ok`, or the reason and exit 1 (for example a workspace name defined in both the team config and `local.yaml`) |
 
 Workspace keys: `capabilities`, `network.allow`, `tools`, `instructions`, `skills` (lists); `model`, `sandbox_backend`, `image` (values). A key at the wrong level is refused and the refusal names the right command. An unknown key names the nearest one.
@@ -158,7 +158,7 @@ Run `zero` with no command in a terminal to open the workspace screen. Piped, it
 
 | Path | Content |
 |---|---|
-| `~/.config/zero/config.yaml` | workspaces, directories, policy (hosts, capabilities, tools), models |
+| `~/.config/zero/config.yaml` | workspaces, directories, policy (hosts, capabilities, tools), models (exact names, with LiteLLM) |
 | `~/.config/zero/workspaces.d/NAME.yaml` | one workspace per file; see [Workspace files](../workspace-files) |
 | `~/.local/state/zero/workspaces.yaml` | zero's name-to-ID mapping; do not edit by hand |
 | `~/.local/state/zero/<ID>/` | state of one workspace, including the push gate log `gate.log` |

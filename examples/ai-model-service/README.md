@@ -1,22 +1,25 @@
 ---
-title: "External LiteLLM"
-description: "Run the agent's models through your own LiteLLM instead of the host's Copilot login."
+title: "Optional: models through LiteLLM"
+description: "Run one workspace's models through your own LiteLLM. LiteLLM is optional."
 ---
 
-# External LiteLLM
+# Optional: models through LiteLLM
 
-Copy [`config.yaml`](config.yaml) into `~/.config/zero/config.yaml` under `workspaces:`. It lists the models of one workspace and the default model:
+LiteLLM is optional. Without it, zero uses the GitHub Copilot login of the host's opencode. This example is for a setup that wants the models of its own LiteLLM.
+
+Copy [`config.yaml`](config.yaml) into `~/.config/zero/config.yaml` under `workspaces:`. It lists the exact model names of one workspace:
 
 ```yaml
-providers: [github_copilot]
 workspaces:
   app:
     directories: [~/src/app]
-    models: [github_copilot/*]
-    model: github_copilot/claude-haiku-4.5
+    models: [economy, ollama/llama3.2:3b]
+    model: economy
 ```
 
-`providers:` names the providers the models come from. `models:` names them per workspace: `PROVIDER/MODEL`, or `PROVIDER/*` for every model of a listed provider. `model:` must be one of `models:`.
+- `models:` are names as your LiteLLM lists them. No wildcards; `ollama/*` is refused.
+- Without a `models:` key, the workspace gets every model the proxy lists for your sign-in. `models: []` gets none.
+- `model:` must be one of `models:`. Without it, zero names the first model the proxy lists and prints which one.
 
 Point zero at your LiteLLM. Set the URL in your own file (`~/.local/state/zero/local.yaml`, not the team config) and sign in once:
 
@@ -25,8 +28,6 @@ zero config set --global litellm https://YOUR-LITELLM
 zero auth login litellm --endpoint https://YOUR-LITELLM
 ```
 
-Then check: `zero config check` and `zero doctor`. The `AI model service: sign-in` check must pass.
+Then check: `zero config check` and `zero doctor`.
 
-The provider keys stay in LiteLLM. `providers:` needs no `provider_keys` entry when `litellm` is set.
-
-Full rules: [Providers](../../docs/content/docs/providers.md) and [Policy](../../docs/content/docs/policy.md#models-through-the-ai-model-service).
+Full rules: [Model providers](../../docs/content/docs/providers.md) and [Policy](../../docs/content/docs/policy.md#models-through-litellm-optional).

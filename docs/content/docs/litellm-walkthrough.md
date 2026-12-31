@@ -4,6 +4,8 @@ weight: 75
 description: One workspace on your own LiteLLM, with a model call and an MCP tool call from inside the sandbox. Output from a clean Ubuntu 24.04 VM.
 ---
 
+LiteLLM is optional: without it, zero uses your GitHub Copilot login instead ([Model providers](../providers/)). This walkthrough is for a setup that uses its own LiteLLM.
+
 **Outcome:** one workspace runs its model calls and one MCP tool through your LiteLLM, and `zero rm` deletes the sandbox's model key. This page shows the real output of each step.
 
 Run `zero install` first ([Install](../install/)).
@@ -30,12 +32,11 @@ warning: the sign-in is kept in plain text (0600); zero doctor reports it
 `~/.config/zero/config.yaml` (team config, the workspace and its models):
 
 ```yaml
-providers: [github_copilot]
 workspaces:
   app:
     directories: [/tmp/app]
-    models: [github_copilot/*]
-    model: github_copilot/claude-haiku-4.5
+    models: [economy]
+    model: economy
     policy:
       network:
         allow: [litellm.localhost]
@@ -54,7 +55,7 @@ zero config check
 config ok
 ```
 
-`models:` needs `litellm` set (step 1). `providers:` names the model providers; no `provider_keys` entry is needed with `litellm` set.
+`models:` needs `litellm` set (step 1). The names are exact, as LiteLLM lists them; there are no wildcards. Leave `models:` out to get every model your sign-in lists.
 
 **MCP names.** The `name:` is zero's name for the server. It must be lowercase `a-z`, `0-9` and `-` (no `_`, not at the start or end). The `url:` is LiteLLM's route, and its last path segment (`standin` here) is LiteLLM's alias. zero's name and the alias may differ: this guide uses `kube-readonly` for zero and `standin` for LiteLLM.
 
@@ -65,7 +66,7 @@ zero -w app up --approve
 ```
 
 ```text
-models: 1 through the model proxy (github_copilot/*)
+models: 1 through the model proxy (economy)
 z-ddf26fca75de ready: http://127.0.0.1:43803 dir /tmp/zero/app
 no GitLab folder in this workspace: the agent has no push access here (zero pushes to GitLab only)
 next: zero opencode -w app
@@ -80,7 +81,7 @@ The gate key is in `~/.local/state/zero/<sandbox>/gate.key`; replace `<gate key>
 The sandbox calls zero's model relay, which forwards to LiteLLM with the sandbox's own key:
 
 ```sh
-openshell sandbox exec --name z-ddf26fca75de -- sh -c 'curl -s -H "Authorization: Bearer $LLM_API_KEY" http://host.openshell.internal:18098/s/<gate key>/llm/v1/chat/completions -d "{\"model\":\"github_copilot/claude-haiku-4.5\",\"messages\":[{\"role\":\"user\",\"content\":\"answer with the single word: pong\"}]}"'
+openshell sandbox exec --name z-ddf26fca75de -- sh -c 'curl -s -H "Authorization: Bearer $LLM_API_KEY" http://host.openshell.internal:18098/s/<gate key>/llm/v1/chat/completions -d "{\"model\":\"economy\",\"messages\":[{\"role\":\"user\",\"content\":\"answer with the single word: pong\"}]}"'
 ```
 
 ```text

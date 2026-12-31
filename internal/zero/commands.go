@@ -269,7 +269,7 @@ func (s *Sandbox) setupModels(out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if s.read("copilot") != "" && len(s.Models) == 0 && !core.FileExists(s.path("copilot-auth.done")) {
+	if s.read("copilot") != "" && s.copilotAllowed() && !core.FileExists(s.path("copilot-auth.done")) {
 		if err := s.importCopilotAuth(); err != nil {
 			return err
 		}
@@ -384,8 +384,10 @@ func (s *Sandbox) create() error {
 		}
 	}
 	// With the model proxy the sandbox gets no provider login of its own.
+	// With litellm set the sandbox never gets the host's Copilot token: its
+	// models come from the external LiteLLM only (ADR 0105).
 	cp := ""
-	if len(s.Models) == 0 {
+	if s.copilotAllowed() {
 		c, err := s.setupCopilot()
 		if err != nil {
 			return err
@@ -685,7 +687,7 @@ func (s *Sandbox) Copilot(out io.Writer, args []string) error {
 		args = s.withModel(args)
 	}
 	if proxy && !core.HasModelArg(args) {
-		return fmt.Errorf("zero copilot in this workspace needs a model: zero copilot --model PROVIDER/MODEL ..., or model: for the workspace in zero's config (models of the workspace: %s)", strings.Join(s.Models, ", "))
+		return fmt.Errorf("zero copilot in this workspace needs a model: zero copilot --model MODEL ..., or model: for the workspace in zero's config (models of the workspace: %s)", strings.Join(s.Models, ", "))
 	}
 	if _, err := s.agentUp(); err != nil {
 		return err
@@ -724,7 +726,7 @@ func (s *Sandbox) Copilot(out io.Writer, args []string) error {
 // main to refuse before a workspace is made.
 func ClaudeNeedsTerminal(args []string) error {
 	if len(args) == 0 && (!core.IsTerminal(os.Stdin) || !core.IsTerminal(os.Stdout)) {
-		return fmt.Errorf("zero claude needs a terminal; without one: zero claude --model PROVIDER/MODEL -p PROMPT")
+		return fmt.Errorf("zero claude needs a terminal; without one: zero claude --model MODEL -p PROMPT")
 	}
 	return nil
 }
@@ -750,7 +752,7 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 	}
 	args = s.withModel(args)
 	if !core.HasModelArg(args) {
-		return fmt.Errorf("zero claude needs a model: zero claude --model PROVIDER/MODEL ..., or model: for the workspace in zero's config (models of the workspace: %s)", strings.Join(s.Models, ", "))
+		return fmt.Errorf("zero claude needs a model: zero claude --model MODEL ..., or model: for the workspace in zero's config (models of the workspace: %s)", strings.Join(s.Models, ", "))
 	}
 	if _, err := s.agentUp(); err != nil {
 		return err
@@ -842,8 +844,8 @@ func (s *Sandbox) Status() []string {
 		if s.Model != "" {
 			add("model: %s (default; --model wins, and for opencode a repository's opencode.json)", s.Model)
 		}
-		add("copilot: %s may reach the AI model service only (zero copilot --model PROVIDER/MODEL, or the workspace's model)", copilot.Bin)
-		add("claude: %s may reach the AI model service only (zero claude --model PROVIDER/MODEL, or the workspace's model)", claude.Bin)
+		add("copilot: %s may reach the AI model service only (zero copilot --model MODEL, or the workspace's model)", copilot.Bin)
+		add("claude: %s may reach the AI model service only (zero claude --model MODEL, or the workspace's model)", claude.Bin)
 	} else if core.FileExists(s.path("copilot-cli.rule")) {
 		add("copilot: %s may reach %s", copilot.Bin, copilotHost)
 	}

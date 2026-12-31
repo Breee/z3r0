@@ -23,7 +23,7 @@ func (s *Sandbox) loadPolicy() (*policy.Policy, error) {
 	u := policy.FromWorkspace(s.Caps, s.Allow)
 	u.Tools, u.Image = s.Tools, s.imageRef()
 	u.MCPServers = s.MCPServers
-	u.Providers, u.SandboxBackend = s.Providers, s.Runtime
+	u.SandboxBackend = s.Runtime
 	u.Directories = s.Directories
 	u.Instructions, u.Skills = s.Instructions, s.Skills
 	if f, _, err := s.dirForge(); err != nil {
