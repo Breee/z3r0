@@ -211,10 +211,12 @@ func (s *Sandbox) syncPolicy(out io.Writer) error {
 	return s.recordPolicy()
 }
 
-// syncModelHosts leaves only the model proxy open when models are configured,
-// otherwise applies the zen policy once.
+// syncModelHosts leaves only the model proxy open when the sandbox uses LiteLLM,
+// and applies the zen policy (opencode.ai) only without it. A workspace with
+// models: [] under LiteLLM has no models but still has no other model host:
+// opencode's own free model must not reach opencode.ai (ADR 0105).
 func (s *Sandbox) syncModelHosts() error {
-	if s.usesProxy() {
+	if s.usesProxy() || s.LiteLLM != "" {
 		// Models come through the proxy only: no other model host stays open.
 		if core.FileExists(s.path("zen.done")) || core.FileExists(s.path("copilot.done")) {
 			if err := s.rt().SetRule(s.Name, "zen", nil); err != nil {
@@ -777,6 +779,11 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 
 // Run is up (silent) + a one-shot opencode run inside the sandbox.
 func (s *Sandbox) Run(out io.Writer, prompt []string) error {
+	if s.Model == "" && s.LiteLLM != "" {
+		// Without a model zero names, opencode runs its own default, a free model
+		// of opencode.ai, which is not the model proxy's (ADR 0105). Refuse here.
+		return fmt.Errorf("zero run: workspace %q has no model (models: [] or none listed); set models: and model: for it in zero's config", s.Workspace)
+	}
 	if _, err := s.agentUp(); err != nil {
 		return err
 	}
@@ -999,7 +1006,7 @@ func (s *Sandbox) Code(out io.Writer) error {
 	if _, err := s.agentUp(); err != nil {
 		return err
 	}
-	if s.usesProxy() {
+	if s.usesProxy() || s.LiteLLM != "" {
 		fmt.Fprintln(out, "models: this workspace uses the AI model service; Copilot inside VS Code has no sign-in and no way out here")
 	} else if !core.FileExists(s.path("copilot.done")) {
 		if err := s.rt().AllowEgress(s.Name, "copilot", "/go/.vscode-server/**", "read-write", copilotEndpoints); err != nil {
