@@ -75,10 +75,12 @@ next: zero opencode -w app
 
 ## 4. Model call from inside the sandbox
 
+The gate key is in `~/.local/state/zero/<sandbox>/gate.key`; replace `<gate key>` below with it.
+
 The sandbox calls zero's model relay, which forwards to LiteLLM with the sandbox's own key:
 
 ```sh
-openshell sandbox exec --name z-ddf26fca75de -- sh -c 'curl -s -H "Authorization: Bearer $LLM_API_KEY" http://host.openshell.internal:18098/s/$GATE/llm/v1/chat/completions -d "{\"model\":\"github_copilot/claude-haiku-4.5\",\"messages\":[{\"role\":\"user\",\"content\":\"answer with the single word: pong\"}]}"'
+openshell sandbox exec --name z-ddf26fca75de -- sh -c 'curl -s -H "Authorization: Bearer $LLM_API_KEY" http://host.openshell.internal:18098/s/<gate key>/llm/v1/chat/completions -d "{\"model\":\"github_copilot/claude-haiku-4.5\",\"messages\":[{\"role\":\"user\",\"content\":\"answer with the single word: pong\"}]}"'
 ```
 
 ```text
@@ -96,7 +98,7 @@ zero config set --global mcp_tokens.kube-readonly "cat /path/to/token"
 The server's token comes from `mcp_tokens` in your local file, not the team config. The command runs per request.
 
 ```sh
-openshell sandbox exec --name z-ddf26fca75de -- sh -c 'curl -s -H "content-type: application/json" -H "accept: application/json, text/event-stream" http://host.openshell.internal:18097/s/$GATE/mcp/kube-readonly -d "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_project\",\"arguments\":{\"id\":\"42\"}}}"'
+openshell sandbox exec --name z-ddf26fca75de -- sh -c 'curl -s -H "content-type: application/json" -H "accept: application/json, text/event-stream" http://host.openshell.internal:18097/s/<gate key>/mcp/kube-readonly -d "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_project\",\"arguments\":{\"id\":\"42\"}}}"'
 ```
 
 ```text
