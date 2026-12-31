@@ -211,10 +211,12 @@ func (s *Sandbox) syncPolicy(out io.Writer) error {
 	return s.recordPolicy()
 }
 
-// syncModelHosts leaves only the model proxy open when models are configured,
-// otherwise applies the zen policy once.
+// syncModelHosts leaves only the model proxy open when the sandbox uses LiteLLM,
+// and applies the zen policy (opencode.ai) only without it. A workspace with
+// models: [] under LiteLLM has no models but still has no other model host:
+// opencode's own free model must not reach opencode.ai (ADR 0105).
 func (s *Sandbox) syncModelHosts() error {
-	if s.usesProxy() {
+	if s.usesProxy() || s.LiteLLM != "" {
 		// Models come through the proxy only: no other model host stays open.
 		if core.FileExists(s.path("zen.done")) || core.FileExists(s.path("copilot.done")) {
 			if err := s.rt().SetRule(s.Name, "zen", nil); err != nil {
