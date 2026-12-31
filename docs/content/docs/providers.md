@@ -65,6 +65,8 @@ zero auth login litellm --endpoint https://llm.example.com
 
 The sign-in uses your browser (PKCE) and is kept in the OS keyring, which needs a secret service on the login session (GNOME Keyring, KWallet). Without one, `--insecure-storage` keeps it in a 0600 file; `zero doctor` warns about that file. A token file (`--token-file`) can be used instead; zero never gives it to a sandbox. `zero auth login` with no service name is GitLab; `zero auth login litellm` is the LiteLLM sign-in.
 
+Skills from the same LiteLLM are pulled with `zero skills pull litellm` (see [Policy](../policy/#instructions-and-skills)). The sign-in is the one above; no key is used.
+
 Each sandbox gets its own key from the proxy, limited to the models its workspace lists and to 7 days. zero deletes the key when the sandbox or its workspace is removed. A sandbox cannot mint keys or call the proxy's management routes.
 
 **Which models.** Names are exact, as the LiteLLM lists them: `economy`, `ollama/llama3.2:3b`. There are no wildcards.

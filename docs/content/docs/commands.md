@@ -128,6 +128,7 @@ network.allow      example.test
 | `zero auth login [gitlab] [--hostname HOST]` | sign in to GitLab through glab; the token goes to the OS keyring. Host defaults to gitlab.com |
 | `zero auth status [gitlab] [--hostname HOST]` | signed in? Prints the reason when not. Exit 1 when not signed in. `-o json\\|yaml` for scripts |
 | `zero auth logout [gitlab] [--hostname HOST]` | remove the stored GitLab sign-in |
+| `zero skills pull litellm [--insecure-storage]` | download the skills your LiteLLM sign-in may see into `~/.local/state/zero/skills/litellm/`, one folder per skill. Needs the LiteLLM sign-in (`zero auth login litellm`); the endpoint is the one you signed in to. Name a folder under `skills:` in a workspace to give it to the agent, read-only. Replaces the folder only when every skill passes the checks |
 | `zero doctor` | checks the sandbox services, host setup, identity, GitLab sign-in and model sign-in. Each failure names the fix |
 | `zero tutorial` | guided first start in the screen. `--offer` asks first; `--plain` prints the text without the screen |
 | `zero completion bash\|zsh\|fish` | the completion script for one shell, to print or source. `sudo zero install` installs all three; `sudo zero uninstall` removes them. They complete commands, flags, `-w` workspace names and arguments |

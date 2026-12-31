@@ -219,12 +219,26 @@ func TestListRefusesNonAdvancingPage(t *testing.T) {
 	}
 }
 
+// TestForbiddenKeyFails: an llm_api key gets 403 on the skill hub (LiteLLM
+// v1.115.0, checked live). The fake answers 403 for that token; the pull and
+// the list must fail with the status and write nothing.
 func TestForbiddenKeyFails(t *testing.T) {
-	srv := fakeHub(t, mkzip(t, ok("x")), "pong-skill")
+	mux := http.NewServeMux()
+	mux.HandleFunc("/skill-hub/skills", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"detail":"Virtual key is not allowed to call this route"}`, http.StatusForbidden)
+	})
+	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	r := refresher(t, srv.URL)
-	r.C.Base = srv.URL + "/wrong"
-	if _, err := List(context.Background(), r); err == nil {
-		t.Fatal("expected failure")
+	_, err := List(context.Background(), r)
+	if err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("want a 403 error, got %v", err)
+	}
+	dir := filepath.Join(t.TempDir(), "litellm")
+	if _, err := Pull(context.Background(), r, dir); err == nil {
+		t.Fatal("pull with a forbidden key succeeded")
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Fatal("pull wrote a folder for a forbidden key")
 	}
 }
