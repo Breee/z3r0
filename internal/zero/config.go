@@ -71,7 +71,10 @@ var guidance hostfiles.Provider
 func resolveGuidance(w *workspace.Workspace) (instructions, skills []string, err error) {
 	// A team-sourced path is checked before it is resolved: no secret-named
 	// file, nothing that leaves the workspace's directories (ADR 0039).
-	if err := checkGuidancePaths(append(slices.Clone(w.Instructions), w.Skills...), w.Directories); err != nil {
+	if err := checkGuidancePaths(w.Instructions, w.Directories); err != nil {
+		return nil, nil, err
+	}
+	if err := checkSkillPaths(w.Skills, w.Directories); err != nil {
 		return nil, nil, err
 	}
 	files, err := guidance.Instructions(w.Instructions)

@@ -203,7 +203,7 @@ Skills can also come from a LiteLLM Skills Hub. Sign in to LiteLLM first (`zero 
 zero skills pull litellm --endpoint https://llm.example.com
 ```
 
-Each skill lands in `~/.local/state/zero/skills/litellm/<name>/`, with its `SKILL.md`. Naming that folder under `skills:` does NOT work today: `skills:` refuses any path outside the workspace's `directories:` (ADR 0049), and this folder is outside them, so `zero up` stops with an error. Open, see #565. zero does not run a skill's files; the agent only reads them, read-only in the sandbox. A skill is refused when its archive has a path that leaves its folder, a symlink, an absolute or backslash name, a file over 2 MiB, more than 16 MiB unpacked, more than 200 entries, or no `SKILL.md` at its root. A failed pull keeps the previous copy. Your sign-in is never given to a sandbox, and an LLM API key cannot read the hub (LiteLLM returns 403).
+Each skill lands in `~/.local/state/zero/skills/litellm/<name>/`, with its `SKILL.md`. You can name a pulled folder under `skills:` without adding it to `directories:`. zero allows the skill download folder (`~/.local/state/zero/skills`) and nothing else under the state folder (ADR 0049, #565). zero does not run a skill's files; the agent only reads them, read-only in the sandbox. A skill is refused when its archive has a path that leaves its folder, a symlink, an absolute or backslash name, a file over 2 MiB, more than 16 MiB unpacked, more than 200 entries, or no `SKILL.md` at its root. A failed pull keeps the previous copy. Your sign-in is never given to a sandbox, and an LLM API key cannot read the hub (LiteLLM returns 403).
 
 Instructions (text files the agent always reads) and skills (directories with a `SKILL.md`) are set in zero's configuration:
 
