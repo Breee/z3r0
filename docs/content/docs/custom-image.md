@@ -29,10 +29,10 @@ For a Dockerfile elsewhere, build args or a target stage, use the long form:
 The build's `RUN` steps run on your machine, so the first build, and a build after the Containerfile changes, needs your approval:
 
 ```console
-$ zero -w custom up
-zero: build of /home/me/src/x/Containerfile is not approved yet (sha256 1b67a0bc93f9d392934fead55d023faadab12bd2cdb9bad23e5e04a3e49150e5); review the file, then: zero -w custom up --approve
 $ zero -w custom up --approve
 ```
+
+Without `--approve`, `up` stops and names the file and the command to approve it. It stops again when the file changes after approval.
 
 The build gets only its context directory: no zero credentials, no SSH agent and no host secrets.
 
