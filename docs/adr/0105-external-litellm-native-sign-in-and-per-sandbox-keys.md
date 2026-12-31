@@ -235,6 +235,40 @@ MCP servers on the external proxy and run `zero up` in each workspace. PR 3 stat
   reachability check of the endpoint are added. The disk check of the bundled
   containers goes.
 
+## Skills from the LiteLLM Skills Hub (built)
+
+The smallest source, no new interface and no plugin:
+
+* `zero skills pull litellm --endpoint URL` signs in with the same sign-in as
+  `zero auth login litellm` (keyring, or `--insecure-storage`) and lists the
+  skills the user may see (`GET /skill-hub/skills`, paged by `next_offset`).
+* It downloads each archive (`GET /skill-hub/skills/{name}/archive`), unpacks it
+  and replaces `~/.local/state/zero/skills/litellm/` only after every skill has
+  passed the checks. The folders are `<name>/SKILL.md`.
+* A workspace names a folder in `skills:` (the existing `SkillProvider` path,
+  `hostfiles`): it is copied into the sandbox read-only, the same as any skill.
+  `directories:` still applies, so a folder outside a workspace's directories is
+  refused as before.
+* The skill content is remote input. Unpacking refuses, before it writes
+  anything it cannot undo: an absolute name, `..`, a backslash, a drive letter,
+  a NUL or control character, a symlink, device or hard link, a duplicate name,
+  a file over 2 MiB, more than 16 MiB unpacked, more than 200 entries, an archive
+  over 8 MiB, and an archive without `SKILL.md` at its root. Files are 0644 and
+  folders 0755 whatever the archive says. A skill name must match
+  `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`.
+* The sign-in is a user's credential and is never passed to the sandbox. The
+  key path is not used: `llm_api` keys are refused by the hub (403, checked on
+  v1.115.0). A non-admin user's sign-in is enough: the hub lists only what the
+  user may see.
+* Not in this change: a scheduled refresh, a second source, skills written by
+  the user (upload), and a skill's own scripts. A skill is text the agent reads.
+
+Test: `internal/guidance/litellmskills` (the hostile-archive table, the caps,
+the atomic replace, the 403 path) and `TestPulledSkillIsAWorkspaceSkill`.
+Live: a non-admin sign-in on a throwaway LiteLLM v1.115.0 (see the PR EXAMPLES).
+Still open: the skill read inside a sandbox (opencode) and the sandbox-side
+read-only check; both need a VM, which this session does not have.
+
 ## Unchecked (must be done before this is accepted)
 
 * **Live proof (PR 543):** `zero run` and `zero up` on a VM with the external
@@ -291,7 +325,7 @@ Purpose: check that the shared shape (`core.Login`, `ModelProvider`, `ToolProvid
 | Kubernetes | models, skills | not applicable | — | — | unverified |
 | LiteLLM | models | PKCE, discovery, refresh rotation, revoke ([CLI sign-in](https://docs.litellm.ai/docs/proxy/cli_sso); PoC 58 on v1.115.0) | token file (this ADR) | yes: `/key/generate` as a non-admin, models and duration set by zero (PoC 58) | yes: `core.Login` and `ModelProvider` |
 | LiteLLM | MCP | MCP gateway with access by key and team ([LiteLLM MCP](https://docs.litellm.ai/docs/mcp)) | token file | key scoped to MCP routes: the sign-in grant has `litellm:mcp` scope for MCP-only credentials (same CLI sign-in page) | yes: `ToolProvider` |
-| LiteLLM | skills | `/skills` follows the Anthropic Skills API; supported provider is `anthropic` only; create, manage and use skills ([LiteLLM skills](https://docs.litellm.ai/docs/skills)) | token file | unverified for zero's use: skills are stored in the proxy | **open question** (see below) |
+| LiteLLM | skills | Skills Hub: `GET /skill-hub/skills` and `GET /skill-hub/skills/{name}/archive` (v1.115.0, read in the image's source; [LiteLLM skills](https://docs.litellm.ai/docs/skills_gateway)) | the user's sign-in (`llm_api` keys get 403 on the hub) | yes: the user's own grant decides what is listed; the archive is a ZIP with `SKILL.md` at its root | yes: a host folder through `SkillProvider` (see Skills below) |
 
 What the research says about the shape:
 
@@ -303,7 +337,7 @@ What the research says about the shape:
 Open items (not decided here):
 
 - Per-workspace mint for GitHub, Grafana and Kubernetes: unverified in this run; each gets its own PoC before its ADR.
-- LiteLLM skill source: built later, after the deep dive on the real instance (see point 3).
+- LiteLLM skill source: decided and built, see "Skills from the LiteLLM Skills Hub" below.
 
 ## Key type and sandbox routes (finding, LiteLLM 1.115.0)
 
