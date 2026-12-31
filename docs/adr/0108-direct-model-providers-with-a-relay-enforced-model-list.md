@@ -51,9 +51,9 @@ Chosen: **B.** zero passes opencode's `providers` block through unchanged. OpenS
    * Relay rules: the gate key identifies the workspace; a route allowlist per provider (host, method, path with the query stripped; management paths in no list); sandbox headers dropped except the provider's version header; the model is read from the body and checked against the grant (403 before upstream); no redirects; logs never carry a key.
    * Per-sandbox key minting stays where the provider supports it (LiteLLM `/key/generate`, ADR 0105). The minted key is held by the relay, not the sandbox.
 
-### Copilot token
+### Credentials for every provider
 
-The sandbox holds only a placeholder for the Copilot token, as it does for the LiteLLM key; the gateway swaps in the real token for requests to `api.githubcopilot.com` (ADR 0029). The token is shared across workspaces, not minted per workspace, so `zero rm` unbinds it rather than revoking it. Revoking it at GitHub needs `opencode auth logout` on the host.
+General rule, for every upstream provider (Copilot, LiteLLM, and each later one): the sandbox holds only a placeholder or the relay gate key, never the real credential. Where the provider cannot mint a per-workspace key, the host credential is shared across workspaces. `zero rm` then removes the workspace's binding and access, not the credential itself; revoking the credential at the provider is a host-side sign-out (for example `opencode auth logout`).
 
 ### Revoke
 
