@@ -651,20 +651,27 @@ RestrictRealtime=yes
 [Install]
 WantedBy=default.target
 UNIT
-if [ -S "/run/user/$LUID/bus" ]; then
-  lu() { sudo -u "$LU" env XDG_RUNTIME_DIR="/run/user/$LUID" "$@"; }
-  # before #119 the service was `zero serve` in zero.service
-  lu systemctl --user disable --now zero.service 2>/dev/null || true
-  rm -f "$LH/.config/systemd/user/zero.service"
-  # a detached one started by an earlier zero up holds the port
-  pkill -u "$LU" -f '^[^ ]*zero serve$' 2>/dev/null || true
-  pkill -u "$LU" -f '^[^ ]*zero-cp$' 2>/dev/null || true
-  lu systemctl --user daemon-reload
-  lu systemctl --user enable zero-cp.service
-  lu systemctl --user restart zero-cp.service
-else
-  echo "zero install: no user session bus for $LU; zero-cp was not restarted: run as $LU: systemctl --user restart zero-cp (an old zero-cp keeps running until then)" >&2
-fi
+# restart_zero_cp LU LUID LH: replaces the login user's zero-cp (with a bus) or
+# says how to (without one). A zero-cp that answers is stopped by the restart,
+# so the operations it runs end; see the install docs.
+restart_zero_cp() {
+  ru=$1; ruid=$2; rhome=$3
+  if [ -S "/run/user/$ruid/bus" ]; then
+    lu() { sudo -u "$ru" env XDG_RUNTIME_DIR="/run/user/$ruid" "$@"; }
+    # before #119 the service was `zero serve` in zero.service
+    lu systemctl --user disable --now zero.service 2>/dev/null || true
+    rm -f "$rhome/.config/systemd/user/zero.service"
+    # a detached one started by an earlier zero up holds the port
+    pkill -u "$ru" -f '^[^ ]*zero serve$' 2>/dev/null || true
+    pkill -u "$ru" -f '^[^ ]*zero-cp$' 2>/dev/null || true
+    lu systemctl --user daemon-reload
+    lu systemctl --user enable zero-cp.service
+    lu systemctl --user restart zero-cp.service
+  else
+    echo "zero install: no user session bus for $ru; zero-cp was not restarted: run as $ru: systemctl --user restart zero-cp (an old zero-cp keeps running until then)" >&2
+  fi
+}
+restart_zero_cp "$LU" "$LUID" "$LH"
 # 5b. identity part: the SPIRE server is a unit of the login user; zero
 # registers each sandbox through its socket. External: no unit (#223).
 S_DIR="$LH/.local/state/zero/identity"

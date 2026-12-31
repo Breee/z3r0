@@ -51,6 +51,7 @@ func (f *fakeCP) start() {
 	}
 	f.ln = ln
 	mux := http.NewServeMux()
+	healthOK(mux)
 	mux.HandleFunc("/v1/operations/", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
