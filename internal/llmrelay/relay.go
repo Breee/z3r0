@@ -20,7 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/model/litellm"
 )
 
@@ -145,7 +144,3 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
-
-// Routes returns the sandbox's model routes for the policy: the same list the
-// sandbox used to reach directly (litellm.Routes), now carried by the relay.
-func Routes() []core.EgressRule { return litellm.Routes }

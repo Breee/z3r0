@@ -38,13 +38,6 @@ type Model struct {
 	In, Out int
 }
 
-// KeyLeft says how long the key with this alias is still valid at the proxy
-// and a sum of what it allows. No such key: zero time.
-// keyState reads the answer of /key/list: the time left and what the one
-// key allows. Zero time: no single usable key, or a key that is not as zero
-// makes it (another owner, a team, or a permission zero never asks for).
-// allowSum is one text for what a key allows, the same for every order.
-// KeyAllows is the sum KeyLeft gives for a key made from this request.
 // Models reads the model list a key sees. Wildcard entries are dropped,
 // and so is every model the proxy marks with a mode opencode cannot chat with
 // (embedding, image_generation, ...). A model without a mode is kept.
@@ -176,13 +169,4 @@ func ApprovedEndpoints(eps, approved []core.Endpoint) ([]core.Endpoint, error) {
 		return ok, fmt.Errorf("endpoints not approved: %s; their key would go to that address: zero config edit, or zero up to answer the question", strings.Join(refused, ", "))
 	}
 	return ok, nil
-}
-
-// CoreModels gives the models of the external LiteLLM in the form every part knows.
-func CoreModels(ms []Model) []core.Model {
-	var out []core.Model
-	for _, m := range ms {
-		out = append(out, core.Model{ID: m.ID, Name: m.ID, Context: m.In, Output: m.Out})
-	}
-	return out
 }

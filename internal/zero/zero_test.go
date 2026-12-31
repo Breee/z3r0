@@ -2068,22 +2068,6 @@ func TestStyleRows(t *testing.T) {
 	}
 }
 
-func TestToolURLChanged(t *testing.T) {
-	const current = "https://gitlab.example/api/v4/mcp"
-	for _, c := range []struct {
-		recorded string
-		want     bool
-	}{
-		{"", false},
-		{current, false},
-		{"https://gitlab.com/api/v4/mcp", true},
-	} {
-		if got := toolURLChanged(c.recorded, current); got != c.want {
-			t.Errorf("toolURLChanged(%q, %q) = %v, want %v", c.recorded, current, got, c.want)
-		}
-	}
-}
-
 // TestCopilotProfile checks the real copilot type against the profile zero
 // used to embed (ADR 0029).
 func TestCopilotProfile(t *testing.T) {

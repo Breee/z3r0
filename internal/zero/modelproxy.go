@@ -3,9 +3,7 @@ package zero
 import (
 	"fmt"
 	"io"
-	"net/url"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/Breee/z3r0/internal/agent/claude"
@@ -171,29 +169,9 @@ func (s *Sandbox) bindModelKey(key string) error {
 	return s.rt().CredentialReady(s.Name, id)
 }
 
-// endpointHostPort is the host and port of the external LiteLLM: the sandbox
-// may reach it on these and nothing else (ADR 0105).
-func (s *Sandbox) endpointHostPort() (string, int, error) {
-	u, err := url.Parse(s.LiteLLM)
-	if err != nil || u.Hostname() == "" {
-		return "", 0, fmt.Errorf("litellm %q is not a URL", s.LiteLLM)
-	}
-	port := 443
-	if u.Port() != "" {
-		if port, err = strconv.Atoi(u.Port()); err != nil {
-			return "", 0, fmt.Errorf("litellm %q: bad port", s.LiteLLM)
-		}
-	}
-	return u.Hostname(), port, nil
-}
-
 // modelGrantWord stands where a client wants a key when the key is granted
 // to the sandbox's identity; it is no secret.
 const modelGrantWord = "zero-identity"
-
-// modelGrant reports whether the model proxy key is granted per request to
-// the sandbox's identity (ADR 0068) instead of being stored at the runtime.
-func (s *Sandbox) modelGrant() bool { return false }
 
 // dropModelProvider takes the binding away; the rule that names it must be
 // gone or the sandbox deleted.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -238,5 +239,76 @@ func TestProvidedTokenFileMustBe0600(t *testing.T) {
 	tok, err := ProvidedFrom(p)
 	if err != nil || tok != "sk-user-token" {
 		t.Fatalf("0600 file: %q %v", tok, err)
+	}
+}
+
+// A keyring that refuses to clear is an error: Logout must not report success
+// while the refresh token is still in the keyring.
+func TestKeyringDeleteErrorSurfaces(t *testing.T) {
+	old := secretTool
+	t.Cleanup(func() { secretTool = old })
+	secretTool = func(stdin string, args ...string) (string, error) {
+		if args[0] == "clear" {
+			return "", fmt.Errorf("%w: secret service: locked", ErrNoKeyring)
+		}
+		return "", nil
+	}
+	if err := Delete(Keyring, t.TempDir(), "https://llm.example.com"); err == nil {
+		t.Fatal("a keyring clear that fails was reported as deleted")
+	}
+}
+
+// secret-tool clear exits 1 with empty stderr when no item matches; that is
+// nothing to delete, not an error. Any other failure stays an error.
+func TestKeyringClearNoMatchIsNotAnError(t *testing.T) {
+	cases := []struct {
+		name    string
+		err     error
+		wantErr bool
+	}{
+		{"no match (exit 1, empty stderr)", &toolError{code: 1, stderr: ""}, false},
+		{"exit 1 with stderr", &toolError{code: 1, stderr: "secret service: locked"}, true},
+		{"other exit code", &toolError{code: 2, stderr: ""}, true},
+		{"not runnable", &toolError{code: -1, stderr: ""}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			old := secretTool
+			t.Cleanup(func() { secretTool = old })
+			secretTool = func(stdin string, args ...string) (string, error) {
+				if args[0] == "clear" {
+					return "", c.err
+				}
+				return "", nil
+			}
+			err := Delete(Keyring, t.TempDir(), "https://llm.example.com")
+			if (err != nil) != c.wantErr {
+				t.Fatalf("Delete err=%v, wantErr=%v", err, c.wantErr)
+			}
+		})
+	}
+}
+
+// Against a real secret-tool binary (a fake one on PATH, so no real keyring
+// is touched): exit 1 with empty stderr clears fine, anything else fails.
+func TestDeleteWithFakeSecretToolBinary(t *testing.T) {
+	bin := t.TempDir()
+	write := func(body string) {
+		if err := os.WriteFile(filepath.Join(bin, "secret-tool"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	write("exit 1\n")
+	if err := Delete(Keyring, t.TempDir(), "https://llm.example.com"); err != nil {
+		t.Fatalf("no-match clear (exit 1, empty stderr) failed: %v", err)
+	}
+	write("echo 'secret service: locked' >&2\nexit 1\n")
+	if err := Delete(Keyring, t.TempDir(), "https://llm.example.com"); err == nil {
+		t.Fatal("exit 1 with stderr was reported as cleared")
+	}
+	write("exit 2\n")
+	if err := Delete(Keyring, t.TempDir(), "https://llm.example.com"); err == nil {
+		t.Fatal("exit 2 was reported as cleared")
 	}
 }

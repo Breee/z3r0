@@ -42,9 +42,34 @@ var secretTool = func(stdin string, args ...string) (string, error) {
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
-		return out.String(), fmt.Errorf("%w: %s", ErrNoKeyring, strings.TrimSpace(errb.String()))
+		se := &toolError{stderr: strings.TrimSpace(errb.String()), code: -1}
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			se.code = ee.ExitCode()
+		}
+		return out.String(), se
 	}
 	return out.String(), nil
+}
+
+// toolError is a failed secret-tool run: its exit status and stderr. It is an
+// ErrNoKeyring, so callers that only ask whether the keyring works still do.
+type toolError struct {
+	code   int
+	stderr string
+}
+
+func (e *toolError) Error() string {
+	return fmt.Sprintf("%v: %s", ErrNoKeyring, e.stderr)
+}
+
+func (e *toolError) Unwrap() error { return ErrNoKeyring }
+
+// clearNoMatch is secret-tool's answer to clearing an item that is not there:
+// exit status 1 with nothing on stderr (libsecret returns FALSE, no error).
+func clearNoMatch(err error) bool {
+	var te *toolError
+	return errors.As(err, &te) && te.code == 1 && te.stderr == ""
 }
 
 // Save writes the session to the chosen storage. A keyring failure is an error.
@@ -89,13 +114,13 @@ func Load(st Storage, dir, endpoint string) (Session, error) {
 	return s, nil
 }
 
-// Delete removes the session for endpoint. Nothing stored is not an error.
+// Delete removes the session for endpoint. Nothing stored is not an error; a
+// keyring that fails to clear is one, because the refresh token would remain.
 func Delete(st Storage, dir, endpoint string) error {
 	switch st {
 	case Keyring:
-		_, err := secretTool("", "clear", "service", service, "account", endpoint)
-		if err != nil && !errors.Is(err, ErrNoKeyring) {
-			return err
+		if _, err := secretTool("", "clear", "service", service, "account", endpoint); err != nil && !clearNoMatch(err) {
+			return fmt.Errorf("the keyring did not clear the sign-in for %s: %w", endpoint, err)
 		}
 		return nil
 	case File:

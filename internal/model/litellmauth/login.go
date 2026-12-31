@@ -118,14 +118,14 @@ func (r *Refresher) Access(ctx context.Context) (string, int, error) {
 	lk, _ := locks.LoadOrStore(r.C.Base, &sync.Mutex{})
 	lk.(*sync.Mutex).Lock()
 	defer lk.(*sync.Mutex).Unlock()
-	if r.Storage == File {
-		// Across processes (the CLI and zero-cp) the file lock serialises too.
-		unlock, err := lockFile(r.Dir, r.C.Base)
-		if err != nil {
-			return "", 0, err
-		}
-		defer unlock()
+	// Across processes (the CLI and zero-cp) the file lock serialises too, for
+	// the keyring as well as the file: a refresh token is single-use, so two
+	// processes that both refresh would lose one of them to invalid_grant.
+	unlock, err := lockFile(r.Dir, r.C.Base)
+	if err != nil {
+		return "", 0, err
 	}
+	defer unlock()
 	s, err := Load(r.Storage, r.Dir, r.C.Base)
 	if err != nil {
 		return "", 0, err
