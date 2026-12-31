@@ -663,7 +663,7 @@ if [ -S "/run/user/$LUID/bus" ]; then
   lu systemctl --user enable zero-cp.service
   lu systemctl --user restart zero-cp.service
 else
-  echo "zero install: no user session bus for $LU; zero up will start zero-cp"
+  echo "zero install: no user session bus for $LU; zero-cp was not restarted: run as $LU: systemctl --user restart zero-cp (an old zero-cp keeps running until then)" >&2
 fi
 # 5b. identity part: the SPIRE server is a unit of the login user; zero
 # registers each sandbox through its socket. External: no unit (#223).
