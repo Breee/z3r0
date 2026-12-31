@@ -1123,7 +1123,7 @@ func TestRmLeftover(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	bin := filepath.Join(dir, "bin")
 	os.MkdirAll(bin, 0o755)
-	os.WriteFile(filepath.Join(bin, "openshell"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	os.WriteFile(filepath.Join(bin, "openshell"), []byte("#!/bin/sh\necho \"Error: provider not found\" >&2\nexit 1\n"), 0o755)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	var out strings.Builder
 	if err := Workspace(&out, "gone", []string{"rm", "-y"}); err == nil || !strings.Contains(err.Error(), "no workspace") {
@@ -1152,6 +1152,10 @@ func TestWorkspaceLeftoversByOldNameAndID(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_STATE_HOME", t.TempDir())
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			// No binding on any gateway: openshell answers "provider not found".
+			fake := t.TempDir()
+			os.WriteFile(filepath.Join(fake, "openshell"), []byte("#!/bin/sh\necho \"Error: provider not found\" >&2\nexit 1\n"), 0o755)
+			t.Setenv("PATH", fake+":"+os.Getenv("PATH"))
 			root := core.StateRoot()
 			if err := os.MkdirAll(root, 0o700); err != nil {
 				t.Fatal(err)

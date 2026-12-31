@@ -104,7 +104,7 @@ func mintBody(models []string, ttl time.Duration, alias string) map[string]any {
 // checkMintName refuses what would widen the key: a LiteLLM special value, a
 // wildcard, or an empty or odd name. The names are otherwise passed unchanged.
 func checkMintName(m string) error {
-	if m == "" || strings.Contains(m, "*") {
+	if m == "" || !core.ModelNameRe.MatchString(m) {
 		return fmt.Errorf("litellm: model %q is not a model name", m)
 	}
 	if slices.Contains(core.LiteLLMSpecialModels, m) {

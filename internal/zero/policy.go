@@ -108,7 +108,7 @@ func projectPolicy(hosts []string) map[string]any {
 // out of network.allow is no longer reachable.
 func (s *Sandbox) syncProjectPolicy(p *policy.Policy) error {
 	if err := s.rt().SetRule(s.Name, projectRule, projectPolicy(p.Network.Allow)); err != nil {
-		return fmt.Errorf("apply the workspace policy: %w", err)
+		return fmt.Errorf("apply the workspace policy (%w); check: zero doctor, then zero up", err)
 	}
 	return nil
 }
@@ -118,7 +118,7 @@ func (s *Sandbox) applyProjectPolicy(p *policy.Policy) error {
 		return nil
 	}
 	if err := s.rt().AllowEgress(s.Name, projectRule, projectBinary, "read-only", p.Network.Allow); err != nil {
-		return fmt.Errorf("apply the workspace policy: %w", err)
+		return fmt.Errorf("apply the workspace policy (%w); check: zero doctor, then zero up", err)
 	}
 	return nil
 }
