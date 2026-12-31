@@ -16,21 +16,16 @@ import (
 func SkillsDir() string { return filepath.Join(core.StateRoot(), "skills", "litellm") }
 
 // PullLiteLLMSkills downloads the skills the LiteLLM sign-in may see into
-// SkillsDir and prints the folders. The endpoint is the one the stored sign-in
-// carries (litellmauth.Current), so no endpoint is named here. No key is used:
-// llm_api keys are refused by the skill hub (403).
-func PullLiteLLMSkills(out io.Writer, insecure bool) error {
-	endpoint, err := litellmauth.Current(litellmDir())
-	if err != nil {
-		return fmt.Errorf("zero skills pull litellm: %w", err)
-	}
-	l := LiteLLMLogin{Endpoint: endpoint, Insecure: insecure}
+// SkillsDir and prints the folders. The sign-in is the one zero auth login
+// litellm stored for endpoint (the same lookup as auth status and logout). No
+// key is used: llm_api keys are refused by the skill hub (403).
+func PullLiteLLMSkills(out io.Writer, l LiteLLMLogin) error {
 	c, err := l.client()
 	if err != nil {
 		return err
 	}
 	if err := l.Status(); err != nil {
-		return err
+		return fmt.Errorf("zero skills pull litellm: %w", err)
 	}
 	r := &litellmauth.Refresher{C: c, Storage: l.storage(), Dir: litellmDir()}
 	dir := SkillsDir()

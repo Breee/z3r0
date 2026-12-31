@@ -239,11 +239,10 @@ MCP servers on the external proxy and run `zero up` in each workspace. PR 3 stat
 
 The smallest source, no new interface and no plugin:
 
-* `zero skills pull litellm` uses the sign-in that `zero auth login litellm`
-  stored (keyring, or `--insecure-storage`). The endpoint is the stored one, read
-  by `litellmauth.Current`; no endpoint is named again. It lists the skills the
-  user may see (`GET /skill-hub/skills`, paged by `next_offset`). More than one
-  stored sign-in is refused with the fix.
+* `zero skills pull litellm --endpoint URL` uses the sign-in that
+  `zero auth login litellm --endpoint URL` stored (keyring, or `--insecure-storage`),
+  through the same `LiteLLMLogin` lookup as `zero auth status` and `logout`. It lists
+  the skills the user may see (`GET /skill-hub/skills`, paged by `next_offset`).
 * It downloads each archive (`GET /skill-hub/skills/{name}/archive`), unpacks it
   and replaces `~/.local/state/zero/skills/litellm/` only after every skill has
   passed the checks. The folders are `<name>/SKILL.md`.
