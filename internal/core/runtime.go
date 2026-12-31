@@ -88,7 +88,8 @@ type Runtime interface {
 	BindCredential(id, typ, env, secret string) error
 	// BindGrant makes a binding of a type with a Grant: nothing is stored.
 	BindGrant(id, typ string) error
-	UnbindCredential(id string)
+	// UnbindCredential deletes the binding id; an error means it may still hold its secret.
+	UnbindCredential(id string) error
 	// RotateCredential replaces the secret of an existing binding.
 	RotateCredential(id, env, secret string) error
 	// AttachCredential gives a running sandbox a binding made after it was

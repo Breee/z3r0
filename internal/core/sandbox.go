@@ -135,6 +135,5 @@ func (p RuntimeProvider) Bind(name, id string, c Credential) error {
 
 func (p RuntimeProvider) Unbind(name, id string) error {
 	p.RT.DetachCredential(name, id)
-	p.RT.UnbindCredential(id)
-	return nil
+	return p.RT.UnbindCredential(id)
 }
