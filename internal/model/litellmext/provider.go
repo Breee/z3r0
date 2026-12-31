@@ -80,12 +80,18 @@ func (p Proxy) Grant(ws string, models []string) (core.ModelAccess, error) {
 		return a, err
 	}
 	r := &litellmauth.Refresher{C: c, Storage: p.storage(), Dir: p.Dir}
-	key, err := litellmauth.Mint(context.Background(), r, p.Alias, models, litellmauth.MaxDuration)
+	// The configured patterns (provider/*) become the concrete ids the sign-in
+	// can use. Nothing is minted for a pattern that matches none (fail closed).
+	ids, err := litellmauth.ExpandModels(context.Background(), r, models)
+	if err != nil {
+		return a, err
+	}
+	key, err := litellmauth.Mint(context.Background(), r, p.Alias, ids, litellmauth.MaxDuration)
 	if err != nil {
 		return a, err
 	}
 	a.Credential.Secret = key
-	for _, m := range models {
+	for _, m := range ids {
 		a.Models = append(a.Models, core.Model{ID: m, Name: m})
 	}
 	return a, nil
