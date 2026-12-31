@@ -108,7 +108,7 @@ Limits:
 Without LiteLLM, the list above only decides what the access may do. The model-proxy path cannot serve the tools then. Servers granted under `mcp_servers` (below) work without LiteLLM.
 {{< /callout >}}
 
-## MCP servers through the relay (ADR 0098, #419)
+## MCP servers through the relay
 
 A server outside the model proxy is granted in the workspace policy. The sandbox calls zero's relay on the host; the relay holds the upstream token, so the sandbox never sees it.
 
