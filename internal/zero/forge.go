@@ -363,7 +363,7 @@ func (s *Sandbox) syncForgeRule() error {
 		return err
 	}
 	if err := s.rt().SetRule(s.Name, forgeRule, rule); err != nil {
-		return fmt.Errorf("forge rule: %w", err)
+		return fmt.Errorf("forge rule (%w); check: zero doctor, then zero up", err)
 	}
 	return nil
 }
@@ -394,7 +394,9 @@ func (s *Sandbox) revokeForge() error {
 	if err := s.revokeUnrecorded(f); err != nil {
 		return err
 	}
-	s.rt().UnbindCredential(s.forgeProvider(f))
+	if err := s.rt().UnbindCredential(s.forgeProvider(f)); err != nil {
+		return fmt.Errorf("%w (state kept for retry)", err)
+	}
 	os.Remove(s.path("forge.id"))
 	os.Remove(s.path("forge.label"))
 	os.Remove(s.path("forge.grant"))
@@ -711,7 +713,9 @@ func (s *Sandbox) bindForgeStored() error {
 	}
 	prov := s.forgeProvider(f)
 	s.rt().DetachCredential(s.Name, prov)
-	s.rt().UnbindCredential(prov)
+	if err := s.rt().UnbindCredential(prov); err != nil {
+		return fmt.Errorf("%w; check: zero doctor, then zero up", err)
+	}
 	os.Remove(s.path("forge.grant"))
 	if err := importProfile(s.rt(), f); err != nil {
 		return err

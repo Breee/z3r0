@@ -90,6 +90,9 @@ type Runtime interface {
 	BindGrant(id, typ string) error
 	// UnbindCredential deletes the binding id; an error means it may still hold its secret.
 	UnbindCredential(id string) error
+	// CredentialBound asks the runtime whether the binding id exists. An error
+	// means the runtime could not say; it is never read as "absent".
+	CredentialBound(id string) (bool, error)
 	// RotateCredential replaces the secret of an existing binding.
 	RotateCredential(id, env, secret string) error
 	// AttachCredential gives a running sandbox a binding made after it was

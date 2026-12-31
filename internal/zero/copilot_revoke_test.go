@@ -20,7 +20,13 @@ type copilotRT struct {
 	unbound   []string
 	ruleErr   error
 	unbindErr error
+	// bound is what the runtime says about the host Copilot token; boundErr
+	// is the failure of that question.
+	bound    bool
+	boundErr error
 }
+
+func (f *copilotRT) CredentialBound(string) (bool, error) { return f.bound, f.boundErr }
 
 func (f *copilotRT) SetRule(_, rule string, spec map[string]any) error {
 	if spec == nil {
@@ -85,7 +91,7 @@ func TestProxyKeepsRuleMarkerWhenRevokeFails(t *testing.T) {
 // Finding 4 (#552): a host Copilot token bound before litellm was set is
 // unbound at the next up, not kept until zero rm.
 func TestLiteLLMUnbindsHostCopilotToken(t *testing.T) {
-	f := &copilotRT{}
+	f := &copilotRT{bound: true}
 	s := copilotSandbox(t, f, "https://llm.example.com", false, "copilot", "copilot-cli.rule")
 	if err := s.syncCopilot(); err != nil {
 		t.Fatal(err)
@@ -104,7 +110,7 @@ func TestLiteLLMUnbindsHostCopilotToken(t *testing.T) {
 // Finding 4 (#552), fail closed: a token that cannot be unbound is an error
 // that names the command, and its marker stays so the next up retries.
 func TestLiteLLMFailsClosedWhenUnbindFails(t *testing.T) {
-	f := &copilotRT{unbindErr: errors.New("provider delete failed")}
+	f := &copilotRT{bound: true, unbindErr: errors.New("provider delete failed")}
 	s := copilotSandbox(t, f, "https://llm.example.com", false, "copilot")
 	err := s.syncCopilot()
 	if err == nil || !strings.Contains(err.Error(), "zero rm") {
@@ -146,12 +152,60 @@ func TestProxyClearsRuleWithoutMarker(t *testing.T) {
 // zero rm asks the runtime to drop the host token even when the copilot marker
 // is gone, and a failure then does not block the removal.
 func TestRmUnbindsCopilotWithoutMarker(t *testing.T) {
-	f := &copilotRT{unbindErr: errors.New("provider not found")}
+	f := &copilotRT{bound: true, unbindErr: errors.New("provider not found")}
 	s := copilotSandbox(t, f, "https://llm.example.com", true)
-	if err := s.Rm(io.Discard, true); err != nil && strings.Contains(err.Error(), "provider not found") {
-		t.Fatalf("rm failed on an absent token without a marker: %v", err)
+	if err := s.Rm(io.Discard, true); err == nil || !strings.Contains(err.Error(), "provider not found") {
+		t.Fatalf("rm must return the unbind failure of a bound token without a marker, got %v", err)
 	}
 	if len(f.unbound) != 1 || f.unbound[0] != s.copilotProvider() {
 		t.Errorf("unbound %v, want [%s]", f.unbound, s.copilotProvider())
+	}
+}
+
+// Item 1 (#552): a lost copilot marker must not leave the host token bound
+// while up succeeds. The runtime is asked, the marker is not trusted.
+func TestLiteLLMUnbindsBoundTokenWithoutMarker(t *testing.T) {
+	f := &copilotRT{bound: true}
+	s := copilotSandbox(t, f, "https://llm.example.com", false)
+	if err := s.syncCopilot(); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.unbound) != 1 || f.unbound[0] != s.copilotProvider() {
+		t.Errorf("unbound %v, want [%s]: a bound token without its marker must be unbound", f.unbound, s.copilotProvider())
+	}
+}
+
+// Item 1 (#552): an absent binding is not unbound, and up succeeds.
+func TestLiteLLMAbsentTokenNeedsNoUnbind(t *testing.T) {
+	f := &copilotRT{}
+	s := copilotSandbox(t, f, "https://llm.example.com", false, "copilot")
+	if err := s.syncCopilot(); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.unbound) != 0 {
+		t.Errorf("unbound %v, want none for an absent token", f.unbound)
+	}
+}
+
+// Item 1 (#552), fail closed: when openshell cannot say whether the token is
+// bound, up fails and names the command; it does not read that as absent.
+func TestLiteLLMFailsClosedWhenBindingUnknown(t *testing.T) {
+	f := &copilotRT{boundErr: errors.New("gateway unreachable")}
+	s := copilotSandbox(t, f, "https://llm.example.com", false)
+	err := s.syncCopilot()
+	if err == nil || !strings.Contains(err.Error(), "zero doctor") {
+		t.Fatalf("want an error naming zero doctor, got %v", err)
+	}
+	if len(f.unbound) != 0 {
+		t.Errorf("unbound %v on an unknown state", f.unbound)
+	}
+}
+
+// Item 1 (#552): rm stops when openshell cannot say whether the token is bound.
+func TestRmFailsClosedWhenBindingUnknown(t *testing.T) {
+	f := &copilotRT{boundErr: errors.New("gateway unreachable")}
+	s := copilotSandbox(t, f, "https://llm.example.com", true)
+	if err := s.Rm(io.Discard, true); err == nil || !strings.Contains(err.Error(), "gateway unreachable") {
+		t.Fatalf("rm must return the query failure, got %v", err)
 	}
 }

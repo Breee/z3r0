@@ -254,8 +254,18 @@ func LoginReason(out string, getenv func(string) string) string {
 var glabToken = regexp.MustCompile(`\bgl[a-z]{2,8}-[A-Za-z0-9_\-]{8,}`)
 
 // redactTokens removes token text from a glab reason: any token-looking
-// string, and the value of each token variable glab may have read.
+// string, and the value of each token variable glab may have read. A line
+// that mentions a token keeps only its HTTP status, because a token in a form
+// no pattern knows would otherwise pass through.
 func redactTokens(s string, getenv func(string) string) string {
+	if strings.Contains(strings.ToLower(s), "token") {
+		// The line names a token: keep only the HTTP status, if there is one.
+		if m := httpStatusRe.FindString(s); m != "" {
+			s = m
+		} else {
+			s = "authentication refused"
+		}
+	}
 	for _, e := range TokenEnv {
 		if v := getenv(e); len(v) >= 8 {
 			s = strings.ReplaceAll(s, v, "<token>")
@@ -263,6 +273,9 @@ func redactTokens(s string, getenv func(string) string) string {
 	}
 	return glabToken.ReplaceAllString(s, "<token>")
 }
+
+// httpStatusRe finds an HTTP status in a glab reason, such as "HTTP 401".
+var httpStatusRe = regexp.MustCompile(`\b[Hh][Tt][Tt][Pp] [0-9]{3}\b`)
 
 // PlaintextLogin reports whether glab keeps this host's token in its config
 // file instead of the OS keyring.

@@ -91,3 +91,28 @@ func errStr(err error) string {
 	}
 	return err.Error()
 }
+
+// Item 3 (#552): a token in a form no pattern knows must not reach the
+// reason through glab's "x" line; the line keeps only the HTTP status.
+func TestLoginReasonDropsTokenLineOfUnknownShape(t *testing.T) {
+	const odd = "zzz-OPAQUE-SECRET-value"
+	out := "  x token " + odd + " was rejected (HTTP 401)\n"
+	got := LoginReason(out, func(string) string { return "" })
+	assertNoLeak(t, "LoginReason", got)
+	if strings.Contains(got, odd) {
+		t.Fatalf("unknown-shape token passed through: %q", got)
+	}
+	if !strings.Contains(got, "HTTP 401") {
+		t.Errorf("HTTP status dropped: %q", got)
+	}
+}
+
+// A token line without an HTTP status keeps no text of the line at all.
+func TestLoginReasonTokenLineWithoutStatusKeepsNoText(t *testing.T) {
+	const odd = "opaque-secret-without-shape"
+	out := "  x the token " + odd + " is not accepted\n"
+	got := LoginReason(out, func(string) string { return "" })
+	if strings.Contains(got, odd) {
+		t.Fatalf("token text passed through: %q", got)
+	}
+}

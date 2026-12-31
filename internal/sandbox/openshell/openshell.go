@@ -411,6 +411,19 @@ func (p Provider) UnbindCredential(id string) error {
 	return nil
 }
 
+// CredentialBound asks openshell for the binding on this gateway. Only the
+// answer "provider not found" means absent; any other failure is an error.
+func (p Provider) CredentialBound(id string) (bool, error) {
+	_, err := p.sh("provider", "get", id)
+	if err == nil {
+		return true, nil
+	}
+	if strings.Contains(err.Error(), "provider not found") {
+		return false, nil
+	}
+	return false, fmt.Errorf("provider get %s on gateway %s: %w", id, p.gatewayName(), err)
+}
+
 // RotateCredential passes the secret via env lookup, never in argv.
 func (p Provider) RotateCredential(id, env, secret string) error {
 	cmd := exec.Command(Bin, p.args("provider", "update", id, "--credential", env)...)
