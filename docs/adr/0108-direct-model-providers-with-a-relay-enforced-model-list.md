@@ -83,7 +83,7 @@ zero requires OpenShell >= 0.1.12 (`scripts/phase1-check.sh`). Provider profiles
 ## Implementation order (small PRs under #547)
 
 1. **This ADR + PoC 60.** Owner accepts the decisions.
-2. **Config.** `providers` pass-through and `providers.<id>.backend`; `zero config` validation.
+2. **Config.** `providers` pass-through and `providers.<id>.backend`; `zero config` validation. Changed (#574): the first vertical slice (Copilot and LiteLLM together in one workspace) comes first, with only the config it reads, so no key is dead; the rest of step 2 follows it.
 3. **Sign-in.** `zero auth login <service>` creates or updates the OpenShell provider; `auth status`/`logout` consistent.
 4. **Relay.** Per-provider routes, gate key, allowlists, model check, key swap, streaming; LiteLLM moves here with no behaviour change.
 5. **Direct path** for Copilot or one remote endpoint, with its PoC.

@@ -106,7 +106,7 @@ The keyring needs a secret service on the login session (the freedesktop Secret 
 
 For each sandbox, zero uses this login to mint a short-lived fine-grained project token. The token expires after 2 days, and zero revokes it when the sandbox is removed. The agent only gets that token.
 
-Sign in to GitHub Copilot. This is the model the agent uses. It runs `opencode auth login`, so choose GitHub Copilot in the prompt. Skip this if you use an external LiteLLM (`zero config set --global litellm URL`, then `zero auth login litellm --endpoint URL`, see [Providers](../providers/)); a sandbox created with the LiteLLM set does not use the Copilot login.
+Sign in to GitHub Copilot. This is the model the agent uses. It runs `opencode auth login`, so choose GitHub Copilot in the prompt. You can skip this if you use an external LiteLLM (`zero config set --global litellm URL`, then `zero auth login litellm --endpoint URL`, see [Providers](../providers/)); the sandbox then has the LiteLLM models, and the Copilot models too if you signed in here.
 
 ```sh
 opencode auth login

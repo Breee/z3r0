@@ -88,54 +88,6 @@ func TestProxyKeepsRuleMarkerWhenRevokeFails(t *testing.T) {
 	}
 }
 
-// Finding 4 (#552): a host Copilot token bound before litellm was set is
-// unbound at the next up, not kept until zero rm.
-func TestLiteLLMUnbindsHostCopilotToken(t *testing.T) {
-	f := &copilotRT{bound: true}
-	s := copilotSandbox(t, f, "https://llm.example.com", false, "copilot", "copilot-cli.rule")
-	if err := s.syncCopilot(); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.unbound) != 1 || f.unbound[0] != s.copilotProvider() {
-		t.Errorf("unbound %v, want [%s]", f.unbound, s.copilotProvider())
-	}
-	if core.FileExists(s.path("copilot")) {
-		t.Error("copilot marker kept after the token was unbound")
-	}
-	if len(f.cleared) != 1 || f.cleared[0] != copilot.Rule {
-		t.Errorf("cleared rules %v, want [%s]", f.cleared, copilot.Rule)
-	}
-}
-
-// Finding 4 (#552), fail closed: a token that cannot be unbound is an error
-// that names the command, and its marker stays so the next up retries.
-func TestLiteLLMFailsClosedWhenUnbindFails(t *testing.T) {
-	f := &copilotRT{bound: true, unbindErr: errors.New("provider delete failed")}
-	s := copilotSandbox(t, f, "https://llm.example.com", false, "copilot")
-	err := s.syncCopilot()
-	if err == nil || !strings.Contains(err.Error(), "zero rm") {
-		t.Fatalf("want an error naming zero rm, got %v", err)
-	}
-	if !core.FileExists(s.path("copilot")) {
-		t.Error("copilot marker removed although the token is still bound")
-	}
-}
-
-// Direct Copilot without litellm keeps its token and its rule (owner decision).
-func TestDirectCopilotKeepsTokenAndRule(t *testing.T) {
-	f := &copilotRT{}
-	s := copilotSandbox(t, f, "", false, "copilot", "copilot-cli.rule")
-	if err := s.syncCopilot(); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.cleared) != 0 || len(f.unbound) != 0 {
-		t.Errorf("direct Copilot changed: cleared %v, unbound %v", f.cleared, f.unbound)
-	}
-	if !core.FileExists(s.path("copilot")) || !core.FileExists(s.path("copilot-cli.rule")) {
-		t.Error("direct Copilot markers removed")
-	}
-}
-
 // A lost marker must not leave the copilot-cli rule open under litellm: the
 // rule is cleared whether or not its marker survived.
 func TestProxyClearsRuleWithoutMarker(t *testing.T) {
@@ -161,45 +113,6 @@ func TestRmUnbindsCopilotWithoutMarker(t *testing.T) {
 	}
 	if len(f.unbound) != 1 || f.unbound[0] != s.copilotProvider() {
 		t.Errorf("unbound %v, want [%s]", f.unbound, s.copilotProvider())
-	}
-}
-
-// Item 1 (#552): a lost copilot marker must not leave the host token bound
-// while up succeeds. The runtime is asked, the marker is not trusted.
-func TestLiteLLMUnbindsBoundTokenWithoutMarker(t *testing.T) {
-	f := &copilotRT{bound: true}
-	s := copilotSandbox(t, f, "https://llm.example.com", false)
-	if err := s.syncCopilot(); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.unbound) != 1 || f.unbound[0] != s.copilotProvider() {
-		t.Errorf("unbound %v, want [%s]: a bound token without its marker must be unbound", f.unbound, s.copilotProvider())
-	}
-}
-
-// Item 1 (#552): an absent binding is not unbound, and up succeeds.
-func TestLiteLLMAbsentTokenNeedsNoUnbind(t *testing.T) {
-	f := &copilotRT{}
-	s := copilotSandbox(t, f, "https://llm.example.com", false, "copilot")
-	if err := s.syncCopilot(); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.unbound) != 0 {
-		t.Errorf("unbound %v, want none for an absent token", f.unbound)
-	}
-}
-
-// Item 1 (#552), fail closed: when openshell cannot say whether the token is
-// bound, up fails and names the command; it does not read that as absent.
-func TestLiteLLMFailsClosedWhenBindingUnknown(t *testing.T) {
-	f := &copilotRT{boundErr: errors.New("gateway unreachable")}
-	s := copilotSandbox(t, f, "https://llm.example.com", false)
-	err := s.syncCopilot()
-	if err == nil || !strings.Contains(err.Error(), "zero doctor") {
-		t.Fatalf("want an error naming zero doctor, got %v", err)
-	}
-	if len(f.unbound) != 0 {
-		t.Errorf("unbound %v on an unknown state", f.unbound)
 	}
 }
 

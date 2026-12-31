@@ -244,12 +244,11 @@ func (s *Sandbox) syncModelHosts() error {
 	return nil
 }
 
-// syncCopilot takes the Copilot access away where litellm (ADR 0105) is the
-// way out: the copilot-cli egress rule when the sandbox uses the proxy, and the
-// host Copilot token bound before litellm was set. Both widen access, so a
-// failure is an error that names the command to recreate the sandbox.
+// syncCopilot clears the copilot-cli egress rule of `zero copilot` once litellm
+// is set: that command then goes through the model relay (ADR 0105). Without
+// litellm the rule stays. The Copilot login of opencode is not touched (ADR 0108).
 func (s *Sandbox) syncCopilot() error {
-	if s.copilotAllowed() {
+	if s.LiteLLM == "" {
 		return nil
 	}
 	// Clearing a rule that is not there is a no-op, so this runs whether or
@@ -258,19 +257,6 @@ func (s *Sandbox) syncCopilot() error {
 		return fmt.Errorf("copilot: cannot remove %s from %s (%w); check: zero doctor, then run zero up again", copilot.Rule, s.Name, err)
 	}
 	os.Remove(s.path("copilot-cli.rule"))
-	// The binding is asked for, not read from the marker: a lost marker must
-	// not leave the host token bound while up succeeds.
-	bound, err := s.rt().CredentialBound(s.copilotProvider())
-	if err != nil {
-		return fmt.Errorf("copilot: cannot tell whether the host Copilot token is bound to %s (%w); the sandbox is kept: zero doctor, then zero up again", s.Name, err)
-	}
-	if bound {
-		s.rt().DetachCredential(s.Name, s.copilotProvider())
-		if err := s.rt().UnbindCredential(s.copilotProvider()); err != nil {
-			return fmt.Errorf("copilot: the host Copilot token is still bound to %s (%w); the sandbox is kept: zero rm && zero up", s.Name, err)
-		}
-	}
-	os.Remove(s.path("copilot"))
 	return nil
 }
 
@@ -306,7 +292,7 @@ func (s *Sandbox) setupModels(out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if s.read("copilot") != "" && s.copilotAllowed() && !core.FileExists(s.path("copilot-auth.done")) {
+	if s.read("copilot") != "" && !core.FileExists(s.path("copilot-auth.done")) {
 		if err := s.importCopilotAuth(); err != nil {
 			return err
 		}
@@ -417,16 +403,11 @@ func (s *Sandbox) create() error {
 			}
 		}
 	}
-	// With the model proxy the sandbox gets no provider login of its own.
-	// With litellm set the sandbox never gets the host's Copilot token: its
-	// models come from the external LiteLLM only (ADR 0105).
-	cp := ""
-	if s.copilotAllowed() {
-		c, err := s.setupCopilot()
-		if err != nil {
-			return err
-		}
-		cp = c
+	// The host's Copilot login is bound beside the model proxy's key (ADR
+	// 0108): every connected provider is available to the workspace.
+	cp, err := s.setupCopilot()
+	if err != nil {
+		return err
 	}
 	if cp != "" {
 		creds = append(creds, cp)

@@ -241,7 +241,7 @@ zero names this file only in the opencode config. The file is also written for C
 
 ## Models through LiteLLM (optional)
 
-LiteLLM is optional. Without it, the sandbox uses the Copilot login of the host's opencode ([Model providers](../providers/)). With it, the sandbox holds no provider login: it reaches the models of your LiteLLM only. zero runs no LiteLLM of its own. Set the URL in your personal file, and the models of each workspace in the team config:
+LiteLLM is optional. Without it, the sandbox uses the Copilot login of the host's opencode ([Model providers](../providers/)). With it, the sandbox uses both: the Copilot login (if the host has one) and the models of your LiteLLM ([ADR 0108](https://github.com/Breee/z3r0/blob/main/docs/adr/0108-direct-model-providers-with-a-relay-enforced-model-list.md)). zero runs no LiteLLM of its own. Set the URL in your personal file, and the models of each workspace in the team config:
 
 ```yaml
 # ~/.config/zero/config.yaml (team config)
@@ -282,9 +282,9 @@ With no `models:` key, `zero up` lists the models of your sign-in and prints how
 **Behaviour.**
 
 - `zero doctor` checks the LiteLLM sign-in (`AI model service: sign-in`) and warns on a plaintext sign-in (`PlaintextLogin`).
-- With `litellm` set, the host's Copilot token is never given to the sandbox.
+- With `litellm` set, the host's Copilot login is still given to the sandbox, as without it. Its egress is `api.githubcopilot.com` for opencode only.
 - The sandbox holds a placeholder for its key, not the key. The placeholder is replaced with the key only on the way to the proxy.
-- From the sandbox, only the LiteLLM's model routes are reachable. The model hosts are not, and neither are opencode's free models or Copilot inside VS Code.
+- From the sandbox, the LiteLLM's model routes are reachable, and `api.githubcopilot.com` for the Copilot login. Neither opencode's free models (`opencode.ai`) nor Copilot inside VS Code are.
 - Of the proxy, the sandbox reaches the model list and the model calls only. Its keys, users, credentials and settings are refused.
 - `zero down` and `zero rm` delete the key at the proxy.
 - A key lives 7 days. `zero up` keeps it. It makes a new key when less than 12 hours are left, when the workspace's models or tools changed, for a new or started sandbox, and whenever the key at the proxy or its credential in the sandbox is not what zero made.

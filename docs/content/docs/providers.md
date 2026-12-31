@@ -12,14 +12,14 @@ A tool in the sandbox needs a model. zero offers two setups, and LiteLLM is opti
 |---|---|---|
 | Set in | nothing | `litellm` (in your local config, `zero config set --global litellm URL`), and `models` per workspace in the team config |
 | You log in | on the host: `opencode auth login`, GitHub Copilot | on this computer: `zero auth login litellm`; the LiteLLM holds its own provider logins |
-| The sandbox holds | a placeholder for the Copilot sign-in | a placeholder for its own key (one per workspace) |
-| Model hosts the sandbox reaches | `api.githubcopilot.com`, `opencode.ai`, `models.opencode.ai` | only your LiteLLM URL, and of it only the model list and the model calls (chat, responses, messages, token count, embeddings) |
-| `zero opencode`, `zero opencode --web` | yes | yes |
+| The sandbox holds | a placeholder for the Copilot sign-in | a placeholder for the Copilot sign-in, and a placeholder for its own LiteLLM key (one per workspace) |
+| Model hosts the sandbox reaches | `api.githubcopilot.com`, `opencode.ai`, `models.opencode.ai` | `api.githubcopilot.com` for the Copilot login, and your LiteLLM URL: of it only the model list and the model calls (chat, responses, messages, token count, embeddings). No `opencode.ai` |
+| `zero opencode`, `zero opencode --web` | yes | yes, Copilot and LiteLLM models together |
 | `zero run` | yes | yes. With no `model:`, zero names the first model the LiteLLM lists (printed at `zero up`) |
 | Copilot inside `zero vscode` | yes | no: it has no Copilot login and no way out |
 | `zero copilot` | yes | yes, with `--model` for the model name the LiteLLM lists |
 | `zero claude` | no | yes, with `--model` for the model name the LiteLLM lists |
-| Needs | the host's opencode with a Copilot login | a LiteLLM you run or a provider runs, and a sign-in to it |
+| Needs | the host's opencode with a Copilot login | a LiteLLM you run or a provider runs, and a sign-in to it; a Copilot login on the host is optional |
 
 `zero doctor` reports what is missing:
 
