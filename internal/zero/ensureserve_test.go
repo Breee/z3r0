@@ -93,3 +93,38 @@ func TestEnsureServeStartsWhenDown(t *testing.T) {
 		t.Fatal("zero-cp was not started")
 	}
 }
+
+// Every operation that reaches zero-cp checks its build, not only a sandbox
+// with a forge: a stale zero-cp under the unit is restarted by the health check.
+func TestCheckHealthReplacesOtherBuild(t *testing.T) {
+	s := &serveStub{up: true, unit: true, version: "0ldbuild"}
+	stubServe(t, s)
+	if err := checkHealth(Health{APIVersion: APIVersion, ZeroVersion: "0ldbuild"}); err != nil {
+		t.Fatalf("a stale zero-cp under the unit was not replaced: %v", err)
+	}
+	if !s.restarted {
+		t.Fatal("the health check did not restart the unit")
+	}
+}
+
+// A matching build passes the health check without a restart.
+func TestCheckHealthKeepsMatchingBuild(t *testing.T) {
+	s := &serveStub{up: true, unit: true, version: Version()}
+	stubServe(t, s)
+	if err := checkHealth(Health{APIVersion: APIVersion, ZeroVersion: Version()}); err != nil {
+		t.Fatal(err)
+	}
+	if s.restarted || s.started {
+		t.Fatal("a matching zero-cp was replaced")
+	}
+}
+
+// A stale detached zero-cp is refused with the stop command, for every operation.
+func TestCheckHealthRefusesOldDetached(t *testing.T) {
+	s := &serveStub{up: true, unit: false, version: "0ldbuild"}
+	stubServe(t, s)
+	err := checkHealth(Health{APIVersion: APIVersion, ZeroVersion: "0ldbuild"})
+	if err == nil || !strings.Contains(err.Error(), "pkill -x zero-cp") {
+		t.Fatalf("want a refusal with the stop command, got %v", err)
+	}
+}

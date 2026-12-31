@@ -113,15 +113,26 @@ func apiDo(method, path string, body, out any) (int, error) {
 // Error is an error answer of the API.
 func (e *Error) Error() string { return e.Message }
 
-// apiHealth checks that the server speaks this client's API version. A
-// different version is refused: the server must be restarted.
+// apiHealth checks that the server speaks this client's API version, and that
+// it is this build. Every operation that reaches zero-cp (up, down, rm, rename,
+// the agent commands) runs it first, so a stale zero-cp is replaced there, not
+// only when a sandbox has a forge.
 func apiHealth() error {
 	var h Health
 	if _, err := apiDo("GET", "/v1/health", nil, &h); err != nil {
 		return err
 	}
+	return checkHealth(h)
+}
+
+// checkHealth refuses a server of another API version, and replaces a zero-cp
+// of another build (ensureServe restarts its unit, or refuses with the command).
+func checkHealth(h Health) error {
 	if h.APIVersion != APIVersion {
 		return fmt.Errorf("zero-cp speaks API %s, this zero speaks %s: restart zero-cp (systemctl --user restart zero-cp)", h.APIVersion, APIVersion)
+	}
+	if h.ZeroVersion != Version() {
+		return ensureServe()
 	}
 	return nil
 }
