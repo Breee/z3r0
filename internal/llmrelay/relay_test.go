@@ -2,6 +2,7 @@ package llmrelay
 
 import (
 	"bufio"
+	"bytes"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -183,7 +184,7 @@ func TestUpstreamErrorBodyNotRelayed(t *testing.T) {
 func TestBodyLimit(t *testing.T) {
 	up := newUpstream(t, 200, "application/json", `{}`)
 	h, _ := New(up.srv.URL, sandboxKey)
-	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(strings.Repeat("a", maxBody+10)))
+	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(strings.Repeat("a", maxRequestBody+10)))
 	req.Header.Set("Authorization", "Bearer "+sandboxKey)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -196,5 +197,118 @@ func TestBodyLimit(t *testing.T) {
 func TestNewRefusesEmptyKey(t *testing.T) {
 	if _, err := New("https://llm.example.com", ""); err == nil {
 		t.Fatal("an empty key was accepted")
+	}
+}
+
+// A request of 2 MiB (a long context with an image) is forwarded: the limit is
+// on the request, 32 MiB, not the 1 MiB of the MCP relay.
+func TestLongAgentRequestForwarded(t *testing.T) {
+	up := newUpstream(t, 200, "application/json", `{}`)
+	h, err := New(up.srv.URL, sandboxKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := `{"model":"m","messages":[{"role":"user","content":"` + strings.Repeat("a", 2<<20) + `"}]}`
+	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(big))
+	req.Header.Set("Authorization", "Bearer "+sandboxKey)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 || up.hits != 1 {
+		t.Fatalf("2 MiB request: status %d, upstream hits %d; want 200 and 1", rec.Code, up.hits)
+	}
+}
+
+// oneByteReader yields its data one byte per Read, so the key is always split.
+type oneByteReader struct{ s string }
+
+func (o *oneByteReader) Read(p []byte) (int, error) {
+	if o.s == "" {
+		return 0, io.EOF
+	}
+	p[0] = o.s[0]
+	o.s = o.s[1:]
+	return 1, nil
+}
+
+// fakeTransport returns a fixed response body, so the test controls the reads.
+type fakeTransport struct{ body io.Reader }
+
+func (f fakeTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(f.body)}, nil
+}
+
+// The key is redacted even when the upstream sends it split across reads (a
+// key cut at a read boundary used to reach the sandbox unredacted).
+func TestKeyRedactedAcrossReadBoundary(t *testing.T) {
+	h, err := New("https://example.invalid", sandboxKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.client = &http.Client{Transport: fakeTransport{&oneByteReader{s: "xx " + sandboxKey + " yy"}}}
+	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{}`))
+	req.Header.Set("Authorization", "Bearer "+sandboxKey)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if got, want := rec.Body.String(), "xx [redacted] yy"; got != want {
+		t.Fatalf("body = %q, want %q", got, want)
+	}
+}
+
+// A key split at a read boundary in a larger body is still redacted, and the
+// rest of the body is copied unchanged.
+func TestKeyRedactedSplitMidStream(t *testing.T) {
+	h, err := New("https://example.invalid", sandboxKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := strings.Repeat("data: {}\n", 5000) + sandboxKey + "\n" + strings.Repeat("x", 100)
+	h.client = &http.Client{Transport: fakeTransport{strings.NewReader(body)}}
+	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{}`))
+	req.Header.Set("Authorization", "Bearer "+sandboxKey)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	want := strings.Replace(body, sandboxKey, "[redacted]", 1)
+	if rec.Body.String() != want {
+		t.Fatalf("redaction changed the body wrongly (len %d, want %d)", rec.Body.Len(), len(want))
+	}
+}
+
+// An SSE event must reach the sandbox as soon as it is read: only a tail that
+// could start the key may be held back, not a fixed len(key)-1 bytes.
+func TestRedactorDoesNotHoldCompleteEvents(t *testing.T) {
+	var out bytes.Buffer
+	rd := newRedactor(&out, []byte(sandboxKey))
+	if err := rd.write([]byte("data: {\"t\":\"hi\"}\n\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := out.String(), "data: {\"t\":\"hi\"}\n\n"; got != want {
+		t.Fatalf("event held back: wrote %q, want %q", got, want)
+	}
+}
+
+// Only the tail that is a prefix of the key is held; a key split across writes
+// is still redacted and nothing is lost at the end.
+func TestRedactorHoldsOnlyKeyPrefix(t *testing.T) {
+	var out bytes.Buffer
+	rd := newRedactor(&out, []byte(sandboxKey))
+	_ = rd.write([]byte("a sk-sand"))
+	_ = rd.write([]byte("box-SECRET b"))
+	rd.flush()
+	if got, want := out.String(), "a [redacted] b"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+// A key that overlaps itself (its prefix is also its suffix) can have an
+// occurrence that straddles the point where the held tail starts; the whole
+// key must still be redacted, not written out in pieces.
+func TestRedactorSelfOverlappingKeyNotLeaked(t *testing.T) {
+	key := "abcab"
+	var out bytes.Buffer
+	rd := newRedactor(&out, []byte(key))
+	_ = rd.write([]byte("xabcab"))
+	rd.flush()
+	if strings.Contains(out.String(), key) || strings.Contains(out.String(), "abc") {
+		t.Fatalf("key leaked: %q", out.String())
 	}
 }

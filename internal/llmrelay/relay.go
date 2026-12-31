@@ -23,9 +23,16 @@ import (
 	"github.com/Breee/z3r0/internal/model/litellm"
 )
 
-// maxBody bounds a request body and a non-streamed response, as the MCP relay
-// does. A streamed response is not buffered.
+// maxBody bounds an upstream error body the relay discards. A streamed
+// response is never buffered.
 const maxBody = 1 << 20
+
+// maxRequestBody bounds a request body. Agent requests are large: a long
+// context (about 1M tokens is roughly 4 MiB of text) and images (base64 adds a
+// third) run far past the 1 MiB of the MCP relay, which carries small JSON-RPC
+// messages. 32 MiB covers a full long context with images and still stops an
+// unbounded upload.
+const maxRequestBody = 32 << 20
 
 // Handler forwards the model routes of one sandbox to the endpoint.
 type Handler struct {
@@ -81,8 +88,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "zero: not a model route of the AI model service: "+r.Method+" "+r.URL.Path, http.StatusForbidden)
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
-	if err != nil || len(body) > maxBody {
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBody+1))
+	if err != nil || len(body) > maxRequestBody {
 		http.Error(w, "request too large or unreadable", http.StatusRequestEntityTooLarge)
 		return
 	}
@@ -126,13 +133,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(resp.StatusCode)
 	// Copy as it arrives: a streamed completion is not held until the end.
 	fl, _ := w.(http.Flusher)
+	rd := newRedactor(w, []byte(h.key))
 	buf := make([]byte, 32<<10)
 	for {
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
-			key := []byte(h.key)
-			// The upstream key never goes back to the sandbox, even if echoed.
-			if _, werr := w.Write(bytes.ReplaceAll(buf[:n], key, []byte("[redacted]"))); werr != nil {
+			if werr := rd.write(buf[:n]); werr != nil {
 				return
 			}
 			if fl != nil {
@@ -140,7 +146,55 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if rerr != nil {
+			rd.flush()
 			return
 		}
 	}
+}
+
+// redactor copies a response to the sandbox and replaces the upstream key with
+// "[redacted]". The key can arrive split across reads, so after each read the
+// output is redacted and only the tail that is a proper prefix of the key is
+// held back, to be checked again with the next read. Everything else,
+// including a complete SSE event, is written at once: a streamed token must
+// not wait for the next read.
+type redactor struct {
+	w    io.Writer
+	key  []byte
+	hold []byte // redacted output held back: a possible start of the key
+}
+
+func newRedactor(w io.Writer, key []byte) *redactor {
+	return &redactor{w: w, key: key}
+}
+
+// write redacts hold+p, writes all but the longest tail that is a proper
+// prefix of the key. Redaction happens before the cut, so no whole key is ever
+// split by it.
+func (r *redactor) write(p []byte) error {
+	out := bytes.ReplaceAll(append(r.hold, p...), r.key, []byte("[redacted]"))
+	k := len(r.key) - 1
+	if k > len(out) {
+		k = len(out)
+	}
+	for ; k > 0; k-- {
+		if bytes.Equal(out[len(out)-k:], r.key[:k]) {
+			break
+		}
+	}
+	cut := len(out) - k
+	r.hold = append([]byte(nil), out[cut:]...)
+	if cut == 0 {
+		return nil
+	}
+	_, err := r.w.Write(out[:cut])
+	return err
+}
+
+// flush writes what is held back at the end of the response.
+func (r *redactor) flush() {
+	if len(r.hold) > 0 {
+		_, _ = r.w.Write(r.hold)
+	}
+	r.hold = nil
 }
