@@ -2,6 +2,7 @@ package zero
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,6 +29,7 @@ func (f *copilotRT) SetRule(_, rule string, spec map[string]any) error {
 	return f.ruleErr
 }
 func (f *copilotRT) DetachCredential(string, string) {}
+func (f *copilotRT) Exists(string) bool              { return false }
 func (f *copilotRT) UnbindCredential(id string) error {
 	f.unbound = append(f.unbound, id)
 	return f.unbindErr
@@ -138,5 +140,18 @@ func TestProxyClearsRuleWithoutMarker(t *testing.T) {
 	}
 	if len(f.cleared) != 1 || f.cleared[0] != copilot.Rule {
 		t.Errorf("cleared rules %v, want [%s]", f.cleared, copilot.Rule)
+	}
+}
+
+// zero rm asks the runtime to drop the host token even when the copilot marker
+// is gone, and a failure then does not block the removal.
+func TestRmUnbindsCopilotWithoutMarker(t *testing.T) {
+	f := &copilotRT{unbindErr: errors.New("provider not found")}
+	s := copilotSandbox(t, f, "https://llm.example.com", true)
+	if err := s.Rm(io.Discard, true); err != nil && strings.Contains(err.Error(), "provider not found") {
+		t.Fatalf("rm failed on an absent token without a marker: %v", err)
+	}
+	if len(f.unbound) != 1 || f.unbound[0] != s.copilotProvider() {
+		t.Errorf("unbound %v, want [%s]", f.unbound, s.copilotProvider())
 	}
 }

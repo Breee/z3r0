@@ -983,10 +983,10 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 	if err := s.dropIdentity(); err != nil {
 		return fmt.Errorf("%w (state kept for retry)", err)
 	}
-	if s.read("copilot") != "" {
-		if err := s.rt().UnbindCredential(s.copilotProvider()); err != nil {
-			return fmt.Errorf("%w (state kept for retry)", err)
-		}
+	// Always attempted, as before: a lost marker must not keep the host token
+	// bound. Its failure matters only when the marker says it was bound.
+	if err := s.rt().UnbindCredential(s.copilotProvider()); err != nil && s.read("copilot") != "" {
+		return fmt.Errorf("%w (state kept for retry)", err)
 	}
 	// The binding holds the only copy of the model key. Once it is gone the
 	// key cannot be used, also when the proxy is down and cannot delete it.
