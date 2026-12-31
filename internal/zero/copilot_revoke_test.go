@@ -127,3 +127,16 @@ func TestDirectCopilotKeepsTokenAndRule(t *testing.T) {
 		t.Error("direct Copilot markers removed")
 	}
 }
+
+// A lost marker must not leave the copilot-cli rule open under litellm: the
+// rule is cleared whether or not its marker survived.
+func TestProxyClearsRuleWithoutMarker(t *testing.T) {
+	f := &copilotRT{}
+	s := copilotSandbox(t, f, "https://llm.example.com", true)
+	if err := s.syncCopilot(); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.cleared) != 1 || f.cleared[0] != copilot.Rule {
+		t.Errorf("cleared rules %v, want [%s]", f.cleared, copilot.Rule)
+	}
+}

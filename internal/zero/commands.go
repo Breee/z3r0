@@ -248,12 +248,12 @@ func (s *Sandbox) syncCopilot() error {
 	if s.copilotAllowed() {
 		return nil
 	}
-	if core.FileExists(s.path("copilot-cli.rule")) {
-		if err := s.rt().SetRule(s.Name, copilot.Rule, nil); err != nil {
-			return fmt.Errorf("copilot: cannot remove %s from %s (%w); check: zero doctor, then run zero up again", copilot.Rule, s.Name, err)
-		}
-		os.Remove(s.path("copilot-cli.rule"))
+	// Clearing a rule that is not there is a no-op, so this runs whether or
+	// not the marker survived (a lost marker must not leave the rule open).
+	if err := s.rt().SetRule(s.Name, copilot.Rule, nil); err != nil {
+		return fmt.Errorf("copilot: cannot remove %s from %s (%w); check: zero doctor, then run zero up again", copilot.Rule, s.Name, err)
 	}
+	os.Remove(s.path("copilot-cli.rule"))
 	if s.read("copilot") != "" {
 		s.rt().DetachCredential(s.Name, s.copilotProvider())
 		if err := s.rt().UnbindCredential(s.copilotProvider()); err != nil {
