@@ -55,6 +55,11 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 	lap("")
 	s.fresh = false
 	exists := s.checkSandbox()
+	// The skills the LiteLLM sign-in grants are fetched first: a failure stops
+	// up before anything is copied (G6).
+	if err := s.fetchLiteLLMSkills(); err != nil {
+		return 0, err
+	}
 	// A new team input, instruction or skill is a question before anything is
 	// copied into the stage the sandbox mounts (ADR 0096).
 	if err := s.approveInputs(); err != nil {
@@ -884,8 +889,8 @@ func (s *Sandbox) Status() []string {
 	if len(s.Instructions) > 0 {
 		add("instructions: %s", hostfiles.BaseNames(s.Instructions))
 	}
-	if len(s.Skills) > 0 {
-		add("skills: %s", hostfiles.BaseNames(s.Skills))
+	if len(s.allSkills()) > 0 {
+		add("skills: %s", hostfiles.BaseNames(s.allSkills()))
 	}
 	if s.usesProxy() {
 		if s.Model != "" {

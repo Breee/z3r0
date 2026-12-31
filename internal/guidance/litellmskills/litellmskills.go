@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -36,6 +37,10 @@ const (
 // nameRE is a skill name that is safe as one folder name on the host.
 var nameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
+// ErrNoSkillHub means the LiteLLM has no skills feature: the list route answers
+// 404 (an older LiteLLM). Skills are optional, so the caller may go on without.
+var ErrNoSkillHub = errors.New("this LiteLLM has no skills")
+
 // List returns the names of the skills the sign-in may see, in the proxy's
 // order, following next_offset across pages.
 func List(ctx context.Context, r *litellmauth.Refresher) ([]string, error) {
@@ -48,6 +53,10 @@ func List(ctx context.Context, r *litellmauth.Refresher) ([]string, error) {
 			NextOffset *int `json:"next_offset"`
 		}
 		if err := get(ctx, r, fmt.Sprintf("/skill-hub/skills?limit=%d&offset=%d", pageSize, offset), MaxListJSON, &page); err != nil {
+			var se *statusError
+			if offset == 0 && errors.As(err, &se) && se.code == http.StatusNotFound {
+				return nil, fmt.Errorf("%w: %s answers 404", ErrNoSkillHub, se.path)
+			}
 			return nil, err
 		}
 		for _, s := range page.Skills {
@@ -253,7 +262,7 @@ func get(ctx context.Context, r *litellmauth.Refresher, path string, max int64, 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("%s: %s", pathOnly(path), resp.Status)
+		return &statusError{path: pathOnly(path), code: resp.StatusCode, status: resp.Status}
 	}
 	if resp.ContentLength > max {
 		return fmt.Errorf("%s: answer is over %d bytes", pathOnly(path), max)
@@ -274,6 +283,15 @@ func get(ctx context.Context, r *litellmauth.Refresher, path string, max int64, 
 	}
 	return nil
 }
+
+// statusError is a non-2xx answer; the path has no query and never the token.
+type statusError struct {
+	path   string
+	code   int
+	status string
+}
+
+func (e *statusError) Error() string { return e.path + ": " + e.status }
 
 func pathOnly(p string) string {
 	for i := range p {

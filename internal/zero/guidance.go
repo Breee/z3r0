@@ -132,7 +132,7 @@ func (s *Sandbox) syncGuidance(out io.Writer, models []core.Model) error {
 	if err != nil {
 		return err
 	}
-	want := guidanceConfig(s.Instructions, s.Skills, models, s.Model, base, relay)
+	want := guidanceConfig(s.Instructions, s.allSkills(), models, s.Model, base, relay)
 	mine := s.read("opencode.sha")
 	cur, err := s.ssh("f=" + opencode.ConfigPath + "; test -e \"$f\" && sha256sum \"$f\" | cut -d' ' -f1 || true")
 	if err != nil {

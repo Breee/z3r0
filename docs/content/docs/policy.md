@@ -135,14 +135,9 @@ workspaces:
 
 ## Instructions and skills
 
-Skills can also come from a LiteLLM Skills Hub. Sign in to LiteLLM first (`zero auth login litellm`), then pull the skills your sign-in may see:
+Skills also come from the LiteLLM Skills Hub of your sign-in. Sign in once (`zero auth login litellm --endpoint https://llm.example.com`); then every `zero up` fetches the skills that sign-in may see and copies them into the sandbox, read-only, as `.zero/skills/<name>/`. No config is needed. Any published skill on that LiteLLM reaches the sandbox: public skills are listed to every member, and granted skills to the key or team they are granted to ([Skills Hub: access](https://docs.litellm.ai/docs/skills_gateway/access)). Unpublish or delete a skill upstream and it is gone at the next `zero up`.
 
-```sh
-zero skills pull litellm --endpoint https://llm.example.com
-```
-
-Each skill lands in `~/.local/state/zero/skills/litellm/<name>/`, with its `SKILL.md`. Naming that folder under `skills:` does NOT work today: `skills:` refuses any path outside the workspace's `directories:` (ADR 0049), and this folder is outside them, so `zero up` stops with an error. Open, see #565. zero does not run a skill's files; the agent only reads them, read-only in the sandbox. A skill is refused when its archive has a path that leaves its folder, a symlink, an absolute or backslash name, a file over 2 MiB, more than 16 MiB unpacked, more than 200 entries, or no `SKILL.md` at its root. A failed pull keeps the previous copy. Your sign-in is never given to a sandbox, and an LLM API key cannot read the hub (LiteLLM returns 403).
-
+If the fetch fails, `zero up` stops and the sandbox is unchanged: a refused archive (a path that leaves its folder, a symlink, an absolute or backslash name, a file over 2 MiB, more than 16 MiB unpacked, more than 200 entries, no `SKILL.md` at its root), an expired sign-in, or a LiteLLM error. The error names the fix. A LiteLLM skill with the same name as a local `skills:` entry is an error too: rename one. zero does not run a skill's files; the agent only reads them. Your sign-in is never given to a sandbox, and an LLM API key cannot read the hub (LiteLLM returns 403). A workspace without a LiteLLM sign-in gets no LiteLLM skills. An older LiteLLM without the skills feature (its list answers 404) only gets a warning, and `zero up` goes on without skills.
 Instructions (text files) and skills (directories with a `SKILL.md`) are copied read-only into the sandbox, and opencode is told about them:
 
 ```yaml {filename="~/.config/zero/config.yaml"}
