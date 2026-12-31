@@ -1062,29 +1062,85 @@ func TestDoctorLines(t *testing.T) {
 	if copilotToken([]byte(export)) != "tok" || copilotToken([]byte(`[]`)) != "" || copilotToken([]byte(`x`)) != "" {
 		t.Error("copilotToken")
 	}
-	// The check names the fix for each way the login can be missing.
+	// The check names the fix for each way the login can be missing. The
+	// binary is the one install recorded, not one found on PATH (#559).
 	bin := t.TempDir()
-	t.Setenv("PATH", bin)
-	if p := modelLogin(); !strings.Contains(p, "not on PATH") {
-		t.Errorf("no opencode: %q", p)
+	rec := filepath.Join(t.TempDir(), "paths")
+	oldRec := opencodePathsFile
+	opencodePathsFile = rec
+	t.Cleanup(func() { opencodePathsFile = oldRec })
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	if err := os.WriteFile(rec, []byte("cli=/usr/bin/openshell\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	fake := func(script string) {
-		if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+	if p := modelLogin(); !strings.Contains(p, "not found") || !strings.Contains(p, "sudo zero install") {
+		t.Errorf("no opencode recorded: %q", p)
+	}
+	fake := func(script string) string {
+		p := filepath.Join(bin, "opencode")
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	record := func(p string) {
+		if err := os.WriteFile(rec, []byte("cli=/usr/bin/openshell\nopencode="+p+"\nopencode_from=PATH\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("PATH", bin+":/usr/bin:/bin")
-	fake("echo '[]'")
+	record(fake("echo '[]'"))
 	if p := modelLogin(); !strings.Contains(p, "opencode auth login") {
 		t.Errorf("no login: %q", p)
 	}
-	fake("echo secret; echo secret >&2; exit 1")
+	record(fake("echo secret; echo secret >&2; exit 1"))
 	if p := modelLogin(); strings.Contains(p, "secret") || !strings.Contains(p, "opencode auth list") {
 		t.Errorf("export fails: %q", p)
 	}
-	fake("echo '" + export + "'")
+	record(fake("echo '" + export + "'"))
 	if p := modelLogin(); p != "" {
 		t.Errorf("login present: %q", p)
+	}
+}
+
+// zero-cp does not look opencode up on PATH: a binary that only PATH holds is
+// not used (#559), and a recorded one that fails is an error, not "no login".
+func TestOpencodeFromRecordOnly(t *testing.T) {
+	onPath := t.TempDir()
+	if err := os.WriteFile(filepath.Join(onPath, "opencode"), []byte("#!/bin/sh\necho '[{\"integrationID\":\"github-copilot\",\"active\":true,\"value\":{\"type\":\"oauth\",\"access\":\"tok\"}}]'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", onPath+":/usr/bin:/bin")
+	rec := filepath.Join(t.TempDir(), "paths")
+	oldRec := opencodePathsFile
+	opencodePathsFile = rec
+	t.Cleanup(func() { opencodePathsFile = oldRec })
+
+	if err := os.WriteFile(rec, []byte("cli=/usr/bin/openshell\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if tok, err := hostCopilotToken(); tok != "" || err != nil {
+		t.Errorf("no recorded opencode: token %q, err %v; want none", tok, err)
+	}
+	if p := modelLogin(); !strings.Contains(p, "sudo zero install") {
+		t.Errorf("no recorded opencode: %q", p)
+	}
+
+	if err := os.WriteFile(rec, []byte("cli=/usr/bin/openshell\nopencode="+filepath.Join(onPath, "opencode")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if tok, err := hostCopilotToken(); tok != "tok" || err != nil {
+		t.Errorf("recorded opencode: token %q, err %v", tok, err)
+	}
+
+	broken := filepath.Join(t.TempDir(), "opencode")
+	if err := os.WriteFile(broken, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rec, []byte("cli=/usr/bin/openshell\nopencode="+broken+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hostCopilotToken(); err == nil || !strings.Contains(err.Error(), "auth export failed") {
+		t.Errorf("failing recorded opencode must be an error, got %v", err)
 	}
 }
 
@@ -2201,5 +2257,26 @@ func TestWorkspaceAddDropUnknownWorkspace(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "no workspace nosuch") {
 			t.Errorf("%s on an unknown workspace: %v", sub, err)
 		}
+	}
+}
+
+// A sandbox made without opencode recorded says so with the install fix, not
+// the sign-in fix (#559).
+func TestNoModelLineNamesInstall(t *testing.T) {
+	rec := filepath.Join(t.TempDir(), "paths")
+	oldRec := opencodePathsFile
+	opencodePathsFile = rec
+	t.Cleanup(func() { opencodePathsFile = oldRec })
+	if err := os.WriteFile(rec, []byte("cli=/usr/bin/openshell\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if l := noModelLine(); !strings.Contains(l, "sudo zero install") || strings.Contains(l, "opencode auth login") {
+		t.Errorf("no opencode recorded: %q", l)
+	}
+	if err := os.WriteFile(rec, []byte("opencode=/usr/bin/opencode\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if l := noModelLine(); l != noModel {
+		t.Errorf("opencode recorded: %q", l)
 	}
 }

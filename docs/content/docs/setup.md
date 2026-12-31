@@ -64,7 +64,7 @@ openshell:
   driver_dir: /opt/openshell/libexec/openshell
 ```
 
-Keys: `cli`, `gateway`, `driver_dir` under `openshell`. Each path must be owned by root, and its directories must not be writable by others. Otherwise `sudo zero install` refuses and names the fix. Then run `sudo zero install` again.
+Keys: `cli`, `gateway`, `driver_dir` under `openshell`, and `opencode` at the top level. `opencode` is the agent binary whose GitHub Copilot sign-in zero hands to sandboxes. zero finds it at `sudo zero install` on `PATH`, or here, and records it; the service does not look it up on its own `PATH`. Without opencode install says so and the sandboxes get no sign-in. Each path must be owned by root, and its directories must not be writable by others. Otherwise `sudo zero install` refuses and names the fix. Then run `sudo zero install` again.
 
 ## External SPIRE server
 

@@ -107,3 +107,4 @@ New ADRs start from [template.md](template.md) (MADR 4.0). Append-only: supersed
 | 0104 | Integrations: one login and one grant per service | accepted | [0104-integrations-one-login-and-one-grant-per-service.md](0104-integrations-one-login-and-one-grant-per-service.md) |
 | 0105 | Use an external LiteLLM: native sign-in and one narrow key per sandbox | proposed | [0105-external-litellm-native-sign-in-and-per-sandbox-keys.md](0105-external-litellm-native-sign-in-and-per-sandbox-keys.md) |
 | 0106 | Decide the fix for crun below 1.15 failing image builds | proposed | [0106-crun-below-1-15-fails-image-builds-decide-the-fix.md](0106-crun-below-1-15-fails-image-builds-decide-the-fix.md) |
+| 0107 | zero-cp finds opencode through the install record, not PATH | accepted | [0107-zero-cp-finds-opencode-through-install-record.md](0107-zero-cp-finds-opencode-through-install-record.md) |
