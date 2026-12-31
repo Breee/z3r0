@@ -73,7 +73,7 @@ need to do these by hand.
 
 `sudo zero uninstall` removes the containers.conf, policy.json, linger and socket that install added for the login user, and only those.
 
-On Ubuntu 24.04, crun 1.14.1 fails building images (`unknown version specified`) while runc works. `zero doctor` warns when podman uses crun below 1.15. Fix: set `runtime = "runc"` under `[engine]` in `containers.conf`, or upgrade crun to 1.15 or later.
+On Ubuntu 24.04, crun 1.14.1 fails building images (`unknown version specified`) while runc works. `sudo zero doctor` warns when the sandbox service user's podman uses crun below 1.15. Fix: set `runtime = "runc"` under `[engine]` in `containers.conf`, or upgrade crun to 1.15 or later.
 
 Ubuntu 24.04 sets `kernel.apparmor_restrict_unprivileged_userns=1` by default. zero's rootless podman
 service still works with it, as the install shows; no sysctl change is needed.

@@ -2,6 +2,7 @@ package zero
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"github.com/Breee/z3r0/internal/model/litellmauth"
 	"io"
@@ -43,6 +44,10 @@ func Doctor(out io.Writer) error {
 	// The gateway state belongs to the dedicated user; only root can read it.
 	if os.Getuid() == 0 {
 		check("credential store", credentialStore())
+		// the gateway's podman is the one that builds sandbox images (#540)
+		if line := serviceCrunLine(gatewayPodmanInfo); line != "" {
+			fmt.Fprintln(out, line)
+		}
 		fmt.Fprintln(out, "skip  all other checks: run `zero doctor` without sudo")
 		if fails > 0 {
 			return fmt.Errorf("%d check(s) failed", fails)
@@ -50,6 +55,7 @@ func Doctor(out io.Writer) error {
 		return nil
 	}
 	fmt.Fprintln(out, "skip  credential store: run `sudo zero doctor`")
+	fmt.Fprintln(out, "skip  service podman OCI runtime: run `sudo zero doctor`")
 
 	if problem := openshellSetup(out, setup.File, setup.PathsFile, installedRuntimes()); problem != "" {
 		check("openshell", problem)
@@ -456,6 +462,55 @@ func podmanCrunLine() string {
 		return ""
 	}
 	return "warn  " + problem
+}
+
+// gatewayPodmanInfo runs `podman info --format f` as the gateway user (the
+// same sudo path image pulls use). It is only called by root's doctor.
+func gatewayPodmanInfo(format string) (string, error) {
+	u, err := user.Lookup(core.SystemUser())
+	if err != nil {
+		return "", err
+	}
+	// -n: a password prompt would hang doctor or read from the terminal.
+	cmd := gatewaySudo(u, []string{"-n"}, "info", "--format", format)
+	var out, errBuf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errBuf
+	if err := cmd.Run(); err != nil {
+		detail := strings.TrimSpace(errBuf.String())
+		if detail == "" {
+			detail = err.Error()
+		}
+		return "", fmt.Errorf("%s", detail)
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+// serviceCrunLine warns when the gateway user's podman uses a crun older than
+// 1.15 (#540). info runs podman info with a format for the gateway's podman.
+// It prints nothing when the gateway user is missing (gatewayUser reports that).
+func serviceCrunLine(info func(format string) (string, error)) string {
+	name, err := info("{{.Host.OCIRuntime.Name}}")
+	if err != nil {
+		var unknown user.UnknownUserError
+		if errors.As(err, &unknown) {
+			return ""
+		}
+		return "warn  service podman OCI runtime: cannot read it: " + stderrLastLine(err.Error()) +
+			"; the service user needs a session for podman's runtime dir, or lingering; fix: " +
+			strings.Replace(doctor.LoginLingerFix, "USER", core.SystemUser(), 1)
+	}
+	ver, _ := info("{{.Host.OCIRuntime.Version}}")
+	if problem := doctor.CrunProblem(name, ver); problem != "" {
+		return "warn  service podman: " + problem
+	}
+	return ""
+}
+
+// lastLine keeps the final line of podman's stderr: its warnings come first
+// and the error that says what failed comes last.
+func stderrLastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
 }
 
 // loginPodmanChecks checks the login user's podman (ADR 0102): the config and

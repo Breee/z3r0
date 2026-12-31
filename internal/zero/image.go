@@ -247,7 +247,14 @@ func gatewayPodman(args ...string) (*exec.Cmd, bool, error) {
 // the gateway user cannot enter the workspace directory, and podman exits 1
 // there before it reads stdin (issue #343).
 func gatewayCommand(u *user.User, args ...string) *exec.Cmd {
-	argv := append([]string{"-u", u.Username, "env", "HOME=" + u.HomeDir, "XDG_RUNTIME_DIR=/run/user/" + u.Uid, "podman"}, args...)
+	return gatewaySudo(u, nil, args...)
+}
+
+// gatewaySudo is gatewayCommand with extra sudo flags before -u (for example
+// "-n", so sudo fails instead of prompting for a password).
+func gatewaySudo(u *user.User, sudoFlags []string, args ...string) *exec.Cmd {
+	argv := append(append([]string{}, sudoFlags...), "-u", u.Username, "env", "HOME="+u.HomeDir, "XDG_RUNTIME_DIR=/run/user/"+u.Uid, "podman")
+	argv = append(argv, args...)
 	cmd := exec.Command("sudo", argv...)
 	cmd.Dir = "/"
 	return cmd
