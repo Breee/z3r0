@@ -6,7 +6,7 @@ Use when the owner asks for work that runs across many agents or hours.
 
 - Durable state lives in the issues and the project board, never in chat. Start a session by reading the board (`make board-check`) and the open issues.
 - Keep one ordered queue. Features come before reviews, docs and board upkeep.
-- Run at most 2 VMs at once. Other parallel tasks must be independent of each other.
+- VMs only through KubeVirt (`scripts/dev-vm`), never hand-made QEMU; at most ONE VM running across all agents.
 - Never end a turn with a question while unblocked work exists. Pick the next item and continue.
 - A decision question goes to the owner's decisions list and never halts unrelated work.
 - An agent that stops on a question only pauses the part that depends on the answer.
