@@ -15,11 +15,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/Breee/z3r0/internal/core"
 )
 
 // ContractVersion is the discovery contract zero speaks (LiteLLM 1.99.0 and
@@ -49,22 +50,13 @@ type Client struct {
 // New returns a client for base. base must be https, or http only on a
 // loopback address (the stand-in in tests and a local proxy).
 func New(base string) (*Client, error) {
-	u, err := url.Parse(base)
-	if err != nil || u.Host == "" {
-		return nil, fmt.Errorf("litellm: %q is not a URL", base)
-	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname())) {
-		return nil, fmt.Errorf("litellm: %s must be https (http only on loopback)", base)
+	if err := core.CheckLiteLLMURL(base); err != nil {
+		return nil, fmt.Errorf("litellm: %w", err)
 	}
 	return &Client{Base: strings.TrimRight(base, "/"), HTTP: &http.Client{
 		Timeout:       30 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
-}
-
-func loopback(h string) bool {
-	ip := net.ParseIP(h)
-	return h == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
 func origin(u string) string {

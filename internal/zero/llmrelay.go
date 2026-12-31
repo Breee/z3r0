@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/gate"
 	"github.com/Breee/z3r0/internal/llmrelay"
 	"github.com/Breee/z3r0/internal/workspace"
@@ -43,6 +44,10 @@ func gateLLM(w http.ResponseWriter, r *http.Request, gs *gateSession, rest strin
 	if err != nil || key == "" {
 		gateRecord(gs, gate.Update{Ref: "llm"}, "deny", "no model key for this sandbox")
 		http.Error(w, "zero: this sandbox has no model key; run zero up", http.StatusUnauthorized)
+		return
+	}
+	if err := core.CheckLiteLLMURL(endpoint); err != nil {
+		http.Error(w, "zero: model relay: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	h, err := llmrelay.New(endpoint, key)
