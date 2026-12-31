@@ -53,6 +53,8 @@ Output that zero prints from a sandbox (unpushed work, `zero logs`, error messag
 | Your own LiteLLM behind the model service | its key sits in the service's environment. Anyone who may use Docker here can read it |
 | GitLab MCP tools only with the model service | without the service the agent has no MCP tool; with it no record is kept per call |
 
+Every path found for the agent to do damage, with its status, is listed in the [attack paths](https://github.com/Breee/z3r0/blob/main/docs/attack-paths.md).
+
 ## Identity part
 
 With the identity part on (`sudo zero install --identity`), no GitLab access for git is stored in OpenShell or in the sandbox. `git fetch` and `git push` both go through the gate, and each fetch is logged with the sandbox's identity. Git LFS is not covered. Sandboxes in a VM keep the stored access.
