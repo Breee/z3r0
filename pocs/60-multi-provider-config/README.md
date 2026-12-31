@@ -38,7 +38,7 @@ Each provider sends its own credential header to its own base URL. Only the
 header name is logged, never the value.
 
 Run: `pocs/60-multi-provider-config/run.sh` (needs `opencode` and `python3`).
-Recorded output: `result.txt`.
+Each claim is a PASS/FAIL check in `run.sh`; the script exits 1 on any FAIL. Recorded output: `result.txt` (a real run, 14 PASS, 0 FAIL).
 
 ## Limits found while building the PoC
 
