@@ -777,6 +777,11 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 
 // Run is up (silent) + a one-shot opencode run inside the sandbox.
 func (s *Sandbox) Run(out io.Writer, prompt []string) error {
+	if s.Model == "" && s.LiteLLM != "" {
+		// Without a model zero names, opencode runs its own default, a free model
+		// of opencode.ai, which is not the model proxy's (ADR 0105). Refuse here.
+		return fmt.Errorf("zero run: workspace %q has no model (models: [] or none listed); set models: and model: for it in zero's config", s.Workspace)
+	}
 	if _, err := s.agentUp(); err != nil {
 		return err
 	}
