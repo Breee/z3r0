@@ -194,6 +194,20 @@ zero auth login litellm --endpoint https://llm.example.com
 - The sandbox holds a placeholder for the key. The real key is added on the way to the proxy.
 - `zero doctor` checks the LiteLLM sign-in.
 
+Your LiteLLM's own config lists each model under `model_list`, with the provider in `litellm_params.model` (for example `openai/...` for an OpenAI-style endpoint). A model named `provider/model` in your `models:` list must match a `model_name` there. Its key is read from the environment, not written in the file:
+
+```yaml
+# LiteLLM's config, not zero's
+model_list:
+  - model_name: "acme/*"
+    litellm_params:
+      model: "openai/*"
+      api_base: https://models.acme.example/v1
+      api_key: os.environ/ACME_API_KEY
+```
+
+This is the form tested in PoC 28 (a stand-in provider; real providers are not run there). zero does not read or write this file.
+
 ## Next
 
 - [Providers](../providers/): where the model login lives
