@@ -2,6 +2,8 @@ package zero
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -150,8 +152,31 @@ func checkValue(k setting, values []string) error {
 				return fmt.Errorf("sandbox_backend %q is not allowed; use %s", v, strings.Join(backends(), ", "))
 			}
 		}
+	case "litellm":
+		for _, v := range values {
+			if err := checkLiteLLMURL(v); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+// checkLiteLLMURL accepts an https URL, or plain http to a loopback host: the
+// same rule the use of the URL applies (the key must not cross the network in
+// the clear).
+func checkLiteLLMURL(v string) error {
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("litellm %q: want https://HOST[:PORT][/PATH]", v)
+	}
+	switch h := u.Hostname(); {
+	case u.Scheme == "https":
+		return nil
+	case u.Scheme == "http" && (h == "localhost" || net.ParseIP(h) != nil && net.ParseIP(h).IsLoopback()):
+		return nil
+	}
+	return fmt.Errorf("litellm %q: want https://, or http:// to a loopback host", v)
 }
 
 // backends is the sandbox backends a workspace may name.

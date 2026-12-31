@@ -135,3 +135,18 @@ func TestConfigSetBuildRefusedWithEditHint(t *testing.T) {
 		}
 	}
 }
+
+// litellm is refused at set time unless it is https, or http to loopback.
+func TestConfigLiteLLMURLChecked(t *testing.T) {
+	setupConfig(t, "", "")
+	for _, bad := range []string{"http://10.0.0.5:4000", "ftp://llm.example.com", "llm.example.com", "https://u:p@llm.example.com"} {
+		if err := ConfigCommand(&strings.Builder{}, "", true, false, "set", []string{"litellm", bad}); err == nil || !strings.Contains(err.Error(), "litellm") {
+			t.Errorf("litellm %q accepted at set time: %v", bad, err)
+		}
+	}
+	for _, good := range []string{"https://llm.example.com", "http://127.0.0.1:4000", "http://localhost:4000"} {
+		if err := ConfigCommand(&strings.Builder{}, "", true, false, "set", []string{"litellm", good}); err != nil {
+			t.Errorf("litellm %q refused: %v", good, err)
+		}
+	}
+}
