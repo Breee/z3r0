@@ -130,7 +130,7 @@ sudo zero install --podman
 
 `zero` now works from any directory. `scripts/setup.sh` installs the missing tools and builds zero, but it copies only `zero`, not `zero-cp`. If you use it, also run `sudo install -m 0755 bin/zero-cp /usr/local/bin/zero-cp`, then `sudo zero install --podman`. See [Setup](../setup/).
 
-After you update zero, rebuild and run `sudo zero install` again. `zero install` restarts zero-cp when it can reach your user session; without one it prints the command, `systemctl --user restart zero-cp`, to run as your user. `zero up` replaces a zero-cp of another build: it restarts the user unit, or, for a detached zero-cp, refuses and names the command to stop it.
+After you update zero, rebuild and run `sudo zero install` again. `zero install` restarts zero-cp when it can reach your user session; without one it prints the command, `systemctl --user restart zero-cp`, to run as your user. If zero-cp still runs another build, `zero up` and the other operations stop with the command to run (`sudo zero install`). They never restart zero-cp themselves. A dev build made without git information reports `unknown (built without git information)` on every build, so this check cannot tell two such builds apart.
 
 If `zero install` reports a missing `openshell`, install OpenShell (see the table above) and run `sudo zero install` again.
 

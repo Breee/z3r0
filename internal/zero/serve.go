@@ -223,91 +223,47 @@ func cpBinary() (string, error) {
 	return p, nil
 }
 
-// ensureServe starts zero-cp if it is not answering, and replaces one that runs
-// another build: through its systemd user unit when installed, else detached.
-// A running zero-cp of another build is not used: a different build can speak
-// another API, and its answers are not this zero's.
+// ensureServe starts zero-cp if it is not answering: through its systemd
+// user unit when installed, else detached.
 func ensureServe() error {
 	if gateUp() {
-		v, err := serveVersion()
-		if err == nil && v == Version() {
-			return nil
-		}
-		if !serveUnitInstalled() {
-			return fmt.Errorf("zero-cp runs build %q, this zero is %q: stop it (pkill -x zero-cp), then run zero up again", v, Version())
-		}
-		if err := restartServe(); err != nil {
+		return nil
+	}
+	if err := os.MkdirAll(core.StateRoot(), 0o700); err != nil {
+		return err
+	}
+	out := filepath.Join(core.StateRoot(), "zero-cp.out")
+	if _, err := core.Sh("systemctl", "--user", "cat", serveUnit); err == nil {
+		out = "journalctl --user -u " + serveUnit
+		if _, err := core.Sh("systemctl", "--user", "start", serveUnit); err != nil {
 			return err
 		}
-	} else if err := startServe(); err != nil {
-		return err
+	} else {
+		exe, err := cpBinary()
+		if err != nil {
+			return err
+		}
+		logf, err := os.OpenFile(out, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		defer logf.Close()
+		cmd := exec.Command(exe)
+		cmd.Stdout, cmd.Stderr = logf, logf
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if err := cmd.Start(); err != nil {
+			return fmt.Errorf("start zero-cp: %w", err)
+		}
+		go cmd.Wait()
 	}
 	// systemctl start returns before zero-cp has bound its gate and socket
 	// (after a restart the old process may still hold the port): poll for
 	// readiness, up to 15 s, instead of failing at the first look (#402)
 	for i := 0; i < 150; i++ {
 		if gateUp() {
-			if v, err := serveVersion(); err == nil && v == Version() {
-				return nil
-			}
+			return nil
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return fmt.Errorf("zero-cp not answering as build %q on 127.0.0.1:%d after 15s (see %s)", Version(), gatePort, serveOut())
-}
-
-// serveVersion is the build the running zero-cp reports on /v1/health.
-var serveVersion = func() (string, error) {
-	var h Health
-	if _, err := apiDo("GET", "/v1/health", nil, &h); err != nil {
-		return "", err
-	}
-	return h.ZeroVersion, nil
-}
-
-// serveUnitInstalled reports whether the systemd user unit of zero-cp exists.
-var serveUnitInstalled = func() bool {
-	_, err := core.Sh("systemctl", "--user", "cat", serveUnit)
-	return err == nil
-}
-
-// restartServe restarts the systemd user unit of zero-cp.
-var restartServe = func() error {
-	_, err := core.Sh("systemctl", "--user", "restart", serveUnit)
-	return err
-}
-
-func serveOut() string {
-	if serveUnitInstalled() {
-		return "journalctl --user -u " + serveUnit
-	}
-	return filepath.Join(core.StateRoot(), "zero-cp.out")
-}
-
-// startServe starts zero-cp: through its unit when installed, else detached.
-var startServe = func() error {
-	if err := os.MkdirAll(core.StateRoot(), 0o700); err != nil {
-		return err
-	}
-	if serveUnitInstalled() {
-		_, err := core.Sh("systemctl", "--user", "start", serveUnit)
-		return err
-	}
-	exe, err := cpBinary()
-	if err != nil {
-		return err
-	}
-	logf, err := os.OpenFile(filepath.Join(core.StateRoot(), "zero-cp.out"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	defer logf.Close()
-	cmd := exec.Command(exe)
-	cmd.Stdout, cmd.Stderr = logf, logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start zero-cp: %w", err)
-	}
-	go cmd.Wait()
-	return nil
+	return fmt.Errorf("zero-cp not answering on 127.0.0.1:%d after 15s (see %s)", gatePort, out)
 }

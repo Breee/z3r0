@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Breee/z3r0/internal/core"
 	"github.com/Breee/z3r0/internal/workspace"
 )
 
@@ -113,10 +114,9 @@ func apiDo(method, path string, body, out any) (int, error) {
 // Error is an error answer of the API.
 func (e *Error) Error() string { return e.Message }
 
-// apiHealth checks that the server speaks this client's API version, and that
-// it is this build. Every operation that reaches zero-cp (up, down, rm, rename,
-// the agent commands) runs it first, so a stale zero-cp is replaced there, not
-// only when a sandbox has a forge.
+// apiHealth checks that the server speaks this client's API version and runs
+// this build. A server of another build is refused, never restarted here:
+// only `zero install` restarts the user's zero-cp (see checkHealth).
 func apiHealth() error {
 	var h Health
 	if _, err := apiDo("GET", "/v1/health", nil, &h); err != nil {
@@ -125,16 +125,29 @@ func apiHealth() error {
 	return checkHealth(h)
 }
 
-// checkHealth refuses a server of another API version, and replaces a zero-cp
-// of another build (ensureServe restarts its unit, or refuses with the command).
+// checkHealth refuses a zero-cp of another API version or build. The CLI never
+// restarts zero-cp: a restart kills the operations it runs, and a second build
+// on the same socket would restart it on every call. The error names the
+// command the user runs. Dev builds without git information all report the
+// same version, so a changed dev build is not detected (see the install docs).
 func checkHealth(h Health) error {
 	if h.APIVersion != APIVersion {
-		return fmt.Errorf("zero-cp speaks API %s, this zero speaks %s: restart zero-cp (systemctl --user restart zero-cp)", h.APIVersion, APIVersion)
+		return fmt.Errorf("zero-cp speaks API %s, this zero speaks %s: %s", h.APIVersion, APIVersion, replaceCommand())
 	}
 	if h.ZeroVersion != Version() {
-		return ensureServe()
+		return fmt.Errorf("zero-cp runs build %q, this zero is %q: %s", h.ZeroVersion, Version(), replaceCommand())
 	}
 	return nil
+}
+
+// replaceCommand is the command the user runs to replace the running zero-cp.
+// `sudo zero install` restarts the user unit (install.sh) and starts it when
+// it is not running; a detached zero-cp has no unit, so it is stopped first.
+func replaceCommand() string {
+	if _, err := core.Sh("systemctl", "--user", "cat", serveUnit); err == nil {
+		return "run: sudo zero install (it restarts zero-cp)"
+	}
+	return "run: pkill -x zero-cp, then sudo zero install (it starts zero-cp as a user unit)"
 }
 
 // workspaceID finds the ID of a workspace by its name, through the list.
