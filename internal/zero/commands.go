@@ -129,7 +129,9 @@ func (s *Sandbox) createSandbox() error {
 	os.Remove(s.path("copilot-auth.done"))
 	os.Remove(s.path("copilot-cli.rule"))
 	if s.read("models.provider") != "" {
-		s.rt().UnbindCredential(s.modelCredential())
+		if err := s.rt().UnbindCredential(s.modelCredential()); err != nil {
+			return fmt.Errorf("%w; check: zero doctor, then zero rm && zero up", err)
+		}
 		os.Remove(s.path("models.provider"))
 	}
 	return nil

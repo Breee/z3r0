@@ -353,8 +353,10 @@ func (p Provider) SetRule(name, rule string, spec map[string]any) error {
 		return err
 	}
 	tmp.Close()
-	_, err = p.sh("policy", "set", name, "--policy", tmp.Name(), "--wait")
-	return err
+	if _, err := p.sh("policy", "set", name, "--policy", tmp.Name(), "--wait"); err != nil {
+		return fmt.Errorf("apply rule %s to %s (%w); check: zero doctor, then run zero up again", rule, name, err)
+	}
+	return nil
 }
 
 // ImportCredentialType imports a provider profile. `profile update` needs a

@@ -208,7 +208,10 @@ func (s *Sandbox) dropModelProvider() error {
 		return nil
 	}
 	s.rt().DetachCredential(s.Name, s.modelCredential()) // fails when the sandbox is gone
-	s.rt().UnbindCredential(s.modelCredential())
+	if err := s.rt().UnbindCredential(s.modelCredential()); err != nil {
+		// The marker stays: it is the record that the binding may still hold the key.
+		return err
+	}
 	return os.Remove(s.path("models.provider"))
 }
 
