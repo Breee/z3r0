@@ -61,3 +61,26 @@ func TestMergeRequestIsAGet(t *testing.T) {
 		t.Fatalf("glab call = %q, want %q", got, want)
 	}
 }
+
+// TestMergeRequestErrorHidesGlabOutput: a failing glab can print the host
+// token; the error that reaches zero ps's warnings must not carry it, and
+// must still say what to run.
+func TestMergeRequestErrorHidesGlabOutput(t *testing.T) {
+	dir := t.TempDir()
+	const secret = "glpat-SECRET-do-not-leak"
+	sh := "#!/bin/sh\necho 'token " + secret + " rejected (HTTP 401)' >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "glab"), []byte(sh), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	_, err := Forge{HostName: "gitlab.example.com"}.MergeRequest("group/app", "24")
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), "token") {
+		t.Fatalf("error leaks glab output: %q", err)
+	}
+	if !strings.Contains(err.Error(), "glab auth login --hostname gitlab.example.com") {
+		t.Fatalf("error does not say how to fix it: %q", err)
+	}
+}
