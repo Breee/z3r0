@@ -683,11 +683,11 @@ func (g Forge) OpenMR(dir, branch, title, body string) (string, error) {
 	var out, errBuf strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &errBuf
 	if err := cmd.Run(); err != nil {
-		detail := strings.TrimSpace(errBuf.String())
-		if detail == "" {
-			detail = err.Error()
+		// glab's stderr can hold the host token: it is not returned (as glabIn)
+		if m := httpCode.FindStringSubmatch(errBuf.String()); m != nil {
+			return "", fmt.Errorf("glab mr create failed on %s (HTTP %s); check: glab auth status --hostname %s", g.HostName, m[1], g.HostName)
 		}
-		return "", fmt.Errorf("glab mr create: %s", detail)
+		return "", fmt.Errorf("glab mr create failed on %s; check: glab auth status --hostname %s", g.HostName, g.HostName)
 	}
 	for _, f := range strings.Fields(out.String()) {
 		if strings.HasPrefix(f, "https://") && strings.Contains(f, "/-/merge_requests/") {
