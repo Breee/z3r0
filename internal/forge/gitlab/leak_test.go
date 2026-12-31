@@ -116,3 +116,27 @@ func TestLoginReasonTokenLineWithoutStatusKeepsNoText(t *testing.T) {
 		t.Fatalf("token text passed through: %q", got)
 	}
 }
+
+// A reason that wraps onto a continuation line keeps only the HTTP status,
+// even when no line names a token: the continuation may carry one in any form.
+func TestLoginReasonContinuationLineKeepsOnlyStatus(t *testing.T) {
+	const odd = "opaque-odd-secret-value-xyz"
+	out := "x authentication failed (HTTP 401)\n  " + odd + "\n"
+	got := LoginReason(out, func(string) string { return "" })
+	if strings.Contains(got, odd) {
+		t.Fatalf("continuation text passed through: %q", got)
+	}
+	if got != "HTTP 401" {
+		t.Errorf("got %q, want the HTTP status only", got)
+	}
+}
+
+// Without an HTTP status a continuation reason becomes the generic reason.
+func TestLoginReasonContinuationWithoutStatusIsGeneric(t *testing.T) {
+	const odd = "opaque-odd-secret-value-xyz"
+	out := "x request refused\n  " + odd + "\n"
+	got := LoginReason(out, func(string) string { return "" })
+	if strings.Contains(got, odd) || got != "authentication refused" {
+		t.Fatalf("got %q, want the generic reason", got)
+	}
+}

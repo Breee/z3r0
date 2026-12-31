@@ -147,12 +147,12 @@ func TestAuthLogoutCallsGlab(t *testing.T) {
 	}
 }
 
-// glab wraps its failure line; the whole sentence is the reason, not its first line.
-func TestLoginReasonJoinsWrappedLine(t *testing.T) {
+// glab wraps its failure line. A wrapped reason may carry a token in any form,
+// so it is reduced to the generic reason, not kept as text (fail closed).
+func TestLoginReasonWrappedLineIsGeneric(t *testing.T) {
 	out := "          \n   ERROR  \n          \n  x gitlab.example.test has not been authenticated with glab; run `glab auth login --hostname gitlab.example.test` to       \n  authenticate.                                                                                                       \n\n"
 	got := LoginReason(out, func(string) string { return "" })
-	want := "gitlab.example.test has not been authenticated with glab; run `glab auth login --hostname gitlab.example.test` to authenticate."
-	if got != want {
-		t.Errorf("reason = %q\nwant      %q", got, want)
+	if want := "authentication refused"; got != want {
+		t.Errorf("reason = %q, want %q", got, want)
 	}
 }
