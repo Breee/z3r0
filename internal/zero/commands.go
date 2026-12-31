@@ -78,6 +78,9 @@ func (s *Sandbox) up(out io.Writer) (int, error) {
 	if err := s.syncModelHosts(); err != nil {
 		return 0, err
 	}
+	if err := s.syncCopilot(); err != nil {
+		return 0, err
+	}
 	lap("model host rules")
 	if err := s.syncMCPRule(); err != nil {
 		return 0, err
@@ -239,6 +242,30 @@ func (s *Sandbox) syncModelHosts() error {
 	return nil
 }
 
+// syncCopilot takes the Copilot access away where litellm (ADR 0105) is the
+// way out: the copilot-cli egress rule when the sandbox uses the proxy, and the
+// host Copilot token bound before litellm was set. Both widen access, so a
+// failure is an error that names the command to recreate the sandbox.
+func (s *Sandbox) syncCopilot() error {
+	if s.copilotAllowed() {
+		return nil
+	}
+	// Clearing a rule that is not there is a no-op, so this runs whether or
+	// not the marker survived (a lost marker must not leave the rule open).
+	if err := s.rt().SetRule(s.Name, copilot.Rule, nil); err != nil {
+		return fmt.Errorf("copilot: cannot remove %s from %s (%w); check: zero doctor, then run zero up again", copilot.Rule, s.Name, err)
+	}
+	os.Remove(s.path("copilot-cli.rule"))
+	if s.read("copilot") != "" {
+		s.rt().DetachCredential(s.Name, s.copilotProvider())
+		if err := s.rt().UnbindCredential(s.copilotProvider()); err != nil {
+			return fmt.Errorf("copilot: the host Copilot token is still bound to %s (%w); the sandbox is kept: zero rm && zero up", s.Name, err)
+		}
+		os.Remove(s.path("copilot"))
+	}
+	return nil
+}
+
 // connect writes the SSH config and starts zero-cp when forge is in use.
 func (s *Sandbox) connect() error {
 	done := s.step("connecting to the sandbox")
@@ -331,9 +358,6 @@ func (s *Sandbox) finish(out io.Writer, port int) {
 func (s *Sandbox) finishHints(out io.Writer) {
 	if s.LiteLLM == "" && s.read("copilot") == "" && !s.usesProxy() {
 		fmt.Fprintln(out, noModel)
-	}
-	if s.read("copilot") != "" && s.usesProxy() {
-		fmt.Fprintln(out, "models: this sandbox still holds its own Copilot login from before; to drop it: zero rm && zero up")
 	}
 }
 
@@ -974,7 +998,11 @@ func (s *Sandbox) Rm(out io.Writer, yes bool) error {
 	if err := s.dropIdentity(); err != nil {
 		return fmt.Errorf("%w (state kept for retry)", err)
 	}
-	s.rt().UnbindCredential(s.copilotProvider())
+	// Always attempted, as before: a lost marker must not keep the host token
+	// bound. Its failure matters only when the marker says it was bound.
+	if err := s.rt().UnbindCredential(s.copilotProvider()); err != nil && s.read("copilot") != "" {
+		return fmt.Errorf("%w (state kept for retry)", err)
+	}
 	// The binding holds the only copy of the model key. Once it is gone the
 	// key cannot be used, also when the proxy is down and cannot delete it.
 	// It goes before the forge is asked, so a forge that is down leaves no

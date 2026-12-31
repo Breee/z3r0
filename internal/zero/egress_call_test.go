@@ -29,7 +29,7 @@ func (f *fakeBindRT) ImportCredentialType(core.CredentialType) error      { retu
 func (f *fakeBindRT) BindCredential(string, string, string, string) error { return nil }
 func (f *fakeBindRT) RotateCredential(string, string, string) error       { return errNoRotate }
 func (f *fakeBindRT) AttachCredential(string, string) error               { return nil }
-func (f *fakeBindRT) UnbindCredential(string)                             {}
+func (f *fakeBindRT) UnbindCredential(string) error                       { return nil }
 func (f *fakeBindRT) CredentialReady(string, string) error                { return nil }
 func (f *fakeBindRT) BindGrant(string, string) error                      { return nil }
 

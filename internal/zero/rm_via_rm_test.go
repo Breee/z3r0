@@ -14,7 +14,7 @@ import (
 type fakeRT struct{ core.Runtime }
 
 func (fakeRT) Exists(string) bool                           { return false }
-func (fakeRT) UnbindCredential(string)                      {}
+func (fakeRT) UnbindCredential(string) error                { return nil }
 func (fakeRT) DetachCredential(string, string)              {}
 func (fakeRT) SetRule(string, string, map[string]any) error { return nil }
 

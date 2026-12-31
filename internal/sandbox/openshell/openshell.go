@@ -401,7 +401,13 @@ func (p Provider) BindGrant(id, typ string) error {
 	return nil
 }
 
-func (p Provider) UnbindCredential(id string) { p.sh("provider", "delete", id) }
+// UnbindCredential deletes the binding; the error says it may still hold its secret.
+func (p Provider) UnbindCredential(id string) error {
+	if _, err := p.sh("provider", "delete", id); err != nil {
+		return fmt.Errorf("provider delete %s: %w", id, err)
+	}
+	return nil
+}
 
 // RotateCredential passes the secret via env lookup, never in argv.
 func (p Provider) RotateCredential(id, env, secret string) error {
