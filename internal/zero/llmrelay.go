@@ -20,10 +20,10 @@ import (
 
 const llmPrefix = "llm/"
 
-// llmRelayURL is the sandbox's base path for the model relay, without the
-// host: the sandbox's model URL is http://<host>:<mcpPort>/s/<key>/llm/v1.
-func llmRelayURL(prefix string) string {
-	return "http://" + gateHost + ":" + strconv.Itoa(llmPort) + prefix + "/v1"
+// llmRelayRoot is the sandbox's model relay root: http://<host>:<llmPort>/s/<key>/llm.
+// The clients add their own API path (/v1 for OpenAI-style, none for Anthropic).
+func llmRelayRoot(prefix string) string {
+	return "http://" + gateHost + ":" + strconv.Itoa(llmPort) + prefix
 }
 
 // gateLLM answers one model-relay request for the sandbox gs. rest is the path

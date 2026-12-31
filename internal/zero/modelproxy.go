@@ -142,6 +142,16 @@ func (s *Sandbox) syncModels(out io.Writer) ([]core.Model, error) {
 	return s.syncExternalModels(out)
 }
 
+// modelRelayRoot is the model relay's root for this sandbox (see modelBaseURL).
+// A client that adds its own API path takes it from here, never the endpoint.
+func (s *Sandbox) modelRelayRoot() (string, error) {
+	prefix, err := modelPrefix(s)
+	if err != nil {
+		return "", err
+	}
+	return llmRelayRoot(prefix), nil
+}
+
 func (s *Sandbox) modelNotes(out io.Writer, a core.ModelAccess) {
 	fmt.Fprintf(out, "models: %d through the model proxy (%s)\n", len(a.Models), strings.Join(s.Models, ", "))
 	for _, w := range a.Warnings {

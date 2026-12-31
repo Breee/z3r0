@@ -700,7 +700,11 @@ func (s *Sandbox) Copilot(out io.Writer, args []string) error {
 	}
 	if proxy {
 		// The models rule of the sandbox names the binary (PoC 23).
-		ssh := []string{"-F", s.path("ssh.conf"), s.Host, copilot.ProxyScript(s.Dir, strings.TrimRight(s.LiteLLM, "/")+"/v1", litellm.KeyEnv, args)}
+		root, err := s.modelRelayRoot()
+		if err != nil {
+			return err
+		}
+		ssh := []string{"-F", s.path("ssh.conf"), s.Host, copilot.ProxyScript(s.Dir, root+"/v1", litellm.KeyEnv, args)}
 		if tty {
 			ssh = append([]string{"-t"}, ssh...)
 		}
@@ -760,7 +764,11 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 	if _, err := s.ssh("test -x " + claude.Bin); err != nil {
 		return fmt.Errorf("the base system of %s has no Claude Code; recreate it: zero rm && zero up", s.Name)
 	}
-	ssh := []string{"-F", s.path("ssh.conf"), s.Host, claude.Script(s.Dir, strings.TrimRight(s.LiteLLM, "/"), litellm.KeyEnv, args)}
+	root, err := s.modelRelayRoot()
+	if err != nil {
+		return err
+	}
+	ssh := []string{"-F", s.path("ssh.conf"), s.Host, claude.Script(s.Dir, root, litellm.KeyEnv, args)}
 	if core.IsTerminal(os.Stdin) && core.IsTerminal(os.Stdout) {
 		ssh = append([]string{"-t"}, ssh...)
 	}

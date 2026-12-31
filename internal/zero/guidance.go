@@ -170,5 +170,5 @@ func (s *Sandbox) modelBaseURL(models []core.Model) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return llmRelayURL(prefix), nil
+	return llmRelayRoot(prefix) + "/v1", nil
 }
