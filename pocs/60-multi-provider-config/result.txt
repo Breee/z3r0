@@ -1,0 +1,15 @@
+PASS model list has gateway/oai-model-1
+PASS model list has an anthropic/ model
+PASS turn via gateway/oai-model-1 exits 0
+PASS turn via anthropic/claude-sonnet-5-5 exits 0
+PASS gateway requests reached the OpenAI-style stand-in (>=1)
+PASS anthropic requests reached the Anthropic-style stand-in (>=1)
+PASS OpenAI-style requests use POST /v1/chat/completions
+PASS Anthropic-style requests use POST /v1/messages
+PASS OpenAI-style requests carry Authorization and no x-api-key
+PASS Anthropic-style requests carry x-api-key and no Authorization
+PASS Anthropic-style requests carry anthropic-version
+PASS OpenAI-style model is bare oai-model-1
+PASS Anthropic-style model is bare claude-sonnet-5-5 (provider prefix stripped)
+PASS no key value appears in the recorded requests
+== result: 0 failing check group(s)
