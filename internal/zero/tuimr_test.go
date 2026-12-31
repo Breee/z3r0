@@ -57,7 +57,7 @@ func TestOverviewShowsSavedMR(t *testing.T) {
 		x.rows = rereadInfo(x.rows)
 		x.info = infoOf(x.rows)
 		plain := ansi.Strip(x.frame())
-		if !strings.Contains(plain, "Merge requests the agent opened") {
+		if !strings.Contains(plain, "Merge requests that need you") {
 			t.Errorf("%dx%d: no MR section in the overview:\n%s", size[0], size[1], plain)
 		}
 		if size[0] >= 80 && !strings.Contains(x.frame(), mrURL) {

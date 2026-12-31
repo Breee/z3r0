@@ -17,6 +17,7 @@ type mrRecord struct {
 	Project string
 	URL     string
 	Title   string
+	Need    string // why an open merge request needs the user; "" in mr.log (ADR 0103)
 }
 
 // recordMR appends a merge request to the sandbox's mr.log, one tab-separated

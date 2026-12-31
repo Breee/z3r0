@@ -2,6 +2,7 @@
 package gitlab
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -180,13 +181,11 @@ func (g Forge) Env() []string {
 }
 
 func (g Forge) LoggedIn() error {
-	if _, err := core.Sh("glab", "auth", "status", "--hostname", g.HostName); err != nil {
-		if why := g.LoginProblem(); why != "" {
-			return fmt.Errorf("%s; run: zero auth login --hostname %s", why, g.HostName)
-		}
-		return fmt.Errorf("glab is not logged in to %s; run: zero auth login --hostname %s", g.HostName, g.HostName)
+	why := g.LoginProblem()
+	if why == "" {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("%s; run: zero auth login --hostname %s", why, g.HostName)
 }
 
 // TokenEnv are the environment variables glab takes a token from before the
@@ -242,13 +241,27 @@ func LoginReason(out string, getenv func(string) string) string {
 			if last == "" {
 				return e + " in the environment is refused"
 			}
-			return last + " (" + e + " in the environment overrides the stored login)"
+			return redactTokens(last, getenv) + " (" + e + " in the environment overrides the stored login)"
 		}
 	}
 	if last == "" {
 		return "glab auth status failed"
 	}
-	return last
+	return redactTokens(last, getenv)
+}
+
+// glabToken matches a GitLab token by its prefix (glpat-, gldt-, glrt-, ...).
+var glabToken = regexp.MustCompile(`\bgl[a-z]{2,8}-[A-Za-z0-9_\-]{8,}`)
+
+// redactTokens removes token text from a glab reason: any token-looking
+// string, and the value of each token variable glab may have read.
+func redactTokens(s string, getenv func(string) string) string {
+	for _, e := range TokenEnv {
+		if v := getenv(e); len(v) >= 8 {
+			s = strings.ReplaceAll(s, v, "<token>")
+		}
+	}
+	return glabToken.ReplaceAllString(s, "<token>")
 }
 
 // PlaintextLogin reports whether glab keeps this host's token in its config
@@ -271,9 +284,34 @@ func (g Forge) PlaintextLogin() bool {
 	return yaml.Unmarshal(b, &c) == nil && c.Hosts[g.HostName].Token.Value != ""
 }
 
+// glab runs glab for this host and returns its stdout. glab's stderr is
+// never returned: a failing glab can print the host token, and zero shows
+// errors in warnings and the terminal. The error keeps glab's HTTP status
+// ("(HTTP 404)", for httpStatus) and names the command that fixes it.
 func (g Forge) glab(args ...string) (string, error) {
-	return core.Sh("glab", append(args, "--hostname", g.HostName)...)
+	return g.glabIn(nil, args...)
 }
+
+// glabIn is glab with stdin (nil for none); see glab.
+func (g Forge) glabIn(stdin io.Reader, args ...string) (string, error) {
+	cmd := exec.Command("glab", append(args, "--hostname", g.HostName)...)
+	cmd.Stdin = stdin
+	var out, errBuf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errBuf
+	if err := cmd.Run(); err != nil {
+		if m := httpCode.FindStringSubmatch(errBuf.String()); m != nil {
+			fix := "glab auth status --hostname " + g.HostName
+			if m[1] == "401" {
+				fix = "glab auth login --hostname " + g.HostName
+			}
+			return "", fmt.Errorf("glab failed on %s (HTTP %s); fix: %s", g.HostName, m[1], fix)
+		}
+		return "", fmt.Errorf("glab failed on %s; check: glab auth status --hostname %s", g.HostName, g.HostName)
+	}
+	return strings.TrimRight(out.String(), "\n"), nil
+}
+
+var httpCode = regexp.MustCompile(`\(HTTP ([0-9]{3})\)`)
 
 func (Forge) Permissions(caps, tools []string) ([]string, error) {
 	perms := []string{"read_project"}
@@ -328,23 +366,16 @@ func (g Forge) Mint(label string, paths []string, perms []string) (core.MintedTo
 			"permissions": []string{"execute_mcp_tool"},
 		}},
 	})
-	cmd := exec.Command("glab", "api", "-X", "POST", "/user/personal_access_tokens",
-		"-H", "Content-Type: application/json", "--input", "-", "--hostname", g.HostName)
-	cmd.Stdin = strings.NewReader(string(body))
-	b, err := cmd.Output()
+	b, err := g.glabIn(strings.NewReader(string(body)), "api", "-X", "POST", "/user/personal_access_tokens",
+		"-H", "Content-Type: application/json", "--input", "-")
 	if err != nil {
-		// %v, not %w: a wrapped ExitError would make main exit silently.
-		var stderr []byte
-		if ee, ok := err.(*exec.ExitError); ok {
-			stderr = ee.Stderr
-		}
-		return core.MintedToken{}, fmt.Errorf("mint token (permissions %v): %v: %s", perms, err, strings.TrimSpace(string(stderr)))
+		return core.MintedToken{}, fmt.Errorf("mint token (permissions %v): %w", perms, err)
 	}
 	var r struct {
 		ID    int64
 		Token string
 	}
-	if err := json.Unmarshal(b, &r); err != nil || r.Token == "" {
+	if err := json.Unmarshal([]byte(b), &r); err != nil || r.Token == "" {
 		return core.MintedToken{}, fmt.Errorf("mint token: bad response")
 	}
 	return core.MintedToken{Secret: r.Token, ID: fmt.Sprint(r.ID), Name: label, Expires: expires}, nil

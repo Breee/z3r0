@@ -77,6 +77,9 @@ type MR struct {
 	Title   string `json:"title"`
 	Project string `json:"project"`
 	Time    string `json:"time"`
+	// Need is why the merge request needs the user: open, and one of
+	// conflicts, pipeline failed, unresolved comments, ready to merge
+	Need string `json:"need"`
 }
 
 // Part is one line of the top block (schema Part).
@@ -155,7 +158,7 @@ func (o *overview) parts() []Part {
 func mrsOf(mrs []mrRecord) []MR {
 	out := []MR{}
 	for _, m := range mrs {
-		out = append(out, MR{URL: m.URL, Title: m.Title, Project: m.Project, Time: m.Time.Format(time.RFC3339)})
+		out = append(out, MR{URL: m.URL, Title: m.Title, Project: m.Project, Time: m.Time.Format(time.RFC3339), Need: m.Need})
 	}
 	return out
 }
