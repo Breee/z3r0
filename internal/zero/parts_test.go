@@ -73,13 +73,14 @@ func TestCheapParts(t *testing.T) {
 	if called != 3 || parts[0].Value != "ready" {
 		t.Errorf("fallback: %d calls, first part %+v", called, parts[0])
 	}
-	// No workspace uses the AI model service: the part is off, not probed.
+	// Only a workspace with models: [] (no models) leaves the part off, not
+	// probed; a workspace without the key uses every model of the sign-in.
 	cfg := &workspace.Config{LiteLLM: "https://llm.example.com",
-		Workspaces: map[string]*workspace.Workspace{"a": {}}}
+		Workspaces: map[string]*workspace.Workspace{"a": {ModelsSet: true}}}
 	p.config = func() *workspace.Config { return cfg }
 	parts = cheapParts(o, p)
 	if parts[4].State != partOff || parts[4].Value != "off" {
-		t.Errorf("AI models without a model: %+v", parts[4])
+		t.Errorf("AI models with models: [] only: %+v", parts[4])
 	}
 }
 

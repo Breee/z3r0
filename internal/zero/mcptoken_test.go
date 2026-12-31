@@ -82,7 +82,7 @@ func TestMCPTokenKeyIsPersonal(t *testing.T) {
 	if _, ok := find("mcp_tokens.Bad_Name"); ok {
 		t.Error("an invalid server name is accepted as a key")
 	}
-	if !isMCPToken("mcp_tokens.gitlab") || isProviderKey("mcp_tokens.gitlab") {
+	if !isMCPToken("mcp_tokens.gitlab") {
 		t.Error("mcp_tokens key not classed as a personal command")
 	}
 }

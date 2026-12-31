@@ -108,14 +108,22 @@ func loginPodman(lu string, in io.Reader, out io.Writer, terminal bool) error {
 	}
 	if active, _ := userRun("", "systemctl", "--user", "is-active", "podman.socket"); active != "active" {
 		waitBus(u.Uid)
-		if _, err := userRun("", "systemctl", "--user", "enable", "--now", "podman.socket"); err != nil {
-			// No user manager without a session or lingering: say so, do not fail the install.
-			fmt.Fprintf(out, "zero install: podman.socket for %s did not start (%v); fix: log in as %s, then: %s\n", lu, err, lu, doctor.LoginSocketFix)
-		} else {
-			if err := recordLoginPodman("socket"); err != nil {
-				return err
-			}
+		if err := enableSocket(lu, userRun); err != nil {
+			return err
 		}
+		if err := recordLoginPodman("socket"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// enableSocket starts podman.socket for the login user. Without it podman does
+// not run for that user, so a failure is an install failure: zero install never
+// exits 0 while zero doctor still reports the socket as failed.
+func enableSocket(lu string, userRun func(string, ...string) (string, error)) error {
+	if _, err := userRun("", "systemctl", "--user", "enable", "--now", "podman.socket"); err != nil {
+		return fmt.Errorf("podman.socket for %s did not start (%v); fix: log in as %s, then: %s", lu, err, lu, doctor.LoginSocketFix)
 	}
 	return nil
 }

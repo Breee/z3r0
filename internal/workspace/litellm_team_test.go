@@ -9,7 +9,7 @@ import (
 
 // ADR 0105: the litellm URL is the user's sign-in target. A team file that
 // names it would send the sign-in to a host the repo chose, so the team file
-// is refused like provider_keys and mcp_tokens.
+// is refused like mcp_tokens.
 func TestTeamLiteLLMRefused(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())

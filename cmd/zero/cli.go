@@ -361,6 +361,13 @@ func given(c *cobra.Command, pos ...string) []string {
 // execute runs one command: it takes the runtime flag out and runs it.
 func execute(name string, args []string) error {
 	var wantRuntime string
+	// The raw verbs (run, copilot, claude) take their args unparsed, so -w
+	// before the prompt or the tool's args is read here (issue #543 item 5).
+	if slices.Contains(rawVerbs, name) {
+		if w, rest, ok := workspaceFlag(name, args); ok {
+			workspaceName, args = w, rest
+		}
+	}
 	if slices.Contains(createCommands, name) {
 		if err := checkRuntimeFlags(name, args); err != nil {
 			return err
@@ -522,6 +529,34 @@ func dispatch(cmd string, args []string, wantRuntime string) error {
 		}
 	}
 	return err
+}
+
+// rawVerbs take their arguments unparsed: a -w before their first word is
+// the root's flag, not theirs.
+var rawVerbs = []string{"run", "copilot", "claude"}
+
+// workspaceFlag takes -w NAME, -w=NAME, --workspace NAME or --workspace=NAME
+// out of args when it comes before the first word that is not a flag (for
+// run, that is the prompt). It reports the name and the args without it.
+func workspaceFlag(cmd string, args []string) (string, []string, bool) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-w" || a == "--workspace":
+			if i+1 < len(args) {
+				return args[i+1], slices.Delete(slices.Clone(args), i, i+2), true
+			}
+			return "", args, true
+		case strings.HasPrefix(a, "-w="):
+			return strings.TrimPrefix(a, "-w="), slices.Delete(slices.Clone(args), i, i+1), true
+		case strings.HasPrefix(a, "--workspace="):
+			return strings.TrimPrefix(a, "--workspace="), slices.Delete(slices.Clone(args), i, i+1), true
+		case cmd == "run" && !strings.HasPrefix(a, "-"):
+			// the prompt starts here: a -w after it is prompt text
+			return "", args, false
+		}
+	}
+	return "", args, false
 }
 
 // apiCommands run through zero-cp's socket: the CLI asks, the API answers.

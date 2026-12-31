@@ -214,7 +214,7 @@ func (s *Sandbox) syncPolicy(out io.Writer) error {
 // syncModelHosts leaves only the model proxy open when models are configured,
 // otherwise applies the zen policy once.
 func (s *Sandbox) syncModelHosts() error {
-	if len(s.Models) > 0 {
+	if s.usesProxy() {
 		// Models come through the proxy only: no other model host stays open.
 		if core.FileExists(s.path("zen.done")) || core.FileExists(s.path("copilot.done")) {
 			if err := s.rt().SetRule(s.Name, "zen", nil); err != nil {
@@ -269,7 +269,7 @@ func (s *Sandbox) setupModels(out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if s.read("copilot") != "" && len(s.Models) == 0 && !core.FileExists(s.path("copilot-auth.done")) {
+	if s.read("copilot") != "" && s.copilotAllowed() && !core.FileExists(s.path("copilot-auth.done")) {
 		if err := s.importCopilotAuth(); err != nil {
 			return err
 		}
@@ -327,10 +327,10 @@ func (s *Sandbox) finish(out io.Writer, port int) {
 // external LiteLLM (ADR 0105) has no use for the Copilot login: the Copilot
 // hint is for a sandbox that has neither.
 func (s *Sandbox) finishHints(out io.Writer) {
-	if s.LiteLLM == "" && s.read("copilot") == "" && len(s.Models) == 0 {
+	if s.LiteLLM == "" && s.read("copilot") == "" && !s.usesProxy() {
 		fmt.Fprintln(out, noModel)
 	}
-	if s.read("copilot") != "" && len(s.Models) > 0 {
+	if s.read("copilot") != "" && s.usesProxy() {
 		fmt.Fprintln(out, "models: this sandbox still holds its own Copilot login from before; to drop it: zero rm && zero up")
 	}
 }
@@ -384,8 +384,10 @@ func (s *Sandbox) create() error {
 		}
 	}
 	// With the model proxy the sandbox gets no provider login of its own.
+	// With litellm set the sandbox never gets the host's Copilot token: its
+	// models come from the external LiteLLM only (ADR 0105).
 	cp := ""
-	if len(s.Models) == 0 {
+	if s.copilotAllowed() {
 		c, err := s.setupCopilot()
 		if err != nil {
 			return err
@@ -680,12 +682,12 @@ func (s *Sandbox) Copilot(out io.Writer, args []string) error {
 	if err := CopilotNeedsTerminal(args); err != nil {
 		return err
 	}
-	proxy := len(s.Models) > 0
+	proxy := s.usesProxy()
 	if proxy {
 		args = s.withModel(args)
 	}
 	if proxy && !core.HasModelArg(args) {
-		return fmt.Errorf("zero copilot in this workspace needs a model: zero copilot --model PROVIDER/MODEL ..., or model: for the workspace in zero's config (models of the workspace: %s)", strings.Join(s.Models, ", "))
+		return fmt.Errorf("zero copilot in this workspace needs a model: zero copilot --model MODEL ..., or model: for the workspace in zero's config (models of the workspace: %s)", strings.Join(s.Models, ", "))
 	}
 	if _, err := s.agentUp(); err != nil {
 		return err
@@ -724,7 +726,7 @@ func (s *Sandbox) Copilot(out io.Writer, args []string) error {
 // main to refuse before a workspace is made.
 func ClaudeNeedsTerminal(args []string) error {
 	if len(args) == 0 && (!core.IsTerminal(os.Stdin) || !core.IsTerminal(os.Stdout)) {
-		return fmt.Errorf("zero claude needs a terminal; without one: zero claude --model PROVIDER/MODEL -p PROMPT")
+		return fmt.Errorf("zero claude needs a terminal; without one: zero claude --model MODEL -p PROMPT")
 	}
 	return nil
 }
@@ -745,12 +747,12 @@ func (s *Sandbox) Claude(out io.Writer, args []string) error {
 	if err := ClaudeNeedsTerminal(args); err != nil {
 		return err
 	}
-	if len(s.Models) == 0 {
+	if !s.usesProxy() {
 		return fmt.Errorf("zero claude needs the AI model service: set litellm (zero config set --global litellm URL) and models for this workspace")
 	}
 	args = s.withModel(args)
 	if !core.HasModelArg(args) {
-		return fmt.Errorf("zero claude needs a model: zero claude --model PROVIDER/MODEL ..., or model: for the workspace in zero's config (models of the workspace: %s)", strings.Join(s.Models, ", "))
+		return fmt.Errorf("zero claude needs a model: zero claude --model MODEL ..., or model: for the workspace in zero's config (models of the workspace: %s)", strings.Join(s.Models, ", "))
 	}
 	if _, err := s.agentUp(); err != nil {
 		return err
@@ -838,12 +840,12 @@ func (s *Sandbox) Status() []string {
 	if len(s.Skills) > 0 {
 		add("skills: %s", hostfiles.BaseNames(s.Skills))
 	}
-	if len(s.Models) > 0 {
+	if s.usesProxy() {
 		if s.Model != "" {
 			add("model: %s (default; --model wins, and for opencode a repository's opencode.json)", s.Model)
 		}
-		add("copilot: %s may reach the AI model service only (zero copilot --model PROVIDER/MODEL, or the workspace's model)", copilot.Bin)
-		add("claude: %s may reach the AI model service only (zero claude --model PROVIDER/MODEL, or the workspace's model)", claude.Bin)
+		add("copilot: %s may reach the AI model service only (zero copilot --model MODEL, or the workspace's model)", copilot.Bin)
+		add("claude: %s may reach the AI model service only (zero claude --model MODEL, or the workspace's model)", claude.Bin)
 	} else if core.FileExists(s.path("copilot-cli.rule")) {
 		add("copilot: %s may reach %s", copilot.Bin, copilotHost)
 	}
@@ -989,7 +991,7 @@ func (s *Sandbox) Code(out io.Writer) error {
 	if _, err := s.agentUp(); err != nil {
 		return err
 	}
-	if len(s.Models) > 0 {
+	if s.usesProxy() {
 		fmt.Fprintln(out, "models: this workspace uses the AI model service; Copilot inside VS Code has no sign-in and no way out here")
 	} else if !core.FileExists(s.path("copilot.done")) {
 		if err := s.rt().AllowEgress(s.Name, "copilot", "/go/.vscode-server/**", "read-write", copilotEndpoints); err != nil {

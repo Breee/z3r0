@@ -3,27 +3,17 @@ package workspace
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/Breee/z3r0/internal/core"
 )
 
 // The model path (ADR 0105): with litellm set, a workspace's agents reach
-// models only through the external LiteLLM.
+// models only through the external LiteLLM. zero passes the model names
+// unchanged to the proxy; the proxy decides which names exist and enforces the
+// grant. zero checks only what could widen a key or cannot be a name.
 
-// CheckModels validates litellm, providers and every workspace's model
-// list. A model is "provider/name" or "provider/*" of a listed provider.
+// CheckModels validates litellm, endpoints and every workspace's model list.
 func (c *Config) CheckModels() error {
-	for _, p := range c.Providers {
-		if !slices.Contains(core.ModelProviders, p) {
-			return fmt.Errorf("providers: unknown provider %q (one of: %s)", p, strings.Join(core.ModelProviders, ", "))
-		}
-	}
-	for _, p := range c.Providers {
-		if _, ok := core.KeyProviders[p]; ok && len(strings.Fields(c.ProviderKeys[p])) == 0 {
-			return fmt.Errorf("providers: %s needs provider_keys.%s, a command that prints its key (e.g. pass show NAME)", p, p)
-		}
-	}
 	eps := map[string]bool{}
 	for _, e := range c.Endpoints {
 		if pr := e.Problem(); pr != "" {
@@ -33,17 +23,6 @@ func (c *Config) CheckModels() error {
 			return fmt.Errorf("endpoints: %s is listed twice", e.Name)
 		}
 		eps[e.Name] = true
-		if len(strings.Fields(c.ProviderKeys[e.Name])) == 0 {
-			return fmt.Errorf("endpoints: %s needs provider_keys.%s, a command that prints its key (e.g. pass show NAME)", e.Name, e.Name)
-		}
-	}
-	for p := range c.ProviderKeys {
-		if _, ok := core.KeyProviders[p]; !eps[p] && (!ok || !slices.Contains(c.Providers, p)) {
-			return fmt.Errorf("provider_keys: %s is not a listed provider that takes a key", p)
-		}
-		if strings.ContainsAny(c.ProviderKeys[p], "\"'|;&$<>`\\") {
-			return fmt.Errorf("provider_keys.%s: the command is split at spaces and run without a shell; quotes, pipes and variables do not work (put them into a script and name that)", p)
-		}
 	}
 	for name, w := range c.Workspaces {
 		if w == nil {
@@ -54,21 +33,41 @@ func (c *Config) CheckModels() error {
 		}
 		seen := map[string]bool{}
 		for _, m := range w.Models {
-			prov, model, ok := strings.Cut(m, "/")
-			if !ok || !slices.Contains(c.Providers, prov) && !eps[prov] {
-				return fmt.Errorf("workspace %q: model %q: want PROVIDER/MODEL or PROVIDER/* with a provider of: %s", name, m, strings.Join(c.Providers, ", "))
-			}
-			if model != "*" && !core.ModelNameRe.MatchString(model) {
-				return fmt.Errorf("workspace %q: model %q: the model name is not usable", name, m)
+			if err := CheckModelName(m); err != nil {
+				return fmt.Errorf("workspace %q: %w", name, err)
 			}
 			if seen[m] {
 				return fmt.Errorf("workspace %q: model %q is listed twice", name, m)
 			}
 			seen[m] = true
 		}
-		if w.Model != "" && !core.ModelListed(w.Model, w.Models) {
-			return fmt.Errorf("workspace %q: model %q is not one of its models (%s)", name, w.Model, strings.Join(w.Models, ", "))
+		if w.Model != "" && !slices.Contains(w.Models, w.Model) {
+			return fmt.Errorf("workspace %q: model %q is not one of its models (%s)", name, w.Model, joinNames(w.Models))
 		}
 	}
 	return nil
+}
+
+// CheckModelName refuses a name that is not a LiteLLM model name, and the
+// values LiteLLM reads as a grant (core.LiteLLMSpecialModels) and "*". The
+// same check runs at config check and at mint.
+func CheckModelName(m string) error {
+	if m == "" || !core.ModelNameRe.MatchString(m) {
+		return fmt.Errorf("model %q: want the model name as the LiteLLM lists it, e.g. economy or ollama/llama3.2:3b", m)
+	}
+	if slices.Contains(core.LiteLLMSpecialModels, m) {
+		return fmt.Errorf("model %q: LiteLLM reads that as a grant to all or no models; name the models one by one (zero refuses it, ADR 0105)", m)
+	}
+	return nil
+}
+
+func joinNames(s []string) string {
+	out := ""
+	for i, x := range s {
+		if i > 0 {
+			out += ", "
+		}
+		out += x
+	}
+	return out
 }

@@ -1376,7 +1376,8 @@ func TestHostLoginNeeded(t *testing.T) {
 		{"no config", nil, true},
 		{"no proxy", &workspace.Config{Workspaces: map[string]*workspace.Workspace{"a": plain}}, true},
 		{"proxy, no workspace", &workspace.Config{LiteLLM: "https://llm.example.com"}, true},
-		{"proxy, one workspace without models", &workspace.Config{LiteLLM: "https://llm.example.com", Workspaces: map[string]*workspace.Workspace{"a": proxy, "b": plain}}, true},
+		{"proxy, one workspace without models: key", &workspace.Config{LiteLLM: "https://llm.example.com", Workspaces: map[string]*workspace.Workspace{"a": proxy, "b": plain}}, false},
+		{"proxy, one workspace with models: []", &workspace.Config{LiteLLM: "https://llm.example.com", Workspaces: map[string]*workspace.Workspace{"a": proxy, "b": {ModelsSet: true}}}, true},
 		{"proxy, every workspace with models", &workspace.Config{LiteLLM: "https://llm.example.com", Workspaces: map[string]*workspace.Workspace{"a": proxy}}, false},
 	} {
 		if got := hostLoginNeeded(tc.c); got != tc.want {
@@ -1386,32 +1387,19 @@ func TestHostLoginNeeded(t *testing.T) {
 }
 
 func TestDefaultModel(t *testing.T) {
-	list := []string{"github_copilot/*", "github_copilot/a"}
-	for m, want := range map[string]bool{
-		"github_copilot/claude-haiku-4.5": true, "github_copilot/a": true, "mine/ollama/llama3.2:3b": false,
-		"github_copilot/*": false, "other/x": false, "nomodel": false, "github_copilot/": false,
-	} {
-		if got := core.ModelListed(m, list); got != want {
-			t.Errorf("modelListed(%q) = %v", m, got)
-		}
+	// the default model is one of the exact names of models: (ADR 0105)
+	const llm = "https://llm.example.com"
+	ws := func(models []string, model string) *workspace.Config {
+		return &workspace.Config{LiteLLM: llm,
+			Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: models, Model: model}}}
 	}
-	if !core.ModelListed("mine/ollama/llama3.2:3b", []string{"mine/ollama/llama3.2:3b"}) {
-		t.Error("a LiteLLM id with a slash (ollama/llama3.2:3b) counts as listed (#207)")
-	}
-	if core.ModelListed("github_copilot/b", []string{"github_copilot/a"}) {
-		t.Error("a model outside a list without wildcard counts")
-	}
-	c := &workspace.Config{LiteLLM: "https://llm.example.com", Providers: []string{"github_copilot"},
-		Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: []string{"github_copilot/a"}, Model: "github_copilot/b"}}}
-	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "is not one of its models") {
-		t.Errorf("default model outside the list: %v", err)
-	}
-	c.Workspaces["a"].Model = "github_copilot/a"
-	if err := c.CheckModels(); err != nil {
+	if err := ws([]string{"ollama/llama3.2:3b", "economy"}, "economy").CheckModels(); err != nil {
 		t.Errorf("default model in the list: %v", err)
 	}
-	c.Workspaces["a"].Models = nil
-	if err := c.CheckModels(); err == nil {
+	if err := ws([]string{"economy"}, "balanced").CheckModels(); err == nil || !strings.Contains(err.Error(), "is not one of its models") {
+		t.Errorf("default model outside the list: %v", err)
+	}
+	if err := ws(nil, "economy").CheckModels(); err == nil {
 		t.Error("default model without models accepted")
 	}
 	ms := []core.Model{{ID: "github_copilot/a"}}
@@ -1431,28 +1419,6 @@ func TestDefaultModel(t *testing.T) {
 	if got := (&Sandbox{}).withModel([]string{"-p"}); len(got) != 1 {
 		t.Errorf("withModel without default = %q", got)
 	}
-}
-
-func TestProviderKeys(t *testing.T) {
-	c := &workspace.Config{LiteLLM: "https://llm.example.com", Providers: []string{"openrouter"},
-		Workspaces: map[string]*workspace.Workspace{"a": {Directories: []string{"/x"}, Models: []string{"openrouter/*"}}}}
-	if err := c.CheckModels(); err == nil || !strings.Contains(err.Error(), "provider_keys.openrouter") {
-		t.Errorf("key provider without a command: %v", err)
-	}
-	c.ProviderKeys = map[string]string{"openrouter": "echo k"}
-	if err := c.CheckModels(); err != nil {
-		t.Errorf("key provider with a command: %v", err)
-	}
-	c.ProviderKeys["github_copilot"] = "echo k"
-	if err := c.CheckModels(); err == nil {
-		t.Error("a key command for a provider without key is accepted")
-	}
-	delete(c.ProviderKeys, "github_copilot")
-	c.ProviderKeys["openai"] = "echo k"
-	if err := c.CheckModels(); err == nil {
-		t.Error("a key command for a provider that is not listed is accepted")
-	}
-
 }
 
 func TestStep(t *testing.T) {

@@ -10,7 +10,7 @@ A workspace has rules. They decide which hosts the sandbox can reach and what th
 |---|---|---|
 | hosts, capabilities and GitLab tools | the workspace's `policy:` block | `zero up` |
 | instructions and skills | zero's config | `zero up` |
-| models and the AI model service | zero's config | `zero up` |
+| models (through LiteLLM, optional) | zero's config | `zero up` |
 
 ## Hosts, capabilities and tools
 
@@ -119,7 +119,7 @@ A top-level `tools:` key is refused; move it into `policy:`.
 
 `default` stands for 15 read tools: projects, files, branches, tags, commits, merge requests, pipelines, jobs, work items and labels. The GitLab access gets the permissions these tools need, on top of the capabilities. A changed list applies at the next `zero up`. An unknown tool name stops every zero command until you correct it.
 
-With the [AI model service](#models-through-the-ai-model-service) on, the agent reaches these tools through the service:
+With LiteLLM set ([models](#models-through-litellm-optional)), the agent reaches these tools through the LiteLLM:
 
 - zero makes a second GitLab access for the workspace's projects, limited to what the listed tools need. It stays on the host; the sandbox never holds it.
 - The sandbox's own access gets no tool permissions.
@@ -128,12 +128,12 @@ With the [AI model service](#models-through-the-ai-model-service) on, the agent 
 
 Limits:
 
-- A new or changed list restarts the AI model service at `zero up`. Every sandbox that uses it waits about 20 seconds.
+- A new or changed list restarts the model proxy at `zero up`. Every sandbox that uses it waits about 20 seconds.
 - The tool access lasts two days and is renewed only at `zero up`.
 - Tool calls are not recorded one by one. Only opencode is told about the server.
 
 {{< callout type="warning" >}}
-Without the AI model service, the list above only decides what the access may do. The model-proxy path cannot serve the tools then. Servers granted under `mcp_servers` (below) work without the AI model service.
+Without LiteLLM, the list above only decides what the access may do. The model-proxy path cannot serve the tools then. Servers granted under `mcp_servers` (below) work without LiteLLM.
 {{< /callout >}}
 
 ## MCP servers through the relay (ADR 0098, #419)
@@ -231,52 +231,58 @@ Every sandbox also gets a file that zero writes itself: `~/.config/zero/zero.md`
 
 zero names this file only in the opencode config. The file is also written for Claude Code and the Copilot CLI, but zero does not name it to them, so they do not load it.
 
-## Models through the AI model service
+## Models through LiteLLM (optional)
 
-By default the sandbox uses the Copilot login of the host's opencode. With the AI model service, the sandbox holds no provider login. It reaches models only through LiteLLM, which zero runs on your machine. This is set in zero's configuration:
+LiteLLM is optional. Without it, the sandbox uses the Copilot login of the host's opencode ([Model providers](../providers/)). With it, the sandbox holds no provider login: it reaches the models of your LiteLLM only. zero runs no LiteLLM of its own. Set the URL in your personal file, and the models of each workspace in the team config:
 
 ```yaml
-# ~/.config/zero/config.yaml
-providers: [github_copilot]
+# ~/.config/zero/config.yaml (team config)
 workspaces:
   app:
     directories: [...]
-    models: [github_copilot/*]
-    model: github_copilot/claude-haiku-4.5   # optional: the default model
+    models: [economy, ollama/llama3.2:3b]   # exact names, as your LiteLLM lists them
+    model: economy                          # optional: the default model
 ```
 
-`model` must be one of the workspace's models. opencode starts with it. `zero copilot` and `zero claude` use it when you give no `--model`. `--model` still wins; for opencode, a repository's own `opencode.json` wins too.
-
-**Provider keys.** Other providers (`openai`, `anthropic`, `openrouter`) need a key. Name the provider and a command that prints its key:
-
-```yaml
-providers: [github_copilot, openrouter]
-# the command is personal: zero config set --global provider_keys.openrouter "pass show OPENROUTER_API_KEY"
+```sh
+zero config set --global litellm https://llm.example.com   # personal: local.yaml, never the team config
+zero auth login litellm --endpoint https://llm.example.com
 ```
 
-- zero runs the command at `zero up` of a workspace with models and hands the key to the service. The key is in no zero file and not in the sandbox.
-- The command is split at spaces and run without a shell, so quotes, pipes and variables do not work. Put them into a script and name that.
-- The command has 30 seconds.
-- A changed key makes the service anew (about 20 seconds). `zero doctor` runs the commands (`AI model service: provider keys`).
+**Names.** A model is named as the LiteLLM lists it, for example `economy` or `ollama/llama3.2:3b`. zero does not read a provider from the name and keeps no list of providers. The proxy decides which names exist and enforces the grant: a key for `economy` is refused for any other model.
 
-**What `zero up` does.** It makes a key for this sandbox at your external LiteLLM (`litellm` in your local config, [ADR 0105](https://github.com/Breee/z3r0/blob/main/docs/adr/0105-external-litellm-native-sign-in-and-per-sandbox-keys.md)). The key is good for the listed models only, lasts at most 7 days, and is deleted on `zero rm`. zero writes the model list for opencode:
+- There are no wildcards. `ollama/*` is refused.
+- The values `all-proxy-models`, `all-team-models` and `no-default-models` are refused. LiteLLM reads them as a grant to all or no models, so zero refuses them in `models:` and at mint.
+- A name is listed once.
 
-```
-models: 64 through the model proxy (github_copilot/*)
-```
+**Which models a workspace gets.**
 
-**First connection.** Sign in to your LiteLLM once with `zero auth login litellm --endpoint https://llm.example.com`. Connect your Copilot account in that LiteLLM's own web page. Until then, `zero up` reports that no answer will come.
+| `models:` in the workspace | Gets |
+|---|---|
+| no `models:` key | every model the proxy lists for your sign-in, in the proxy's order |
+| `models: [a, b]` | exactly `a` and `b` |
+| `models: []` | no models |
+
+With no `models:` key, `zero up` lists the models of your sign-in and prints how many, and that it is all of them. If the proxy lists none, `zero up` fails and makes no key. A check of a grant that is refused at the proxy shows as the proxy's error.
+
+**`model`.** It must be one of the workspace's `models:`. opencode starts with it. Without `model:`, zero names the first chat model the proxy lists, and prints which one; set `model:` to choose. `zero copilot` and `zero claude` use it when you give no `--model`. `--model` still wins; for opencode, a repository's own `opencode.json` wins too.
+
+**What `zero up` does.** It makes a key for this sandbox at your LiteLLM ([ADR 0105](https://github.com/Breee/z3r0/blob/main/docs/adr/0105-external-litellm-native-sign-in-and-per-sandbox-keys.md)). The key holds the names above, lasts at most 7 days, and is deleted on `zero rm`.
+
+**First connection.** Sign in once with `zero auth login litellm`. The LiteLLM keeps its own provider logins (for example a Copilot account) on its own web page; zero does not hold them.
 
 **Behaviour.**
 
-- zero runs no model service of its own. `zero doctor` checks the external LiteLLM's sign-in (`AI model service: sign-in`) and warns on a plaintext sign-in (`PlaintextLogin`).
-- The sandbox holds a placeholder for its service key, not the key. The placeholder is replaced with the key only on the way to the service.
-- From the sandbox, only the external LiteLLM's model routes are reachable. The model hosts are not, and neither are opencode's free models or Copilot inside VS Code.
-- Of the service, the sandbox reaches the model list and the model calls only. Its keys, users, credentials and settings are refused.
-- `zero down` and `zero rm` delete the key at the service.
-- A key lives 7 days. `zero up` keeps it. It makes a new key when less than 12 hours are left, when the workspace's models or tools changed, for a new or started sandbox, and whenever the key at the service or its credential in the sandbox is not what zero made.
-- `zero copilot` and `zero claude` need a model here, for example `zero copilot --model github_copilot/claude-haiku-4.5`. `zero claude` works only in such a workspace.
-- A workspace without `models` works as before.
+- `zero doctor` checks the LiteLLM sign-in (`AI model service: sign-in`) and warns on a plaintext sign-in (`PlaintextLogin`).
+- With `litellm` set, the host's Copilot token is never given to the sandbox.
+- The sandbox holds a placeholder for its key, not the key. The placeholder is replaced with the key only on the way to the proxy.
+- From the sandbox, only the LiteLLM's model routes are reachable. The model hosts are not, and neither are opencode's free models or Copilot inside VS Code.
+- Of the proxy, the sandbox reaches the model list and the model calls only. Its keys, users, credentials and settings are refused.
+- `zero down` and `zero rm` delete the key at the proxy.
+- A key lives 7 days. `zero up` keeps it. It makes a new key when less than 12 hours are left, when the workspace's models or tools changed, for a new or started sandbox, and whenever the key at the proxy or its credential in the sandbox is not what zero made.
+- `zero copilot` and `zero claude` need a model here, for example `zero copilot --model economy`. `zero claude` works only in such a workspace.
+
+**Without LiteLLM.** Nothing above applies: a workspace with no `models:` and no `litellm` uses the host's Copilot login ([Model providers](../providers/#without-litellm-the-default)).
 
 ## Background
 

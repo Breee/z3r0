@@ -19,7 +19,7 @@ func TestDoctorShowsConfigErrorNotCopilot(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "zero"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// provider_keys in the team file is refused: the config does not load.
+	// an unknown key in the team file is refused: the config does not load.
 	cfg := "provider_keys:\n  mine: echo x\n"
 	if err := os.WriteFile(filepath.Join(dir, "zero", "config.yaml"), []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
@@ -46,12 +46,12 @@ func TestDoctorNoCopilotWhenProxyOnly(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "zero"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cfg := "endpoints:\n  - name: mine\n    base_url: https://litellm.example.com\nworkspaces:\n  demo:\n    directories: [" + dir + "]\n    models: [\"mine/*\"]\n"
+	cfg := "endpoints:\n  - name: mine\n    base_url: https://litellm.example.com\nworkspaces:\n  demo:\n    directories: [" + dir + "]\n    models: [\"economy\"]\n"
 	if err := os.WriteFile(filepath.Join(dir, "zero", "config.yaml"), []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// the endpoint key command is machine-local (provider_keys is never team config)
-	if err := os.WriteFile(filepath.Join(dir, "zero", "local.yaml"), []byte("litellm: https://llm.example.com\nprovider_keys:\n  mine: echo x\n"), 0o600); err != nil {
+	// the personal file names the LiteLLM; the proxy-only setup is reported as na
+	if err := os.WriteFile(filepath.Join(dir, "zero", "local.yaml"), []byte("litellm: https://llm.example.com\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer

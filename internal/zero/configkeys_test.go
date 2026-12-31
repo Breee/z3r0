@@ -25,9 +25,9 @@ func TestConfigWrongLevelNamesRightCommand(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "zero -w app config set model") {
 		t.Fatalf("err = %v; want the -w form for model, naming the workspace", err)
 	}
-	err = ConfigCommand(&strings.Builder{}, "app", false, false, "set", []string{"providers", "openai"})
-	if err == nil || !strings.Contains(err.Error(), "zero config set --global providers") {
-		t.Fatalf("err = %v; want the --global form for providers", err)
+	err = ConfigCommand(&strings.Builder{}, "app", false, false, "set", []string{"litellm", "https://llm.example.com"})
+	if err == nil || !strings.Contains(err.Error(), "zero config set --global litellm") {
+		t.Fatalf("err = %v; want the --global form for litellm", err)
 	}
 }
 
@@ -97,8 +97,8 @@ func TestConfigGlobalValueChecked(t *testing.T) {
 	if err := ConfigCommand(&strings.Builder{}, "", true, false, "set", []string{"parts.models", "llm"}); err == nil {
 		t.Error("parts.models accepted: the key is gone (ADR 0105)")
 	}
-	if err := ConfigCommand(&strings.Builder{}, "", true, false, "set", []string{"providers", "bogus"}); err == nil || !strings.Contains(err.Error(), "unknown provider") {
-		t.Errorf("providers bogus: %v", err)
+	if err := ConfigCommand(&strings.Builder{}, "", true, false, "set", []string{"mcp_tokens.Bad_Name", "x"}); err == nil {
+		t.Error("an invalid MCP server name accepted as a token key")
 	}
 }
 

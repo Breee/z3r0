@@ -112,3 +112,12 @@ func (s *Sandbox) importCopilotAuth() error {
 	}
 	return nil
 }
+
+// usesProxy is whether the workspace's models come through the external
+// LiteLLM: explicit models, or the default of every model the user's sign-in
+// lists (ModelsAll). Every gate of the model path asks this, not len(Models).
+func (s *Sandbox) usesProxy() bool { return len(s.Models) > 0 || s.ModelsAll }
+
+// copilotAllowed is whether the host's Copilot token may be bound into this
+// sandbox: only without litellm (ADR 0105). Models do not change it.
+func (s *Sandbox) copilotAllowed() bool { return s.LiteLLM == "" }

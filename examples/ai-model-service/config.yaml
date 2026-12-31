@@ -1,8 +1,7 @@
-parts:
-  models: llm
-providers: [github_copilot]
+# Optional: the models of one workspace through your LiteLLM (ADR 0105).
+# Without litellm, zero uses the host's GitHub Copilot login instead.
 workspaces:
   app:
     directories: [~/src/app]
-    models: [github_copilot/*]
-    model: github_copilot/claude-haiku-4.5
+    models: [economy, ollama/llama3.2:3b]   # exact names as your LiteLLM lists them
+    model: economy                          # optional; default: the first model the proxy lists
