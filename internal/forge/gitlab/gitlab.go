@@ -233,8 +233,12 @@ func LoginReason(out string, getenv func(string) string) string {
 			last = t
 		}
 	}
-	if len(msg) > 0 {
-		last = strings.Join(msg, " ")
+	if len(msg) > 1 {
+		// Continuation lines may carry a token in a form no pattern knows, so
+		// keep only the HTTP status of the reason, or a generic reason.
+		last = statusOnly(strings.Join(msg, " "))
+	} else if len(msg) == 1 {
+		last = msg[0]
 	}
 	for _, e := range TokenEnv {
 		if getenv(e) != "" {
@@ -259,12 +263,7 @@ var glabToken = regexp.MustCompile(`\bgl[a-z]{2,8}-[A-Za-z0-9_\-]{8,}`)
 // no pattern knows would otherwise pass through.
 func redactTokens(s string, getenv func(string) string) string {
 	if strings.Contains(strings.ToLower(s), "token") {
-		// The line names a token: keep only the HTTP status, if there is one.
-		if m := httpStatusRe.FindString(s); m != "" {
-			s = m
-		} else {
-			s = "authentication refused"
-		}
+		s = statusOnly(s)
 	}
 	for _, e := range TokenEnv {
 		if v := getenv(e); len(v) >= 8 {
@@ -272,6 +271,15 @@ func redactTokens(s string, getenv func(string) string) string {
 		}
 	}
 	return glabToken.ReplaceAllString(s, "<token>")
+}
+
+// statusOnly keeps the HTTP status of a reason, or a fixed generic reason when
+// it has none, so no other text of the reason can carry a token.
+func statusOnly(s string) string {
+	if m := httpStatusRe.FindString(s); m != "" {
+		return m
+	}
+	return "authentication refused"
 }
 
 // httpStatusRe finds an HTTP status in a glab reason, such as "HTTP 401".
