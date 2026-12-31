@@ -7,7 +7,7 @@ TOOLS = [
  {"name":"poc_secret","description":"Second PoC tool, not granted to the restricted key.","inputSchema":{"type":"object","properties":{},"additionalProperties":False}},
 ]
 class H(BaseHTTPRequestHandler):
-    def log_message(self, *a): sys.stderr.write("mcpstub %s\n" % (a[0] % a[1:]))
+    def log_message(self, *a): pass
     def _send(self, code, obj=None, sid=True):
         self.send_response(code)
         if obj is not None:
@@ -27,6 +27,7 @@ class H(BaseHTTPRequestHandler):
         elif m == "tools/list": r = {"tools": TOOLS}
         elif m == "tools/call":
             n = req["params"]["name"]
+            sys.stderr.write("CALL %s\n" % n); sys.stderr.flush()
             txt = {"poc_read":"POC59-READ-OK","poc_secret":"POC59-SECRET-VALUE"}.get(n, "unknown")
             r = {"content":[{"type":"text","text":txt}], "isError": n not in ("poc_read","poc_secret")}
         else: return self._send(200, {"jsonrpc":"2.0","id":i,"error":{"code":-32601,"message":"no method"}})

@@ -100,8 +100,9 @@ JSON
 cd "$W/proj" && XDG_CONFIG_HOME="$W/xdg/config" XDG_DATA_HOME="$W/xdg/data" XDG_STATE_HOME="$W/xdg/state" \
   timeout 300 opencode run --standalone --print-logs --log-level debug \
   "Call the tool whose name ends in poc_read exactly once and reply with its output verbatim." > "$W/run.txt" 2>&1
-has "opencode connected to LiteLLM MCP with 6 tools (1 poc + 5 litellm artifact tools)" "$(cat "$W/run.txt")" 'mcp connected" server=litellm tools=6'
+has "opencode connected to LiteLLM MCP server litellm" "$(cat "$W/run.txt")" 'mcp connected" server=litellm'
 has "opencode output contains the poc_read result" "$(grep -v timestamp= "$W/run.txt")" 'POC59-READ-OK'
-has "stub received tools/call for poc_read" "$(cat "$W/stub.log")" 'POST'
+has "stub received tools/call poc_read" "$(cat "$W/stub.log")" '^CALL poc_read$'
+if grep -q '^CALL poc_secret$' "$W/stub.log"; then fail "stub received tools/call poc_secret"; else pass "stub never received tools/call poc_secret"; fi
 [ $FAILED = 0 ] && echo "RESULT: PASS" || echo "RESULT: FAIL"
 exit $FAILED

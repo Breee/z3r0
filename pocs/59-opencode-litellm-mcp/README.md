@@ -11,7 +11,7 @@ Everything is on loopback in `/dev/shm`: a Python MCP stub (`mcpstub.py`, 2 tool
 (127.0.0.1:15459), LiteLLM (127.0.0.1:14059). opencode runs with its own XDG home and
 `--standalone`, so it never touches the owner's background opencode service. Cleans up on exit.
 
-## Result (run on this machine, RESULT: PASS, 10 checks)
+## Result (run on this machine, RESULT: PASS, 11 checks)
 
 ```
 PASS proxy answers liveliness
@@ -21,9 +21,10 @@ PASS non-admin key restricted to poc_read minted
 PASS mcp-rest tools/list shows poc_read
 PASS restricted key refused poc_secret by the proxy
 PASS poc_secret value not in the answer
-PASS opencode connected to LiteLLM MCP with 6 tools (1 poc + 5 litellm artifact tools)
+PASS opencode connected to LiteLLM MCP server litellm
 PASS opencode output contains the poc_read result
-PASS stub received tools/call for poc_read
+PASS stub received tools/call poc_read
+PASS stub never received tools/call poc_secret
 RESULT: PASS
 ```
 
@@ -32,7 +33,10 @@ RESULT: PASS
 - **Non-admin keys cannot grant a server that is not `allow_all_keys`.** A user with
   `internal_user` role gets `403 Only globally available (allow_all_keys) MCP servers can be
   assigned` for `poc-stub` (allow_all_keys: false, no team). Adding the user to a team does not
-  help: a team `user` cannot call `/key/generate` and a team `admin` needs LiteLLM Enterprise.
+  help. Observed proxy output in this run, v1.115.0:
+  `Team member does not have permissions for endpoint: KeyManagementRoutes.KEY_GENERATE` (team
+  role `user`), and `Assigning team admins is a premium feature. You must be a LiteLLM Enterprise
+  user` (team role `admin`, via `/team/member_add`). Not checked against the docs.
   So the non-admin restriction only works after the proxy admin sets `allow_all_keys: true`
   on the server; the restriction is then per key (`mcp_tool_permissions`). This narrows the
   known fact "non-admin can mint keys with object_permission.mcp_servers".
