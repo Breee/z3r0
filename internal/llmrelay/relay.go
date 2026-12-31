@@ -153,33 +153,41 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // redactor copies a response to the sandbox and replaces the upstream key with
-// "[redacted]". The key can arrive split across two reads, so the last
-// len(key)-1 bytes that might start a key are held back and checked again with
-// the next read. Replacing each read alone misses such a key.
+// "[redacted]". The key can arrive split across reads, so after each read the
+// output is redacted and only the tail that is a proper prefix of the key is
+// held back, to be checked again with the next read. Everything else,
+// including a complete SSE event, is written at once: a streamed token must
+// not wait for the next read.
 type redactor struct {
 	w    io.Writer
 	key  []byte
-	hold []byte // replaced output held back: a possible start of the key
+	hold []byte // redacted output held back: a possible start of the key
 }
 
 func newRedactor(w io.Writer, key []byte) *redactor {
 	return &redactor{w: w, key: key}
 }
 
-// write replaces the key in hold+p and writes all but the last len(key)-1 bytes.
+// write redacts hold+p, writes all but the longest tail that is a proper
+// prefix of the key. Redaction happens before the cut, so no whole key is ever
+// split by it.
 func (r *redactor) write(p []byte) error {
 	out := bytes.ReplaceAll(append(r.hold, p...), r.key, []byte("[redacted]"))
-	keep := len(r.key) - 1
-	if keep < 0 {
-		keep = 0
+	k := len(r.key) - 1
+	if k > len(out) {
+		k = len(out)
 	}
-	if len(out) <= keep {
-		r.hold = out
+	for ; k > 0; k-- {
+		if bytes.Equal(out[len(out)-k:], r.key[:k]) {
+			break
+		}
+	}
+	cut := len(out) - k
+	r.hold = append([]byte(nil), out[cut:]...)
+	if cut == 0 {
 		return nil
 	}
-	cut := len(out) - keep
 	_, err := r.w.Write(out[:cut])
-	r.hold = append([]byte(nil), out[cut:]...)
 	return err
 }
 
