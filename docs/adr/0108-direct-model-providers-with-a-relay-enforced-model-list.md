@@ -51,14 +51,9 @@ Chosen: **B.** zero passes opencode's `providers` block through unchanged. OpenS
    * Relay rules: the gate key identifies the workspace; a route allowlist per provider (host, method, path with the query stripped; management paths in no list); sandbox headers dropped except the provider's version header; the model is read from the body and checked against the grant (403 before upstream); no redirects; logs never carry a key.
    * Per-sandbox key minting stays where the provider supports it (LiteLLM `/key/generate`, ADR 0105). The minted key is held by the relay, not the sandbox.
 
-### Copilot host-token exception (owner accepted)
+### Copilot token
 
-The owner accepted this exception for workspaces that use Copilot:
-
-* The host's GitHub OAuth token (from `opencode auth`, no expiry) is held by the OpenShell gateway as the `copilot` provider credential (`expires: 0`, placeholder in the sandbox, swapped on requests to `api.githubcopilot.com`).
-* Any process running as the opencode binary in the sandbox can use it (binary match, not identity). The token is not narrowed to the workspace.
-* Revoke = unbind from the workspace. It does not revoke the token at GitHub; that needs `opencode auth logout` on the host.
-* This is the one exception to Z-INV-4 in this ADR. It is the same as ADR 0029. By default every workspace gets the Copilot host token once Copilot is signed in, because every workspace has all connected providers by default. `zero doctor` lists it.
+The sandbox holds only a placeholder for the Copilot token, as it does for the LiteLLM key; the gateway swaps in the real token for requests to `api.githubcopilot.com` (ADR 0029). The token is shared across workspaces, not minted per workspace, so `zero rm` unbinds it rather than revoking it. Revoking it at GitHub needs `opencode auth logout` on the host.
 
 ### Revoke
 
@@ -72,7 +67,7 @@ The owner accepted this exception for workspaces that use Copilot:
 | Z-INV-1 agent not trusted | Relay checks gate key, route, path and model; direct path reaches only endpoints in the provider profile | Relay tests: unknown key, ungranted model, unlisted path → refused |
 | Z-INV-2 capabilities, not ambient authority | Egress goes to the providers the workspace has (by default all connected) + relay address; per-provider allowlist | Egress test per provider |
 | Z-INV-3 authenticated, attributable | Gate key identifies the workspace; logs carry workspace, provider, model, status | Log test: no key value |
-| Z-INV-4 no long-lived credential in reach | Real keys on the host or in the gateway; sandbox holds placeholders and the gate key. **Exception:** Copilot host token (above) | Test: sandbox env, config, policy and files contain no real key |
+| Z-INV-4 no long-lived credential in reach | Real keys on the host or in the gateway; sandbox holds placeholders and the gate key | Test: sandbox env, config, policy and files contain no real key |
 | Z-INV-5 runtime containment | Unchanged | Existing sandbox conformance tests |
 | Z-INV-6 revocation is authorization | Gate key first, then provider keys; fail closed | Tests: unreachable provider keeps the record; gate key refused after `zero rm` |
 
@@ -98,5 +93,4 @@ Further providers: one sentence, each in its own PR with its own PoC, after the 
 ## Consequences
 
 * One config shape, one sign-in command, one set of rules for every provider.
-* Copilot's exception stays and is listed in `zero doctor`.
 * Breaking change to `zero config`.
