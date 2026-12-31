@@ -56,3 +56,24 @@ func TestNoLiteLLMAppliesZenPolicy(t *testing.T) {
 		t.Fatalf("no LiteLLM: egress rules %v; want [zen]", rec.allowed)
 	}
 }
+
+// An existing sandbox that applied the zen rule before LiteLLM was set, or with
+// models: [], loses it on the next up: the rule is removed and its marker too.
+func TestLiteLLMRemovesZenRuleOfExistingSandbox(t *testing.T) {
+	isolateHome(t)
+	s := &Sandbox{Name: "zero-a", Workspace: "a", State: t.TempDir(), LiteLLM: "https://llm.example.com"}
+	if err := s.write("zen.done", "1", 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := &egressRecorder{}
+	s.runtime = rec
+	if err := s.syncModelHosts(); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.set) != 2 || rec.set[0] != "zen" {
+		t.Fatalf("SetRule calls %v; want zen removed first", rec.set)
+	}
+	if core.FileExists(s.path("zen.done")) {
+		t.Fatal("zen.done kept after the zen rule was removed")
+	}
+}

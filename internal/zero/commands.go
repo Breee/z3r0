@@ -1006,7 +1006,7 @@ func (s *Sandbox) Code(out io.Writer) error {
 	if _, err := s.agentUp(); err != nil {
 		return err
 	}
-	if s.usesProxy() {
+	if s.usesProxy() || s.LiteLLM != "" {
 		fmt.Fprintln(out, "models: this workspace uses the AI model service; Copilot inside VS Code has no sign-in and no way out here")
 	} else if !core.FileExists(s.path("copilot.done")) {
 		if err := s.rt().AllowEgress(s.Name, "copilot", "/go/.vscode-server/**", "read-write", copilotEndpoints); err != nil {
