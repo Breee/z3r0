@@ -20,6 +20,22 @@ import (
 // Workspaces (docs/spec/workspaces.md): a workspace is one sandbox with its
 // directories. The config holds names and directory paths only, never secrets.
 
+// Encoding keeps an explicit empty models list: `models: []` means no models,
+// and without the key the reload reads every model of the user (ADR 0105).
+func (w Workspace) MarshalYAML() (any, error) {
+	type plain Workspace
+	var n yaml.Node
+	if err := n.Encode(plain(w)); err != nil {
+		return nil, err
+	}
+	if w.ModelsSet && len(w.Models) == 0 && n.Kind == yaml.MappingNode {
+		n.Content = append(n.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "models"},
+			&yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"})
+	}
+	return &n, nil
+}
+
 // Decoding a workspace records whether the models key is in the file: the
 // default is every model of the user, an explicit list (even empty) is exact.
 func (w *Workspace) UnmarshalYAML(n *yaml.Node) error {
