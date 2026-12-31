@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-31
 deciders: Julian Wachter (owner)
 requirements: [Z-INV-1, Z-INV-2, Z-INV-3, Z-INV-4, Z-INV-5, Z-INV-6]
