@@ -1,6 +1,6 @@
 ## EXAMPLES
 
-<!-- First section. Paste the commands you ran and their real, unedited output. -->
+<!-- First section. Paste the commands you ran and up to 5 decisive lines of real output, cuts marked …. -->
 
 ```sh
 # command
@@ -16,6 +16,12 @@
 Closes #
 
 <!-- The issue states GOOD and DONE. This PR must not close an issue without PROOF and REVIEW (see AGENTS.md). -->
+
+## How to test
+
+<!-- 2-4 short steps a reviewer can run. -->
+
+1.
 
 ## Tests run
 

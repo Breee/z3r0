@@ -27,7 +27,7 @@ Research how a feature is already done, before any design. Premise: nothing zero
 1. Go first: standard library, Effective Go, Go code review comments. Cite the section.
 2. Upstream (opencode, LiteLLM, OpenShell, Kubernetes, glab, gh): how the tool and its users already do it.
 3. Zero's own docs on the topic (`docs/architecture/`, `docs/adr/`), so no old decision is repeated.
-4. Output, max one page:
+4. Output, max 10 lines:
    - **Best practice**: 2–5 bullets, each with a primary-source link (official docs, source, RFC, release notes).
    - **Users**: one real example, linked.
    - **Zero today**: file and line, or "none".

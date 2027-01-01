@@ -30,7 +30,7 @@ Unit tests need only Go. Live checks against a running sandbox are described in 
 
 ## Pull request rules
 
-1. **EXAMPLES section first.** The first section of the PR description shows the commands you ran and their real, unedited output. Paste what the tool printed, not a summary. A PR without it is not reviewed.
+1. **EXAMPLES section first.** The first section of the PR description shows the commands you ran and up to 5 decisive lines of real output, cuts marked …. A PR without it is not reviewed.
 2. **One change per PR.** One issue, one purpose. Split refactors, docs and behaviour changes into separate PRs.
 3. **Tests.** Behaviour changes come with a test that fails without the change. Run `make test` and say so in the PR.
 4. **Commit messages** use `<what> (#N)`, where N is the issue number.

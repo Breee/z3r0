@@ -326,7 +326,7 @@ When an upstream component (OpenShell, podman, glab, gh, GitLab, opencode) block
 ## 9. Checklist before you open a pull request
 
 - [ ] An issue exists with GOOD and DONE; the commits reference it.
-- [ ] A PR that changes user-visible behaviour has an EXAMPLES section (first in the description) with the real, unedited output of the new behaviour.
+- [ ] A PR that changes user-visible behaviour has an EXAMPLES section (first in the description) showing up to 5 decisive lines of real output of the new behaviour, cuts marked ….
 - [ ] `gofmt -l internal cmd` prints nothing; `make test` passes.
 - [ ] New behaviour has a test that fails without it.
 - [ ] Live checks needed by the change ran; the output is in the issue.
