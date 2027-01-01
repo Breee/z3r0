@@ -24,6 +24,9 @@ variable "example_user_email" {
   default     = "mcp-example@stack.localhost"
 }
 
-output "user_id" {
-  value = litellm_user.mcp_example.user_id
+variable "state_passphrase" {
+  description = "Passphrase for state/plan encryption. Supply via TF_VAR_state_passphrase. Never commit."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
 }

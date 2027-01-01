@@ -13,6 +13,7 @@ example key limited to two Grafana tools. Unproven until run end to end.
 export TF_VAR_litellm_url=https://litellm.example.test
 export TF_VAR_litellm_master_key=...   # env only
 export TF_VAR_grafana_token=...        # env only
+export TF_VAR_state_passphrase=...     # env only; encrypts state and plan
 tofu init
 tofu apply
 # mint the example key (writes 0600 file; not printed)
@@ -22,8 +23,8 @@ KEY_FILE=example-key.txt ./proof.sh
 ```
 
 ## State encryption
-Not enabled yet in this example. Keep `terraform.tfstate` local; it holds the
-server config. (Unproven: OpenTofu state encryption is planned, not configured.)
+State and plan are encrypted (AES-GCM, PBKDF2 key from `TF_VAR_state_passphrase`).
+Unproven until run. Never commit state or the passphrase.
 
 ## Teardown
 ```sh
