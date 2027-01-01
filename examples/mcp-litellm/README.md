@@ -15,7 +15,14 @@ mcp_servers:
     auth_type: bearer_token
     auth_value: os.environ/MCP_GRAFANA_TOKEN
     allowed_tools: [search_dashboards, list_datasources, query_prometheus]
+  gitlab:
+    url: https://gitlab.localhost/api/v4/mcp
+    transport: http
+    auth_type: bearer_token
+    auth_value: os.environ/GITLAB_MCP_TOKEN
+    allowed_tools: [get_work_item, get_merge_request, list_merge_requests]
 ```
+GitLab uses an external Reporter service user (read_api + mcp PAT, token in the out-of-band `litellm-env` Secret). `get_issue` does not exist on GitLab 19.7; issues are read via `get_work_item`.
 
 ## Steps
 ```sh
