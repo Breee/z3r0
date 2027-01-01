@@ -1,35 +1,40 @@
 # MCP access to LiteLLM: OpenTofu example
 
-Creates a non-admin LiteLLM user and a Grafana MCP server entry, then mints an
-example key limited to two Grafana tools. Unproven until run end to end.
+Creates a non-admin LiteLLM user and the Kubernetes MCP server entry, then mints an
+example key limited to a few read-only tools. `proof.sh` checks allowed and refused calls.
 
-## Prerequisites
-- A running LiteLLM proxy (`LITELLM_URL`) and its master key.
-- A Grafana service account token (Viewer role) for the `mcp-grafana` backend.
-- OpenTofu >= 1.11 (`tofu`).
+## Prerequisite: config.yaml entry (required, not managed here)
+The Grafana MCP server must exist in LiteLLM `config.yaml` with a token from an out-of-band
+Secret. Do NOT also register it in tofu (that double-registers it). Exact file:
+stack `k8s/litellm/values.yaml`, `proxy_config.mcp_servers.grafana`:
+```yaml
+mcp_servers:
+  grafana:
+    url: http://mcp-grafana.grafana.svc.cluster.local:8000/mcp
+    transport: http
+    auth_type: bearer_token
+    auth_value: os.environ/MCP_GRAFANA_TOKEN
+    allowed_tools: [search_dashboards, list_datasources, query_prometheus]
+```
 
 ## Steps
 ```sh
-export TF_VAR_litellm_url=https://litellm.example.test
-export TF_VAR_litellm_master_key=...   # env only
-export TF_VAR_grafana_token=...        # env only
-export TF_VAR_state_passphrase=...     # env only; encrypts state and plan
-tofu init
-tofu apply
-# mint the example key (writes 0600 file; not printed)
-export LITELLM_MASTER_KEY=$TF_VAR_litellm_master_key LITELLM_URL=$TF_VAR_litellm_url
+export TF_VAR_litellm_url=https://litellm.localhost
+export TF_VAR_litellm_master_key=...        # from the litellm-master-key-secret
+export TF_VAR_state_passphrase=...          # any passphrase, kept out of git
+export TF_VAR_example_user_email=mcp-example@stack.localhost
+tofu init && tofu apply
+export LITELLM_URL=$TF_VAR_litellm_url LITELLM_MASTER_KEY=$TF_VAR_litellm_master_key
 USER_ID=$(tofu output -raw user_id) ./mint-example-key.sh example-key.txt
 KEY_FILE=example-key.txt ./proof.sh
-```
-
-## State encryption
-State and plan are encrypted (AES-GCM, PBKDF2 key from `TF_VAR_state_passphrase`).
-Unproven until run. Never commit state or the passphrase.
-
-## Teardown
-```sh
 ./revoke-example-key.sh example-key.txt
 tofu destroy
 ```
-Backends (the Grafana MCP deployment) are defined in the Breee/stack manifests,
-not here.
+
+## tofu import note
+If the user or kubernetes server already exists (for example after an earlier apply), a
+fresh state fails with 409 / "alias already exists". Import them first:
+```sh
+tofu import litellm_user.mcp_example <user_id>
+tofu import litellm_mcp_server.kubernetes <server_id>
+```

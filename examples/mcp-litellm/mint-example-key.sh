@@ -3,7 +3,7 @@
 # MCP filter (object_permission) set in the same request. Writes the key to a
 # 0600 file outside git. Master key is read from LITELLM_MASTER_KEY, never argv.
 # Usage: LITELLM_MASTER_KEY=... LITELLM_URL=... USER_ID=... ./mint-example-key.sh <out-file>
-set -eu
+set -euo pipefail
 umask 077
 : "${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY}"
 : "${LITELLM_URL:?set LITELLM_URL}"
@@ -20,5 +20,8 @@ cat > "$tmp/body" <<JSON
 JSON
 curl -fsS -K "$tmp/auth" -H 'Content-Type: application/json' \
   -X POST "$LITELLM_URL/key/generate" --data-binary "@$tmp/body" \
-  | jq -r '.key' > "$out"
+  | jq -r '.key' > "$tmp/key"
+# Fail loudly (no empty key file) if the proxy returned no key, e.g. duplicate key_alias.
+[ -s "$tmp/key" ] || { echo "mint failed: proxy returned no key (check for an existing key_alias mcp-example)" >&2; exit 1; }
+install -m 0600 "$tmp/key" "$out"
 echo "key written to $out (0600); not printed"
