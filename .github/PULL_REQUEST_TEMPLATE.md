@@ -17,6 +17,12 @@ Closes #
 
 <!-- The issue states GOOD and DONE. This PR must not close an issue without PROOF and REVIEW (see AGENTS.md). -->
 
+## How to test
+
+<!-- 2-4 short steps a reviewer can run. -->
+
+1.
+
 ## Tests run
 
 - [ ] `make build`
