@@ -1,52 +1,41 @@
 #!/usr/bin/env bash
-# Proof: the example key may call an allowed Grafana MCP tool and is refused for a
-# tool it is not granted. Exits non-zero if either expectation fails.
-# Expected behaviour is UNVERIFIED until run against a live proxy.
+# Proof: the example key may call allowed MCP tools and is refused for the rest.
+# Checks each response's JSON-RPC result (LiteLLM answers refusals as isError,
+# not HTTP 403). Exits non-zero if any expectation fails.
 # Usage: LITELLM_URL=... KEY_FILE=... ./proof.sh
 set -u
 : "${LITELLM_URL:?set LITELLM_URL}"; : "${KEY_FILE:?set KEY_FILE}"
 umask 077; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 printf 'header = "Authorization: Bearer %s"\n' "$(cat "$KEY_FILE")" > "$tmp/auth"
-# call <tool> -> writes body to $tmp/body, prints HTTP code
-call() {
-  curl -s -o "$tmp/body" -w '%{http_code}' -K "$tmp/auth" \
-    -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-    -X POST "$LITELLM_URL/grafana/mcp" \
-    -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":{}}}"
-}
 fail=0
 
-code=$(call list_datasources)
-if [ "$code" = "200" ] && ! grep -q '"error"' "$tmp/body"; then
-  echo "PASS allowed list_datasources: HTTP $code"
-else
-  echo "FAIL allowed list_datasources: HTTP $code (expected 200, no error)"; fail=1
-fi
-
-code=$(call update_dashboard)
-if [ "$code" = "403" ] || { [ "$code" = "200" ] && grep -q '"error"' "$tmp/body"; }; then
-  echo "PASS refused update_dashboard: HTTP $code"
-else
-  echo "FAIL refused update_dashboard: HTTP $code (expected 403 or JSON-RPC error)"; fail=1
-fi
-
-# Kubernetes MCP: allowed pods_list_in_namespace must succeed; Secret listing refused.
-kcall() {
-  curl -s -o "$tmp/kbody" -w '%{http_code}' -K "$tmp/auth" \
+# tool_call <server> <tool> <json-args> -> prints "ok" | "refused" | "error:<code>"
+tool_call() {
+  local body code
+  body=$(printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":%s}}' "$2" "$3")
+  code=$(curl -s -o "$tmp/resp" -w '%{http_code}' -K "$tmp/auth" \
     -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-    -X POST "$LITELLM_URL/kubernetes/mcp" -d "$1"
+    -X POST "$LITELLM_URL/$1/mcp" -d "$body")
+  if [ "$code" != "200" ]; then echo "error:$code"; return; fi
+  # SSE framing: take the data: line; parse isError from the JSON.
+  python3 - "$tmp/resp" <<'PY'
+import json,sys
+lines=[l[5:].strip() for l in open(sys.argv[1]) if l.startswith("data:")]
+r=json.loads(lines[-1]) if lines else {}
+res=r.get("result",{})
+if "error" in r: print("refused")
+elif res.get("isError"): print("refused")
+else: print("ok")
+PY
 }
-code=$(kcall '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pods_list_in_namespace","arguments":{"namespace":"mcp-demo"}}}')
-if [ "$code" = "200" ] && ! grep -q '"isError": *true' "$tmp/kbody"; then
-  echo "PASS allowed kubernetes pods_list_in_namespace: HTTP $code"
-else
-  echo "FAIL allowed kubernetes pods_list_in_namespace: HTTP $code"; fail=1
-fi
-code=$(kcall '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"resources_list","arguments":{"apiVersion":"v1","kind":"Secret","namespace":"mcp-demo"}}}')
-if [ "$code" = "403" ] || grep -q '"isError": *true' "$tmp/kbody" || grep -q '"error"' "$tmp/kbody"; then
-  echo "PASS refused kubernetes Secret list: HTTP $code"
-else
-  echo "FAIL refused kubernetes Secret list: HTTP $code"; fail=1
-fi
+
+expect() { # expect <label> <want ok|refused> <got>
+  if [ "$3" = "$2" ]; then echo "PASS $1: $3"; else echo "FAIL $1: got $3, want $2"; fail=1; fi
+}
+
+expect "grafana allowed list_datasources"  ok      "$(tool_call grafana list_datasources '{}')"
+expect "grafana refused update_dashboard"  refused "$(tool_call grafana update_dashboard '{"dashboard":{"title":"x"}}')"
+expect "kubernetes allowed pods_list_in_namespace" ok "$(tool_call kubernetes pods_list_in_namespace '{"namespace":"mcp-demo"}')"
+expect "kubernetes refused Secret list"    refused "$(tool_call kubernetes resources_list '{"apiVersion":"v1","kind":"Secret","namespace":"mcp-demo"}')"
 
 exit $fail

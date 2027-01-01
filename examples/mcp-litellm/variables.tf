@@ -11,13 +11,6 @@ variable "litellm_master_key" {
   ephemeral   = true
 }
 
-variable "grafana_token" {
-  description = "Grafana service-account token for the mcp-grafana backend. Supplied at apply time; the Secret itself is created out-of-band (make secrets pattern)."
-  type        = string
-  sensitive   = true
-  ephemeral   = true
-}
-
 variable "kubernetes_mcp_url" {
   description = "In-cluster URL of the kubernetes-mcp-server /mcp endpoint."
   type        = string

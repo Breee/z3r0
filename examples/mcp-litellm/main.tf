@@ -11,23 +11,8 @@ resource "litellm_user" "mcp_example" {
   models     = []
 }
 
-# Grafana MCP backend (k8s/grafana + mcp-grafana). Its own identity is a Grafana
-# Viewer service account; the token is write-only and never in state.
-resource "litellm_mcp_server" "grafana" {
-  server_name  = "grafana"
-  alias        = "grafana"
-  description  = "Grafana (read-only MCP, Viewer service account)"
-  url          = "http://mcp-grafana.grafana.svc.cluster.local:8000/mcp"
-  transport    = "http"
-  auth_type    = "bearer_token"
-  auth_value_wo         = var.grafana_token
-  auth_value_wo_version = 1
-  allowed_tools = [
-    "search_dashboards",
-    "list_datasources",
-    "query_prometheus",
-  ]
-}
+# The Grafana MCP server is NOT managed here. It is defined in LiteLLM config.yaml
+# (stack k8s/litellm mcp_servers.grafana). Defining it in both places double-registers it.
 
 # Kubernetes MCP backend (stack k8s/kubernetes-mcp). Identity is its own
 # ServiceAccount with view-only RoleBindings; no bearer token is needed.
