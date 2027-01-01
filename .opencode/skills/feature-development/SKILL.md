@@ -19,7 +19,7 @@ Rules: `AGENTS.md` (hard rules, merges, commits). Steps: `DEVELOPMENT.md` sectio
    - After every push to main, check CI. No branch protection exists; a broken push stays broken.
    - Quote YAML front matter values that contain a colon (`description: "a: b"`); an unquoted colon broke the docs build.
 7. **Independent review.** Give the review to a subagent with a shell. A reviewer without a shell cannot run tests and does not count. Brief: issue GOOD/DONE, diff, proof commands. Findings go on the PR.
-8. **Live proof.** Run the real command on the real path, quote the unedited output.
+8. **Live proof.** Run the real command on the real path, quote up to 5 decisive lines, cuts marked ….
 9. **Merge and close** per `AGENTS.md` (local squash merge as the owner, push, PROOF + REVIEW in one closing comment).
 
 ## Discipline

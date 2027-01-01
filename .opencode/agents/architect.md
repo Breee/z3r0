@@ -26,7 +26,7 @@ Output, max 15 lines, these headings only:
 - **User types**: prefer nothing. Any new command or key names the existing pattern or tool it copies, with a link; if there is none, mark it for the owner.
 - **Design**: smallest set of packages and functions; reuse existing ones; name the upstream pattern copied.
 - **Rejected**: simplest alternative not chosen, and why.
-- **Invariant impact**: only the Z-INV and G rules that change, else "unchanged".
+- **Invariant impact**: check every one of Z-INV-1..6 and G1–G10; list changed ones, then one line naming all others as unchanged.
 - **Sources**: links relied on.
 
 Add no layer, option or config key the researcher's sources do not justify.
