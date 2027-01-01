@@ -36,6 +36,6 @@ Replace `gitlab.example.com` with your GitLab host. Change `directories:` to you
 
   The name after `mcp_tokens.` is the server's `name:`. Use `mcp_tokens.kube-readonly` for the Kubernetes server.
 
-`zero up` asks before it grants a new server; `zero up --approve` answers yes. A tool that is not listed is refused with HTTP 403. The full rules are in [Policy: MCP servers](../../docs/content/docs/policy.md#mcp-servers-through-the-relay-adr-0098-419).
+`zero up` asks before it grants a new server; `zero up --approve` answers yes. A tool that is not listed is refused with HTTP 403. The full rules are in [Policy: MCP servers through the relay](../../docs/content/docs/policy.md#mcp-servers-through-the-relay). The Kubernetes server's setup is in the same page, and its limits in [Security](../../docs/content/docs/security.md#kubernetes-mcp-through-the-relay).
 
 The Kubernetes server itself must be read-only (ADR 0098); the relay grants tools, it does not make a server read-only.
