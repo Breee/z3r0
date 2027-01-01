@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Breee/z3r0/internal/core"
@@ -23,6 +24,16 @@ func (s *Sandbox) loadPolicy() (*policy.Policy, error) {
 	u := policy.FromWorkspace(s.Caps, s.Allow)
 	u.Tools, u.Image = s.Tools, s.imageRef()
 	u.MCPServers = s.MCPServers
+	if srv, ok := s.forgeToolServer(); ok {
+		// core.CheckMCPServers rejects a user entry named forge at config
+		// load; this refuses a duplicate that could only come from zero.
+		for _, m := range u.MCPServers {
+			if m.Name == srv.Name {
+				return nil, fmt.Errorf("mcp_servers: name %q is reserved for the workspace's forge tools (ADR 0104)", m.Name)
+			}
+		}
+		u.MCPServers = append(slices.Clone(u.MCPServers), srv)
+	}
 	u.SandboxBackend = s.Runtime
 	u.Directories = s.Directories
 	u.Instructions, u.Skills = s.Instructions, s.Skills
@@ -136,4 +147,17 @@ func (s *Sandbox) saveApproved(p *policy.Policy) error {
 		return err
 	}
 	return s.write("policy.approved", string(out), 0o600)
+}
+
+// forgeToolServer is the relay server for the workspace's forge tools (ADR
+// 0104): the forge's MCP endpoint, the tools the workspace lists, and no
+// token_env (the relay takes the token zero minted, see mcpToken). The user
+// writes no such entry; zero adds it, so it goes through the approval like any
+// other widening. ok is false without forge tools or without a forge.
+func (s *Sandbox) forgeToolServer() (core.MCPServer, bool) {
+	f := s.forge()
+	if f == nil || len(s.Tools) == 0 {
+		return core.MCPServer{}, false
+	}
+	return core.MCPServer{Name: forgeServer, URL: f.ToolURL(), TokenEnv: forgeTokenEnv, Tools: slices.Clone(s.Tools)}, true
 }

@@ -100,8 +100,8 @@ Tools reach the agent through the model proxy, so they need LiteLLM ([Providers]
 
 Limits:
 
-- A new or changed list restarts the model proxy at `zero up`. Every sandbox that uses it waits about 20 seconds.
-- The tool access lasts two days. zero renews it while `zero-cp` runs and the sandbox is up, and `zero up` renews it too.
+- A new or changed list restarts the AI model service at `zero up`. Every sandbox that uses it waits about 20 seconds.
+- The model-proxy tool access lasts two days and is renewed only at `zero up`. The forge tools of the relay (below) are renewed while the sandbox runs.
 - Tool calls are not recorded one by one. Only opencode is told about the server.
 
 {{< callout type="warning" >}}
@@ -132,6 +132,40 @@ workspaces:
 - The token command goes in your local file, `~/.local/state/zero/local.yaml`, under `mcp_tokens`. Set it with `zero config set --global mcp_tokens.kube-readonly COMMAND`. It runs per request, without a shell, and is never printed. Without it, zero reads `token_env` from the host.
 - Only the granted tools are offered to opencode. Any other call returns HTTP 403.
 - A new server or a wider tool list asks at `zero up`.
+
+### The forge tools through the relay (ADR 0104)
+
+The workspace's forge tools (`policy.tools`) also go through the relay, as one server named `forge`. You write no entry for it: zero adds it to the workspace policy from the tool list, and it goes through the same approval as any other server (a first grant or a new tool asks at `zero up`).
+
+- zero mints a short-lived token for the forge tools, scoped to the workspace's project paths and the permissions the tools need. It is kept on the host, in the sandbox's state directory, mode 0600. The sandbox never gets it.
+- The token is made at `zero up`. A running sandbox renews it before it ends (upkeep in `zero-cp`), with the tools it was made for. `zero pause` and `zero rm` revoke it on the forge.
+- The name `forge` is reserved. A `mcp_servers` entry named `forge` in your config, a team config or a repo is refused with "name is reserved for the workspace's forge tools". Pick another name for your own server.
+- The `forge` server never reads `token_env` or `mcp_tokens`: without the minted token it fails closed.
+- A sandbox with no GitLab folder (an MCP-only workspace) works too: zero writes a gate-only network rule for the relay while a server is granted.
+
+Checked live (kubernetes-mcp-server over TLS in a test environment; GitLab 19.7 test instance), from inside a real sandbox:
+
+```
+1 initialize via relay: HTTP/1.1 200 OK
+2 tools/list: "pods_get", "pods_list_in_namespace"          (granted only)
+3 granted pods_list_in_namespace: test pod found
+4 pods_delete:       HTTP 403  tool not granted to this workspace
+5 resources_get(Secret): HTTP 403  tool not granted to this workspace
+6 gitlab (not granted server): HTTP 403
+7 bad gate key: HTTP 403
+8 LIVE-SECRET value in any answer: 0
+9 token variables in sandbox environment: 0
+
+GitLab MCP (gitlab-readonly, get_project only):
+1 initialize via relay: HTTP/1.1 200 OK
+2 tools/list: "get_project"                                   (granted only)
+3 granted get_project: project found
+4 save_work_item: HTTP 403  tool not granted to this workspace
+5 delete_pipeline: HTTP 403  tool not granted to this workspace
+6 glpat in sandbox environment: 0; issues created by refused writes: 0
+```
+
+Product limits seen on GitLab 19.7 (free plan): the MCP endpoint needs a fine-grained PAT with `execute_mcp_tool` plus `read_code`, `read_merge_request`, `read_project`. A token without the project permission for a write (`save_work_item` needs "Work Item: Create") is refused by GitLab itself, not by zero. Impersonation tokens cannot be created for the test user here ("Not permitted to create"), so the read-only PAT was minted for the admin test identity.
 
 ## Instructions and skills
 

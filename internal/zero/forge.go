@@ -625,8 +625,10 @@ func revokeOrphans(f core.ForgeHost) error {
 		if err != nil {
 			continue
 		}
+		rec := s.relayState()
 		recorded := (s.read("forge.id") == t.ID && s.label("forge") == t.Name) ||
-			(s.read("mcp.id") == t.ID && s.label("mcp") == t.Name)
+			(s.read("mcp.id") == t.ID && s.label("mcp") == t.Name) ||
+			(rec.ID == t.ID && s.relayLabelOf(rec) == t.Name)
 		live := false
 		if recorded {
 			rt := openshell.For(s.read("gateway"))

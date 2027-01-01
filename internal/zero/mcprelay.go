@@ -30,6 +30,27 @@ const mcpPrefix = "mcp/"
 // mcpTokenTimeout bounds the command that prints an MCP token (ADR 0099).
 const mcpTokenTimeout = 30 * time.Second
 
+// forgeServer is core.ForgeMCPServer: the relay server zero grants for a
+// workspace's forge tools. Its token is minted by zero (ADR 0104) and kept on
+// the host; it is never in the sandbox.
+const forgeServer = core.ForgeMCPServer
+
+// forgeTokenEnv is the token_env of the forge server. CheckMCPServers needs a
+// name there; the relay never reads it for forgeServer (mcpToken returns the
+// minted token first), and if the minted token is missing the server fails
+// closed rather than reading this variable.
+const forgeTokenEnv = "ZERO_FORGE_MINTED_TOKEN"
+
+// mintedToolToken is the token zero minted for the workspace's forge tools,
+// read from the sandbox's relay record (relay.json, host only). Empty when none.
+func mintedToolToken(state string) string {
+	r, err := readRelayRecord(state)
+	if err != nil {
+		return ""
+	}
+	return r.Token
+}
+
 // approvedMCPServers reads the MCP servers of the sandbox's approved policy.
 // An unreadable record grants nothing (fail closed).
 func approvedMCPServers(dir string) []core.MCPServer {
@@ -44,11 +65,22 @@ func approvedMCPServers(dir string) []core.MCPServer {
 	return p.MCPServers
 }
 
-// mcpToken is the token of one granted server on this machine. A personal
-// mcp_tokens.<name> command wins (ADR 0099); otherwise the variable token_env
-// names. The command runs with no shell, under a timeout, at each request, so
-// a rotated token needs no restart. A command that fails grants nothing.
-func mcpToken(m core.MCPServer) (string, error) {
+// mcpToken is the token of one granted server on this machine. Sources, in
+// order (ADR 0104, ADR 0098 amendment): the token zero minted for the
+// workspace's tools (server forgeServer, read from the sandbox's state dir);
+// a personal mcp_tokens.<name> command (ADR 0099); otherwise the variable
+// token_env names. The command runs with no shell, under a timeout, at each
+// request, so a rotated token needs no restart. A command that fails grants
+// nothing.
+func mcpToken(m core.MCPServer, minted string) (string, error) {
+	if m.Name == forgeServer {
+		// The minted token or nothing: the forge server never reads token_env
+		// or a token command.
+		if minted == "" {
+			return "", fmt.Errorf("forge server: no token minted for this workspace; run: zero up")
+		}
+		return minted, nil
+	}
 	cmds := personalMCPTokens()
 	c, ok := cmds[m.Name]
 	if !ok {
@@ -95,7 +127,7 @@ func gateMCP(w http.ResponseWriter, r *http.Request, gs *gateSession, rest strin
 		if m.Name != name {
 			continue
 		}
-		tok, err := mcpToken(m)
+		tok, err := mcpToken(m, mintedToolToken(gs.state))
 		if err != nil {
 			gateRecord(gs, gate.Update{Ref: "mcp/" + m.Name}, "deny", "host token not set")
 			http.Error(w, "zero: mcp server "+m.Name+" has no token on the host: "+err.Error(), http.StatusForbidden)
