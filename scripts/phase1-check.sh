@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Phase 1 exit check: a fresh dev VM follows the documented steps
-# (docs/content/docs/install.md, setup.md, getting-started.md) and must reach
+# (docs/content/docs/install.md, getting-started.md) and must reach
 # `sudo zero install`, `zero -w app up` and a green `zero doctor`.
 # Prints PASS/FAIL per step. Stops at the first FAIL (later steps depend on it).
 #
@@ -22,7 +22,8 @@ glab_host=${GLAB_HOST:-gitlab.com}
 keep=${KEEP_VM:-0}
 ssh_cmd=("$dev_vm" ssh "$name")
 local_gitlab=0
-[[ -n ${GLAB_HOST:-} ]] && local_gitlab=1
+# Root token only for the stack GitLab. Any other GLAB_HOST takes the remote path (#581).
+[[ ${GLAB_HOST:-} == gitlab.localhost ]] && local_gitlab=1
 kube=(kubectl --context kind-stack)
 gl_user_id=''
 gl_root_pat=''
@@ -152,7 +153,7 @@ UNIT
 		curl -fsS -o /dev/null https://gitlab.localhost/users/sign_in" || finish
 fi
 
-# install.md "You need": make (apt), uniget, then the tools with it. Go 1.27 from go.dev/dl.
+# install.md "1. Tools": make (apt), uniget, then the tools with it. Go 1.27 from go.dev/dl.
 step "make installed (apt)" '
 	sudo apt-get update && sudo apt-get install -y make && command -v make' || finish
 
@@ -168,7 +169,7 @@ step "uniget installed" '
 		sudo tar -xzC /usr/local/bin uniget
 	command -v uniget' || finish
 
-# install.md: sudo uniget update / install openshell / install podman uidmap; check versions.
+# install.md "1. Tools": sudo uniget update / install openshell / install podman uidmap; check versions.
 step "uniget: openshell, podman, uidmap installed" '
 	sudo uniget update &&
 	sudo uniget install openshell &&
@@ -182,7 +183,7 @@ step "openshell and openshell-gateway versions match (>= 0.1.12)" '
 	printf "0.1.12\n%s\n" "$a" | sort -V -C || { echo "older than 0.1.12: $a"; exit 1; }
 	echo "openshell $a"' || finish
 
-# install.md "Build and install": make build, install binaries, sudo zero install.
+# install.md "2. zero" and "3. Set up this computer": make build, install binaries, sudo zero install.
 step "make build (zero, zero-cp)" '
 	export PATH=/usr/local/go/bin:$PATH
 	cd /home/ubuntu/zero-src && make build && test -x bin/zero && test -x bin/zero-cp' || finish
@@ -195,7 +196,7 @@ step "install zero and zero-cp to /usr/local/bin" '
 step "sudo zero install" '
 	sudo zero install' || finish
 
-# install.md "You need": opencode (uniget) is the model runtime; its GitHub Copilot sign-in is the known manual step.
+# install.md "1. Tools": opencode (uniget) is the model runtime; its GitHub Copilot sign-in is the known manual step.
 step "opencode installed (uniget)" 'sudo uniget install opencode && opencode --version' || finish
 skip "opencode auth login (GitHub Copilot)"
 step "glab installed" 'sudo uniget install glab && glab --version' || finish
@@ -217,19 +218,19 @@ elif ! glab_status; then
 fi
 step "glab signed in to $glab_host" "glab auth status --hostname $glab_host" || finish
 
-# getting-started.md "First workspace": clone the GitLab project into the VM.
+# getting-started.md "1. Record the workspace and start it": clone the GitLab project into the VM.
 step "clone $PHASE1_REPO as app" "
 	git clone -q '$PHASE1_REPO' /home/ubuntu/app && cd /home/ubuntu/app && git remote -v" || finish
 
 step "zero workspace create app" '
 	cd /home/ubuntu/app && zero workspace create app' || finish
 
-# getting-started.md: zero -w app up. --approve accepts the policy defaults without asking.
+# getting-started.md step 1: zero -w app up. --approve accepts the policy defaults without asking.
 step "zero -w app up --approve" '
 	cd /home/ubuntu/app && zero -w app up --approve' || finish
 
-# install.md "Check": cd /tmp && zero doctor, must be green (no FAIL line).
-# The only allowed FAIL is the known manual GitHub Copilot sign-in (skipped above, install.md "You need").
+# install.md "5. Check": cd /tmp && zero doctor, must be green (no FAIL line).
+# The only allowed FAIL is the known manual GitHub Copilot sign-in (skipped above, install.md "4. Sign in").
 step "zero doctor green (except the manual Copilot sign-in)" '
 	cd /tmp && out=$(zero doctor 2>&1); echo "$out"; ! grep "FAIL" <<<"$out" | grep -qv "model sign-in: opencode"' || finish
 

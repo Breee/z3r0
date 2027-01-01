@@ -150,6 +150,12 @@ func checkValue(k setting, values []string) error {
 				return fmt.Errorf("sandbox_backend %q is not allowed; use %s", v, strings.Join(backends(), ", "))
 			}
 		}
+	case "litellm":
+		for _, v := range values {
+			if err := core.CheckLiteLLMURL(v); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

@@ -8,7 +8,7 @@ Use when the owner asks for work that runs across many agents or hours.
 - Keep one ordered queue. Features come before reviews, docs and board upkeep.
 - VMs only through KubeVirt (`scripts/dev-vm`), never hand-made QEMU; at most ONE VM running across all agents.
 - Never end a turn with a question while unblocked work exists. Pick the next item and continue.
-- A decision question goes to the owner's decisions list and never halts unrelated work.
+- A question that `AGENTS.md` allows goes into the owner's questions file, with examples, and never halts unrelated work.
 - An agent that stops on a question only pauses the part that depends on the answer.
 - Refill the queue on every report, before waiting for the next one.
 - Brief every subagent with: goal, DONE criteria, push early (after each commit), timeouts (a command over 10 min is split or aborted), and when to stop and report.
