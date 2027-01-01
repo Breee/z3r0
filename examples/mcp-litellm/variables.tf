@@ -18,6 +18,12 @@ variable "grafana_token" {
   ephemeral   = true
 }
 
+variable "kubernetes_mcp_url" {
+  description = "In-cluster URL of the kubernetes-mcp-server /mcp endpoint."
+  type        = string
+  default     = "http://kubernetes-mcp.kubernetes-mcp.svc.cluster.local:8080/mcp"
+}
+
 variable "example_user_email" {
   description = "Owner of the example key. Must be a non-admin user."
   type        = string

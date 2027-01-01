@@ -28,3 +28,18 @@ resource "litellm_mcp_server" "grafana" {
     "query_prometheus",
   ]
 }
+
+# Kubernetes MCP backend (stack k8s/kubernetes-mcp). Identity is its own
+# ServiceAccount with view-only RoleBindings; no bearer token is needed.
+resource "litellm_mcp_server" "kubernetes" {
+  server_name = "kubernetes"
+  alias       = "kubernetes"
+  description = "Kubernetes (read-only MCP, view RBAC, Secrets denied)"
+  url         = var.kubernetes_mcp_url
+  transport   = "http"
+  auth_type   = "none"
+  allowed_tools = [
+    "pods_list_in_namespace",
+    "namespaces_list",
+  ]
+}
