@@ -14,8 +14,9 @@ printf 'header = "Authorization: Bearer %s"\n' "$LITELLM_MASTER_KEY" > "$tmp/aut
 cat > "$tmp/body" <<JSON
 {"user_id":"$USER_ID","key_alias":"mcp-example","models":["no-default-models"],
  "allowed_routes":["mcp_routes"],
- "object_permission":{"mcp_servers":["grafana"],
-   "mcp_tool_permissions":{"grafana":["search_dashboards","list_datasources"]}}}
+ "object_permission":{"mcp_servers":["grafana","kubernetes"],
+   "mcp_tool_permissions":{"grafana":["search_dashboards","list_datasources"],
+     "kubernetes":["pods_list_in_namespace","namespaces_list"]}}}
 JSON
 curl -fsS -K "$tmp/auth" -H 'Content-Type: application/json' \
   -X POST "$LITELLM_URL/key/generate" --data-binary "@$tmp/body" \
