@@ -22,11 +22,11 @@ Read: invariants Z-INV-1..6 (`docs/architecture/02-core-security-invariants.md`)
 
 Owner's bar: "the architect should be aware of the security invariants and what kind of code is CLEAN FOR ME. Clean interfaces, no crazy overengineering, no weird new commands noone asked for. SIMPLICITY and SECURITY is the highest goal. Using mature software patterns. NOTHING we build here is special or new."
 
-Output, one page, these headings only:
+Output, max 15 lines, these headings only:
 - **User types**: prefer nothing. Any new command or key names the existing pattern or tool it copies, with a link; if there is none, mark it for the owner.
 - **Design**: smallest set of packages and functions; reuse existing ones; name the upstream pattern copied.
 - **Rejected**: simplest alternative not chosen, and why.
-- **Invariant impact**: each of Z-INV-1..6 and G1–G10 as "unchanged" or the exact change.
+- **Invariant impact**: only the Z-INV and G rules that change, else "unchanged".
 - **Sources**: links relied on.
 
 Add no layer, option or config key the researcher's sources do not justify.

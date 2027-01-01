@@ -1,6 +1,6 @@
 ## EXAMPLES
 
-<!-- First section. Paste the commands you ran and their real, unedited output. -->
+<!-- First section. Paste the commands you ran and up to 5 decisive lines of real output, cuts marked …. -->
 
 ```sh
 # command
