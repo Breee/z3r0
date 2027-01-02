@@ -38,3 +38,7 @@ func safeName(s string) string {
 	}
 	return string(b)
 }
+
+// Lock is the cross-process refresh lock of litellmauth (ADR 0105), exported
+// for the MCP sign-in of the GitLab host (ADR 0110). The returned func unlocks.
+func Lock(dir, key string) (func(), error) { return lockFile(dir, key) }

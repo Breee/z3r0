@@ -131,6 +131,9 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, s Server, body
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+s.Token)
+	// Read-only is a second layer behind the token's own rights (ADR 0098 rule 5).
+	// Set here, never taken from the sandbox.
+	req.Header.Set("X-Gitlab-Mcp-Server-Read-Only", "true")
 	if v := r.Header.Get("MCP-Protocol-Version"); v != "" {
 		req.Header.Set("MCP-Protocol-Version", v)
 	}
