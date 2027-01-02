@@ -36,7 +36,7 @@ func (g gitlabLogin) Status() error {
 	if len(probs) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%s; sign in: zero auth login gitlab --hostname %s", strings.Join(probs, "; "), g.forge.HostName)
+	return fmt.Errorf("%s", strings.Join(probs, "; "))
 }
 
 // Login runs glab's login first (skipped when already signed in), then the MCP
