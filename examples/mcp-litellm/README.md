@@ -15,7 +15,14 @@ mcp_servers:
     auth_type: bearer_token
     auth_value: os.environ/MCP_GRAFANA_TOKEN
     allowed_tools: [search_dashboards, list_datasources, query_prometheus]
+  gitlab:
+    url: https://gitlab.localhost/api/v4/mcp
+    transport: http
+    auth_type: bearer_token
+    auth_value: os.environ/GITLAB_MCP_TOKEN
+    allowed_tools: [get_work_item, get_merge_request, list_merge_requests]
 ```
+The stack config allows list_merge_requests; the example key grants only get_work_item and get_merge_request (narrower). GitLab uses an external Reporter service user (read_api + mcp PAT, token in the out-of-band `litellm-env` Secret). `get_issue` does not exist on GitLab 19.7; issues are read via `get_work_item`.
 
 ## Steps
 ```sh
@@ -38,3 +45,5 @@ fresh state fails with 409 / "alias already exists". Import them first:
 tofu import litellm_user.mcp_example <user_id>
 tofu import litellm_mcp_server.kubernetes <server_id>
 ```
+
+Write control for GitLab: owner-accepted header-only control. The GitLab token is used only for MCP, and the Reporter is Guest on one test project. GitLab CE 19.7 has no fine-grained PAT permission model, so writes are blocked by the static `X-Gitlab-Mcp-Server-Read-Only: true` header in stack #39, not by the token's identity.

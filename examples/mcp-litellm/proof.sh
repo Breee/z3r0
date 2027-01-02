@@ -61,6 +61,9 @@ expect_refused "grafana refused get_datasource (exists)" grafana get_datasource 
 expect_refused "grafana refused query_prometheus (exists, not in key grant)" grafana query_prometheus '{"datasourceUid":"prometheus","expr":"up","queryType":"instant","startTime":"now","endTime":"now"}' "is not allowed for your key/team"
 expect_ok      "kubernetes allowed pods_list_in_namespace" kubernetes pods_list_in_namespace '{"namespace":"mcp-demo"}' '"columns"'  # matches the structured result
 expect_refused "kubernetes refused resources_list Secret" kubernetes resources_list '{"apiVersion":"v1","kind":"Secret","namespace":"mcp-demo"}' "is not allowed for server kubernetes"
+expect_ok      "gitlab allowed get_work_item"           gitlab get_work_item '{"project_id":"root/mcp-test","work_item_iid":1}' 'MCP test issue'
+# Writes are removed by the static read-only header (stack #39), so LiteLLM answers "not found", not a key-policy refusal.
+expect_refused "gitlab refused save_note (write, header-blocked)" gitlab save_note '{"project_id":"root/mcp-test","work_item_iid":1,"body":"x"}' "Tool save_note not found"
 expect_refused "aggregate /mcp refused search_folders"  mcp search_folders '{}' "is not allowed for server grafana"
 
 exit $fail
