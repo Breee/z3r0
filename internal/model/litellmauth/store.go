@@ -163,3 +163,27 @@ func Resolve(dir, endpoint string) Storage {
 	}
 	return Keyring
 }
+
+// KeyringSet stores val in the OS keyring under service and account. A
+// failure is an error: nothing falls back to a file (ADR 0110 keeps MCP
+// sign-ins in the keyring only).
+func KeyringSet(service, account, label, val string) error {
+	if _, err := secretTool(val, "store", "--label="+label, "service", service, "account", account); err != nil {
+		return err
+	}
+	return nil
+}
+
+// KeyringGet reads the value stored under service and account.
+func KeyringGet(service, account string) (string, error) {
+	return secretTool("", "lookup", "service", service, "account", account)
+}
+
+// KeyringClear removes the value under service and account; nothing stored is
+// not an error.
+func KeyringClear(service, account string) error {
+	if _, err := secretTool("", "clear", "service", service, "account", account); err != nil && !clearNoMatch(err) {
+		return err
+	}
+	return nil
+}

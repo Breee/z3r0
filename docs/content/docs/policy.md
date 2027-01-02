@@ -129,7 +129,7 @@ workspaces:
 ```
 
 - The URL is `https`, or `http` to `127.0.0.1` or `localhost`.
-- The token command goes in your local file, `~/.local/state/zero/local.yaml`, under `mcp_tokens`. Set it with `zero config set --global mcp_tokens.kube-readonly COMMAND`. It runs per request, without a shell, and is never printed. Without it, zero reads `token_env` from the host.
+- The token command goes in your local file, `~/.local/state/zero/local.yaml`, under `mcp_tokens`. Set it with `zero config set --global mcp_tokens.kube-readonly COMMAND`. For a GitLab MCP server, the command is `zero auth token --hostname HOST` (ADR 0110); the token has your full rights on the host, the relay sends the read-only header, and a write is refused by the host only when it honours that header. It runs per request, without a shell, and is never printed. Without it, zero reads `token_env` from the host.
 - Only the granted tools are offered to opencode. Any other call returns HTTP 403.
 - A new server or a wider tool list asks at `zero up`.
 

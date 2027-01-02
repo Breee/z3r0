@@ -3,6 +3,7 @@ package zero
 import (
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 
@@ -27,6 +28,18 @@ func Auth(out io.Writer, verb, host, format string) error {
 		return fmt.Errorf("zero auth: %q is not a host name; use --hostname HOST", host)
 	}
 	return LoginVerb(out, verb, gitlab.Forge{HostName: host}, format)
+}
+
+// AuthGitLab is `zero auth <verb> gitlab`: the glab sign-in and the MCP sign-in
+// (ADR 0110). Bare `zero auth <verb>` stays glab only (Auth).
+func AuthGitLab(out io.Writer, verb, host, format string) error {
+	if host == "" {
+		host = gitlab.Com
+	}
+	if !validHost(host) {
+		return fmt.Errorf("zero auth: %q is not a host name; use --hostname HOST", host)
+	}
+	return LoginVerb(out, verb, gitlabLogin{forge: gitlab.Forge{HostName: host}, in: os.Stdin}, format)
 }
 
 // LoginVerb runs login, logout or status for one core.Login.

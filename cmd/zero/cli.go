@@ -815,6 +815,12 @@ func authCommand() *cobra.Command {
 			c.Help()
 			return usageError("usage: zero auth login|status|logout [gitlab] [--hostname HOST]")
 		}}
+	auth.AddCommand(&cobra.Command{Use: "token", Short: "print a fresh GitLab MCP access token (for mcp_tokens)", Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			host, _ := c.Flags().GetString("hostname")
+			return zero.GitLabMCPToken(os.Stdout, host)
+		}})
+	auth.Commands()[len(auth.Commands())-1].Flags().String("hostname", "", "GitLab host (default gitlab.com)")
 	for _, verb := range []string{"login", "status", "logout"} {
 		verb := verb
 		sub := &cobra.Command{Use: verb + " [gitlab|litellm]", Short: authShort[verb], Args: cobra.MaximumNArgs(1),
@@ -828,6 +834,17 @@ func authCommand() *cobra.Command {
 						return usageError("--token-file is for zero auth login litellm only")
 					}
 					return zero.LoginVerb(os.Stdout, verb, zero.LiteLLMLogin{Endpoint: endpoint, Insecure: insecure, TokenFile: tokenFile}, c.Flags().Lookup("output").Value.String())
+				}
+				if len(a) == 1 && a[0] == "gitlab" {
+					host, _ := c.Flags().GetString("hostname")
+					format, _ := c.Flags().GetString("output")
+					if format != "" && format != "json" && format != "yaml" {
+						return usageError(fmt.Sprintf("zero auth %s: -o takes json or yaml, got %q", verb, format))
+					}
+					if format != "" && verb != "status" {
+						return usageError("-o is for zero auth status only")
+					}
+					return zero.AuthGitLab(os.Stdout, verb, host, format)
 				}
 				if len(a) == 1 && a[0] != "gitlab" {
 					return usageError(fmt.Sprintf("zero auth %s: unknown provider %q; gitlab and litellm are the forges and proxies zero signs in to", verb, a[0]))

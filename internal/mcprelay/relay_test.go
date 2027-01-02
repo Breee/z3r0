@@ -224,3 +224,22 @@ func TestUpstreamSeesItsOwnHost(t *testing.T) {
 		t.Fatalf("upstream Host = %q, want upstream %q", host, want)
 	}
 }
+
+// The relay sends the read-only header on every upstream call, and a sandbox
+// cannot turn it off by sending its own value.
+func TestRelaySendsReadOnlyHeader(t *testing.T) {
+	var ro string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ro = r.Header.Get("X-Gitlab-Mcp-Server-Read-Only")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{}}`)
+	}))
+	defer up.Close()
+	h := New([]Server{{Name: "gitlab", URL: up.URL, Tools: []string{"get_project"}, Token: "HOST-SECRET"}})
+	req := httptest.NewRequest(http.MethodPost, "/mcp/gitlab", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	req.Header.Set("X-Gitlab-Mcp-Server-Read-Only", "false")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	if ro != "true" {
+		t.Errorf("upstream read-only header %q; want true", ro)
+	}
+}
