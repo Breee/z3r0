@@ -45,3 +45,5 @@ fresh state fails with 409 / "alias already exists". Import them first:
 tofu import litellm_user.mcp_example <user_id>
 tofu import litellm_mcp_server.kubernetes <server_id>
 ```
+
+Write control for GitLab: owner-accepted header-only control. The GitLab token is used only for MCP, and the Reporter is Guest on one test project. GitLab CE 19.7 has no fine-grained PAT permission model, so writes are blocked by the static `X-Gitlab-Mcp-Server-Read-Only: true` header in stack #39, not by the token's identity.
