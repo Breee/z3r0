@@ -89,8 +89,9 @@ A change to the team config (`~/.config/zero`) opens a merge request for it and 
 | `sudo zero install` | set up this computer: service user, sandbox services, `zero-cp`, shell completion. Options: `--podman`, `--docker-rootless`, `--docker`, `--vm`, `--identity`, `--no-identity`, `--user NAME`, `--plain` |
 | `sudo zero uninstall` | remove what install set up. Lists every sandbox and deletes them after one `yes` |
 | `zero uninstall --purge` | also delete your workspaces, `~/.config/zero` and `~/.local/state/zero` |
-| `zero auth login [gitlab\|litellm]` | sign in. GitLab uses `--hostname HOST`; LiteLLM uses `--endpoint URL` |
-| `zero auth status` / `zero auth logout` | show or remove the GitLab sign-in. `status` exits 1 when not signed in |
+| `zero auth login [gitlab\|litellm]` | sign in. GitLab uses `--hostname HOST`: glab first (skipped when signed in), then the MCP sign-in (ADR 0110, scope `mcp`, browser on `127.0.0.1`; paste the address if the browser cannot reach it). LiteLLM uses `--endpoint URL` |
+| `zero auth token [--hostname HOST]` | print a fresh GitLab MCP access token for the `mcp_tokens` hook (refreshes under lock; never glab\x27s token) |
+| `zero auth status` / `zero auth logout` | show or remove both GitLab sign-ins (glab and MCP). `status` names each missing one and exits 1 |
 | `zero skills pull litellm --endpoint URL [--insecure-storage]` | download the skills your LiteLLM sign-in may see into `~/.local/state/zero/skills/litellm/`, one folder per skill. Needs the LiteLLM sign-in for that endpoint (`zero auth login litellm --endpoint URL`). Naming the pulled folder under `skills:` does NOT work today: `skills:` refuses any path outside the workspace's `directories:`, and the pulled folder is outside them. This is open. Replaces the folder only when every skill passes the checks |
 | `zero doctor` | checks the sandbox services, host setup, identity and sign-ins. Each failure names the fix |
 | `zero tutorial` | a guided first start in the screen. `--plain` prints the text |

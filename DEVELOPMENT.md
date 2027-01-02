@@ -321,6 +321,7 @@ When an upstream component (OpenShell, podman, glab, gh, GitLab, opencode) block
 | parts, processes, paths between them | `docs/content/docs/architecture.md` (diagram) |
 | target design | `docs/architecture/` (the relevant file) |
 | install step | `docs/content/docs/getting-started.md` |
+| sign-in, token for a tool | `docs/content/docs/commands.md` (auth rows), `docs/content/docs/policy.md` (`mcp_tokens`), ADR 0110 |
 | this guide | `DEVELOPMENT.md` and `AGENTS.md` |
 
 ## 9. Checklist before you open a pull request

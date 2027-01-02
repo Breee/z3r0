@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: proposed
 date: 2027-01-02
 deciders: bree
 requirements: [Z-INV-1, Z-INV-4, Z-INV-6]

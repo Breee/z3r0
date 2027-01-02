@@ -110,3 +110,4 @@ New ADRs start from [template.md](template.md) (MADR 4.0). Append-only: supersed
 | 0107 | zero-cp finds opencode through the install record, not PATH | accepted | [0107-zero-cp-finds-opencode-through-install-record.md](0107-zero-cp-finds-opencode-through-install-record.md) |
 | 0108 | Model providers: all connected providers per workspace, direct where the endpoint allows it, the relay otherwise | accepted | [0108-direct-model-providers-with-a-relay-enforced-model-list.md](0108-direct-model-providers-with-a-relay-enforced-model-list.md) |
 | 0109 | The workspace verbs take the workspace name as an argument, not -w | accepted | [0109-workspace-verbs-take-the-name-as-an-argument.md](0109-workspace-verbs-take-the-name-as-an-argument.md) |
+| 0110 | GitLab MCP sign-in by OAuth, separate from glab; supersedes ADR 0098 rule 4 | proposed | [0110-gitlab-mcp-oauth-sign-in-supersedes-0098-rule-4.md](0110-gitlab-mcp-oauth-sign-in-supersedes-0098-rule-4.md) |
